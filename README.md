@@ -35,12 +35,12 @@ Desde la raíz y con Docker Desktop en ejecución, en PowerShell:
 
 ```powershell
 & .\scripts\init-local.ps1
-docker compose --env-file .env.dev up --build --wait --wait-timeout 90
-docker compose --env-file .env.demo up --wait --wait-timeout 90
+docker compose --env-file .env.dev up --build --wait --wait-timeout 180
+docker compose --env-file .env.demo up --wait --wait-timeout 180
 python -B scripts/check-local.py
 ```
 
-- Desarrollo: <http://127.0.0.1:3000>. Demo: <http://127.0.0.1:3001>. Estado: `/api/v1/health` en cada puerto.
+- Desarrollo: <http://127.0.0.1:3000>. Demo: <http://127.0.0.1:3010>. Estado: `/api/v1/health` en cada puerto. Si uno está ocupado, cambia `THEMIS_WEB_PORT` en el archivo del perfil.
 - El script genera secretos locales distintos por rol y perfil, en archivos ignorados por Git. Cada perfil usa su propia BD, red y volumen. API y PostgreSQL no publican puertos.
 - El primer build descarga dependencias e imágenes oficiales fijadas en [ADR-0018](docs/adr/0018-versiones-atlas.md). La ejecución de la aplicación no necesita acceso externo. Si cambia un secreto después de inicializar el volumen, editar el archivo no cambia la contraseña de PostgreSQL.
 - La migración inicial registra la revisión de Alembic sin crear tablas de dominio. La fixture `apps/api/tests/fixtures/atlas-smoke.json` no se inserta en la BD.

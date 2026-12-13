@@ -106,8 +106,8 @@ Desde la raíz del repositorio:
 | Acción | Comando |
 |---|---|
 | Inicializar configuración | `& .\scripts\init-local.ps1` |
-| Construir e iniciar dev | `docker compose --env-file .env.dev up --build --wait --wait-timeout 90` |
-| Iniciar demo | `docker compose --env-file .env.demo up --wait --wait-timeout 90` |
+| Construir e iniciar dev | `docker compose --env-file .env.dev up --build --wait --wait-timeout 180` |
+| Iniciar demo | `docker compose --env-file .env.demo up --wait --wait-timeout 180` |
 | Migración | `docker compose --env-file .env.dev run --rm --no-deps migrate alembic upgrade head` |
 | Humo local dev/demo | `python -B scripts/check-local.py` |
 | Pruebas API | `docker compose --env-file .env.dev exec -T api pytest -q` |

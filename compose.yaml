@@ -21,7 +21,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d \"$$POSTGRES_DB\""]
       interval: 3s
       timeout: 3s
-      retries: 20
+      retries: 60
     networks: [backend]
 
   migrate:
@@ -61,7 +61,16 @@ services:
       api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health',{headers:{host:'127.0.0.1:'+process.env.THEMIS_WEB_PORT},signal:AbortSignal.timeout(4500)}).then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>{process.exitCode=1})"]
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          const req = require('node:http').get('http://127.0.0.1:3000/api/v1/health',
+          { headers: { host: '127.0.0.1:' + process.env.THEMIS_WEB_PORT } },
+          (res) => { res.resume(); if (res.statusCode !== 200) process.exitCode = 1; });
+          req.setTimeout(4000, () => req.destroy());
+          req.on('error', () => { process.exitCode = 1; });
       interval: 4s
       timeout: 5s
       retries: 15

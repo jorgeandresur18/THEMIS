@@ -15,6 +15,6 @@
 
 ## Decisión
 
-Usar npm por disponibilidad y reproducir con `npm ci`; Next fija su configuración de lint correspondiente. TypeScript 5.9 se mantiene dentro del rango soportado por `eslint-config-next`. `uv sync --locked` usa `uv.lock` con hashes de artefactos y versiones transitivas. Los Dockerfiles y Compose fijan digests de las imágenes base, y `uv` se instala dentro del contenedor o en `.tools/` si se necesitan comprobaciones nativas. No se instala ningún gestor global.
+Usar npm por disponibilidad y reproducir con `npm ci`. ESLint combina el plugin de Next de la misma versión y `typescript-eslint` 8.75.0; el preset completo de Next arrastra plugins que todavía no declaran compatibilidad con ESLint 10. `uv sync --locked` usa `uv.lock` con hashes de artefactos y versiones transitivas. Los Dockerfiles y Compose fijan digests de las imágenes base, y `uv` se instala dentro del contenedor o en `.tools/` si se necesitan comprobaciones nativas. No se instala ningún gestor global.
 
 La red de instalación solo se usa para artefactos oficiales; la aplicación en ejecución usa exclusivamente sus servicios locales. Se difieren bibliotecas UI, herramientas científicas y extensiones de BD sin consumidor. Para actualizar, regenerar locks y volver a ejecutar compilación, pruebas y humo local de ambos perfiles.

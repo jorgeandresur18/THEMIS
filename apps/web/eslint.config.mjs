@@ -1,9 +1,16 @@
+import next from "@next/eslint-plugin-next";
 import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTypescript from "eslint-config-next/typescript";
+import typescript from "typescript-eslint";
 
 export default defineConfig([
-  ...nextVitals,
-  ...nextTypescript,
   globalIgnores([".next/**", "next-env.d.ts"]),
+  {
+    files: ["**/*.ts", "**/*.tsx"],
+    extends: [typescript.configs.recommended],
+    plugins: { "@next/next": next },
+    rules: {
+      ...next.configs.recommended.rules,
+      ...next.configs["core-web-vitals"].rules,
+    },
+  },
 ]);
