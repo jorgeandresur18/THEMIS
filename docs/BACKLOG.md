@@ -73,7 +73,7 @@
 | DIK-12 | Registro independiente, purga y restauración con revocación | P1 | RF-12, RNF-09/14 | PA-13 |
 | DIK-13 | Contexto transaccional y permisos mínimos con repositorios de propietario; preparar políticas y probar ambos modos; activación antes de datos reales | P1 | RNF-01, RNF-13 | PA-02, PA-15 |
 
-**DIK-03 (PROMPT 007):** catálogo local versionado de solo lectura y consulta pública, sin alta de fuentes ni importación. RF-03/RF-04 se ejercitan con el catálogo fijo. Para completar PA-01 faltan HER-01/HER-02; para acreditar RNF-04 faltan HER-03 y HEP-03. `pg_trgm` sigue como candidato para esos ensayos; el catálogo fijo no necesita elevar permisos para instalar la extensión.
+**DIK-03 (PROMPT 007): verificado para el catálogo local.** Migración reversible y 19 pruebas Pytest en PostgreSQL. `check-local.py` pasó en los perfiles habituales; se verificaron también filtro, ausencia de coincidencias y ficha SSR en ambos perfiles. RF-03/RF-04 se ejercitan con el catálogo fijo, sin alta de fuentes ni importación. Para completar PA-01 faltan HER-01/HER-02; para acreditar RNF-04 faltan HER-03 y HEP-03. `pg_trgm` sigue como candidato para esos ensayos; el catálogo fijo no necesita elevar permisos para instalar la extensión.
 
 **Evidencia DIK-01 (PROMPT 006):** identidad sintética y alta por invitación, sesión y revocación, rol de auditor, bitácora y acceso web implementados. `scripts/test-dike.ps1 -Http`: 16 pruebas aprobadas con PostgreSQL, ciclo `upgrade → downgrade a 0001_atlas → upgrade` y flujo HTTP/SSR aislado entre desarrollo y demo. La matriz cubre los métodos y rutas de DIK-01; DIK-02 y las pruebas sobre expedientes quedan para el alcance posterior. La baja de cuenta y la recuperación siguen diferidas a DIK-12.
 
