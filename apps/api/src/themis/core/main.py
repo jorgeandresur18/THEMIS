@@ -22,6 +22,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from themis.core.config import Settings
 from themis.core.problems import Problem, problem
 from themis.dike.audit import record
+from themis.dike.casework.routes import router as casework_router
 from themis.dike.directory import router as directory_router
 from themis.dike.identity.routes import router
 from themis.hermes.routes import router as hermes_router
@@ -79,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(router)
     app.include_router(directory_router)
     app.include_router(hermes_router)
+    app.include_router(casework_router)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["api", "127.0.0.1", "localhost"])
 
     @app.middleware("http")
@@ -128,6 +130,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "/v1/admin/sources": "source.create",
                 "/v1/admin/imports": "import.reject",
             }.get(route or "", action)
+        if route in {"/v1/cases", "/v1/cases/{case_id}"}:
+            action = {"GET": "case.read", "POST": "case.create", "PATCH": "case.update"}.get(
+                request.method
+            )
         if action:
             engine: Engine = app.state.engine
             try:

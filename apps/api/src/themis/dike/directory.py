@@ -48,6 +48,15 @@ def catalog_rows(db: Connection) -> list[RowMapping]:
     )
 
 
+def has_synthetic_company(db: Connection, company_id: UUID) -> bool:
+    return (
+        db.execute(
+            text("SELECT 1 FROM atlas.directory_companies WHERE id=:id"), {"id": company_id}
+        ).scalar_one_or_none()
+        is not None
+    )
+
+
 def company_record(row: RowMapping) -> Company:
     return Company.model_validate(
         {

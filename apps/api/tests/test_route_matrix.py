@@ -22,6 +22,10 @@ def test_dike_method_route_inventory_and_error_contract() -> None:
         ("POST", "/v1/admin/imports"): "role:data_admin+csrf",
         ("GET", "/v1/admin/imports/{import_id}"): "role:data_admin",
         ("GET", "/v1/admin/imports/{import_id}/errors"): "role:data_admin",
+        ("GET", "/v1/cases"): "role:worker+owner",
+        ("POST", "/v1/cases"): "role:worker+csrf",
+        ("GET", "/v1/cases/{case_id}"): "role:worker+owner",
+        ("PATCH", "/v1/cases/{case_id}"): "role:worker+owner+csrf",
     }
     schema = app.openapi()
     assert {
