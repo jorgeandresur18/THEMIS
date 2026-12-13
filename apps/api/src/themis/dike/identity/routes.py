@@ -14,6 +14,7 @@ from themis.dike.audit import list_events, record
 from themis.dike.identity import service
 from themis.dike.identity.security import catalog_email, token_digest
 from themis.dike.identity.service import LIFETIME, Session
+from themis.dike.lifecycle.confirmation import DeletionConfirmation, confirm
 
 router = APIRouter(responses={503: {"model": Problem}})
 
@@ -168,6 +169,47 @@ def me(request: Request) -> Response | Account:
             return problem(request, 401, "unauthenticated", "Sesión requerida")
         touch(db, session, now)
         return Account(**asdict(session.user))
+
+
+@router.delete(
+    "/v1/auth/me",
+    status_code=204,
+    responses={
+        401: {"model": Problem},
+        403: {"model": Problem},
+        415: {"model": Problem},
+        503: {"model": Problem},
+    },
+)
+def delete_me(_body: DeletionConfirmation, request: Request) -> Response:
+    engine: Engine = request.app.state.engine
+    with engine.begin() as db:
+        session = current(db, request, datetime.now(UTC))
+        if session is None:
+            record(db, request.state.request_id, "user.delete", "denied")
+            return problem(request, 401, "unauthenticated", "Sesión requerida")
+        failure = pre_session(request)
+        csrf = token_digest(request.headers.get("X-CSRF-Token"))
+        if failure is None and (csrf is None or not compare_digest(session.csrf_hash, csrf)):
+            failure = problem(request, 403, "csrf_failed", "Validación de solicitud fallida")
+        actor = session.user.id
+        if failure is not None:
+            record(db, request.state.request_id, "user.delete", "denied", actor=actor)
+            return failure
+        confirm(db, request, "user", actor)
+        record(
+            db,
+            request.state.request_id,
+            "user.delete",
+            "success",
+            actor=actor,
+            target_type="user",
+            target=actor,
+        )
+    response = Response(status_code=204)
+    response.delete_cookie(cookie(request, "session"), httponly=True)
+    response.delete_cookie(cookie(request, "csrf"))
+    return response
 
 
 @router.post(

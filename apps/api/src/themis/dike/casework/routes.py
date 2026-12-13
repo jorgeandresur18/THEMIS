@@ -14,6 +14,7 @@ from themis.dike.casework.repository import Cases
 from themis.dike.directory import has_synthetic_company
 from themis.dike.identity.routes import current, pre_session, touch
 from themis.dike.identity.security import token_digest
+from themis.dike.lifecycle.confirmation import DeletionConfirmation, confirm
 
 router = APIRouter(
     prefix="/v1/cases",
@@ -52,7 +53,7 @@ def authorize(db: Connection, request: Request, action: str) -> Cases | JSONResp
         audit(db, request, action, "denied", owner_id)
         return problem(request, 403, "forbidden", "Permiso insuficiente")
     request.state.case_worker = True
-    if request.method in {"POST", "PATCH"}:
+    if request.method in {"POST", "PATCH", "DELETE"}:
         failure = pre_session(request)
         csrf = token_digest(request.headers.get("x-csrf-token"))
         if failure is None and (csrf is None or not compare_digest(csrf, session.csrf_hash)):
@@ -146,3 +147,23 @@ def update_case(case_id: UUID, body: CaseFields, request: Request) -> Case | Res
         updated = repo.update(case.id, fields)
         audit(db, request, action, "success", repo.owner_id, case.id)
         return updated
+
+
+@router.delete(
+    "/{case_id}",
+    status_code=204,
+    responses={404: {"model": Problem}, 415: {"model": Problem}},
+)
+def delete_case(case_id: UUID, _body: DeletionConfirmation, request: Request) -> Response:
+    engine: Engine = request.app.state.engine
+    action = "case.delete"
+    with engine.begin() as db:
+        repo = authorize(db, request, action)
+        if isinstance(repo, Response):
+            return repo
+        if repo.get(case_id, lock=True) is None:
+            audit(db, request, action, "denied", repo.owner_id)
+            return problem(request, 404, "not_found", "Expediente no disponible")
+        confirm(db, request, "case", case_id)
+        audit(db, request, action, "success", repo.owner_id, case_id)
+    return Response(status_code=204)

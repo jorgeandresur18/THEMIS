@@ -4,6 +4,7 @@ x-api: &api
   build: ./apps/api
   image: themis-api:local
   networks: [backend]
+  volumes: [lifecycle-data:/var/lib/themis-lifecycle]
 
 services:
   db:
@@ -26,7 +27,7 @@ services:
 
   migrate:
     <<: *api
-    command: ["alembic", "upgrade", "head"]
+    command: ["python", "-m", "themis.dike.lifecycle.operator", "startup"]
     environment:
       THEMIS_MODE: ${THEMIS_MODE}
       DB_HOST: db
@@ -85,3 +86,4 @@ networks:
 
 volumes:
   db-data:
+  lifecycle-data:

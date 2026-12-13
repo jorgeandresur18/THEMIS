@@ -10,7 +10,8 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 COPY src ./src
 COPY tests ./tests
-RUN addgroup -S themis && adduser -S -G themis themis && chown -R themis:themis /app
+RUN addgroup -S themis && adduser -S -G themis themis && chown -R themis:themis /app \
+    && install -d -m 0700 -o themis -g themis /var/lib/themis-lifecycle
 USER themis
 ENV PATH="/app/.venv/bin:$PATH"
 CMD ["python", "-m", "themis.core.main"]

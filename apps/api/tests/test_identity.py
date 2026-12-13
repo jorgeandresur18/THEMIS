@@ -397,7 +397,11 @@ def test_method_route_authorization_and_audit(owner: Engine, client: TestClient)
     for method, path in (("GET", ACCOUNT), ("GET", AUDIT), ("POST", LOGOUT)):
         assert client.request(method, path, headers=ORIGIN).status_code == 401
     assert client.get(LOGIN).status_code == 405
-    assert client.delete(ACCOUNT).status_code == 405
+    assert client.delete(ACCOUNT).status_code == 422
+    assert (
+        client.request("DELETE", ACCOUNT, headers=ORIGIN, json={"confirm": "DELETE"}).status_code
+        == 401
+    )
     assert client.get(f"{ACCOUNT}/00000000-0000-0000-0000-000000000000").status_code == 404
     worker = invitation(owner, 906)
     credentials(client, worker)

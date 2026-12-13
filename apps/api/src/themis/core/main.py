@@ -1,8 +1,10 @@
 import json
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 from time import perf_counter
 from typing import Any, Literal
 from uuid import uuid4
@@ -20,11 +22,13 @@ from starlette.middleware.base import RequestResponseEndpoint
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from themis.core.config import Settings
+from themis.core.lifecycle_gate import LifecycleGate
 from themis.core.problems import Problem, problem
 from themis.dike.audit import record
 from themis.dike.casework.routes import router as casework_router
 from themis.dike.directory import router as directory_router
 from themis.dike.identity.routes import router
+from themis.dike.lifecycle.journal import Store, Unavailable
 from themis.hermes.routes import router as hermes_router
 
 logger = logging.getLogger(__name__)
@@ -77,11 +81,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         f"http://localhost:{config.web_port}",
     }
     app.state.cookie_prefix = f"themis_{config.mode}"
+    app.state.lifecycle_store = Store(
+        Path(os.environ.get("THEMIS_LIFECYCLE_DIR", "/var/lib/themis-lifecycle")), config.mode
+    )
     app.include_router(router)
     app.include_router(directory_router)
     app.include_router(hermes_router)
     app.include_router(casework_router)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["api", "127.0.0.1", "localhost"])
 
     @app.middleware("http")
     async def request_context(request: Request, call_next: RequestResponseEndpoint) -> Response:
@@ -116,6 +122,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def validation_error(request: Request, _exc: RequestValidationError) -> JSONResponse:
         return problem(request, 422, "validation_error", "Entrada no válida")
 
+    @app.exception_handler(Unavailable)
+    async def lifecycle_error(request: Request, _exc: Unavailable) -> JSONResponse:
+        return problem(request, 503, "lifecycle_unavailable", "Servicio no disponible")
+
     @app.exception_handler(SQLAlchemyError)
     def database_error(request: Request, _exc: SQLAlchemyError) -> JSONResponse:
         route = getattr(request.scope.get("route"), "path", None)
@@ -131,9 +141,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "/v1/admin/imports": "import.reject",
             }.get(route or "", action)
         if route in {"/v1/cases", "/v1/cases/{case_id}"}:
-            action = {"GET": "case.read", "POST": "case.create", "PATCH": "case.update"}.get(
-                request.method
-            )
+            action = {
+                "GET": "case.read",
+                "POST": "case.create",
+                "PATCH": "case.update",
+                "DELETE": "case.delete",
+            }.get(request.method)
+        if route == "/v1/auth/me" and request.method == "DELETE":
+            action = "user.delete"
         if action:
             engine: Engine = app.state.engine
             try:
@@ -156,6 +171,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return problem(request, 503, "database_unavailable", "Servicio no disponible")
         return JSONResponse(Health().model_dump(), headers={"Cache-Control": "no-store"})
 
+    app.add_middleware(LifecycleGate)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["api", "127.0.0.1", "localhost"])
     return app
 
 

@@ -22,6 +22,7 @@ try {
     Compose run --rm --no-deps migrate alembic downgrade 0001_atlas
     Compose run --rm --no-deps migrate alembic upgrade head
     Compose run --rm --no-deps migrate alembic current
+    Compose run --rm --no-deps migrate python -m themis.dike.lifecycle.operator initialize
     $env:DIKE_TEST_APP_PASSWORD = $password
     Compose run --rm --no-deps -e DIKE_TEST_APP_PASSWORD migrate pytest -q
     if ($Http) {

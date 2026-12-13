@@ -131,17 +131,25 @@ def test_casework_method_and_owner_matrix(
         second = client.get(f"{CASES}?page_size=1&page=2").json()
         assert first["total"] == second["total"] == 2
         assert first["items"][0]["id"] != second["items"][0]["id"] == case_id
-        assert client.delete(path, headers=csrf(client)).status_code == 405
+        assert client.request("DELETE", path, headers=csrf(client), json={}).status_code == 422
 
-        requests = (("GET", CASES), ("POST", CASES), ("GET", path), ("PATCH", path))
+        requests = (
+            ("GET", CASES),
+            ("POST", CASES),
+            ("GET", path),
+            ("PATCH", path),
+            ("DELETE", path),
+        )
         with TestClient(create_app(settings), base_url="http://localhost") as other:
             for method, route in requests:
-                response = other.request(method, route, json={} if method != "GET" else None)
+                body = {"confirm": "DELETE"} if method == "DELETE" else {}
+                response = other.request(method, route, json=body if method != "GET" else None)
                 assert response.status_code == 401
             worker(owner, other, n + 1, "auditor")
             for method, route in requests:
+                body = {"confirm": "DELETE"} if method == "DELETE" else {}
                 response = other.request(
-                    method, route, headers=csrf(other), json={} if method != "GET" else None
+                    method, route, headers=csrf(other), json=body if method != "GET" else None
                 )
                 assert response.status_code == 403
         with TestClient(create_app(settings), base_url="http://localhost") as other:

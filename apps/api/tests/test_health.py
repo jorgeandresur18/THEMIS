@@ -1,4 +1,5 @@
 import json
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -20,7 +21,14 @@ def settings() -> Settings:
     )
 
 
-def test_health(settings: Settings) -> None:
+@pytest.fixture
+def health_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("themis.core.lifecycle_gate.verify", MagicMock())
+    monkeypatch.setattr("themis.dike.lifecycle.journal.Store.lock", lambda *a, **kw: nullcontext())
+    monkeypatch.setattr("themis.dike.lifecycle.journal.Store.read", MagicMock())
+
+
+def test_health(settings: Settings, health_only: None) -> None:
     scenario = json.loads(FIXTURE.read_text(encoding="utf-8"))
     assert scenario["identity"] == "SYN0000000001"
     assert "SINTÉTICA" in scenario["name"]
@@ -34,7 +42,7 @@ def test_health(settings: Settings) -> None:
         app.state.engine.connect.assert_called_once()
 
 
-def test_database_failure_does_not_leak_details(settings: Settings) -> None:
+def test_database_failure_does_not_leak_details(settings: Settings, health_only: None) -> None:
     app = create_app(settings)
     with TestClient(app, base_url="http://localhost") as client:
         engine: Any = MagicMock()

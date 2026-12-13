@@ -12,6 +12,7 @@ def test_dike_method_route_inventory_and_error_contract() -> None:
         ("POST", "/v1/auth/invitations/accept"): "origin+invitation",
         ("POST", "/v1/auth/login"): "origin+credentials",
         ("GET", "/v1/auth/me"): "authenticated:self",
+        ("DELETE", "/v1/auth/me"): "authenticated:self+csrf+confirmation",
         ("POST", "/v1/auth/logout"): "authenticated:self+csrf",
         ("GET", "/v1/admin/audit-events"): "role:auditor",
         ("GET", "/v1/companies"): "public",
@@ -26,6 +27,7 @@ def test_dike_method_route_inventory_and_error_contract() -> None:
         ("POST", "/v1/cases"): "role:worker+csrf",
         ("GET", "/v1/cases/{case_id}"): "role:worker+owner",
         ("PATCH", "/v1/cases/{case_id}"): "role:worker+owner+csrf",
+        ("DELETE", "/v1/cases/{case_id}"): "role:worker+owner+csrf+confirmation",
     }
     schema = app.openapi()
     assert {

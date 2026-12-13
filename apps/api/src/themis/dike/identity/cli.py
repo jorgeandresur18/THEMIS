@@ -2,7 +2,9 @@
 
 import argparse
 import json
+import os
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from secrets import token_urlsafe
 from typing import Literal
 from uuid import uuid4
@@ -14,6 +16,8 @@ from themis.core.config import Settings
 from themis.dike.audit import record
 from themis.dike.identity.security import PASSWORDS, ROLES, catalog_email, token_digest
 from themis.dike.identity.service import lock_account
+from themis.dike.lifecycle.database import checkpoint, exact
+from themis.dike.lifecycle.journal import Store, Unavailable
 
 
 class OperatorError(Exception):
@@ -137,16 +141,23 @@ def main() -> None:
         if action != "reissue":
             command.add_argument("--role", choices=ROLES, required=True)
     args = parser.parse_args()
-    engine = create_engine(Settings.load("themis_migrator").database_url, hide_parameters=True)
+    settings = Settings.load("themis_migrator")
+    engine = create_engine(settings.database_url, hide_parameters=True)
+    store = Store(
+        Path(os.environ.get("THEMIS_LIFECYCLE_DIR", "/var/lib/themis-lifecycle")), settings.mode
+    )
     try:
-        with engine.begin() as db:
+        with store.lock(exclusive=False), engine.begin() as db:
+            journal = store.read()
+            if journal.phase != "open" or checkpoint(db) != exact(journal):
+                raise Unavailable
             if args.command == "invite":
                 result = issue(db, args.role, args.number)
             else:
                 result = administer(db, args.command, args.email, getattr(args, "role", None))
     except OperatorError as error:
         parser.exit(1, f"{error}\n")
-    except SQLAlchemyError:
+    except (SQLAlchemyError, Unavailable):
         parser.exit(1, "Operación de base de datos no disponible\n")
     finally:
         engine.dispose()
