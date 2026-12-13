@@ -7,6 +7,14 @@ const allowed = new Set([
   "GET admin/sources", "POST admin/sources", "GET admin/imports", "POST admin/imports",
   "GET cases", "POST cases",
 ]);
+const uuid = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+const financeRoutes: [RegExp, string[]][] = [
+  [new RegExp(`^cases/${uuid}/(?:payments|obligations)$`, "i"), ["GET", "POST"]],
+  [new RegExp(`^cases/${uuid}/obligations/${uuid}$`, "i"), ["PATCH", "DELETE"]],
+  [new RegExp(`^cases/${uuid}/payments/${uuid}$`, "i"), ["PATCH"]],
+  [new RegExp(`^cases/${uuid}/payments/${uuid}/void$`, "i"), ["POST"]],
+  [new RegExp(`^cases/${uuid}/payments/${uuid}/allocations$`, "i"), ["PUT"]],
+];
 
 function problem(status: number, title: string) {
   const id = randomUUID();
@@ -26,7 +34,10 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
     /^admin\/imports\/[0-9a-f-]{36}(?:\/errors)?$/i.test(path);
   const caseDetail = ["GET", "PATCH", "DELETE"].includes(request.method) &&
     /^cases\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(path);
-  if (!directory && !importDetail && !caseDetail && !allowed.has(`${request.method} ${path}`)) {
+  const finance = financeRoutes.some(([pattern, methods]) =>
+    methods.includes(request.method) && pattern.test(path)
+  );
+  if (!directory && !importDetail && !caseDetail && !finance && !allowed.has(`${request.method} ${path}`)) {
     return problem(404, "Ruta no disponible");
   }
   const upload = request.method === "POST" && path === "admin/imports";
@@ -41,7 +52,7 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
     let body: Uint8Array<ArrayBuffer> | undefined;
     if (request.body) {
       const reader = request.body.getReader();
-      const limit = upload ? 20 * 1024 * 1024 + 16 * 1024 : 4096;
+      const limit = upload ? 20 * 1024 * 1024 + 16 * 1024 : finance ? 16 * 1024 : 4096;
       const chunks: Uint8Array[] = [];
       let length = 0;
       try {
@@ -88,4 +99,5 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
 export const GET = proxy;
 export const POST = proxy;
 export const PATCH = proxy;
+export const PUT = proxy;
 export const DELETE = proxy;

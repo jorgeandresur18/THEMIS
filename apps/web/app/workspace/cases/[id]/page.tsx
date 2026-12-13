@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { DeleteControl } from "../../delete-control";
 import { companies, privateCases } from "../data";
 import { CaseForm } from "../form";
+import { FinancePanel } from "../finance";
 import { modalities, statuses, type Case } from "../model";
+import type { components } from "../../../../lib/api-types";
 import styles from "../cases.module.css";
 
 export default async function CaseDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -12,7 +14,13 @@ export default async function CaseDetail({ params }: { params: Promise<{ id: str
   const { response, csrfCookie } = await privateCases(`/${id}`);
   if (response?.status === 404) notFound();
   const record: Case | null = response?.ok ? await response.json() : null;
-  const directory = record ? await companies() : null;
+  const [directory, obligations, payments] = record ? await Promise.all([
+    companies(),
+    privateCases(`/${id}/obligations`).then(async ({ response }) =>
+      response?.ok ? await response.json() as components["schemas"]["Obligations"] : null),
+    privateCases(`/${id}/payments`).then(async ({ response }) =>
+      response?.ok ? await response.json() as components["schemas"]["Payments"] : null),
+  ]) : [null, null, null];
   const company = directory?.find((item) => item.id === record?.company_id);
   return (
     <main className={styles.main}>
@@ -32,6 +40,10 @@ export default async function CaseDetail({ params }: { params: Promise<{ id: str
           <dt>Actualización (UTC)</dt><dd><time dateTime={record.updated_at}>{record.updated_at}</time></dd>
         </dl>
         <CaseForm key={record.updated_at} current={record} companies={directory} csrfCookie={csrfCookie} />
+        {obligations?.options && payments
+          ? <FinancePanel caseId={record.id} csrfCookie={csrfCookie} obligations={obligations.items}
+            payments={payments.items} options={obligations.options} />
+          : <p role="alert">No se pudieron cargar los registros de obligaciones y pagos.</p>}
         <DeleteControl caseId={record.id} csrfCookie={csrfCookie} />
       </> : <p role="alert">No se pudo cargar el expediente. Intenta abrirlo desde el listado.</p>}
     </main>
