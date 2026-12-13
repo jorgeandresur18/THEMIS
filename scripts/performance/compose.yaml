@@ -1,0 +1,3 @@
+services:
+  db:
+    command: ["postgres", "-c", "themis.performance_run=${THEMIS_PERFORMANCE_RUN:?Missing disposable run identifier}"]
