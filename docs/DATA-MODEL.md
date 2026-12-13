@@ -93,7 +93,7 @@ El primer rol se asigna en la transacción de consumo. `granted_by` admite un ac
 
 ### 4.2 `directory`
 
-**Implementación DIK-03:** `atlas.directory_companies` usa un catálogo de 36 posiciones; `0003_synthetic_directory` define su revisión. PostgreSQL permite solo números 1–36, deriva UUID, `SYN`, denominación exacta, forma normalizada, sector, provincia y estado, y rechaza valores externos y duplicados. La API tiene `SELECT` únicamente. El contrato añade código, versión y fecha de referencia para todo el conjunto. Las tablas de fuentes/importaciones descritas a continuación todavía no existen.
+**Implementación local:** `atlas.directory_companies` conserva las 36 sociedades de `0003_synthetic_directory` y sus columnas generadas. En `0004_hermes_imports`, `atlas.hermes_sources` registra el código autorizado; `atlas.hermes_manifest_versions` fija orden, fecha y SHA-256 de cada revisión; `atlas.hermes_imports` conserva intentos terminales y la huella hexadecimal del CSV; `atlas.hermes_row_errors` conserva solo fila, campo y código. `atlas.directory_publications` relaciona cada posición confirmada con su importación. La vista `atlas.directory_current` muestra su procedencia vigente y conserva la referencia de DIK-03 para posiciones sin importación. Nombre, licencia sintética y generador se derivan del código cerrado. La API tiene lectura de las sociedades; la escritura de procedencia requiere la función restringida `atlas.hermes_publish`, sin permisos directos de escritura sobre la tabla publicada.
 
 **data_sources**
 | Columna | Tipo | Nulo | Notas |

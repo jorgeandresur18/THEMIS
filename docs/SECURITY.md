@@ -77,6 +77,8 @@
 - `auth.login`, `auth.logout`, `auth.credential_reissue`, `auth.invitation_accept`
 - `user.role_grant`, `user.role_revoke`, `user.delete`
 - `source.create`, `source.license_change`, `import.dry_run`, `import.commit`, `import.reject`
+
+HER-01/HER-02 comprueban `data_admin` en el servidor, y origen y CSRF para mutaciones. La ruta multipart limita el cuerpo y no persiste el archivo ni su nombre. La publicación es transaccional mediante `atlas.hermes_publish`: verifica identidad de la transacción, rol activo, revisión y pertenencia de las posiciones al catálogo; el rol de conexión no recibe escritura directa sobre las sociedades ni sus publicaciones. El límite de confianza es la API local y su rol de conexión, que establece el contexto de sesión; el parámetro de sesión por sí solo no constituye aislamiento frente a una conexión SQL comprometida.
 - `rule.sync`, `rule.review`, `rule.activate`, `rule.retire`
 - `case.delete`, `case.purge`, `account.purge`
 - `audit.read`

@@ -63,7 +63,7 @@ La creación de invitaciones **no tiene endpoint**: usar `python -m themis.dike.
 | GET | `/v1/companies` | Público local | Sin término, lista el catálogo paginado; para buscar, usar `tax_id` (`SYN` exacto) o `q` (3–100 caracteres tras normalizar, subcadena literal), nunca ambos. Filtros combinables: `sector_code` (`manufacturing`, `commerce`, `services`), `province` (`Azuay`, `Guayas`, `Pichincha`), `tax_status` (`active`, `inactive`, `unknown` para nulo). `page`, `page_size`; orden por nombre normalizado e ID. |
 | GET | `/v1/companies/{company_id}` | Público local | Ficha por UUID; `404` si no existe, `422` en FastAPI para UUID mal formado. |
 
-DIK-03 devuelve procedencia `SYN-DIRECTORY` / `1.0.0`, con fecha de referencia ficticia `2026-12-13`. No se importó un archivo, por lo que no se devuelve `imported_at`. Un estado nulo se presenta como «Desconocido». Lista sin coincidencias: `200 {items: [], total: 0, page, page_size}`. Si la página excede el rango, `items` queda vacío y `total` conserva el número de coincidencias. No se admite RUC en 0.1.
+Antes de su primera publicación, cada sociedad muestra la procedencia base `SYN-DIRECTORY` / `1.0.0`, con fecha ficticia `2026-12-13`. Una importación confirmada actualiza la versión y la fecha de referencia de las filas válidas. La fecha del intento se consulta en el historial administrativo. Un estado nulo se presenta como «Desconocido». Lista sin coincidencias: `200 {items: [], total: 0, page, page_size}`. Si la página excede el rango, `items` queda vacío y `total` conserva el número de coincidencias. No se admite RUC en 0.1.
 
 **Respuesta de ficha**
 ```json
@@ -85,13 +85,15 @@ La paginación limita cada respuesta; no hay exportación masiva.
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
 | GET | `/v1/admin/sources` | role:data_admin | Lista de fuentes |
-| POST | `/v1/admin/sources` | role:data_admin | `{code}` del manifiesto local. Los metadatos se derivan en servidor; no se acepta una licencia ni un nombre suministrado por el cliente. |
-| POST | `/v1/admin/imports` | role:data_admin | `multipart/form-data`: `file` (CSV ≤ 20 MB), `source_id`, `source_version`, `dry_run` (bool). Respuesta `201 {import}` |
+| POST | `/v1/admin/sources` | role:data_admin + origen + CSRF | `{code}` del manifiesto local. `200` con la fuente, también si ya existe. El servidor fija nombre, estado, procedencia y versiones con sus huellas SHA-256. |
+| POST | `/v1/admin/imports` | role:data_admin + origen + CSRF | `multipart/form-data`: `file` (CSV ≤ 20 MiB), `source_id`, `source_version`, `dry_run` (`true` o `false`). `201 {import}`; `200 {import}` si la confirmación repite versión y hash ya aceptados. |
 | GET | `/v1/admin/imports` | role:data_admin | Paginado |
 | GET | `/v1/admin/imports/{import_id}` | role:data_admin | Resumen: estado y conteos |
 | GET | `/v1/admin/imports/{import_id}/errors` | role:data_admin | `{items: [{row_number, field, error_code}]}`, sin valores |
 
 **CSV UTF-8, esquema cerrado:** `tax_id_kind, tax_id, legal_name, taxpayer_type, tax_status, sector_code, province, source_updated_at`. Cabecera inválida, columnas extra, formato ilegible o exceso de tamaño rechazan el archivo; no se registran valores rechazados. Si la estructura es válida, se validan filas contra el manifiesto y se rechazan todas las ocurrencias de IDs repetidos dentro del CSV. La simulación registra conteos y errores sin modificar empresas. La confirmación revalida, escribe filas válidas y metadatos atómicamente y aplica la versión/idempotencia de DATA-MODEL §4.2; una importación sin filas válidas no se confirma. Una fuente indisponible deja vigente la última importación con aviso.
+
+El catálogo local limita cada CSV a 1.000 registros. El nombre y la provincia deben coincidir tras recortar y aplicar NFC; los códigos se normalizan por caja. El número de fila identifica el registro CSV lógico (cabecera = 1, archivo completo = 0). Si una solicitud se rechaza con un intento registrado (`409` o `422`), `Location` identifica el resumen y permite consultar `/errors`. Tamaño excesivo: `413`; medio no admitido: `415`; manifiesto cuya huella no coincide: `503`. En la web, `/workspace/imports` muestra fuentes, previsualización, confirmación y resultados. Para consumidores API, `dry_run=false` es la confirmación explícita.
 
 ## 6. Expedientes (RF-05 a RF-09, RF-12)
 

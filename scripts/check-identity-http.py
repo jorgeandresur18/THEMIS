@@ -17,7 +17,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def issue(mode: str, project: str) -> dict[str, str]:
+def issue(mode: str, project: str, role: str = "worker", number: str = "999") -> dict[str, str]:
     result = subprocess.run(
         [
             "docker",
@@ -35,7 +35,9 @@ def issue(mode: str, project: str) -> dict[str, str]:
             "themis.dike.identity.cli",
             "invite",
             "--number",
-            "999",
+            number,
+            "--role",
+            role,
         ],
         cwd=ROOT,
         capture_output=True,
@@ -60,12 +62,14 @@ def main() -> None:
         base: str,
         route: str,
         method: str = "GET",
-        payload: dict[str, str] | None = None,
+        payload: dict[str, str] | bytes | None = None,
         extra: dict[str, str] | None = None,
     ) -> tuple[int, str, Any]:
         headers = {"Origin": base, **(extra or {})}
         body = None
-        if payload is not None:
+        if isinstance(payload, bytes):
+            body = payload
+        elif payload is not None:
             headers["Content-Type"] = "application/json"
             body = json.dumps(payload).encode()
         req = Request(base + route, data=body, method=method, headers=headers)
@@ -136,8 +140,58 @@ def main() -> None:
         csrf = next(cookie.value for cookie in jar if cookie.name == f"themis_{mode}_csrf")
         assert request(base, "/api/v1/auth/logout", "POST", extra={"X-CSRF-Token": csrf})[0] == 204
         assert request(base, "/api/v1/auth/me")[0] == 401
+
+    base = bases["demo"]
+    admin = issue("demo", args.demo_project, "data_admin", "998")
+    status, _, _ = request(
+        base, "/api/v1/auth/invitations/accept", "POST", {"token": admin["token"]}
+    )
+    assert status == 201
+    login = {"email": admin["email"], "password": admin["password"]}
+    assert request(base, "/api/v1/auth/login", "POST", login)[0] == 204
+    assert request(base, "/api/v1/admin/sources")[:2] == (200, "[]")
+    status, html, _ = request(base, "/workspace/imports")
+    assert status == 200 and "Fuentes e importaciones sintéticas" in html
+    csrf = next(cookie.value for cookie in jar if cookie.name == "themis_demo_csrf")
+    headers = {"X-CSRF-Token": csrf}
+    status, payload, _ = request(
+        base, "/api/v1/admin/sources", "POST", {"code": "SYN-DIRECTORY"}, headers
+    )
+    assert status == 200
+    source = json.loads(payload)
+    headers["Content-Type"] = "multipart/form-data; boundary=synthetic"
+    csv = (
+        "tax_id_kind,tax_id,legal_name,taxpayer_type,tax_status,"
+        "sector_code,province,source_updated_at\n"
+        "synthetic,SYN0000000001,EMPRESA SINTÉTICA 0000000001 S.A.,"
+        "company,active,manufacturing,Azuay,2026-12-14\n"
+    )
+    for dry_run, expected in (("true", "previewed"), ("false", "committed")):
+        parts = [
+            f'--synthetic\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+            for name, value in (
+                ("source_id", source["id"]),
+                ("source_version", "1.0.1"),
+                ("dry_run", dry_run),
+            )
+        ]
+        parts.append(
+            '--synthetic\r\nContent-Disposition: form-data; name="file"; '
+            f'filename="synthetic.csv"\r\nContent-Type: text/csv\r\n\r\n{csv}\r\n'
+        )
+        form = ("".join(parts) + "--synthetic--\r\n").encode()
+        status, payload, _ = request(base, "/api/v1/admin/imports", "POST", form, headers)
+        assert status == 201
+        batch = json.loads(payload)["import"]
+        assert batch["status"] == expected
+        assert request(base, f"/api/v1/admin/imports/{batch['id']}/errors")[0] == 200
+        for mode, origin in bases.items():
+            status, payload, _ = request(origin, "/api/v1/companies?tax_id=SYN0000000001")
+            version = "1.0.1" if mode == "demo" and expected == "committed" else "1.0.0"
+            assert status == 200
+            assert json.loads(payload)["items"][0]["provenance"]["source_version"] == version
     print("Identidad HTTP/SSR verificada; cookies, sesiones y cierre aislados entre dev/demo.")
-    print("Directorio público HTTP/SSR y procedencia idénticos en ambos catálogos locales.")
+    print("Directorio HTTP/SSR y confirmación HERMES verificados; aislamiento entre perfiles.")
 
 
 if __name__ == "__main__":

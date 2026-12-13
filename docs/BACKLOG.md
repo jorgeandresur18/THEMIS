@@ -73,7 +73,7 @@
 | DIK-12 | Registro independiente, purga y restauración con revocación | P1 | RF-12, RNF-09/14 | PA-13 |
 | DIK-13 | Contexto transaccional y permisos mínimos con repositorios de propietario; preparar políticas y probar ambos modos; activación antes de datos reales | P1 | RNF-01, RNF-13 | PA-02, PA-15 |
 
-**DIK-03 (PROMPT 007): verificado para el catálogo local.** Migración reversible y 19 pruebas Pytest en PostgreSQL. `check-local.py` pasó en los perfiles habituales; se verificaron también filtro, ausencia de coincidencias y ficha SSR en ambos perfiles. RF-03/RF-04 se ejercitan con el catálogo fijo, sin alta de fuentes ni importación. Para completar PA-01 faltan HER-01/HER-02; para acreditar RNF-04 faltan HER-03 y HEP-03. `pg_trgm` sigue como candidato para esos ensayos; el catálogo fijo no necesita elevar permisos para instalar la extensión.
+**DIK-03 (PROMPT 007): verificado para el catálogo local.** Migración reversible y 19 pruebas Pytest en PostgreSQL. `check-local.py` pasó en los perfiles habituales; se verificaron también filtro, ausencia de coincidencias y ficha SSR en ambos perfiles. La importación se integra en PROMPT 008. Para acreditar RNF-04 faltan HER-03 y HEP-03. `pg_trgm` sigue como candidato para esos ensayos.
 
 **Evidencia DIK-01 (PROMPT 006):** identidad sintética y alta por invitación, sesión y revocación, rol de auditor, bitácora y acceso web implementados. `scripts/test-dike.ps1 -Http`: 16 pruebas aprobadas con PostgreSQL, ciclo `upgrade → downgrade a 0001_atlas → upgrade` y flujo HTTP/SSR aislado entre desarrollo y demo. La matriz cubre los métodos y rutas de DIK-01; DIK-02 y las pruebas sobre expedientes quedan para el alcance posterior. La baja de cuenta y la recuperación siguen diferidas a DIK-12.
 
@@ -84,6 +84,8 @@
 | HER-01 | Registro de fuentes y estado de licencia | P1 | RF-02 | PA-01 |
 | HER-02 | Importación CSV: validación, normalización, simulación, confirmación idempotente, errores sin valores | P1 | RF-02, RNF-11 | PA-01 |
 | HER-03 | Generador del directorio sintético de 100 000 filas para RNF-04 | P1 | RNF-04 | PA-08 |
+
+**HER-01/HER-02 (PROMPT 008):** registro cerrado de `SYN-DIRECTORY`, huellas de dos revisiones, previsualización, confirmación idempotente, errores sin valores, procedencia por fila y auditoría. La referencia histórica de DIK-03 sigue disponible si no hay publicación para una sociedad. `scripts/test-dike.ps1 -Http`: 21 pruebas con PostgreSQL, ciclo reversible de Alembic y confirmación por el proxy en demo sin cambios de procedencia en desarrollo. HER-03 y HEP-03 siguen pendientes de autorización.
 
 ## Fase 04: APOLLO
 

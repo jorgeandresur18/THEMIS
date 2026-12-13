@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 const allowed = new Set([
   "POST auth/invitations/accept", "POST auth/login", "POST auth/logout",
   "GET auth/me", "GET admin/audit-events",
+  "GET admin/sources", "POST admin/sources", "GET admin/imports", "POST admin/imports",
 ]);
 
 function problem(status: number, title: string) {
@@ -19,7 +20,12 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
   const path = (await context.params).segments.join("/");
   const directory = request.method === "GET" &&
     (path === "companies" || /^companies\/[0-9a-f-]{36}$/i.test(path));
-  if (!directory && !allowed.has(`${request.method} ${path}`)) return problem(404, "Ruta no disponible");
+  const importDetail = request.method === "GET" &&
+    /^admin\/imports\/[0-9a-f-]{36}(?:\/errors)?$/i.test(path);
+  if (!directory && !importDetail && !allowed.has(`${request.method} ${path}`)) {
+    return problem(404, "Ruta no disponible");
+  }
+  const upload = request.method === "POST" && path === "admin/imports";
 
   const headers = new Headers();
   for (const name of ["content-type", "cookie", "origin", "x-csrf-token"]) {
@@ -31,34 +37,43 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
     let body: Uint8Array<ArrayBuffer> | undefined;
     if (request.body) {
       const reader = request.body.getReader();
-      const bytes = new Uint8Array(4096);
+      const limit = upload ? 20 * 1024 * 1024 + 16 * 1024 : 4096;
+      const chunks: Uint8Array[] = [];
       let length = 0;
       try {
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
-          if (length + value.length > bytes.length) {
+          if (length + value.length > limit) {
             void reader.cancel();
             return problem(413, "Solicitud demasiado grande");
           }
-          bytes.set(value, length);
+          chunks.push(value);
           length += value.length;
         }
       } finally {
         reader.releaseLock();
       }
-      body = bytes.subarray(0, length);
+      body = new Uint8Array(length);
+      let offset = 0;
+      for (const chunk of chunks) {
+        body.set(chunk, offset);
+        offset += chunk.length;
+      }
     }
-    const search = path === "admin/audit-events" || path === "companies" ? new URL(request.url).search : "";
+    const search = ["admin/audit-events", "admin/imports", "companies"].includes(path)
+      ? new URL(request.url).search : "";
     const api = await fetch(`http://api:8000/v1/${path}${search}`, {
       method: request.method, headers, body, cache: "no-store", redirect: "error",
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(upload ? 30000 : 8000),
     });
     const outgoing = new Headers({ "Cache-Control": "no-store" });
     for (const name of ["content-type", "x-request-id", "retry-after"]) {
       const value = api.headers.get(name);
       if (value !== null) outgoing.set(name, value);
     }
+    const location = api.headers.get("location");
+    if (location?.startsWith("/v1/admin/imports/")) outgoing.set("Location", `/api${location}`);
     for (const cookie of api.headers.getSetCookie()) outgoing.append("Set-Cookie", cookie);
     return new Response(api.body, { status: api.status, headers: outgoing });
   } catch {

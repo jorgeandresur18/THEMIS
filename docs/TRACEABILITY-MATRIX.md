@@ -98,7 +98,8 @@ Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito ac
 
 ## 5. Cobertura
 
-- **DIK-03:** RF-03/04 bajo catálogo cerrado: API y fichas SSR ejercitadas por la suite PostgreSQL y `scripts/check-identity-http.py`; RB-14 se aplica con la migración `0003_synthetic_directory` y permisos de lectura. PA-01 queda parcial mientras falten importación y sus pruebas de HERMES. RNF-04 y el tramo de carga de PA-08 quedan pendientes de HER-03/HEP-03. No se declara RF-02 ni RNF-11 satisfechos.
+- **DIK-03:** RF-03/04 bajo catálogo cerrado: API y fichas SSR ejercitadas por la suite PostgreSQL y `scripts/check-identity-http.py`; RB-14 se aplica con `0003_synthetic_directory` y permisos de lectura. RNF-04 y el tramo de carga de PA-08 quedan pendientes de HER-03/HEP-03.
+- **HER-01/HER-02:** RF-02, RF-13 y RB-14 para registro cerrado, CSV normalizado, resultado idempotente y auditoría; PA-01 cubierto para `SYN-DIRECTORY` mediante pruebas de API/PostgreSQL y HTTP/SSR. RNF-11 se comprueba alterando la huella del manifiesto en una base desechable: el servidor avisa del fallo y la ficha conserva la última versión y fecha autorizadas.
 
 - **DIK-01:** RF-01, y alcance de identidad/auditoría de RF-13 y RNF-01–03: `apps/api/tests/test_identity.py`, `test_route_matrix.py`, `scripts/test-dike.ps1` y `scripts/check-identity-http.py`. Los controles de propiedad de expedientes, RLS, retención y restauración requieren sus módulos y pruebas posteriores.
 - RF obligatorios (M) de 0.1: **18 de 18** con componente, prueba y PA (RF-01…14, 17, 23, 24, 28).

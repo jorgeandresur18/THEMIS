@@ -23,6 +23,7 @@ export default async function Workspace() {
       <h1>Mi sesión</h1>
       <p>{account.email}</p>
       <p>Roles: {account.roles.join(", ") || "sin roles asignados"}</p>
+      {account.roles.includes("data_admin") && <p><Link href="/workspace/imports">Fuentes e importaciones</Link></p>}
       <p>Entorno experimental de un proyecto independiente. Solo datos sintéticos.</p>
       <SignOut csrfCookie={`${prefix}_csrf`} />
     </main>
