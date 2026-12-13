@@ -53,7 +53,7 @@ def authorize(db: Connection, request: Request, action: str) -> Cases | JSONResp
         audit(db, request, action, "denied", owner_id)
         return problem(request, 403, "forbidden", "Permiso insuficiente")
     request.state.case_worker = True
-    if request.method in {"POST", "PATCH", "DELETE"}:
+    if request.method in {"POST", "PATCH", "PUT", "DELETE"}:
         failure = pre_session(request)
         csrf = token_digest(request.headers.get("x-csrf-token"))
         if failure is None and (csrf is None or not compare_digest(csrf, session.csrf_hash)):

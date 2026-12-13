@@ -28,6 +28,15 @@ def test_dike_method_route_inventory_and_error_contract() -> None:
         ("GET", "/v1/cases/{case_id}"): "role:worker+owner",
         ("PATCH", "/v1/cases/{case_id}"): "role:worker+owner+csrf",
         ("DELETE", "/v1/cases/{case_id}"): "role:worker+owner+csrf+confirmation",
+        ("GET", "/v1/cases/{case_id}/obligations"): "role:worker+owner",
+        ("POST", "/v1/cases/{case_id}/obligations"): "role:worker+owner+csrf",
+        ("PATCH", "/v1/cases/{case_id}/obligations/{obligation_id}"): "role:worker+owner+csrf",
+        ("DELETE", "/v1/cases/{case_id}/obligations/{obligation_id}"): "role:worker+owner+csrf",
+        ("GET", "/v1/cases/{case_id}/payments"): "role:worker+owner",
+        ("POST", "/v1/cases/{case_id}/payments"): "role:worker+owner+csrf",
+        ("PATCH", "/v1/cases/{case_id}/payments/{payment_id}"): "role:worker+owner+csrf",
+        ("POST", "/v1/cases/{case_id}/payments/{payment_id}/void"): "role:worker+owner+csrf",
+        ("PUT", "/v1/cases/{case_id}/payments/{payment_id}/allocations"): "role:worker+owner+csrf",
     }
     schema = app.openapi()
     assert {
