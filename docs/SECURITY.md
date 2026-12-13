@@ -82,7 +82,7 @@ En expedientes la sesión fija `app.user_id` con alcance de transacción; el rep
 
 HER-01/HER-02 comprueban `data_admin` en el servidor, y origen y CSRF para mutaciones. La ruta multipart limita el cuerpo y no persiste el archivo ni su nombre. La publicación es transaccional mediante `atlas.hermes_publish`: verifica identidad de la transacción, rol activo, revisión y pertenencia de las posiciones al catálogo; el rol de conexión no recibe escritura directa sobre las sociedades ni sus publicaciones. El límite de confianza es la API local y su rol de conexión, que establece el contexto de sesión; el parámetro de sesión por sí solo no constituye aislamiento frente a una conexión SQL comprometida.
 - `rule.sync`, `rule.review`, `rule.activate`, `rule.retire`
-- `case.create`, `case.read`, `case.update`; `case.delete`, `case.purge`, `account.purge` siguen reservadas.
+- `case.create`, `case.read`, `case.update`, `case.delete`, `case.purge`, `account.purge`.
 - `audit.read`
 - `backup.restore`, `tombstones.reapply`
 
@@ -108,6 +108,8 @@ El campo `metadata` admite solo claves de una lista blanca por acción. Cada ope
 | Purga | Dentro de 30 días (provisional) | Borrar dependientes, resultados, instantáneas e informes. El registro independiente no contiene el contenido eliminado. |
 | Respaldos | Hasta 30 días desde creación (provisional) | Última copia que contenga un dato eliminado caduca como máximo 60 días desde la eliminación. No incluye informes ya descargados. |
 | Restauración | Antes de reabrir | Restaurar en aislamiento, verificar el registro, reaplicar eliminaciones e invalidar todas las sesiones e invitaciones recuperadas. No abrir si el registro es incompleto. |
+
+El [procedimiento DIK-12](DATA-LIFECYCLE.md) usa un volumen independiente y un punto de control de PostgreSQL. El rol web solo puede confirmar su baja o la de un expediente propio mediante una función restringida. El operador local ejecuta la purga, coteja el respaldo y mantiene el perfil cerrado durante la restauración.
 | Fuera de control | — | Informes HTML ya descargados por el usuario; se informa en el aviso |
 
 En 0.1 los respaldos son locales y solo contienen datos sintéticos. La política requiere validación jurídica (retenciones obligatorias) antes de la Puerta B.

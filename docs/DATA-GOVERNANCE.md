@@ -67,6 +67,8 @@ Un cambio a `permitted` exige `terms_reference`, la verificación documentada, e
 | Expediente eliminado y dependientes (incluidas instantáneas) | Purga a 30 días |
 | Cuenta eliminada | Purga a 30 días junto con sus expedientes |
 | Respaldos | Hasta 30 días desde su creación; límite derivado de 60 días desde la eliminación para la última copia que aún contenga el objeto. Restauración aislada con registro independiente y revocación de todas las sesiones e invitaciones restauradas (ADR-0020). |
+
+La implementación local de DIK-12 y las condiciones de reapertura se describen en [DATA-LIFECYCLE.md](DATA-LIFECYCLE.md). La purga y la expiración de copias son operaciones distintas; no se expiran las marcas sin inventario de copias verificado.
 | Sesiones / intentos de login | 7 días / 24 h |
 | Auditoría | Por definir con asesoría jurídica; sin contenido sensible |
 | Directorio sintético | Indefinida |

@@ -1,0 +1,48 @@
+# Eliminación y recuperación local — DIK-12
+
+Alcance: cuentas y expedientes sintéticos de DIKE. La política es provisional (ADR-0020); no constituye una política jurídica ni una validación operativa de la Puerta B.
+
+## Registro y confirmación
+
+Compose crea `lifecycle-data` por proyecto. Solo la API y el operador local de migración lo montan; PostgreSQL y la web no lo montan. El directorio del contenedor es privado para el usuario de aplicación (`0700`) y los archivos se crean con `0600`. `journal.json` conserva perfil, identidad aleatoria de instalación, época de apertura y marcas con tipo, UUID, fecha UTC, secuencia y hashes encadenados. La escritura reemplaza el archivo atómicamente tras sincronizar los bytes y sincroniza el directorio del volumen. El dump de PostgreSQL incluye **solo el punto de control**, no el registro.
+
+Las peticiones de la API mantienen un bloqueo compartido del registro hasta emitir su respuesta. La eliminación y las operaciones de mantenimiento toman el bloqueo exclusivo. La API verifica fase, identidad, época, longitud y huella contra PostgreSQL; un archivo ausente, corrupto, truncado o de otro perfil, o un punto de control divergente, deja el entorno cerrado (`503`). Las huellas detectan corrupción y divergencia; no protegen contra un operador con control simultáneo del registro y la base, ni contra pérdida física de ambos volúmenes.
+
+1. El usuario confirma mediante `{"confirm":"DELETE"}`. Se comprueban sesión, origen y CSRF, y rol `worker` y propiedad para un expediente.
+2. Se sincroniza la intención en el registro. PostgreSQL aplica el borrado lógico y avanza el punto de control en la transacción que audita la operación. Una cuenta marca sus expedientes y revoca sesiones e invitaciones asociadas. El `204` se emite después del commit.
+3. Una repetición no añade otra intención. Un expediente ajeno, borrado o inexistente devuelve `404`; tras la baja de cuenta, una sesión anterior recibe `401`. Si la intención se guardó pero PostgreSQL falló, las solicitudes se bloquean hasta reconciliar todas las marcas pendientes.
+
+## Operación local
+
+Desde la raíz de THEMIS, con el perfil local elegido y las imágenes construidas:
+
+```powershell
+python -B scripts/lifecycle.py dev backup
+python -B scripts/lifecycle.py dev recover
+python -B scripts/lifecycle.py dev purge
+python -B scripts/lifecycle.py dev expire
+```
+
+`backup` cierra temporalmente el perfil, crea un dump de PostgreSQL y un manifiesto con SHA-256, identidad de instalación, época, secuencia y fecha UTC en `.recovery/<proyecto>/SYN-BACKUP-…`, e inicia una época nueva al reabrir. Protege esta carpeta con las ACL del operador Windows; los archivos de respaldo contienen los datos sintéticos y las referencias de autenticación respaldadas. No copies el registro dentro de ese directorio ni lo sustituyas por la versión de una copia antigua.
+
+`recover` reconcilia una intención pendiente en el perfil existente. Requiere registro íntegro, época actual y que el punto de control de PostgreSQL pertenezca a la cadena. Mantiene la fecha original y no repite una transacción ya aplicada. Si un respaldo se interrumpe con el perfil cerrado y sin dump verificable, el operador puede comprobar el estado y usar el comando interno `finish-backup` para descartar ese intento; no sirve para reabrir una fase de restauración.
+
+`purge` elimina los objetos y dependientes implementados cuando vence el plazo operativo provisional de 30 días; `expire` retira los archivos de respaldo gestionados que cumplen 30 días desde su creación. No elimina archivos ajenos ni caduca las marcas independientes. En operación, estas tareas requieren una programación y supervisión que respeten sus plazos; esta fase implementa y ensaya los comandos, no configura una planificación permanente. El plazo derivado de 60 días para la última copia con el objeto no equivale a una purga simultánea.
+
+## Restauración
+
+No uses una base habitual para ensayar la restauración. `test-dike.ps1 -Http` utiliza proyectos Compose y volúmenes desechables.
+
+1. Selecciona un respaldo del mismo perfil e identidad de instalación. El operador rechaza copias vencidas y puntos de control que no pertenezcan a la cadena.
+2. Ejecuta `python -B scripts/lifecycle.py dev restore --backup SYN-BACKUP-… --confirm-restore` sobre el entorno local que corresponda. El comando cierra el acceso antes de restaurar, coteja el SHA-256 de los bytes y aplica el dump en una sola transacción. El registro permanece en su volumen independiente.
+3. El cierre se mantiene hasta verificar Alembic y el punto de control restaurado, reaplicar las marcas, invalidar **todas** las sesiones e invitaciones recuperadas, purgar lo vencido, verificar el catálogo y comprobar que no queden objetos marcados visibles. Se audita la restauración y se rota la época.
+4. Ante un fallo no se reabre el entorno. Corrige la causa y repite `restore` con un respaldo válido. `recover` no abre una restauración incompleta.
+
+Los ensayos comprobados corresponden a una instalación sintética y al conjunto de tablas actual. La purga se ejecuta con el operador local `themis_migrator`; la aplicación no tiene esos permisos. Los hijos futuros deben añadir su política de purga antes de entrar en uso. La separación de un rol exclusivo de purga, cifrado, custodia independiente fuera del equipo, RPO/RTO, validación de plazos y ensayo operativo completo siguen pendientes antes de la Puerta B.
+
+## Evidencia — PROMPT 011
+
+- `scripts/test-dike.ps1 -Http`: **28 pruebas aprobadas con PostgreSQL 17.12**. Alembic subió a `0006_deletion_recovery`, revirtió a `0001_atlas` y reaplicó sobre un volumen desechable. `test_lifecycle.py` cubrió borrado con RLS desactivado y con `ENABLE`/`FORCE`, denegación ajena, dos confirmaciones concurrentes, fallo antes de persistir, rollback después de persistir, reconciliación repetida, purga con reloj simulado y registro ausente, corrupto o truncado.
+- `scripts/check-identity-http.py`: tomó un dump real **antes** de borrar un expediente y dar de baja una cuenta que tenía otro expediente. Un dump alterado dejó desarrollo de prueba cerrado (`503`) y su demo siguió operativa. Se restauró el dump íntegro dos veces: antes y después de ejecutar la purga con reloj simulado. Las credenciales de la cuenta eliminada y las sesiones de la copia fallaron; la invitación pendiente fue invalidada. El usuario superviviente pudo iniciar una sesión nueva sin acceder a los expedientes eliminados.
+- El ensayo ejecutó la expiración de una copia desechable con antigüedad simulada, y preservó la copia vigente. Se eliminaron únicamente los respaldos y recursos de los proyectos de prueba; las bases habituales no se restauraron.
+- Pasaron las regresiones HTTP/SSR de ATLAS, DIK-01, DIK-03, DIK-04, HER-01 y HER-02; también Ruff, mypy, ESLint, TypeScript, compilación de Next.js y OpenAPI. Persiste el aviso heredado de deprecación de `httpx` en el cliente de pruebas.

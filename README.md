@@ -8,7 +8,7 @@
 
 | Aspecto | Estado |
 |---|---|
-| Fase | **02 DIKE**, PROMPT 010: matriz de autorización, expedientes básicos y preparación de RLS. |
+| Fase | **02 DIKE**, PROMPT 011: eliminación y recuperación sintéticas. |
 | Implementación | Identidad, auditoría, directorio e importación CSV sintéticos; expediente privado de datos básicos. Evidencia en `docs/BACKLOG.md`. |
 | Datos | Solo se usarán datos **sintéticos** hasta la Puerta B (ver `docs/ROADMAP.md`). |
 | Instalación | Docker Engine, plugin Compose, Git y Python para el chequeo de humo; no necesita una cuenta remota. |
@@ -43,7 +43,7 @@ python -B scripts/check-local.py
 - Desarrollo: <http://127.0.0.1:3000>. Demo: <http://127.0.0.1:3010>. Estado: `/api/v1/health` en cada puerto. Si uno está ocupado, cambia `THEMIS_WEB_PORT` en el archivo del perfil.
 - El script genera secretos locales distintos por rol y perfil, en archivos ignorados por Git. Cada perfil usa su propia BD, red y volumen. API y PostgreSQL no publican puertos.
 - El primer build descarga dependencias e imágenes oficiales fijadas en [ADR-0018](docs/adr/0018-versiones-atlas.md). La ejecución de la aplicación no necesita acceso externo. Si cambia un secreto después de inicializar el volumen, editar el archivo no cambia la contraseña de PostgreSQL.
-- Alembic registra `0005_synthetic_cases`. Un `worker` puede crear y rectificar sus propios expedientes en `/workspace/cases`, usando únicamente opciones ficticias. La eliminación está pendiente de DIK-12.
+- Alembic registra `0006_deletion_recovery`. Un `worker` puede crear, rectificar y eliminar sus propios expedientes en `/workspace/cases`. La baja de cuenta se confirma en `/workspace`. Los respaldos y la reconciliación se operan en local según [el procedimiento DIK-12](docs/DATA-LIFECYCLE.md).
 - `/directory` conserva acceso sin sesión al catálogo de 36 sociedades ficticias. Un `data_admin` puede registrar `SYN-DIRECTORY` en `/workspace/imports`, elegir una revisión, previsualizar su CSV y confirmar las filas válidas. La confirmación actualiza la procedencia; los atributos societarios siguen generados y de solo lectura.
 
 Ejemplo de CSV de una fila para la revisión sintética `1.0.1` (guardar en UTF-8):

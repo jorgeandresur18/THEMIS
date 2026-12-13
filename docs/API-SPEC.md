@@ -42,7 +42,7 @@ Este documento es el contrato de diseño. En ATLAS/DIKE el contrato ejecutable s
 | POST | `/v1/auth/login` | pub | `{email, password}` → `204` + cookies. Fallo: `401` genérico. Límite de intentos: `429` |
 | POST | `/v1/auth/logout` | auth | `204`; revoca la sesión |
 | GET | `/v1/auth/me` | auth | `{id, email, roles[]}` |
-| DELETE (posterior) | `/v1/auth/me` | auth | Diferido hasta la eliminación con registro independiente y restauración, ADR-0020. La reemisión de credenciales de DIK-01 es local y revoca las sesiones existentes. |
+| DELETE | `/v1/auth/me` | auth + origen + CSRF | JSON `{"confirm":"DELETE"}`. `204` al confirmar la baja de cuenta y la revocación; las sesiones anteriores reciben `401`. Marca también los expedientes propios. |
 
 La creación de invitaciones **no tiene endpoint**: usar `python -m themis.dike.identity.cli invite --role worker --number 1` con el contenedor local de migración. Se emite un token de un solo uso y una credencial generada para la identidad preasignada. Cookies `themis_<perfil>_session` y `themis_<perfil>_csrf` permiten operar dev/demo en el mismo host sin sobrescribirse.
 
@@ -104,9 +104,11 @@ El catálogo local limita cada CSV a 1.000 registros. El nombre y la provincia d
 | GET | `/v1/cases` | role:worker + own | Lista paginada (`page`, `page_size`, orden por creación descendente y UUID). |
 | GET | `/v1/cases/{case_id}` | role:worker + own | Ficha de datos básicos; los componentes de §6.2–6.3 quedan para sus actividades. |
 | PATCH | `/v1/cases/{case_id}` | role:worker + own + origen + CSRF | Rectificación parcial de los mismos campos del alta. Omitir conserva; `null` quita una sociedad o fecha; `unknown` limpia la modalidad. |
-| DELETE | `/v1/cases/{case_id}` | own | Reservado. Su activación requiere el registro independiente y confirmación consistente de ADR-0020 (DIK-12). |
+| DELETE | `/v1/cases/{case_id}` | role:worker + own + origen + CSRF | JSON `{"confirm":"DELETE"}`. `204` después del registro independiente y la transacción de borrado lógico. Ajeno, inexistente o ya borrado: `404`. |
 
 El alta requiere origen y CSRF, devuelve `201` y permite un expediente incompleto. Los campos de salida incluyen `dataset_kind=synthetic`, fechas de creación/actualización UTC, procedencia `SYN-CASEWORK` 1.0.0 (`declared`) y estado derivado: `recorded` si hay sociedad, inicio y modalidad conocida; `incomplete` en los demás casos. El fin es opcional. No hay transiciones editables ni evaluación. Las fechas seleccionables son los primeros días de los cuatro trimestres de 2024 y 2025. `422` para datos fuera del catálogo u orden temporal inválido, `401` sin sesión, `403` sin rol `worker` o por CSRF inválido y `404` indistinguible para casos ajenos, eliminados o inexistentes.
+
+La eliminación no promete que todas las copias hayan expirado. Si falla la persistencia de la intención o se requiere reconciliación, se devuelve `503`; no se confirma el éxito anticipadamente. Véase [el procedimiento local](DATA-LIFECYCLE.md).
 
 ### 6.2 Componentes del caso
 Para cada colección `C ∈ {work-periods, affiliation-periods, obligations, payments}`:

@@ -13,7 +13,7 @@
 |---|---|---|---|---|---|
 | 00 | ATHENA | Arquitectura y planificación | **Cerrada documentalmente** | — | Aprobación condicionada de PROMPT 005, satisfecha |
 | 01 | ATLAS | Infraestructura | Criterios locales verificados | Cierre de ATHENA + autorización | Evidencia en BACKLOG; no autoriza DIKE |
-| 02 | DIKE | Núcleo funcional | DIK-01 y DIK-03 verificados; PROMPT 010 incorpora DIK-02 y el alcance inicial de DIK-04 y DIK-13 | ATLAS verificada | DIK-01…12 hechos; PA asociadas verdes; siguientes etapas bajo autorización expresa |
+| 02 | DIKE | Núcleo funcional | Identidad, directorio y expedientes básicos verificados; DIK-12 verificado para el alcance sintético en [PROMPT 011](DATA-LIFECYCLE.md) | ATLAS verificada | DIK-01…12 hechos; PA asociadas verdes; siguientes etapas bajo autorización expresa |
 | 03 | HERMES | Ingeniería de datos | HER-01 y HER-02 verificados en PROMPT 008; HER-03 verificado en [PROMPT 009](performance/PROMPT-009.md) | ATLAS cerrada (puede solaparse con DIKE tras DIK-01) | HER-01…03 |
 | 04 | APOLLO | Computación neutrosófica | No autorizada | ATLAS cerrada y APO-07 aprobada antes de implementar | APO-01…06 y PA-09 |
 | 05 | ARTEMIS | Inteligencia documental | Versión 0.2 | 0.1 cerrada + autorización | — |

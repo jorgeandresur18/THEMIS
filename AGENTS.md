@@ -16,7 +16,7 @@ Este archivo es la **fuente única de instrucciones** para cualquier agente de p
 
 | Elemento | Estado |
 |---|---|
-| Fase en curso | **02 DIKE local**, alcance `DIK-02`, alta y rectificación de `DIK-04`, y políticas de expedientes de `DIK-13` por PROMPT 010 |
+| Fase en curso | **02 DIKE local**, alcance `DIK-12` y eliminación de `DIK-04` por PROMPT 011 |
 | Fases previas | ATHENA cerrada y ATLAS local verificada |
 | Fase siguiente | Las demás etapas y módulos requieren autorización expresa |
 | ERS | `docs/THEMIS-ERS-v0.6.md` aprobada; preservar v0.4, v0.5 y v0.6. |

@@ -34,7 +34,7 @@ def docker(*args: str) -> str:
     return result.stdout.strip()
 
 
-def check_profile(mode: str) -> tuple[str, int, set[str]]:
+def check_profile(mode: str) -> tuple[str, str, int, set[str]]:
     compose = ("compose", "--env-file", f".env.{mode}")
     config = json.loads(docker(*compose, "config", "--format", "json"))
     services = config["services"]
@@ -102,7 +102,7 @@ def check_profile(mode: str) -> tuple[str, int, set[str]]:
         "-Atc",
         "SELECT version_num FROM atlas.alembic_version",
     )
-    assert version == "0005_synthetic_cases"
+    assert version == "0006_deletion_recovery"
     row_security = docker(
         *compose,
         "exec",
@@ -137,14 +137,23 @@ def check_profile(mode: str) -> tuple[str, int, set[str]]:
         db_id,
     )
     assert volume
-    print(f"{mode}: HTTP, origen, puertos, rol y migración verificados")
-    return volume, port, passwords
+    ledger_mount = (
+        '{{range .Mounts}}{{if eq .Destination "/var/lib/themis-lifecycle"}}{{.Name}}{{end}}{{end}}'
+    )
+    ledger = docker("inspect", "--format", ledger_mount, api_id)
+    assert ledger and ledger != volume
+    for container in (db_id, web_id):
+        mounts = docker("inspect", "--format", "{{range .Mounts}}{{.Name}} {{end}}", container)
+        assert ledger not in mounts.split()
+    print(f"{mode}: HTTP, origen, puertos, roles, migración y registro verificados")
+    return volume, ledger, port, passwords
 
 
 if __name__ == "__main__":
     check_repository()
-    dev_volume, dev_port, dev_passwords = check_profile("dev")
-    demo_volume, demo_port, demo_passwords = check_profile("demo")
+    dev_volume, dev_ledger, dev_port, dev_passwords = check_profile("dev")
+    demo_volume, demo_ledger, demo_port, demo_passwords = check_profile("demo")
     assert dev_volume != demo_volume and dev_port != demo_port
+    assert len({dev_volume, demo_volume, dev_ledger, demo_ledger}) == 4
     assert dev_passwords.isdisjoint(demo_passwords), "Credentials reused across profiles"
     print("Aislamiento dev/demo verificado.")

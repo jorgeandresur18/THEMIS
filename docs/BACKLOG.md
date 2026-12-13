@@ -73,6 +73,8 @@
 | DIK-12 | Registro independiente, purga y restauración con revocación | P1 | RF-12, RNF-09/14 | PA-13 |
 | DIK-13 | Contexto transaccional y permisos mínimos con repositorios de propietario; preparar políticas y probar ambos modos; activación antes de datos reales | P1 | RNF-01, RNF-13 | PA-02, PA-15 |
 
+**PROMPT 011 (DIK-12 y eliminación de DIK-04): verificado para el alcance sintético.** 28 pruebas con PostgreSQL; un dump anterior a la eliminación mantuvo inaccesibles la cuenta y los expedientes tras restaurar antes y después de la purga simulada. El dump corrupto mantuvo el perfil cerrado. [Evidencia y procedimiento](DATA-LIFECYCLE.md). RNF-09 operativo, programación de purga y expiración, RPO/RTO, política jurídica y ensayo completo de Puerta B siguen pendientes.
+
 **DIK-03 (PROMPT 007): verificado para el catálogo local.** Migración reversible y 19 pruebas Pytest en PostgreSQL. `check-local.py` pasó en los perfiles habituales; se verificaron también filtro, ausencia de coincidencias y ficha SSR en ambos perfiles. PROMPT 008 integró la importación y PROMPT 009 acreditó RNF-04 con los índices existentes.
 
 **Evidencia DIK-01 (PROMPT 006):** identidad sintética y alta por invitación, sesión y revocación, rol de auditor, bitácora y acceso web implementados. `scripts/test-dike.ps1 -Http`: 16 pruebas aprobadas con PostgreSQL, ciclo `upgrade → downgrade a 0001_atlas → upgrade` y flujo HTTP/SSR aislado entre desarrollo y demo. La baja de cuenta y la recuperación siguen diferidas a DIK-12.
