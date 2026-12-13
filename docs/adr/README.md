@@ -30,10 +30,9 @@ Un ADR *Aceptado* no se edita: para cambiarlo se crea uno nuevo que lo sustituya
 | [0015](0015-apollo-modelo-evidencia.md) | Modelo de evidencia de APOLLO | Histórico; sustituido experimentalmente por 0019 | D-08 |
 | [0016](0016-eliminacion-purga-respaldos.md) | Eliminación, purga y respaldos | Histórico; política sustituida provisionalmente por 0020 | D-12 |
 | [0017](0017-rls-antes-de-datos-reales.md) | RLS de PostgreSQL antes de datos reales | Aceptado | D-05 |
+| [0018](0018-versiones-atlas.md) | Versiones reproducibles de ATLAS | Adoptado localmente | PROMPT 005 |
 | [0019](0019-apollo-max-y-revision-cientifica.md) | APOLLO con máximo y revisión previa | Experimental | PROMPT 004 |
 | [0020](0020-restauracion-y-registro-de-eliminacion.md) | Restauración segura y registro de eliminación | Provisional, pendiente de validación jurídica | PROMPT 004, D-12 |
-
-**Previsto en ATLAS:** ADR-0018, versiones del stack (ATL-03).
 
 ## Plantilla
 

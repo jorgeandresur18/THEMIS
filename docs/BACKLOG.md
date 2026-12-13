@@ -12,14 +12,14 @@
 | ID | Ítem | Prior. | Estado | Criterio de aceptación |
 |---|---|---|---|---|
 | ATH-01 | Análisis de la ERS v0.4 y propuesta arquitectónica | P0 | hecho | Presentado al responsable (PROMPT 001) |
-| ATH-02 | ERS v0.6 y registro de resolución | P0 | en revisión | Huellas v0.4/v0.5 intactas; alcance y aceptación trazados |
-| ATH-03 | SAD, DATA-MODEL, API-SPEC, SECURITY, DATA-GOVERNANCE | P0 | en revisión | Coherentes con la ERS v0.6 y los ADR |
-| ATH-04 | TEST-PLAN, TRACEABILITY-MATRIX, RESEARCH-METHODOLOGY, RISK-REGISTER, ROADMAP, BACKLOG | P0 | en revisión | Todos los RF M trazados a componente y prueba |
-| ATH-05 | ADR corregidos y antecedentes conservados | P0 | en revisión | Estados del índice, revisión de 0005/0006 y condiciones de 0019/0020 |
-| ATH-06 | README, AGENTS.md, CLAUDE.md compatibles | P0 | en revisión | CLAUDE.md importa AGENTS.md sin reglas duplicadas ni contradictorias |
-| ATH-07 | Revisión y aprobación del responsable | P0 | pendiente | Aprobación expresa de v0.6, del paquete corregido y del cierre de ATHENA |
+| ATH-02 | ERS v0.6 y registro de resolución | P0 | hecho | Huellas v0.4/v0.5 intactas; alcance y aceptación trazados |
+| ATH-03 | SAD, DATA-MODEL, API-SPEC, SECURITY, DATA-GOVERNANCE | P0 | hecho | Coherentes con la ERS v0.6 y los ADR |
+| ATH-04 | TEST-PLAN, TRACEABILITY-MATRIX, RESEARCH-METHODOLOGY, RISK-REGISTER, ROADMAP, BACKLOG | P0 | hecho | Todos los RF M trazados a componente y prueba |
+| ATH-05 | ADR corregidos y antecedentes conservados | P0 | hecho | Aceptados 0005/0006; condiciones de 0019/0020 conservadas |
+| ATH-06 | README, AGENTS.md, CLAUDE.md compatibles | P0 | hecho | CLAUDE.md importa AGENTS.md sin reglas duplicadas ni contradictorias |
+| ATH-07 | Revisión y aprobación del responsable | P0 | hecho | Autorización condicionada de PROMPT 005 satisfecha |
 
-## Fase 01: ATLAS (definitivo, pendiente de autorización)
+## Fase 01: ATLAS (autorizada en local)
 
 | ID | Ítem | Prior. | Depende | Requisitos | Criterio de aceptación |
 |---|---|---|---|---|---|

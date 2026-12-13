@@ -8,10 +8,10 @@
 
 | Aspecto | Estado |
 |---|---|
-| Fase | **00 ATHENA**: arquitectura y planificación (documentos en revisión) |
-| Implementación | **No iniciada.** Este repositorio contiene solo documentación. |
+| Fase | **01 ATLAS local**. ATHENA cerrada documentalmente por PROMPT 005. |
+| Implementación | Cimientos web/API/BD. Consultar `docs/BACKLOG.md` para el estado de verificación. |
 | Datos | Solo se usarán datos **sintéticos** hasta la Puerta B (ver `docs/ROADMAP.md`). |
-| Instalación | Se documentará en la fase 01 ATLAS. |
+| Instalación | Docker Engine, plugin Compose, Git y Python para el chequeo de humo; no necesita una cuenta remota. |
 
 ## Alcance del MVP (0.1)
 
@@ -28,6 +28,38 @@ Fuera del MVP: registro abierto, datos reales, OCR, RAG, IA generativa, rankings
 ## Stack previsto
 
 Next.js + TypeScript + Tailwind CSS + shadcn/ui · Python + FastAPI + Pydantic + SQLAlchemy + Alembic · PostgreSQL · Docker Compose · Pytest, Hypothesis, Playwright, Ruff, ESLint. `pg_trgm` se evaluará con el directorio. ATLAS se verifica localmente; remoto privado y GitHub Actions requieren autorización separada.
+
+## Ejecutar ATLAS
+
+Desde la raíz y con Docker Desktop en ejecución, en PowerShell:
+
+```powershell
+& .\scripts\init-local.ps1
+docker compose --env-file .env.dev up --build --wait --wait-timeout 90
+docker compose --env-file .env.demo up --wait --wait-timeout 90
+python -B scripts/check-local.py
+```
+
+- Desarrollo: <http://127.0.0.1:3000>. Demo: <http://127.0.0.1:3001>. Estado: `/api/v1/health` en cada puerto.
+- El script genera secretos locales distintos por rol y perfil, en archivos ignorados por Git. Cada perfil usa su propia BD, red y volumen. API y PostgreSQL no publican puertos.
+- El primer build descarga dependencias e imágenes oficiales fijadas en [ADR-0018](docs/adr/0018-versiones-atlas.md). La ejecución de la aplicación no necesita acceso externo. Si cambia un secreto después de inicializar el volumen, editar el archivo no cambia la contraseña de PostgreSQL.
+- La migración inicial registra la revisión de Alembic sin crear tablas de dominio. La fixture `apps/api/tests/fixtures/atlas-smoke.json` no se inserta en la BD.
+- Detener sin borrar datos: `docker compose --env-file .env.dev down` y `docker compose --env-file .env.demo down`.
+
+### Verificación local
+
+```powershell
+docker compose --env-file .env.dev exec -T api ruff check .
+docker compose --env-file .env.dev exec -T api ruff format --check .
+docker compose --env-file .env.dev exec -T api mypy src tests
+docker compose --env-file .env.dev exec -T api pytest -q
+docker compose --env-file .env.dev exec -T web npm run lint
+docker compose --env-file .env.dev exec -T web npm run typecheck
+docker compose --env-file .env.dev run --rm --no-deps migrate alembic current
+python -B scripts/check-local.py
+```
+
+Para comprobar el ciclo inicial de migración en una BD **sintética de ATLAS**, ejecutar `alembic downgrade base` y luego `alembic upgrade head` con el mismo contenedor `migrate`. No aplicar este ciclo a un volumen que ya contenga datos de fases posteriores.
 
 ## Estructura prevista del repositorio
 
@@ -47,7 +79,7 @@ docs            ERS, SAD, especificaciones y ADR
 |---|---|
 | `docs/THEMIS-ERS-v0.4.md` | Especificación de requisitos, revisión 0.4 (conservada intacta) |
 | `docs/THEMIS-ERS-v0.5.md` | Borrador histórico, conservado intacto |
-| `docs/THEMIS-ERS-v0.6.md` | Especificación corregida, pendiente de aprobación |
+| `docs/THEMIS-ERS-v0.6.md` | Especificación aprobada, línea base vigente |
 | `docs/ATHENA-REVIEW-RESOLUTION.md` | Resolución de la auditoría, criterios y fases de verificación |
 | `docs/THEMIS-SAD-v0.1.md` | Documento de arquitectura de software |
 | `docs/DATA-MODEL.md` | Modelo de datos y diccionario |

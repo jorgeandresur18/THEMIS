@@ -1,8 +1,8 @@
 # THEMIS: Documento de Arquitectura de Software (SAD)
 
 **Identificador:** THM-SAD-001 | **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026  
-**Fase:** 00 ATHENA | **Estado:** borrador para revisión del responsable  
-**Base:** ERS v0.6 (pendiente de aprobación), decisiones de ATHENA e índice en `docs/adr/`.
+**Fase de diseño:** 00 ATHENA | **Estado:** línea base documental aprobada al cierre
+**Base:** ERS v0.6 aprobada, decisiones de ATHENA e índice en `docs/adr/`.
 
 **Convención de estado de las decisiones:**
 
@@ -16,7 +16,7 @@
 
 ## 1. Propósito y alcance
 
-Este documento describe la arquitectura de THEMIS para la versión 0.1 (MVP) y los puntos de extensión hacia 0.2–1.0. No describe software implementado; no existe código.
+Este documento distingue el diseño de producto 0.1 y sus puntos de extensión de los cimientos locales de ATLAS. El estado de verificación se sigue en BACKLOG.
 
 ## 2. Impulsores arquitectónicos
 
@@ -226,8 +226,8 @@ Versiones de entorno: se fijan en ATLAS tras verificar las ramas estables vigent
 | 0002 | Separación web/API con proxy en el mismo origen | APROBADA con verificación técnica |
 | 0003 | PostgreSQL local sin dependencia de Supabase | APROBADA (D-03) |
 | 0004 | Autenticación propia, sesiones opacas y registro cerrado | APROBADA (D-04); bibliotecas a verificar en ATLAS |
-| 0005 | Reglas como código versionado con metadatos en BD | CORREGIDA, revisión final pendiente |
-| 0006 | Evaluaciones inmutables y fecha de corte explícita | CORREGIDA, revisión final pendiente |
+| 0005 | Reglas como código versionado con metadatos en BD | ACEPTADA, pruebas futuras en DIKE |
+| 0006 | Evaluaciones inmutables y fecha de corte explícita | ACEPTADA, pruebas futuras en DIKE |
 | 0007 | Aritmética decimal para dinero | APROBADA (ERS §8, RB-02) |
 | 0008 | APOLLO como paquete Python puro | APROBADA |
 | 0009 | Modo demo aislado y local | APROBADA (D-06) |
@@ -248,4 +248,4 @@ Versiones de entorno: se fijan en ATLAS tras verificar las ramas estables vigent
 | Q-03 | Algoritmo oficial del dígito verificador del RUC | Responsable (fuente oficial) | Fuentes reales (no bloquea 0.1) |
 | Q-04 | Remoto privado y CI alojada con autorización independiente | Responsable | Solo adopción remota |
 | Q-05 | Versiones estables a fijar | ATLAS | ATLAS |
-| Q-06 | Aprobación de ERS v0.6, paquete corregido y ADR-0005/0006 | Responsable | Cierre de ATHENA |
+| Q-06 | Aprobación de ERS v0.6, paquete corregido y ADR-0005/0006 | Resuelta en PROMPT 005 | — |

@@ -1,0 +1,76 @@
+name: themis-${THEMIS_MODE:?Select a local environment file}
+
+x-api: &api
+  build: ./apps/api
+  image: themis-api:local
+  networks: [backend]
+
+services:
+  db:
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    environment:
+      POSTGRES_DB: themis_${THEMIS_MODE}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?Generate local credentials}
+      THEMIS_APP_PASSWORD: ${DB_APP_PASSWORD:?Generate local credentials}
+      THEMIS_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?Generate local credentials}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./infra/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-themis.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  migrate:
+    <<: *api
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      THEMIS_MODE: ${THEMIS_MODE}
+      DB_HOST: db
+      DB_PASSWORD: ${DB_MIGRATION_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *api
+    environment:
+      THEMIS_MODE: ${THEMIS_MODE}
+      DB_HOST: db
+      DB_PASSWORD: ${DB_APP_PASSWORD}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/v1/health', timeout=3).close()"]
+      interval: 4s
+      timeout: 4s
+      retries: 15
+
+  web:
+    build: ./apps/web
+    image: themis-web:local
+    environment:
+      THEMIS_WEB_PORT: ${THEMIS_WEB_PORT:?Select a local web port}
+    ports:
+      - "127.0.0.1:${THEMIS_WEB_PORT}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health',{headers:{host:'127.0.0.1:'+process.env.THEMIS_WEB_PORT},signal:AbortSignal.timeout(4500)}).then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>{process.exitCode=1})"]
+      interval: 4s
+      timeout: 5s
+      retries: 15
+    networks: [frontend, backend]
+
+networks:
+  frontend:
+  backend:
+    internal: true
+
+volumes:
+  db-data:

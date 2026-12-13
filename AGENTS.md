@@ -101,7 +101,18 @@ THEMIS es el sistema completo. Los nombres no implican microservicios.
 
 ## 9. Comandos
 
-Se definirán en ATLAS. Hasta entonces **no hay comandos de compilación, prueba ni ejecución**. Cuando existan, se documentarán aquí en una tabla única (instalar, levantar, migrar, sembrar, probar, lint, tipos, E2E).
+Desde la raíz del repositorio:
+
+| Acción | Comando |
+|---|---|
+| Inicializar configuración | `& .\scripts\init-local.ps1` |
+| Construir e iniciar dev | `docker compose --env-file .env.dev up --build --wait --wait-timeout 90` |
+| Iniciar demo | `docker compose --env-file .env.demo up --wait --wait-timeout 90` |
+| Migración | `docker compose --env-file .env.dev run --rm --no-deps migrate alembic upgrade head` |
+| Humo local dev/demo | `python -B scripts/check-local.py` |
+| Pruebas API | `docker compose --env-file .env.dev exec -T api pytest -q` |
+| Lint/tipos | Usar `ruff check .`, `ruff format --check .`, `mypy src tests` en `api`; `npm run lint` y `npm run typecheck` en `web`. |
+| Siembra de dominio / E2E | Aplazadas hasta que exista el consumidor. |
 
 ## 10. Acciones que requieren aprobación previa del responsable
 

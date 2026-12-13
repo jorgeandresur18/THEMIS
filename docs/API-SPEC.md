@@ -33,7 +33,7 @@ Este documento es el contrato de diseño. En ATLAS/DIKE el contrato ejecutable s
 ## 2. Salud
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| GET | `/v1/health` | pub | `200 {"status":"ok"}`. Sin versión, dependencias ni datos internos |
+| GET | `/v1/health` | pub local | `200 {"status":"ok"}` si la API conecta a su BD y ejecuta `SELECT 1`; `503 application/problem+json` si no está disponible. Sin detalles de infraestructura. `Cache-Control: no-store`. Web reenvía la respuesta sana sin interpretar su esquema; ATL-12 difiere tipos generados hasta un cliente que lo consuma. |
 
 ## 3. Autenticación (RF-01; ADR-0004)
 | Método | Ruta | Acceso | Cuerpo / respuesta |

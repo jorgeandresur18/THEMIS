@@ -11,8 +11,8 @@
 
 | Fase | Nombre | Responsabilidad | Estado | Condición de inicio | Condición de cierre |
 |---|---|---|---|---|---|
-| 00 | ATHENA | Arquitectura y planificación | **En revisión** | — | Aprobación expresa de los documentos (lista de comprobación §4) |
-| 01 | ATLAS | Infraestructura | No autorizada | Cierre de ATHENA + autorización | Salida de ATLAS (BACKLOG) |
+| 00 | ATHENA | Arquitectura y planificación | **Cerrada documentalmente** | — | Aprobación condicionada de PROMPT 005, satisfecha |
+| 01 | ATLAS | Infraestructura | Autorizada en local | Cierre de ATHENA + autorización | Salida de ATLAS (BACKLOG); no autoriza DIKE |
 | 02 | DIKE | Núcleo funcional | No autorizada | ATLAS cerrada | DIK-01…12 hechos; PA asociadas verdes |
 | 03 | HERMES | Ingeniería de datos | No autorizada | ATLAS cerrada (puede solaparse con DIKE tras DIK-01) | HER-01…03 |
 | 04 | APOLLO | Computación neutrosófica | No autorizada | ATLAS cerrada y APO-07 aprobada antes de implementar | APO-01…06 y PA-09 |
@@ -51,6 +51,6 @@ Remoto, CI alojada y ganchos no forman parte de la salida local. `prob_sum` se a
 
 - [x] Huellas originales v0.4 y v0.5 verificadas en la consolidación.
 - [x] Hallazgos con decisión, criterio y fase de verificación en [el registro de resolución](ATHENA-REVIEW-RESOLUTION.md).
-- [ ] El responsable aprueba la ERS v0.6, documentos derivados, matriz de trazabilidad, reglas de agentes y ADR-0005/0006 corregidos. Si solicita cambios, ATHENA sigue en revisión.
-- [ ] El responsable aprueba el backlog local, registra riesgos y condiciones pendientes (APO-07 antes de implementar APOLLO; validaciones de seguridad, retención y derecho antes de Puerta B) y declara el cierre de ATHENA.
-- [ ] El responsable autoriza expresamente el inicio de ATLAS y su alcance local. El remoto y GitHub Actions quedan fuera de esta autorización.
+- [x] ERS v0.6 y paquete corregido aprobados al cumplirse la comprobación final de PROMPT 005, incluidos ADR-0005/0006.
+- [x] ATHENA cerrada documentalmente. Riesgos abiertos y condiciones de APO-07 y Puerta B conservados.
+- [x] ATLAS autorizado en alcance local. Remoto y GitHub Actions quedan fuera de esta autorización.
