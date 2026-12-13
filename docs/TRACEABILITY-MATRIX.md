@@ -98,8 +98,9 @@ Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito ac
 
 ## 5. Cobertura
 
-- **DIK-03:** RF-03/04 bajo catálogo cerrado: API y fichas SSR ejercitadas por la suite PostgreSQL y `scripts/check-identity-http.py`; RB-14 se aplica con `0003_synthetic_directory` y permisos de lectura. RNF-04 y el tramo de carga de PA-08 quedan pendientes de HER-03/HEP-03.
+- **DIK-03:** RF-03/04 bajo catálogo cerrado: API y fichas SSR ejercitadas por la suite PostgreSQL y `scripts/check-identity-http.py`; RB-14 se aplica con `0003_synthetic_directory` y permisos de lectura.
 - **HER-01/HER-02:** RF-02, RF-13 y RB-14 para registro cerrado, CSV normalizado, resultado idempotente y auditoría; PA-01 cubierto para `SYN-DIRECTORY` mediante pruebas de API/PostgreSQL y HTTP/SSR. RNF-11 se comprueba alterando la huella del manifiesto en una base desechable: el servidor avisa del fallo y la ficha conserva la última versión y fecha autorizadas.
+- **HER-03 / HEP-03:** [PROMPT 009](performance/PROMPT-009.md) acredita RNF-04: 100.000 filas verificadas, diez clientes, p95 de búsqueda HTTP de 809,29 ms (SQL directo: 721,25 ms). Queda verificado el tramo de carga del directorio de PA-08; RNF-05 no se midió y PA-08 completo queda pendiente.
 
 - **DIK-01:** RF-01, y alcance de identidad/auditoría de RF-13 y RNF-01–03: `apps/api/tests/test_identity.py`, `test_route_matrix.py`, `scripts/test-dike.ps1` y `scripts/check-identity-http.py`. Los controles de propiedad de expedientes, RLS, retención y restauración requieren sus módulos y pruebas posteriores.
 - RF obligatorios (M) de 0.1: **18 de 18** con componente, prueba y PA (RF-01…14, 17, 23, 24, 28).

@@ -61,7 +61,7 @@
 |---|---|---|---|---|
 | DIK-01 | Identidad: usuarios, invitaciones (comando), login/logout, sesiones, CSRF, limitación de intentos, roles, auditoría | P1 | RF-01, RF-13, RNF-01 | PA-02, PA-07 |
 | DIK-02 | Matriz de autorización automatizada | P1 | RNF-01 | PA-02 |
-| DIK-03 | Directorio local de lectura, catálogo 1.0.0 (36 sociedades), búsqueda, filtros, ficha y procedencia | P1 | RF-03, RF-04 | PA-01 parcial; RNF-04 pendiente de HER-03 y HEP-03 |
+| DIK-03 | Directorio local de lectura, catálogo 1.0.0 (36 sociedades), búsqueda, filtros, ficha y procedencia | P1 | RF-03, RF-04 | Consulta y procedencia verificadas; RNF-04 acreditado en PROMPT 009 |
 | DIK-04 | Expediente: caso, rectificación, borrado lógico | P1 | RF-05, RF-12 | PA-02 |
 | DIK-05 | Obligaciones, abonos, anulación, asignaciones y conciliación | P1 | RF-06, RF-07 | PA-03 |
 | DIK-06 | Períodos trabajados y de afiliación | P1 | RF-08 | PA-04 |
@@ -73,7 +73,7 @@
 | DIK-12 | Registro independiente, purga y restauración con revocación | P1 | RF-12, RNF-09/14 | PA-13 |
 | DIK-13 | Contexto transaccional y permisos mínimos con repositorios de propietario; preparar políticas y probar ambos modos; activación antes de datos reales | P1 | RNF-01, RNF-13 | PA-02, PA-15 |
 
-**DIK-03 (PROMPT 007): verificado para el catálogo local.** Migración reversible y 19 pruebas Pytest en PostgreSQL. `check-local.py` pasó en los perfiles habituales; se verificaron también filtro, ausencia de coincidencias y ficha SSR en ambos perfiles. La importación se integra en PROMPT 008. Para acreditar RNF-04 faltan HER-03 y HEP-03. `pg_trgm` sigue como candidato para esos ensayos.
+**DIK-03 (PROMPT 007): verificado para el catálogo local.** Migración reversible y 19 pruebas Pytest en PostgreSQL. `check-local.py` pasó en los perfiles habituales; se verificaron también filtro, ausencia de coincidencias y ficha SSR en ambos perfiles. PROMPT 008 integró la importación y PROMPT 009 acreditó RNF-04 con los índices existentes.
 
 **Evidencia DIK-01 (PROMPT 006):** identidad sintética y alta por invitación, sesión y revocación, rol de auditor, bitácora y acceso web implementados. `scripts/test-dike.ps1 -Http`: 16 pruebas aprobadas con PostgreSQL, ciclo `upgrade → downgrade a 0001_atlas → upgrade` y flujo HTTP/SSR aislado entre desarrollo y demo. La matriz cubre los métodos y rutas de DIK-01; DIK-02 y las pruebas sobre expedientes quedan para el alcance posterior. La baja de cuenta y la recuperación siguen diferidas a DIK-12.
 
@@ -83,9 +83,11 @@
 |---|---|---|---|---|
 | HER-01 | Registro de fuentes y estado de licencia | P1 | RF-02 | PA-01 |
 | HER-02 | Importación CSV: validación, normalización, simulación, confirmación idempotente, errores sin valores | P1 | RF-02, RNF-11 | PA-01 |
-| HER-03 | Generador del directorio sintético de 100 000 filas para RNF-04 | P1 | RNF-04 | PA-08 |
+| HER-03 | Generador del directorio sintético de 100 000 filas para RNF-04 — verificado | P1 | RNF-04 | PA-08, tramo de carga |
 
-**HER-01/HER-02 (PROMPT 008):** registro cerrado de `SYN-DIRECTORY`, huellas de dos revisiones, previsualización, confirmación idempotente, errores sin valores, procedencia por fila y auditoría. La referencia histórica de DIK-03 sigue disponible si no hay publicación para una sociedad. `scripts/test-dike.ps1 -Http`: 21 pruebas con PostgreSQL, ciclo reversible de Alembic y confirmación por el proxy en demo sin cambios de procedencia en desarrollo. HER-03 y HEP-03 siguen pendientes de autorización.
+**HER-01/HER-02 (PROMPT 008):** registro cerrado de `SYN-DIRECTORY`, huellas de dos revisiones, previsualización, confirmación idempotente, errores sin valores, procedencia por fila y auditoría. La referencia histórica de DIK-03 sigue disponible si no hay publicación para una sociedad. `scripts/test-dike.ps1 -Http`: 21 pruebas con PostgreSQL, ciclo reversible de Alembic y confirmación por el proxy en demo sin cambios de procedencia en desarrollo.
+
+**HER-03 (PROMPT 009):** `SYN-PERFORMANCE` 1.0.0, 100.000 sociedades únicas y verificadas en un proyecto desechable; ambos perfiles habituales conservaron sus 36 sociedades. [Manifiesto y resultados](performance/PROMPT-009.md).
 
 ## Fase 04: APOLLO
 
@@ -107,6 +109,8 @@
 | HEP-02 | Accesibilidad (axe + manual) | P1 | RNF-06 |
 | HEP-03 | Carga y rendimiento documentados | P1 | RNF-04, RNF-05 |
 | HEP-04 | Prueba de logs sin datos sensibles | P1 | RF-13, RNF-03 |
+
+**HEP-03 (PROMPT 009): avance parcial.** RNF-04 cumplido en el [ensayo local](performance/PROMPT-009.md): búsqueda HTTP p95 de 809,29 ms con 100.000 sociedades y diez clientes. Sin cambios de índices. Falta medir RNF-05; PA-08 queda parcial.
 
 ## Fase 08: MNEMOSYNE (transversal)
 

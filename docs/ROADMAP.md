@@ -14,11 +14,11 @@
 | 00 | ATHENA | Arquitectura y planificación | **Cerrada documentalmente** | — | Aprobación condicionada de PROMPT 005, satisfecha |
 | 01 | ATLAS | Infraestructura | Criterios locales verificados | Cierre de ATHENA + autorización | Evidencia en BACKLOG; no autoriza DIKE |
 | 02 | DIKE | Núcleo funcional | DIK-01 y DIK-03 verificados en local (PROMPT 006 y 007) | ATLAS verificada | DIK-01…12 hechos; PA asociadas verdes; siguientes etapas bajo autorización expresa |
-| 03 | HERMES | Ingeniería de datos | HER-01 y HER-02 autorizados por PROMPT 008; HER-03 pendiente de autorización | ATLAS cerrada (puede solaparse con DIKE tras DIK-01) | HER-01…03 |
+| 03 | HERMES | Ingeniería de datos | HER-01 y HER-02 verificados en PROMPT 008; HER-03 verificado en [PROMPT 009](performance/PROMPT-009.md) | ATLAS cerrada (puede solaparse con DIKE tras DIK-01) | HER-01…03 |
 | 04 | APOLLO | Computación neutrosófica | No autorizada | ATLAS cerrada y APO-07 aprobada antes de implementar | APO-01…06 y PA-09 |
 | 05 | ARTEMIS | Inteligencia documental | Versión 0.2 | 0.1 cerrada + autorización | — |
 | 06 | DIONYSUS | Explicaciones y contenido | Posterior, opcional | Decisión del responsable | — |
-| 07 | HEPHAESTUS | Ingeniería y calidad | Transversal | Desde ATLAS | Continua |
+| 07 | HEPHAESTUS | Ingeniería y calidad | Transversal; HEP-03 acredita RNF-04 en PROMPT 009, RNF-05 pendiente | Desde ATLAS | Continua |
 | 08 | MNEMOSYNE | Investigación científica | Transversal | Desde ATHENA (solo documental) | Continua |
 | 09 | ZEUS | Integración y lanzamiento | No autorizada | DIKE, HERMES y APOLLO cerrados | Puerta A evaluada |
 
