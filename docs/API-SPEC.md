@@ -60,26 +60,26 @@ La creación de invitaciones **no tiene endpoint**: usar `python -m themis.dike.
 ## 4. Directorio (RF-03, RF-04)
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| GET | `/v1/companies` | pub | Exactamente uno de `tax_id` (`SYN` exacto) o `q` (3–100 caracteres normalizados, subcadena literal, incluidos `%` y `_`); `page`, `page_size`. Orden por nombre normalizado e ID. |
-| GET | `/v1/companies/{company_id}` | pub | Ficha |
+| GET | `/v1/companies` | Público local | Sin término, lista el catálogo paginado; para buscar, usar `tax_id` (`SYN` exacto) o `q` (3–100 caracteres tras normalizar, subcadena literal), nunca ambos. Filtros combinables: `sector_code` (`manufacturing`, `commerce`, `services`), `province` (`Azuay`, `Guayas`, `Pichincha`), `tax_status` (`active`, `inactive`, `unknown` para nulo). `page`, `page_size`; orden por nombre normalizado e ID. |
+| GET | `/v1/companies/{company_id}` | Público local | Ficha por UUID; `404` si no existe, `422` en FastAPI para UUID mal formado. |
+
+DIK-03 devuelve procedencia `SYN-DIRECTORY` / `1.0.0`, con fecha de referencia ficticia `2026-12-13`. No se importó un archivo, por lo que no se devuelve `imported_at`. Un estado nulo se presenta como «Desconocido». Lista sin coincidencias: `200 {items: [], total: 0, page, page_size}`. Si la página excede el rango, `items` queda vacío y `total` conserva el número de coincidencias. No se admite RUC en 0.1.
 
 **Respuesta de ficha**
 ```json
 {
-  "id": "…",
+  "id": "00000000-0000-4000-8000-000000000001",
   "tax_id_kind": "synthetic",
-  "tax_id": "SYN0000000042",
-  "legal_name": "EMPRESA SINTÉTICA 000042 S.A.",
-  "tax_status": null,
-  "tax_status_label": "desconocido",
-  "sector_code": "…",
-  "province": "…",
+  "tax_id": "SYN0000000001",
+  "legal_name": "EMPRESA SINTÉTICA 0000000001 S.A.",
+  "tax_status": "active",
+  "sector_code": "manufacturing",
+  "province": "Azuay",
   "is_synthetic": true,
-  "provenance": {"source_code": "SYN-DIRECTORY", "source_version": "0.1.0", "source_updated_at": "2026-12-01", "imported_at": "…Z"},
-  "notices": ["Datos sintéticos con fines de demostración.", "La ausencia de datos no indica incumplimiento."]
+  "provenance": {"source_code": "SYN-DIRECTORY", "source_version": "1.0.0", "source_updated_at": "2026-12-13"}
 }
 ```
-Lista sin resultados: `200 {items: [], total: 0, …}` con `notices: ["Sin coincidencias."]`. No se admite RUC en 0.1. La paginación limita respuesta, no garantiza impedir recorridos; no hay exportación masiva.
+La paginación limita cada respuesta; no hay exportación masiva.
 
 ## 5. HERMES: administración de fuentes e importaciones (RF-02, RF-13)
 | Método | Ruta | Acceso | Descripción |

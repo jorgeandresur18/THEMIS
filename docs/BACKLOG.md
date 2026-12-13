@@ -61,7 +61,7 @@
 |---|---|---|---|---|
 | DIK-01 | Identidad: usuarios, invitaciones (comando), login/logout, sesiones, CSRF, limitación de intentos, roles, auditoría | P1 | RF-01, RF-13, RNF-01 | PA-02, PA-07 |
 | DIK-02 | Matriz de autorización automatizada | P1 | RNF-01 | PA-02 |
-| DIK-03 | Directorio: búsqueda y ficha con procedencia | P1 | RF-03, RF-04, RNF-04 | PA-01, PA-08 |
+| DIK-03 | Directorio local de lectura, catálogo 1.0.0 (36 sociedades), búsqueda, filtros, ficha y procedencia | P1 | RF-03, RF-04 | PA-01 parcial; RNF-04 pendiente de HER-03 y HEP-03 |
 | DIK-04 | Expediente: caso, rectificación, borrado lógico | P1 | RF-05, RF-12 | PA-02 |
 | DIK-05 | Obligaciones, abonos, anulación, asignaciones y conciliación | P1 | RF-06, RF-07 | PA-03 |
 | DIK-06 | Períodos trabajados y de afiliación | P1 | RF-08 | PA-04 |
@@ -72,6 +72,8 @@
 | DIK-11 | Mora patronal sintética y PAT-001 | P1 | RF-23, RF-24 | PA-11 |
 | DIK-12 | Registro independiente, purga y restauración con revocación | P1 | RF-12, RNF-09/14 | PA-13 |
 | DIK-13 | Contexto transaccional y permisos mínimos con repositorios de propietario; preparar políticas y probar ambos modos; activación antes de datos reales | P1 | RNF-01, RNF-13 | PA-02, PA-15 |
+
+**DIK-03 (PROMPT 007):** catálogo local versionado de solo lectura y consulta pública, sin alta de fuentes ni importación. RF-03/RF-04 se ejercitan con el catálogo fijo. Para completar PA-01 faltan HER-01/HER-02; para acreditar RNF-04 faltan HER-03 y HEP-03. `pg_trgm` sigue como candidato para esos ensayos; el catálogo fijo no necesita elevar permisos para instalar la extensión.
 
 **Evidencia DIK-01 (PROMPT 006):** identidad sintética y alta por invitación, sesión y revocación, rol de auditor, bitácora y acceso web implementados. `scripts/test-dike.ps1 -Http`: 16 pruebas aprobadas con PostgreSQL, ciclo `upgrade → downgrade a 0001_atlas → upgrade` y flujo HTTP/SSR aislado entre desarrollo y demo. La matriz cubre los métodos y rutas de DIK-01; DIK-02 y las pruebas sobre expedientes quedan para el alcance posterior. La baja de cuenta y la recuperación siguen diferidas a DIK-12.
 

@@ -93,6 +93,8 @@ El primer rol se asigna en la transacción de consumo. `granted_by` admite un ac
 
 ### 4.2 `directory`
 
+**Implementación DIK-03:** `atlas.directory_companies` usa un catálogo de 36 posiciones; `0003_synthetic_directory` define su revisión. PostgreSQL permite solo números 1–36, deriva UUID, `SYN`, denominación exacta, forma normalizada, sector, provincia y estado, y rechaza valores externos y duplicados. La API tiene `SELECT` únicamente. El contrato añade código, versión y fecha de referencia para todo el conjunto. Las tablas de fuentes/importaciones descritas a continuación todavía no existen.
+
 **data_sources**
 | Columna | Tipo | Nulo | Notas |
 |---|---|---|---|
