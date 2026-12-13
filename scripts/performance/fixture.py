@@ -68,23 +68,23 @@ def prepare(db: Connection, run_id: str) -> dict[str, Any]:
             LIKE atlas.directory_companies INCLUDING GENERATED INCLUDING INDEXES,
             CHECK (catalog_number BETWEEN 1 AND 100000)
         );
-        CREATE TEMP TABLE performance_input AS
+        CREATE TABLE atlas.performance_input AS
             SELECT * FROM atlas.performance_companies WITH NO DATA;
-        ALTER TABLE performance_input ADD PRIMARY KEY (catalog_number);
+        ALTER TABLE atlas.performance_input ADD PRIMARY KEY (catalog_number);
         GRANT SELECT ON atlas.performance_companies TO themis_app;
     """)
     db.commit()
     loads = []
     for _ in range(3):
-        cur.execute("TRUNCATE performance_input, atlas.performance_companies")
+        cur.execute("TRUNCATE atlas.performance_input, atlas.performance_companies")
         db.commit()
         start = time()
-        with cur.copy("COPY performance_input FROM STDIN WITH (FORMAT csv, HEADER)") as copy:
+        with cur.copy("COPY atlas.performance_input FROM STDIN WITH (FORMAT csv, HEADER)") as copy:
             copy.write(data)
         copied = time()
         cur.execute("""
             INSERT INTO atlas.performance_companies (catalog_number)
-            SELECT catalog_number FROM performance_input ORDER BY ctid
+            SELECT catalog_number FROM atlas.performance_input ORDER BY ctid
         """)
         db.commit()
         end = time()
@@ -104,7 +104,7 @@ def prepare(db: Connection, run_id: str) -> dict[str, Any]:
     """)
     assert cur.fetchone() == (SIZE, SIZE, SIZE, 1, SIZE)
     cur.execute("""
-        SELECT count(*) FROM performance_input i
+        SELECT count(*) FROM atlas.performance_input i
         JOIN atlas.performance_companies p USING (catalog_number)
         WHERE ROW(i.*) IS DISTINCT FROM ROW(p.*)
     """)
@@ -116,6 +116,7 @@ def prepare(db: Connection, run_id: str) -> dict[str, Any]:
     distribution = cur.fetchall()
     assert len(distribution) == 27 and sum(row[3] for row in distribution) == SIZE
     assert all(3703 <= row[3] <= 3704 for row in distribution)
+    cur.execute("DROP TABLE atlas.performance_input")
     cur.execute("SELECT pg_get_viewdef('atlas.directory_current'::regclass, true)")
     view = cur.fetchone()
     assert view is not None and view[0].count("atlas.directory_companies") == 1
