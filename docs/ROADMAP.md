@@ -12,7 +12,7 @@
 | Fase | Nombre | Responsabilidad | Estado | Condición de inicio | Condición de cierre |
 |---|---|---|---|---|---|
 | 00 | ATHENA | Arquitectura y planificación | **Cerrada documentalmente** | — | Aprobación condicionada de PROMPT 005, satisfecha |
-| 01 | ATLAS | Infraestructura | Autorizada en local | Cierre de ATHENA + autorización | Salida de ATLAS (BACKLOG); no autoriza DIKE |
+| 01 | ATLAS | Infraestructura | Criterios locales verificados | Cierre de ATHENA + autorización | Evidencia en BACKLOG; no autoriza DIKE |
 | 02 | DIKE | Núcleo funcional | No autorizada | ATLAS cerrada | DIK-01…12 hechos; PA asociadas verdes |
 | 03 | HERMES | Ingeniería de datos | No autorizada | ATLAS cerrada (puede solaparse con DIKE tras DIK-01) | HER-01…03 |
 | 04 | APOLLO | Computación neutrosófica | No autorizada | ATLAS cerrada y APO-07 aprobada antes de implementar | APO-01…06 y PA-09 |

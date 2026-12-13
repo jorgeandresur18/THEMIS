@@ -40,6 +40,21 @@
 
 **Salida de ATLAS:** ítems locales cumplidos, con ATL-12 condicionado al consumidor y verificación ATL-13 reproducida. No se requiere cuenta remota. Extensiones, auditoría, autorización, siembra y migraciones de dominio se introducen con su consumidor.
 
+**Evidencia de PROMPT 005**
+
+| Ítem | Estado y evidencia |
+|---|---|
+| ATL-01 | Verificado: Git local en `main`, línea base `922c005`, sin remoto. Las dos huellas históricas son idénticas en un checkout limpio. |
+| ATL-03/04 | Verificados: ADR-0018, `uv.lock`, `package-lock.json`, imágenes base fijadas, construcción web y API. |
+| ATL-05/06/07 | Verificados: Compose local, PostgreSQL 17.12, API sana, revisión `0001_atlas` y ciclo bajar/subir. La aplicación no puede crear en la BD ni acceder al esquema de migración. |
+| ATL-08 | Verificado: fixture versionada utilizada por Pytest y el chequeo de humo, sin inserción en datos de dominio. |
+| ATL-10/11 | Verificados: Ruff, mypy, Pytest, ESLint y TypeScript; salud por proxy y controles de origen, cabeceras y puertos. Restricciones de dominio y cobertura de reglas se activan con sus módulos. |
+| ATL-12 | Diferido según el ADR: el proxy retransmite la respuesta sana sin interpretarla; no existe aún un cliente web tipado que consuma el contrato. |
+| ATL-13 | Verificado: arranque desde el checkout limpio `e218f40` con volúmenes nuevos y puertos alternos `13230`/`13231`; `check-local.py` pasó en ambos perfiles y el checkout se mantuvo limpio. Instrucciones en el README. |
+| ATL-02/09/14 | Remoto y CI alojada no autorizados; ganchos opcionales no incorporados. |
+
+**Entrada a DIKE:** revisión del resultado de ATLAS por el responsable y autorización expresa del alcance funcional de DIKE. Mantener solo datos sintéticos; PA-02/03/06/13 siguen siendo pruebas del dominio, no del esqueleto. La revisión APO-07 y las condiciones de Puerta B conservan sus plazos propios.
+
 ## Fase 02: DIKE (núcleo funcional)
 
 | ID | Ítem | Prior. | Requisitos | PA |
