@@ -46,6 +46,8 @@ Con `0007_case_finance`, las obligaciones, los abonos y sus asignaciones requier
 
 **PROMPT 013:** `0008_case_periods` aplica el mismo control a los períodos de trabajo, los de afiliación y todas sus revisiones. Dos ensayos aislados restauraron respaldos válidos de `0006_deletion_recovery` y `0007_case_finance` y verificaron su migración con acceso cerrado antes de reaplicar las marcas. Retirar un período dentro de un expediente activo rectifica su historial; las marcas independientes garantizan la baja del expediente o de la cuenta.
 
+El humo `scripts/test-dike.ps1 -Http` creó y rectificó ambas clases de períodos en los dos expedientes desechables antes del respaldo de `0008_case_periods`. Tras restaurarlo antes y después de la purga simulada, comprobó en PostgreSQL que ninguno de los expedientes volvía a estar visible y por HTTP que ambas colecciones devolvían `404`. La purga eliminó físicamente todas las revisiones de los dos expedientes. El ensayo no restauró ni purgó las bases habituales.
+
 ## Evidencia — PROMPT 011
 
 - `scripts/test-dike.ps1 -Http`: **28 pruebas aprobadas con PostgreSQL 17.12**. Alembic subió a `0006_deletion_recovery`, revirtió a `0001_atlas` y reaplicó sobre un volumen desechable. `test_lifecycle.py` cubrió borrado con RLS desactivado y con `ENABLE`/`FORCE`, denegación ajena, dos confirmaciones concurrentes, fallo antes de persistir, rollback después de persistir, reconciliación repetida, purga con reloj simulado y registro ausente, corrupto o truncado.
