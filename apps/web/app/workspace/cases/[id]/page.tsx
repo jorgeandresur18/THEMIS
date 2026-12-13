@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DeleteControl } from "../../delete-control";
 import { companies, privateCases } from "../data";
 import { CaseForm } from "../form";
 import { modalities, statuses, type Case } from "../model";
@@ -31,6 +32,7 @@ export default async function CaseDetail({ params }: { params: Promise<{ id: str
           <dt>Actualización (UTC)</dt><dd><time dateTime={record.updated_at}>{record.updated_at}</time></dd>
         </dl>
         <CaseForm key={record.updated_at} current={record} companies={directory} csrfCookie={csrfCookie} />
+        <DeleteControl caseId={record.id} csrfCookie={csrfCookie} />
       </> : <p role="alert">No se pudo cargar el expediente. Intenta abrirlo desde el listado.</p>}
     </main>
   );

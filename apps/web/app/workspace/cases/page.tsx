@@ -5,9 +5,9 @@ import { statuses, type CasePage } from "./model";
 import styles from "./cases.module.css";
 
 export default async function Cases({ searchParams }: {
-  searchParams: Promise<{ page?: string | string[] }>;
+  searchParams: Promise<{ page?: string | string[]; deleted?: string | string[] }>;
 }) {
-  const { page } = await searchParams;
+  const { page, deleted } = await searchParams;
   const query = new URLSearchParams({ page: typeof page === "string" ? page : "1" });
   const { response, csrfCookie } = await privateCases(`?${query}`);
   const result: CasePage | null = response?.ok ? await response.json() : null;
@@ -17,6 +17,7 @@ export default async function Cases({ searchParams }: {
       <nav aria-label="Expedientes"><Link href="/workspace">Mi sesión</Link></nav>
       <h1>Expedientes</h1>
       <p className={styles.badge}>Privado · Datos sintéticos · Uso experimental</p>
+      {deleted === "1" && <p role="status">El expediente se eliminó y ya no está disponible.</p>}
       {!result ? <p role="alert">
         {response?.status === 422 ? "La página solicitada no es válida." : "No se pudieron cargar los expedientes."}{" "}
         <Link href="/workspace/cases">Volver al listado</Link>

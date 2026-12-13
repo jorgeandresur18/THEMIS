@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { components } from "../../lib/api-types";
 import { SignOut } from "./sign-out";
+import { DeleteControl } from "./delete-control";
 
 export default async function Workspace() {
   const prefix = process.env.THEMIS_MODE === "demo" ? "themis_demo" : "themis_dev";
@@ -27,6 +28,7 @@ export default async function Workspace() {
       {account.roles.includes("data_admin") && <p><Link href="/workspace/imports">Fuentes e importaciones</Link></p>}
       <p>Entorno experimental de un proyecto independiente. Solo datos sintéticos.</p>
       <SignOut csrfCookie={`${prefix}_csrf`} />
+      <DeleteControl csrfCookie={`${prefix}_csrf`} />
     </main>
   );
 }

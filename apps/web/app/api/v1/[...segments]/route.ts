@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 const allowed = new Set([
   "POST auth/invitations/accept", "POST auth/login", "POST auth/logout",
   "GET auth/me", "GET admin/audit-events",
+  "DELETE auth/me",
   "GET admin/sources", "POST admin/sources", "GET admin/imports", "POST admin/imports",
   "GET cases", "POST cases",
 ]);
@@ -23,7 +24,7 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
     (path === "companies" || /^companies\/[0-9a-f-]{36}$/i.test(path));
   const importDetail = request.method === "GET" &&
     /^admin\/imports\/[0-9a-f-]{36}(?:\/errors)?$/i.test(path);
-  const caseDetail = ["GET", "PATCH"].includes(request.method) &&
+  const caseDetail = ["GET", "PATCH", "DELETE"].includes(request.method) &&
     /^cases\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(path);
   if (!directory && !importDetail && !caseDetail && !allowed.has(`${request.method} ${path}`)) {
     return problem(404, "Ruta no disponible");
@@ -87,3 +88,4 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
 export const GET = proxy;
 export const POST = proxy;
 export const PATCH = proxy;
+export const DELETE = proxy;
