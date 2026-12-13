@@ -15,6 +15,8 @@ const financeRoutes: [RegExp, string[]][] = [
   [new RegExp(`^cases/${uuid}/payments/${uuid}/void$`, "i"), ["POST"]],
   [new RegExp(`^cases/${uuid}/payments/${uuid}/allocations$`, "i"), ["PUT"]],
 ];
+const periodCollection = new RegExp(`^cases/${uuid}/(?:work-periods|affiliation-periods)$`, "i");
+const periodDetail = new RegExp(`^cases/${uuid}/(?:work-periods|affiliation-periods)/${uuid}$`, "i");
 
 function problem(status: number, title: string) {
   const id = randomUUID();
@@ -37,7 +39,9 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
   const finance = financeRoutes.some(([pattern, methods]) =>
     methods.includes(request.method) && pattern.test(path)
   );
-  if (!directory && !importDetail && !caseDetail && !finance && !allowed.has(`${request.method} ${path}`)) {
+  const periods = (["GET", "POST"].includes(request.method) && periodCollection.test(path)) ||
+    (["PATCH", "DELETE"].includes(request.method) && periodDetail.test(path));
+  if (!directory && !importDetail && !caseDetail && !finance && !periods && !allowed.has(`${request.method} ${path}`)) {
     return problem(404, "Ruta no disponible");
   }
   const upload = request.method === "POST" && path === "admin/imports";

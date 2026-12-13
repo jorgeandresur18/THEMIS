@@ -4,6 +4,7 @@ import { DeleteControl } from "../../delete-control";
 import { companies, privateCases } from "../data";
 import { CaseForm } from "../form";
 import { FinancePanel } from "../finance";
+import { SocialSecurity } from "../social-security";
 import { modalities, statuses, type Case } from "../model";
 import type { components } from "../../../../lib/api-types";
 import styles from "../cases.module.css";
@@ -14,13 +15,17 @@ export default async function CaseDetail({ params }: { params: Promise<{ id: str
   const { response, csrfCookie } = await privateCases(`/${id}`);
   if (response?.status === 404) notFound();
   const record: Case | null = response?.ok ? await response.json() : null;
-  const [directory, obligations, payments] = record ? await Promise.all([
+  const [directory, obligations, payments, work, affiliation] = record ? await Promise.all([
     companies(),
     privateCases(`/${id}/obligations`).then(async ({ response }) =>
       response?.ok ? await response.json() as components["schemas"]["Obligations"] : null),
     privateCases(`/${id}/payments`).then(async ({ response }) =>
       response?.ok ? await response.json() as components["schemas"]["Payments"] : null),
-  ]) : [null, null, null];
+    privateCases(`/${id}/work-periods`).then(async ({ response }) =>
+      response?.ok ? await response.json() as components["schemas"]["WorkPeriods"] : null),
+    privateCases(`/${id}/affiliation-periods`).then(async ({ response }) =>
+      response?.ok ? await response.json() as components["schemas"]["AffiliationPeriods"] : null),
+  ]) : [null, null, null, null, null];
   const company = directory?.find((item) => item.id === record?.company_id);
   return (
     <main className={styles.main}>
@@ -40,6 +45,10 @@ export default async function CaseDetail({ params }: { params: Promise<{ id: str
           <dt>Actualización (UTC)</dt><dd><time dateTime={record.updated_at}>{record.updated_at}</time></dd>
         </dl>
         <CaseForm key={record.updated_at} current={record} companies={directory} csrfCookie={csrfCookie} />
+        {work && affiliation
+          ? <SocialSecurity caseId={record.id} csrfCookie={csrfCookie} work={work.items}
+            affiliation={affiliation.items} dates={work.dates ?? []} />
+          : <section><h2>Seguridad social</h2><p role="alert">No se pudieron cargar los períodos.</p></section>}
         {obligations?.options && payments
           ? <FinancePanel caseId={record.id} csrfCookie={csrfCookie} obligations={obligations.items}
             payments={payments.items} options={obligations.options} />
