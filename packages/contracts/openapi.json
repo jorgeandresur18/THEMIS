@@ -164,6 +164,117 @@
         "title": "AuditPage",
         "type": "object"
       },
+      "Company": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_synthetic": {
+            "const": true,
+            "default": true,
+            "title": "Is Synthetic",
+            "type": "boolean"
+          },
+          "legal_name": {
+            "title": "Legal Name",
+            "type": "string"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/Provenance",
+            "default": {
+              "source_code": "SYN-DIRECTORY",
+              "source_updated_at": "2026-12-13",
+              "source_version": "1.0.0"
+            }
+          },
+          "province": {
+            "enum": [
+              "Azuay",
+              "Guayas",
+              "Pichincha"
+            ],
+            "title": "Province",
+            "type": "string"
+          },
+          "sector_code": {
+            "enum": [
+              "manufacturing",
+              "commerce",
+              "services"
+            ],
+            "title": "Sector Code",
+            "type": "string"
+          },
+          "tax_id": {
+            "title": "Tax Id",
+            "type": "string"
+          },
+          "tax_id_kind": {
+            "const": "synthetic",
+            "default": "synthetic",
+            "title": "Tax Id Kind",
+            "type": "string"
+          },
+          "tax_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "active",
+                  "inactive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Status"
+          }
+        },
+        "required": [
+          "id",
+          "tax_id",
+          "legal_name",
+          "sector_code",
+          "province",
+          "tax_status"
+        ],
+        "title": "Company",
+        "type": "object"
+      },
+      "CompanyPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Company"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "CompanyPage",
+        "type": "object"
+      },
       "Credentials": {
         "additionalProperties": false,
         "properties": {
@@ -248,6 +359,28 @@
           "request_id"
         ],
         "title": "Problem",
+        "type": "object"
+      },
+      "Provenance": {
+        "properties": {
+          "source_code": {
+            "default": "SYN-DIRECTORY",
+            "title": "Source Code",
+            "type": "string"
+          },
+          "source_updated_at": {
+            "default": "2026-12-13",
+            "format": "date",
+            "title": "Source Updated At",
+            "type": "string"
+          },
+          "source_version": {
+            "default": "1.0.0",
+            "title": "Source Version",
+            "type": "string"
+          }
+        },
+        "title": "Provenance",
         "type": "object"
       }
     }
@@ -666,6 +799,227 @@
           }
         },
         "summary": "Me"
+      }
+    },
+    "/v1/companies": {
+      "get": {
+        "operationId": "companies_v1_companies_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tax_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 13,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tax Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 400,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sector_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "manufacturing",
+                    "commerce",
+                    "services"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sector Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "province",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Azuay",
+                    "Guayas",
+                    "Pichincha"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Province"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tax_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "active",
+                    "inactive",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tax Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Companies"
+      }
+    },
+    "/v1/companies/{company_id}": {
+      "get": {
+        "operationId": "company_v1_companies__company_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Company Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Company"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Company"
       }
     },
     "/v1/health": {

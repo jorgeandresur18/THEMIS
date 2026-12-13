@@ -80,7 +80,23 @@ def main() -> None:
         "demo": f"http://127.0.0.1:{args.demo_port}",
     }
     tokens: dict[str, str] = {}
+    catalogs: dict[str, Any] = {}
     for mode, base in bases.items():
+        status, payload, _ = request(base, "/api/v1/companies?tax_id=SYN0000000001")
+        assert status == 200
+        catalogs[mode] = json.loads(payload)
+        company = catalogs[mode]["items"][0]
+        status, listing, _ = request(base, "/directory?q=sintetica")
+        assert status == 200 and company["legal_name"] in listing
+        status, empty, _ = request(base, "/directory?q=sin-coincidencia")
+        assert status == 200 and "Sin coincidencias." in empty
+        status, filtered, _ = request(
+            base, "/directory?sector_code=services&province=Pichincha&tax_status=unknown"
+        )
+        assert status == 200
+        assert "SYN0000000027" in filtered and company["legal_name"] not in filtered
+        status, ficha, _ = request(base, f"/directory/{company['id']}")
+        assert status == 200 and company["tax_id"] in ficha and "SYN-DIRECTORY" in ficha
         status, _, headers = request(base, "/workspace")
         assert status in (303, 307) and headers["Location"] == "/access"
         data = issue(mode, getattr(args, f"{mode}_project"))
@@ -105,6 +121,7 @@ def main() -> None:
         session_cookie = f"themis_{mode}_session"
         tokens[mode] = next(cookie.value for cookie in jar if cookie.name == session_cookie)
 
+    assert catalogs["dev"] == catalogs["demo"]
     # The same loopback host shares a cookie jar across ports. Cookie names and stores isolate it.
     for mode, base in bases.items():
         assert request(base, "/api/v1/auth/me")[0] == 200
@@ -120,6 +137,7 @@ def main() -> None:
         assert request(base, "/api/v1/auth/logout", "POST", extra={"X-CSRF-Token": csrf})[0] == 204
         assert request(base, "/api/v1/auth/me")[0] == 401
     print("Identidad HTTP/SSR verificada; cookies, sesiones y cierre aislados entre dev/demo.")
+    print("Directorio público HTTP/SSR y procedencia idénticos en ambos catálogos locales.")
 
 
 if __name__ == "__main__":

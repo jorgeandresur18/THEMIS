@@ -14,6 +14,8 @@ def test_dike_method_route_inventory_and_error_contract() -> None:
         ("GET", "/v1/auth/me"): "authenticated:self",
         ("POST", "/v1/auth/logout"): "authenticated:self+csrf",
         ("GET", "/v1/admin/audit-events"): "role:auditor",
+        ("GET", "/v1/companies"): "public",
+        ("GET", "/v1/companies/{company_id}"): "public",
     }
     schema = app.openapi()
     assert {

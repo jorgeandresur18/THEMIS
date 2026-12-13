@@ -299,3 +299,80 @@ def test_login_limits_even_invalid_catalog_accounts(owner: Engine, client: TestC
     )
     assert exhausted.status_code == 429
     assert int(exhausted.headers["retry-after"]) > 0
+
+
+def test_directory_read_contract(client: TestClient) -> None:
+    path = "/v1/companies"
+    response = client.get(path, params={"tax_id": "SYN0000000001"})
+    assert response.status_code == 200
+    page = response.json()
+    assert page["total"] == 1
+    row = page["items"][0]
+    assert row == {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "tax_id": "SYN0000000001",
+        "tax_id_kind": "synthetic",
+        "legal_name": "EMPRESA SINTÉTICA 0000000001 S.A.",
+        "sector_code": "manufacturing",
+        "province": "Azuay",
+        "tax_status": "active",
+        "is_synthetic": True,
+        "provenance": {
+            "source_code": "SYN-DIRECTORY",
+            "source_version": "1.0.0",
+            "source_updated_at": "2026-12-13",
+        },
+    }
+    assert client.get(f"{path}/{row['id']}").json() == row
+    assert client.get(f"{path}/00000000-0000-0000-0000-000000000000").status_code == 404
+    assert client.post(path, json={}).status_code == 405
+    for params in (
+        {"tax_id": "0000000000000"},
+        {"q": " a "},
+        {"tax_id": row["tax_id"], "q": "sintetica"},
+        {"province": "other"},
+        {"page_size": "51"},
+        {"q": "abc\0"},
+    ):
+        assert client.get(path, params=params).status_code == 422
+    assert client.get(path, params={"tax_id": "SYN9999999999"}).json()["items"] == []
+    assert client.get(path, params={"q": "%%_"}).json()["items"] == []
+
+
+def test_directory_normalization_filters_and_stable_pagination(client: TestClient) -> None:
+    path = "/v1/companies"
+    canonical = client.get(path, params={"q": "empresa SINTÉTICA", "page_size": 50}).json()
+    normalized = client.get(path, params={"q": "  EMPRESA SINTE\u0301TICA  ", "page_size": 50})
+    assert normalized.json() == canonical
+    assert canonical["total"] == 36
+    assert len({row["tax_id"] for row in canonical["items"]}) == 36
+    filters = {
+        "q": "sintetica",
+        "sector_code": "services",
+        "province": "Pichincha",
+        "tax_status": "unknown",
+        "page_size": "1",
+    }
+    first = client.get(path, params=filters).json()
+    assert first["total"] == 1
+    assert first["items"][0]["tax_id"] == "SYN0000000027"
+    assert client.get(path, params=filters | {"page": "2"}).json()["items"] == []
+    for index in range(3):
+        page = client.get(path, params={"page_size": 12, "page": index + 1}).json()
+        assert page["items"] == canonical["items"][index * 12 : (index + 1) * 12]
+
+
+def test_directory_catalog_rejects_foreign_writes(owner: Engine, settings: Settings) -> None:
+    for sql in (
+        "INSERT INTO atlas.directory_companies (catalog_number) VALUES (37)",
+        "INSERT INTO atlas.directory_companies (catalog_number) VALUES (1)",
+        "UPDATE atlas.directory_companies SET legal_name='outside' WHERE catalog_number=1",
+    ):
+        with pytest.raises(DBAPIError), owner.begin() as db:
+            db.execute(text(sql))
+    app_engine = create_engine(settings.database_url, hide_parameters=True)
+    try:
+        with pytest.raises(DBAPIError), app_engine.begin() as db:
+            db.execute(text("DELETE FROM atlas.directory_companies"))
+    finally:
+        app_engine.dispose()

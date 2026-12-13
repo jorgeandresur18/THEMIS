@@ -22,6 +22,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from themis.core.config import Settings
 from themis.core.problems import Problem, problem
 from themis.dike.audit import record
+from themis.dike.directory import router as directory_router
 from themis.dike.identity.routes import router
 
 logger = logging.getLogger(__name__)
@@ -75,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     }
     app.state.cookie_prefix = f"themis_{config.mode}"
     app.include_router(router)
+    app.include_router(directory_router)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["api", "127.0.0.1", "localhost"])
 
     @app.middleware("http")

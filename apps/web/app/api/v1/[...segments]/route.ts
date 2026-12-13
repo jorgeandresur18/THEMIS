@@ -17,12 +17,14 @@ function problem(status: number, title: string) {
 
 async function proxy(request: Request, context: { params: Promise<{ segments: string[] }> }) {
   const path = (await context.params).segments.join("/");
-  if (!allowed.has(`${request.method} ${path}`)) return problem(404, "Ruta no disponible");
+  const directory = request.method === "GET" &&
+    (path === "companies" || /^companies\/[0-9a-f-]{36}$/i.test(path));
+  if (!directory && !allowed.has(`${request.method} ${path}`)) return problem(404, "Ruta no disponible");
 
   const headers = new Headers();
   for (const name of ["content-type", "cookie", "origin", "x-csrf-token"]) {
     const value = request.headers.get(name);
-    if (value !== null) headers.set(name, value);
+    if (value !== null && (!directory || name !== "cookie")) headers.set(name, value);
   }
 
   try {
@@ -47,7 +49,7 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
       }
       body = bytes.subarray(0, length);
     }
-    const search = path === "admin/audit-events" ? new URL(request.url).search : "";
+    const search = path === "admin/audit-events" || path === "companies" ? new URL(request.url).search : "";
     const api = await fetch(`http://api:8000/v1/${path}${search}`, {
       method: request.method, headers, body, cache: "no-store", redirect: "error",
       signal: AbortSignal.timeout(8000),

@@ -98,7 +98,7 @@ def check_profile(mode: str) -> tuple[str, int, set[str]]:
         "-Atc",
         "SELECT version_num FROM atlas.alembic_version",
     )
-    assert version == "0002_identity_audit"
+    assert version == "0003_synthetic_directory"
     code = (
         "import json; from sqlalchemy import create_engine, text; "
         "from themis.core.config import Settings; "

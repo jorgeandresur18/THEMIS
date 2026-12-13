@@ -19,7 +19,7 @@ export default async function Workspace() {
   const account: components["schemas"]["Account"] = await response.json();
   return (
     <main>
-      <nav aria-label="Navegación privada"><Link href="/">Inicio</Link> · <Link href="/workspace">Mi sesión</Link></nav>
+      <nav aria-label="Navegación privada"><Link href="/">Inicio</Link> · <Link href="/workspace">Mi sesión</Link> · <Link href="/directory">Directorio sintético</Link></nav>
       <h1>Mi sesión</h1>
       <p>{account.email}</p>
       <p>Roles: {account.roles.join(", ") || "sin roles asignados"}</p>

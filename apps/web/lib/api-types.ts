@@ -89,6 +89,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Companies */
+        get: operations["companies_v1_companies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/companies/{company_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Company */
+        get: operations["company_v1_companies__company_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/health": {
         parameters: {
             query?: never;
@@ -168,6 +202,61 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** Company */
+        Company: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Is Synthetic
+             * @default true
+             * @constant
+             */
+            is_synthetic: true;
+            /** Legal Name */
+            legal_name: string;
+            /**
+             * @default {
+             *       "source_code": "SYN-DIRECTORY",
+             *       "source_updated_at": "2026-12-13",
+             *       "source_version": "1.0.0"
+             *     }
+             */
+            provenance: components["schemas"]["Provenance"];
+            /**
+             * Province
+             * @enum {string}
+             */
+            province: "Azuay" | "Guayas" | "Pichincha";
+            /**
+             * Sector Code
+             * @enum {string}
+             */
+            sector_code: "manufacturing" | "commerce" | "services";
+            /** Tax Id */
+            tax_id: string;
+            /**
+             * Tax Id Kind
+             * @default synthetic
+             * @constant
+             */
+            tax_id_kind: "synthetic";
+            /** Tax Status */
+            tax_status: ("active" | "inactive") | null;
+        };
+        /** CompanyPage */
+        CompanyPage: {
+            /** Items */
+            items: components["schemas"]["Company"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
         /** Credentials */
         Credentials: {
             /** Email */
@@ -203,6 +292,25 @@ export interface components {
             title: string;
             /** Type */
             type: string;
+        };
+        /** Provenance */
+        Provenance: {
+            /**
+             * Source Code
+             * @default SYN-DIRECTORY
+             */
+            source_code: string;
+            /**
+             * Source Updated At
+             * Format: date
+             * @default 2026-12-13
+             */
+            source_updated_at: string;
+            /**
+             * Source Version
+             * @default 1.0.0
+             */
+            source_version: string;
         };
     };
     responses: never;
@@ -495,6 +603,101 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    companies_v1_companies_get: {
+        parameters: {
+            query?: {
+                tax_id?: string | null;
+                q?: string | null;
+                sector_code?: ("manufacturing" | "commerce" | "services") | null;
+                province?: ("Azuay" | "Guayas" | "Pichincha") | null;
+                tax_status?: ("active" | "inactive" | "unknown") | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyPage"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    company_v1_companies__company_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Company"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
