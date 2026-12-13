@@ -8,8 +8,8 @@
 
 | Aspecto | Estado |
 |---|---|
-| Fase | **01 ATLAS local**. ATHENA cerrada documentalmente por PROMPT 005. |
-| Implementación | Cimientos web/API/BD. Consultar `docs/BACKLOG.md` para el estado de verificación. |
+| Fase | **02 DIKE**, limitada a DIK-01. ATHENA cerrada y ATLAS local verificada. |
+| Implementación | Cimientos web/API/BD, identidad sintética, control de acceso y auditoría. Estado de verificación en `docs/BACKLOG.md`. |
 | Datos | Solo se usarán datos **sintéticos** hasta la Puerta B (ver `docs/ROADMAP.md`). |
 | Instalación | Docker Engine, plugin Compose, Git y Python para el chequeo de humo; no necesita una cuenta remota. |
 
@@ -43,7 +43,7 @@ python -B scripts/check-local.py
 - Desarrollo: <http://127.0.0.1:3000>. Demo: <http://127.0.0.1:3010>. Estado: `/api/v1/health` en cada puerto. Si uno está ocupado, cambia `THEMIS_WEB_PORT` en el archivo del perfil.
 - El script genera secretos locales distintos por rol y perfil, en archivos ignorados por Git. Cada perfil usa su propia BD, red y volumen. API y PostgreSQL no publican puertos.
 - El primer build descarga dependencias e imágenes oficiales fijadas en [ADR-0018](docs/adr/0018-versiones-atlas.md). La ejecución de la aplicación no necesita acceso externo. Si cambia un secreto después de inicializar el volumen, editar el archivo no cambia la contraseña de PostgreSQL.
-- La migración inicial registra la revisión de Alembic sin crear tablas de dominio. La fixture `apps/api/tests/fixtures/atlas-smoke.json` no se inserta en la BD.
+- Alembic registra `0002_identity_audit` con tablas de identidad y auditoría, sin tablas de expedientes ni otros módulos. La fixture `apps/api/tests/fixtures/atlas-smoke.json` no se inserta en la BD.
 - Detener sin borrar datos: `docker compose --env-file .env.dev down` y `docker compose --env-file .env.demo down`.
 
 ### Verificación local
@@ -59,7 +59,15 @@ docker compose --env-file .env.dev run --rm --no-deps migrate alembic current
 python -B scripts/check-local.py
 ```
 
-Para comprobar el ciclo inicial de migración en una BD **sintética de ATLAS**, ejecutar `alembic downgrade base` y luego `alembic upgrade head` con el mismo contenedor `migrate`. No aplicar este ciclo a un volumen que ya contenga datos de fases posteriores.
+## Acceso sintético local
+
+```powershell
+docker compose --env-file .env.dev run --rm --no-deps migrate python -m themis.dike.identity.cli invite --role worker --number 1
+```
+
+Abre `/access` en el perfil elegido, selecciona «Tengo una invitación», pega el token y luego inicia sesión con la credencial emitida. El comando muestra esos valores una sola vez: no compartirlos ni guardarlos en Git. Para un auditor, usar `--role auditor`; `reissue <correo>` revoca las sesiones y emite una contraseña nueva. `grant-role` y `revoke-role` solo están disponibles al operador local.
+
+`& .\scripts\test-dike.ps1` ejecuta la suite PostgreSQL y el ciclo reversible en un proyecto desechable, sin tocar los datos de desarrollo o demo. Añadir `-Http` para probar proxy, SSR y aislamiento de sesiones en los puertos de prueba 13240/13241 con ambas imágenes construidas. `& .\scripts\identity-contract.ps1 -Check` verifica OpenAPI y los tipos TypeScript con las dependencias locales instaladas.
 
 ## Estructura prevista del repositorio
 

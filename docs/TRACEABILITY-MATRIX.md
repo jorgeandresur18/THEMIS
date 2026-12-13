@@ -97,6 +97,8 @@ Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito ac
 | D-13 | — | ERS v0.5 |
 
 ## 5. Cobertura
+
+- **DIK-01:** RF-01, y alcance de identidad/auditoría de RF-13 y RNF-01–03: `apps/api/tests/test_identity.py`, `test_route_matrix.py`, `scripts/test-dike.ps1` y `scripts/check-identity-http.py`. Los controles de propiedad de expedientes, RLS, retención y restauración requieren sus módulos y pruebas posteriores.
 - RF obligatorios (M) de 0.1: **18 de 18** con componente, prueba y PA (RF-01…14, 17, 23, 24, 28).
 - RNF: **15 de 15** con prueba o verificación documental.
 - DIKE verifica RF-12/RNF-14 con copias sintéticas en 0.1; Puerta B exige además el ensayo operativo RNF-09 y RLS RNF-13. RB-05 y RB-12 se verifican también mediante revisión documental. Criterios de remediación por hallazgo en [ATHENA-REVIEW-RESOLUTION.md](ATHENA-REVIEW-RESOLUTION.md).

@@ -16,9 +16,9 @@ Este archivo es la **fuente única de instrucciones** para cualquier agente de p
 
 | Elemento | Estado |
 |---|---|
-| Fase en curso | **01 ATLAS local**, autorizada mediante PROMPT 005 |
-| Fase previa | 00 ATHENA cerrada documentalmente |
-| Fase siguiente | 02 DIKE no autorizada |
+| Fase en curso | **02 DIKE local**, limitada a `DIK-01` (identidad, autorización y auditoría) por PROMPT 006 |
+| Fases previas | ATHENA cerrada y ATLAS local verificada |
+| Fase siguiente | Las demás etapas y módulos requieren autorización expresa |
 | ERS | `docs/THEMIS-ERS-v0.6.md` aprobada; preservar v0.4, v0.5 y v0.6. |
 
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.

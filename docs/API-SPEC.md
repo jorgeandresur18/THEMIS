@@ -17,7 +17,7 @@ Este documento es el contrato de diseño. En ATLAS/DIKE el contrato ejecutable s
 | Fechas | `YYYY-MM-DD`; marcas de tiempo ISO 8601 UTC con `Z` |
 | Desconocido | `null` (nunca `0` ni `""`) |
 | Paginación | `?page=1&page_size=20` (máx. 50). Respuesta `{items, total, page, page_size}` |
-| Errores | `application/problem+json` (RFC 9457): `type` (URN `urn:themis:problem:<code>`), `title`, `status`, `detail`, `instance`, `request_id`; validación con `errors: [{field, code}]` |
+| Errores | `application/problem+json` (RFC 9457): `type`, `title`, `status`, `detail`, `instance`, `request_id`. En identidad la validación devuelve `422` genérico para evitar reflejar valores o claves de credenciales. |
 | Autenticación | Cookie de sesión `HttpOnly`, `SameSite=Lax`, `Secure` fuera de localhost |
 | CSRF | Login y aceptación de invitación: `Origin` exacto autorizado y JSON, sin token de sesión previo. Mutaciones autenticadas: mismo `Origin` más `X-CSRF-Token` vinculado a la sesión (SECURITY §3). Demo pública de cálculo sin escritura ni cookies de sesión en la operación: mismo `Origin` y JSON. |
 | Recursos ajenos | `404 Not Found` (indistinguible de inexistente) |
@@ -42,9 +42,20 @@ Este documento es el contrato de diseño. En ATLAS/DIKE el contrato ejecutable s
 | POST | `/v1/auth/login` | pub | `{email, password}` → `204` + cookies. Fallo: `401` genérico. Límite de intentos: `429` |
 | POST | `/v1/auth/logout` | auth | `204`; revoca la sesión |
 | GET | `/v1/auth/me` | auth | `{id, email, roles[]}` |
-| DELETE | `/v1/auth/me` | auth | `204` solo después de confirmar baja, invalidación y registro independiente de la eliminación. En 0.1 la reemisión de credenciales es local, sin contraseña elegida por el usuario. |
+| DELETE (posterior) | `/v1/auth/me` | auth | Diferido hasta la eliminación con registro independiente y restauración, ADR-0020. La reemisión de credenciales de DIK-01 es local y revoca las sesiones existentes. |
 
-La creación de invitaciones **no tiene endpoint** en 0.1: se hace con el comando local `themis users invite --role worker` (ATLAS/DIKE), que imprime el token una sola vez.
+La creación de invitaciones **no tiene endpoint**: usar `python -m themis.dike.identity.cli invite --role worker --number 1` con el contenedor local de migración. Se emite un token de un solo uso y una credencial generada para la identidad preasignada. Cookies `themis_<perfil>_session` y `themis_<perfil>_csrf` permiten operar dev/demo en el mismo host sin sobrescribirse.
+
+**Matriz ejecutable de DIK-01** (resto de rutas del documento: diseño futuro):
+
+| Método y ruta | Control |
+|---|---|
+| `GET /v1/health` | Público local |
+| `POST /v1/auth/invitations/accept` | Origen exacto + JSON + invitación vigente, no consumida |
+| `POST /v1/auth/login` | Origen exacto + JSON + credencial del catálogo, cuota atómica |
+| `GET /v1/auth/me` | Sesión activa; devuelve únicamente su propia identidad |
+| `POST /v1/auth/logout` | Sesión activa + origen exacto + CSRF vinculado a la sesión |
+| `GET /v1/admin/audit-events` | Sesión activa y rol `auditor` comprobado en el servidor |
 
 ## 4. Directorio (RF-03, RF-04)
 | Método | Ruta | Acceso | Descripción |

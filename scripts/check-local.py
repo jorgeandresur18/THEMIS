@@ -80,10 +80,10 @@ def check_profile(mode: str) -> tuple[str, int, set[str]]:
     sql = (
         "SELECT current_database(), current_user, "
         "has_database_privilege(current_user,current_database(),'CREATE'), "
-        "has_schema_privilege(current_user,'atlas','USAGE'), "
+        "has_table_privilege(current_user,'atlas.alembic_version','SELECT'), "
         "has_schema_privilege(current_user,'public','CREATE')"
     )
-    # The bootstrap owner verifies the migration independently; the app has no atlas schema access.
+    # The bootstrap owner verifies the migration; app grants exclude Alembic metadata.
     database = f"themis_{mode}"
     version = docker(
         *compose,
@@ -98,7 +98,7 @@ def check_profile(mode: str) -> tuple[str, int, set[str]]:
         "-Atc",
         "SELECT version_num FROM atlas.alembic_version",
     )
-    assert version == "0001_atlas"
+    assert version == "0002_identity_audit"
     code = (
         "import json; from sqlalchemy import create_engine, text; "
         "from themis.core.config import Settings; "

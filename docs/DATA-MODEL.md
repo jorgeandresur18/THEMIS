@@ -58,11 +58,13 @@
 
 ### 4.1 `identity`
 
+DIK-01 usa el esquema físico `atlas` ya provisionado, con prefijo `identity_` en sus tablas y `atlas.audit_events` independiente. Esto evita elevar el rol de migración con `CREATE` sobre toda la base. `themis_app` tiene solo acceso por tabla/columna; no accede a `atlas.alembic_version` ni puede administrar el esquema.
+
 **users**
 | Columna | Tipo | Nulo | Restricciones / notas |
 |---|---|---|---|
 | id | uuid | no | PK |
-| email | citext | no | UNIQUE; en 0.1 identidad del catálogo reservado, nunca elegida por el participante |
+| email | text | no | UNIQUE; formato canónico en minúsculas `rol-NNN@example.test`, 001–999, validado también en BD; nunca se guarda un correo suministrado por el participante |
 | password_hash | text | no | argon2id (formato PHC) |
 | status | text | no | `active`, `disabled`, `deleted` |
 | created_at, updated_at | timestamptz | no | |
@@ -78,7 +80,7 @@
 | intended_role | text | no | normalmente `worker` |
 | intended_identity | text | no | Identidad de prueba asignada por el emisor; alta y consumo en la misma transacción |
 | intended_password_hash | text | sí | Obligatorio mientras esté pendiente; transferir al alta y quitar de la invitación consumida |
-| created_by | uuid | no | FK users |
+| created_by | uuid | sí | FK users; nulo para el emisor de consola local (actor de sistema auditado) |
 | expires_at | timestamptz | no | |
 | consumed_at | timestamptz | sí | |
 | consumed_by | uuid | sí | FK users |
@@ -86,6 +88,8 @@
 **sessions**: `id uuid PK`, `user_id FK`, `token_hash bytea UNIQUE`, `csrf_hash bytea`, `created_at`, `last_seen_at`, `expires_at`, `revoked_at`. No almacena IP ni agente de usuario en claro.
 
 **login_attempts**: `bucket_key`, `window_start`, `count`, PK por clave y ventana. Usar identidades de prueba reconocidas, un cupo uniforme para entradas no reconocidas y un límite global de la instancia local; sin IP ni hash de texto libre. Purga a las 24 h.
+
+El primer rol se asigna en la transacción de consumo. `granted_by` admite un actor de sistema local (`NULL`). El catálogo `researcher` queda reservado; no es asignable en DIK-01. Las sesiones guardan hashes SHA-256 de tokens opacos aleatorios de 256 bits, nunca el token. La expiración absoluta es de 12 h y la inactiva de 30 min. El rol vigente se lee de BD en cada solicitud protegida.
 
 ### 4.2 `directory`
 
@@ -308,7 +312,7 @@ El estado (`certificate_status`) **no se almacena**: lo calcula la regla PAT-001
 
 ### 4.7 `audit`
 
-**audit_events** (solo inserción: grants de INSERT/SELECT y trigger que rechaza UPDATE/DELETE)
+**audit_events** (DIK-01: solo SELECT/INSERT para aplicación y trigger que rechaza UPDATE/DELETE/TRUNCATE, incluso para el dueño del esquema mientras exista el trigger)
 | Columna | Tipo | Notas |
 |---|---|---|
 | id | bigint identity | PK |

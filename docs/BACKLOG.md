@@ -73,6 +73,8 @@
 | DIK-12 | Registro independiente, purga y restauración con revocación | P1 | RF-12, RNF-09/14 | PA-13 |
 | DIK-13 | Contexto transaccional y permisos mínimos con repositorios de propietario; preparar políticas y probar ambos modos; activación antes de datos reales | P1 | RNF-01, RNF-13 | PA-02, PA-15 |
 
+**Evidencia DIK-01 (PROMPT 006):** identidad sintética y alta por invitación, sesión y revocación, rol de auditor, bitácora y acceso web implementados. `scripts/test-dike.ps1 -Http`: 16 pruebas aprobadas con PostgreSQL, ciclo `upgrade → downgrade a 0001_atlas → upgrade` y flujo HTTP/SSR aislado entre desarrollo y demo. La matriz cubre los métodos y rutas de DIK-01; DIK-02 y las pruebas sobre expedientes quedan para el alcance posterior. La baja de cuenta y la recuperación siguen diferidas a DIK-12.
+
 ## Fase 03: HERMES
 
 | ID | Ítem | Prior. | Requisitos | PA |

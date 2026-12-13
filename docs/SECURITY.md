@@ -36,11 +36,11 @@
 | Aspecto | Diseño |
 |---|---|
 | Alta | El emisor local genera identidad reservada, contraseña de prueba y token aleatorio; solo conserva hashes. Bloquear y consumir la invitación y crear la cuenta en una transacción. No registrar ni enviar secretos a servicios externos. |
-| Contraseñas | argon2id mediante una biblioteca madura y mantenida (candidatas: `argon2-cffi` o `pwdlib`; se elige en ATLAS). Parámetros según la recomendación vigente de OWASP, que se verifica en ATLAS. Longitud mínima de 12 caracteres, máxima de 128; sin reglas de composición arbitrarias; rechazo de contraseñas triviales mediante una lista local |
+| Contraseñas | DIK-01 usa `argon2-cffi` 25.1.0, Argon2id (19 MiB, 2 iteraciones, paralelismo 1). La consola genera 24 bytes aleatorios para cada contraseña de prueba; no se aceptan contraseñas elegidas. |
 | Sesión | Token opaco aleatorio de 256 bits generado con `secrets`; en BD solo su hash; expiración por inactividad (propuesta: 30 min) y absoluta (propuesta: 12 h); rotación al iniciar sesión y revocación al reemitir credenciales |
-| Cookie | `HttpOnly`; `SameSite=Lax`; `Secure` fuera de localhost; `Path=/`; nombre con prefijo `__Host-` cuando haya HTTPS |
+| Cookie | `HttpOnly` para sesión, `SameSite=Lax`, `Path=/` y host-only. Nombres distintos para dev/demo porque el puerto no aísla cookies. HTTP solo loopback; HTTPS y `Secure` quedan sujetos a la Puerta B. |
 | CSRF | Login/aceptación: exigir JSON y `Origin` exacto confiable, incluso antes de tener sesión. Emitir en cookie legible un token CSRF aleatorio vinculado a la sesión; verificar `X-CSRF-Token` contra su hash en sesión y validar `Origin` en mutaciones autenticadas. Rotarlo con la sesión, retirar ambas cookies al cerrar y rechazar solicitudes sin origen, cruzadas o con token de otra sesión. |
-| Limitación de intentos | Ventana en PostgreSQL con actualización atómica; cupos por identidad de prueba reconocida, cupo para entradas no reconocidas y límite global local. Respuesta de credenciales inválidas genérica, sin indicar existencia de cuenta; no almacenar IP ni hash de correo libre. |
+| Limitación de intentos | Ventanas de 15 min en PostgreSQL: 5 intentos por identidad normalizada del catálogo o para el grupo desconocido, y 120 en total por instancia. Incremento atómico, rechazo `429` con `Retry-After`; no almacenar IP ni hash de correo libre. |
 | Mensajes | Error de login genérico; no revela si el correo existe |
 | Cierre de sesión | Revoca la sesión en el servidor |
 
