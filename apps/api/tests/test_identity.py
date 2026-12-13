@@ -2,10 +2,14 @@ import logging
 import os
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 from secrets import token_urlsafe
+from threading import Barrier
+from typing import cast
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import DBAPIError
 
@@ -13,6 +17,7 @@ from themis.core.config import Settings
 from themis.core.main import create_app
 from themis.dike.identity.cli import administer, issue
 from themis.dike.identity.security import token_digest
+from themis.hermes.catalog import FIELDS
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("DIKE_TEST_APP_PASSWORD"),
@@ -26,6 +31,8 @@ LOGOUT = "/v1/auth/logout"
 AUDIT = "/v1/admin/audit-events"
 SESSION = "themis_dev_session"
 CSRF = "themis_dev_csrf"
+SOURCES = "/v1/admin/sources"
+IMPORTS = "/v1/admin/imports"
 
 
 @pytest.fixture(scope="module")
@@ -74,6 +81,184 @@ def login(client: TestClient, info: dict[str, str]) -> None:
     assert any(value.startswith(f"{SESSION}=") and "HttpOnly" in value for value in cookies)
     assert any(value.startswith(f"{CSRF}=") and "HttpOnly" not in value for value in cookies)
     assert all("SameSite=lax" in value for value in cookies)
+
+
+def test_hermes_role_and_csrf(owner: Engine, client: TestClient) -> None:
+    for path in (SOURCES, IMPORTS, f"{IMPORTS}/{'0' * 32}", f"{IMPORTS}/{'0' * 32}/errors"):
+        assert client.get(path).status_code == 401
+    worker = invitation(owner, 920)
+    credentials(client, worker)
+    login(client, worker)
+    for path in (SOURCES, IMPORTS, f"{IMPORTS}/{'0' * 32}", f"{IMPORTS}/{'0' * 32}/errors"):
+        assert client.get(path).status_code == 403
+    assert client.post(IMPORTS, content=b"invalid").status_code == 403
+    admin = invitation(owner, 921, "data_admin")
+    credentials(client, admin)
+    login(client, admin)
+    assert client.post(SOURCES, json={"code": "SYN-DIRECTORY"}, headers=ORIGIN).status_code == 403
+    assert client.post(IMPORTS, content=b"invalid", headers=ORIGIN).status_code == 403
+
+
+def test_hermes_manifest_preview_confirmation_and_audit(
+    owner: Engine, client: TestClient, settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    admin = invitation(owner, 922, "data_admin")
+    credentials(client, admin)
+    login(client, admin)
+    headers = ORIGIN | {"X-CSRF-Token": client.cookies[CSRF]}
+    assert client.get(SOURCES).json() == []
+    assert client.post(SOURCES, json={"code": "SYN-UNKNOWN"}, headers=headers).status_code == 422
+    source = client.post(SOURCES, json={"code": "SYN-DIRECTORY"}, headers=headers).json()
+    assert source["license_status"] == "synthetic"
+    assert client.post(SOURCES, json={"code": "SYN-DIRECTORY"}, headers=headers).json() == source
+    assert client.get(SOURCES).json() == [source]
+    assert [item["version"] for item in source["versions"]] == ["1.0.0", "1.0.1"]
+    assert all(len(item["manifest_sha256"]) == 64 for item in source["versions"])
+
+    def upload(
+        data: bytes,
+        version: str = "1.0.0",
+        dry_run: bool = True,
+        source_id: str = "",
+        sender: TestClient = client,
+    ) -> Response:
+        response: Response = sender.post(
+            IMPORTS,
+            headers=ORIGIN | {"X-CSRF-Token": sender.cookies[CSRF]},
+            files={"file": ("synthetic.csv", data, "text/csv")},
+            data={
+                "source_id": source_id or source["id"],
+                "source_version": version,
+                "dry_run": str(dry_run).lower(),
+            },
+        )
+        return response
+
+    def error_report(batch: str) -> list[dict[str, object]]:
+        return cast(
+            list[dict[str, object]], client.get(f"{IMPORTS}/{batch}/errors").json()["items"]
+        )
+
+    raw_header = ",".join(FIELDS) + "\n"
+    valid = (
+        " SYNTHETIC ,syn0000000004, EMPRESA SINTE\u0301TICA 0000000004 S.A. , COMPANY ,"
+        " ACTIVE , MANUFACTURING , Guayas ,2026-12-13\n"
+    )
+    duplicate = (
+        "synthetic,SYN0000000002,EMPRESA SINTÉTICA 0000000002 S.A.,"
+        "company,active,commerce,Azuay,2026-12-13\n"
+    )
+    mismatch = duplicate.replace("SYN0000000002", "SYN0000000003").replace("company", "person")
+    data = (raw_header + valid + duplicate * 2 + mismatch).encode()
+    lookup = "/v1/companies?tax_id=SYN0000000004"
+    initial = client.get(lookup).json()
+    for invalid in (b"bad\n", b"\xff", (raw_header + valid.rstrip() + ",extra\n").encode()):
+        result = upload(invalid, dry_run=False)
+        assert result.status_code == 422
+        assert error_report(result.headers["location"].split("/")[-1])[0]["row_number"] == 0
+    assert upload(data, version="1.0.2").status_code == 422
+    assert upload(data, source_id="0" * 32).status_code == 422
+
+    caplog.set_level(logging.INFO)
+    preview = upload(data).json()["import"]
+    assert (preview["status"], preview["rows_ok"], preview["rows_rejected"]) == ("previewed", 1, 3)
+    assert preview["file_sha256"] == sha256(data).hexdigest()
+    errors = error_report(preview["id"])
+    assert sum(item["error_code"] == "duplicate_identifier" for item in errors) == 2
+    assert {"row_number": 5, "field": "taxpayer_type", "error_code": "manifest_mismatch"} in errors
+    assert all(set(error) == {"row_number", "field", "error_code"} for error in errors)
+    assert "SINTE\u0301TICA" not in caplog.text
+    assert client.get(lookup).json() == initial
+
+    other_admin = invitation(owner, 923, "data_admin")
+    barrier = Barrier(2)
+
+    def confirm(sender: TestClient) -> Response:
+        barrier.wait(timeout=10)
+        return upload(data, dry_run=False, sender=sender)
+
+    with TestClient(create_app(settings), base_url="http://localhost") as other:
+        credentials(other, other_admin)
+        login(other, other_admin)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(confirm, (client, other)))
+    assert sorted(result.status_code for result in results) == [200, 201]
+    assert results[0].json() == results[1].json()
+    batch = results[0].json()["import"]
+    assert client.get(f"{IMPORTS}/{batch['id']}").json() == batch
+    assert upload((raw_header + valid).encode(), dry_run=False).status_code == 409
+    assert client.get(f"{IMPORTS}?page_size=1").json()["total"] >= 6
+
+    newer = (raw_header + valid.replace("2026-12-13", "2026-12-14")).encode()
+    with owner.begin() as db:
+        db.execute(
+            text("""
+            CREATE FUNCTION atlas.test_reject_publication() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'synthetic rollback test'; END; $$;
+            CREATE TRIGGER test_reject_publication BEFORE UPDATE ON atlas.directory_publications
+            FOR EACH ROW EXECUTE FUNCTION atlas.test_reject_publication()
+        """)
+        )
+    try:
+        assert upload(newer, "1.0.1", False).status_code == 503
+        assert client.get(lookup).json() == initial
+        with owner.connect() as db:
+            assert (
+                db.execute(
+                    text("""
+                SELECT count(*) FROM atlas.hermes_imports WHERE source_version='1.0.1'
+            """)
+                ).scalar_one()
+                == 0
+            )
+    finally:
+        with owner.begin() as db:
+            db.execute(
+                text("""
+                DROP TRIGGER test_reject_publication ON atlas.directory_publications;
+                DROP FUNCTION atlas.test_reject_publication()
+            """)
+            )
+    assert upload(newer, "1.0.1", False).status_code == 201
+    assert client.get(lookup).json()["items"][0]["provenance"]["source_version"] == "1.0.1"
+    assert upload(data, dry_run=False).json()["import"]["id"] == batch["id"]
+    assert upload((raw_header + valid).encode(), dry_run=False).status_code == 409
+    assert client.get(lookup).json()["items"][0]["provenance"]["source_updated_at"] == "2026-12-14"
+    with owner.begin() as db:
+        fingerprint = db.execute(
+            text("""
+            UPDATE atlas.hermes_manifest_versions SET manifest_sha256=repeat('0',64)
+            WHERE version='1.0.1'
+        """)
+        )
+        assert fingerprint.rowcount == 1
+    try:
+        unavailable = upload(newer, "1.0.1", False)
+        assert unavailable.status_code == 503
+        assert "Se conserva el directorio vigente" in unavailable.json()["title"]
+        assert client.get(lookup).json()["items"][0]["provenance"]["source_version"] == "1.0.1"
+    finally:
+        with owner.begin() as db:
+            db.execute(
+                text("""
+                UPDATE atlas.hermes_manifest_versions SET manifest_sha256=:digest
+                WHERE version='1.0.1'
+            """),
+                {"digest": source["versions"][1]["manifest_sha256"]},
+            )
+    with owner.connect() as db:
+        actions = db.execute(
+            text("""
+            SELECT DISTINCT action, outcome FROM atlas.audit_events
+            WHERE action LIKE 'import.%' OR action='source.create'
+        """)
+        ).all()
+    assert {
+        ("source.create", "success"),
+        ("import.dry_run", "success"),
+        ("import.commit", "success"),
+        ("import.reject", "failure"),
+    } <= set(actions)
 
 
 def test_single_use_and_synthetic_origin(owner: Engine, client: TestClient) -> None:

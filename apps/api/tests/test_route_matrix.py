@@ -16,6 +16,12 @@ def test_dike_method_route_inventory_and_error_contract() -> None:
         ("GET", "/v1/admin/audit-events"): "role:auditor",
         ("GET", "/v1/companies"): "public",
         ("GET", "/v1/companies/{company_id}"): "public",
+        ("GET", "/v1/admin/sources"): "role:data_admin",
+        ("POST", "/v1/admin/sources"): "role:data_admin+csrf",
+        ("GET", "/v1/admin/imports"): "role:data_admin",
+        ("POST", "/v1/admin/imports"): "role:data_admin+csrf",
+        ("GET", "/v1/admin/imports/{import_id}"): "role:data_admin",
+        ("GET", "/v1/admin/imports/{import_id}/errors"): "role:data_admin",
     }
     schema = app.openapi()
     assert {

@@ -24,6 +24,7 @@ from themis.core.problems import Problem, problem
 from themis.dike.audit import record
 from themis.dike.directory import router as directory_router
 from themis.dike.identity.routes import router
+from themis.hermes.routes import router as hermes_router
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +78,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.cookie_prefix = f"themis_{config.mode}"
     app.include_router(router)
     app.include_router(directory_router)
+    app.include_router(hermes_router)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["api", "127.0.0.1", "localhost"])
 
     @app.middleware("http")
@@ -121,6 +123,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "/v1/auth/invitations/accept": "auth.invitation_accept",
             "/v1/admin/audit-events": "audit.read",
         }.get(route or "")
+        if request.method == "POST":
+            action = {
+                "/v1/admin/sources": "source.create",
+                "/v1/admin/imports": "import.reject",
+            }.get(route or "", action)
         if action:
             engine: Engine = app.state.engine
             try:

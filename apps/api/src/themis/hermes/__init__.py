@@ -1,0 +1,1 @@
+"""Authorized synthetic data acquisition."""

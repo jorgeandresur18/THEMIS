@@ -7,7 +7,8 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
+from sqlalchemy.engine import RowMapping
 
 from themis.core.problems import Problem, problem
 
@@ -34,6 +35,30 @@ class Company(BaseModel):
     tax_status: Literal["active", "inactive"] | None
     is_synthetic: Literal[True] = True
     provenance: Provenance = Provenance()
+
+
+def catalog_rows(db: Connection) -> list[RowMapping]:
+    return list(
+        db.execute(
+            text("""
+        SELECT catalog_number, tax_id, legal_name, sector_code, province, tax_status
+        FROM atlas.directory_companies ORDER BY catalog_number
+    """)
+        ).mappings()
+    )
+
+
+def company_record(row: RowMapping) -> Company:
+    return Company.model_validate(
+        {
+            **row,
+            "provenance": {
+                "source_code": row["source_code"],
+                "source_version": row["source_version"],
+                "source_updated_at": row["source_updated_at"],
+            },
+        }
+    )
 
 
 class CompanyPage(BaseModel):
@@ -89,18 +114,19 @@ def companies(
     engine: Engine = request.app.state.engine
     with engine.connect() as db:
         total = db.execute(
-            text(f"SELECT count(*) FROM atlas.directory_companies{where}"), params
+            text(f"SELECT count(*) FROM atlas.directory_current{where}"), params
         ).scalar_one()
         rows = db.execute(
             text(f"""
-                SELECT id, tax_id, legal_name, sector_code, province, tax_status
-                FROM atlas.directory_companies{where}
+                SELECT id, tax_id, legal_name, sector_code, province, tax_status,
+                       source_code, source_version, source_updated_at
+                FROM atlas.directory_current{where}
                 ORDER BY legal_name_norm, id LIMIT :size OFFSET :offset
             """),
             {**params, "size": page_size, "offset": (page - 1) * page_size},
         ).mappings()
         return CompanyPage(
-            items=[Company.model_validate(row) for row in rows],
+            items=[company_record(row) for row in rows],
             total=total,
             page=page,
             page_size=page_size,
@@ -114,8 +140,9 @@ def company(company_id: UUID, request: Request) -> Company | Response:
         row = (
             db.execute(
                 text("""
-            SELECT id, tax_id, legal_name, sector_code, province, tax_status
-            FROM atlas.directory_companies WHERE id = :id
+            SELECT id, tax_id, legal_name, sector_code, province, tax_status,
+                   source_code, source_version, source_updated_at
+            FROM atlas.directory_current WHERE id = :id
         """),
                 {"id": company_id},
             )
@@ -124,4 +151,4 @@ def company(company_id: UUID, request: Request) -> Company | Response:
         )
     if row is None:
         return problem(request, 404, "not_found", "Sociedad no disponible")
-    return Company.model_validate(row)
+    return company_record(row)
