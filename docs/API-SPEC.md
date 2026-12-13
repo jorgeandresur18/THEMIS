@@ -101,10 +101,12 @@ El catálogo local limita cada CSV a 1.000 registros. El nombre y la provincia d
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
 | POST | `/v1/cases` | role:worker | `{company_id?, declared_modality?, start_date?, end_date?}` de opciones de prueba; el servidor fija propietario y `dataset_kind`. Campos extra se rechazan sin reflejar sus valores. |
-| GET | `/v1/cases` | own | Lista paginada de casos propios |
-| GET | `/v1/cases/{case_id}` | own | Caso con resumen de componentes |
-| PATCH | `/v1/cases/{case_id}` | own | Rectificación parcial (RF-12) |
-| DELETE | `/v1/cases/{case_id}` | own | `204`; borrado lógico inmediato, purga a 30 días |
+| GET | `/v1/cases` | role:worker + own | Lista paginada (`page`, `page_size`, orden por creación descendente y UUID). |
+| GET | `/v1/cases/{case_id}` | role:worker + own | Ficha de datos básicos; los componentes de §6.2–6.3 quedan para sus actividades. |
+| PATCH | `/v1/cases/{case_id}` | role:worker + own + origen + CSRF | Rectificación parcial de los mismos campos del alta. Omitir conserva; `null` quita una sociedad o fecha; `unknown` limpia la modalidad. |
+| DELETE | `/v1/cases/{case_id}` | own | Reservado. Su activación requiere el registro independiente y confirmación consistente de ADR-0020 (DIK-12). |
+
+El alta requiere origen y CSRF, devuelve `201` y permite un expediente incompleto. Los campos de salida incluyen `dataset_kind=synthetic`, fechas de creación/actualización UTC, procedencia `SYN-CASEWORK` 1.0.0 (`declared`) y estado derivado: `recorded` si hay sociedad, inicio y modalidad conocida; `incomplete` en los demás casos. El fin es opcional. No hay transiciones editables ni evaluación. Las fechas seleccionables son los primeros días de los cuatro trimestres de 2024 y 2025. `422` para datos fuera del catálogo u orden temporal inválido, `401` sin sesión, `403` sin rol `worker` o por CSRF inválido y `404` indistinguible para casos ajenos, eliminados o inexistentes.
 
 ### 6.2 Componentes del caso
 Para cada colección `C ∈ {work-periods, affiliation-periods, obligations, payments}`:

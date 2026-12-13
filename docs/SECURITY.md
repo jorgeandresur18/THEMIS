@@ -60,6 +60,8 @@
 | 0.1 | ATLAS distingue roles de migración y aplicación; DIKE añade permisos mínimos y contexto transaccional al introducir datos de propietario. La API aplica rol y propiedad; no depende de RLS para 0.1. Las políticas se preparan y prueban en DIKE sobre sus tablas, no en la migración base de ATLAS. |
 | Antes de la Puerta B | `ENABLE` + `FORCE ROW LEVEL SECURITY` en tablas de propietario; PA-15 prueba lectura y escritura, tablas hijas, contexto ausente, conexiones reutilizadas y rol real sin `BYPASSRLS`. |
 
+En expedientes la sesión fija `app.user_id` con alcance de transacción; el repositorio exige propietario y `deleted_at IS NULL` en todas las consultas y escrituras de un caso existente. Las mutaciones también exigen origen y CSRF. `0005_synthetic_cases` prepara una política con `USING` y `WITH CHECK`; `themis_app` no es el propietario, no puede cambiar `owner_id` ni `deleted_at`, ni ejecutar `DELETE`. En pruebas desechables se ejercitan RLS desactivado y `ENABLE` + `FORCE`, incluida la reutilización de la misma conexión tras `COMMIT` y `ROLLBACK`. El contexto viaja desde la sesión validada; no se toma de parámetros del cliente.
+
 ## 6. Privacidad por diseño
 
 - **Minimización:** no se recogen nombre, cédula, teléfono, dirección, IP ni agente de usuario. Solo el correo para la cuenta.
@@ -80,7 +82,7 @@
 
 HER-01/HER-02 comprueban `data_admin` en el servidor, y origen y CSRF para mutaciones. La ruta multipart limita el cuerpo y no persiste el archivo ni su nombre. La publicación es transaccional mediante `atlas.hermes_publish`: verifica identidad de la transacción, rol activo, revisión y pertenencia de las posiciones al catálogo; el rol de conexión no recibe escritura directa sobre las sociedades ni sus publicaciones. El límite de confianza es la API local y su rol de conexión, que establece el contexto de sesión; el parámetro de sesión por sí solo no constituye aislamiento frente a una conexión SQL comprometida.
 - `rule.sync`, `rule.review`, `rule.activate`, `rule.retire`
-- `case.delete`, `case.purge`, `account.purge`
+- `case.create`, `case.read`, `case.update`; `case.delete`, `case.purge`, `account.purge` siguen reservadas.
 - `audit.read`
 - `backup.restore`, `tombstones.reapply`
 

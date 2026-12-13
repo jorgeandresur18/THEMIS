@@ -148,6 +148,8 @@ Restricciones (ADR-0010):
 
 ### 4.3 `casework`
 
+PROMPT 010 materializa `cases` como `atlas.casework_cases` en `0005_synthetic_cases`. Las claves foráneas apuntan a `atlas.identity_users` y `atlas.directory_companies`. El índice de propietario cubre casos visibles y orden de listado. El catálogo `SYN-CASEWORK` 1.0.0 admite ocho fechas (inicios de trimestre de 2024–2025), modalidad de §3 y sociedad sintética opcional. El estado de datos básicos y la procedencia se derivan al leer. `deleted_at` se conserva para filtrar casos no visibles; la API no tiene permiso para establecerlo ni puede purgar. La migración crea la política `casework_owner` sin activar RLS en 0.1 (ADR-0017). Las tablas hijas de esta sección siguen siendo diseño.
+
 **cases**
 | Columna | Tipo | Nulo | Notas |
 |---|---|---|---|

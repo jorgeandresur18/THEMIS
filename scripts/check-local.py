@@ -69,6 +69,10 @@ def check_profile(mode: str) -> tuple[str, int, set[str]]:
     with urlopen(f"{url}/api/v1/health", timeout=6) as response:
         assert json.load(response) == fixture["health"]
         assert response.headers["Cache-Control"] == "no-store"
+    with urlopen(f"{url}/api/v1/companies?page_size=50", timeout=6) as response:
+        catalog = json.load(response)
+        assert catalog["total"] == len(catalog["items"]) == 36
+        assert all(item["is_synthetic"] for item in catalog["items"])
     for headers in ({"Host": "invalid.test"}, {"Origin": "http://invalid.test"}):
         try:
             urlopen(Request(f"{url}/api/v1/health", headers=headers), timeout=6).close()
@@ -99,6 +103,20 @@ def check_profile(mode: str) -> tuple[str, int, set[str]]:
         "SELECT version_num FROM atlas.alembic_version",
     )
     assert version == "0005_synthetic_cases"
+    row_security = docker(
+        *compose,
+        "exec",
+        "-T",
+        "db",
+        "psql",
+        "-U",
+        "postgres",
+        "-d",
+        database,
+        "-Atc",
+        "SELECT relrowsecurity FROM pg_class WHERE oid='atlas.casework_cases'::regclass",
+    )
+    assert row_security == "f", f"{mode}: unexpected RLS mode for synthetic cases"
     code = (
         "import json; from sqlalchemy import create_engine, text; "
         "from themis.core.config import Settings; "

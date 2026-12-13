@@ -75,7 +75,9 @@
 
 **DIK-03 (PROMPT 007): verificado para el catálogo local.** Migración reversible y 19 pruebas Pytest en PostgreSQL. `check-local.py` pasó en los perfiles habituales; se verificaron también filtro, ausencia de coincidencias y ficha SSR en ambos perfiles. PROMPT 008 integró la importación y PROMPT 009 acreditó RNF-04 con los índices existentes.
 
-**Evidencia DIK-01 (PROMPT 006):** identidad sintética y alta por invitación, sesión y revocación, rol de auditor, bitácora y acceso web implementados. `scripts/test-dike.ps1 -Http`: 16 pruebas aprobadas con PostgreSQL, ciclo `upgrade → downgrade a 0001_atlas → upgrade` y flujo HTTP/SSR aislado entre desarrollo y demo. La matriz cubre los métodos y rutas de DIK-01; DIK-02 y las pruebas sobre expedientes quedan para el alcance posterior. La baja de cuenta y la recuperación siguen diferidas a DIK-12.
+**Evidencia DIK-01 (PROMPT 006):** identidad sintética y alta por invitación, sesión y revocación, rol de auditor, bitácora y acceso web implementados. `scripts/test-dike.ps1 -Http`: 16 pruebas aprobadas con PostgreSQL, ciclo `upgrade → downgrade a 0001_atlas → upgrade` y flujo HTTP/SSR aislado entre desarrollo y demo. La baja de cuenta y la recuperación siguen diferidas a DIK-12.
+
+**PROMPT 010:** DIK-02 verificado para las rutas disponibles; DIK-04 incorpora alta, consulta y rectificación de datos básicos. DIK-13 prepara RLS para `atlas.casework_cases`, desactivado en los perfiles habituales por ADR-0017. La suite PostgreSQL aprobó 24 pruebas, incluidos ambos modos de RLS, escritura ajena denegada, reutilización de conexión y reversión de Alembic. El borrado lógico depende del registro independiente de DIK-12; faltan tablas hijas y la verificación global de PA-15 antes de la Puerta B.
 
 ## Fase 03: HERMES
 

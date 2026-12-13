@@ -8,8 +8,8 @@
 
 | Aspecto | Estado |
 |---|---|
-| Fase | **03 HERMES**, alcance HER-01 y HER-02. ATLAS, DIK-01 y DIK-03 verificados en local. |
-| Implementación | Cimientos web/API/BD, identidad, auditoría, directorio sintético local e importación CSV del catálogo autorizado. Evidencia en `docs/BACKLOG.md`. |
+| Fase | **02 DIKE**, PROMPT 010: matriz de autorización, expedientes básicos y preparación de RLS. |
+| Implementación | Identidad, auditoría, directorio e importación CSV sintéticos; expediente privado de datos básicos. Evidencia en `docs/BACKLOG.md`. |
 | Datos | Solo se usarán datos **sintéticos** hasta la Puerta B (ver `docs/ROADMAP.md`). |
 | Instalación | Docker Engine, plugin Compose, Git y Python para el chequeo de humo; no necesita una cuenta remota. |
 
@@ -43,7 +43,8 @@ python -B scripts/check-local.py
 - Desarrollo: <http://127.0.0.1:3000>. Demo: <http://127.0.0.1:3010>. Estado: `/api/v1/health` en cada puerto. Si uno está ocupado, cambia `THEMIS_WEB_PORT` en el archivo del perfil.
 - El script genera secretos locales distintos por rol y perfil, en archivos ignorados por Git. Cada perfil usa su propia BD, red y volumen. API y PostgreSQL no publican puertos.
 - El primer build descarga dependencias e imágenes oficiales fijadas en [ADR-0018](docs/adr/0018-versiones-atlas.md). La ejecución de la aplicación no necesita acceso externo. Si cambia un secreto después de inicializar el volumen, editar el archivo no cambia la contraseña de PostgreSQL.
-- Alembic registra `0004_hermes_imports`. `/directory` conserva acceso sin sesión al catálogo de 36 sociedades ficticias. Un `data_admin` puede registrar `SYN-DIRECTORY` en `/workspace/imports`, elegir una revisión, previsualizar su CSV y confirmar las filas válidas. La confirmación actualiza la procedencia; los atributos societarios siguen generados y de solo lectura.
+- Alembic registra `0005_synthetic_cases`. Un `worker` puede crear y rectificar sus propios expedientes en `/workspace/cases`, usando únicamente opciones ficticias. La eliminación está pendiente de DIK-12.
+- `/directory` conserva acceso sin sesión al catálogo de 36 sociedades ficticias. Un `data_admin` puede registrar `SYN-DIRECTORY` en `/workspace/imports`, elegir una revisión, previsualizar su CSV y confirmar las filas válidas. La confirmación actualiza la procedencia; los atributos societarios siguen generados y de solo lectura.
 
 Ejemplo de CSV de una fila para la revisión sintética `1.0.1` (guardar en UTF-8):
 
@@ -74,7 +75,7 @@ docker compose --env-file .env.dev run --rm --no-deps migrate python -m themis.d
 
 Abre `/access` en el perfil elegido, selecciona «Tengo una invitación», pega el token y luego inicia sesión con la credencial emitida. El comando muestra esos valores una sola vez: no compartirlos ni guardarlos en Git. Para un auditor, usar `--role auditor`; `reissue <correo>` revoca las sesiones y emite una contraseña nueva. `grant-role` y `revoke-role` solo están disponibles al operador local.
 
-`& .\scripts\test-dike.ps1` ejecuta la suite PostgreSQL y el ciclo reversible en un proyecto desechable, sin tocar los datos de desarrollo o demo. Añadir `-Http` para probar el proxy, SSR y el aislamiento de sesiones y publicaciones HERMES en los puertos 13240/13241 con ambas imágenes construidas. `& .\scripts\identity-contract.ps1 -Check` verifica OpenAPI y los tipos TypeScript con las dependencias locales instaladas.
+`& .\scripts\test-dike.ps1` ejecuta la suite PostgreSQL y el ciclo reversible en un proyecto desechable, incluidos los dos modos de RLS. Añadir `-Http` para probar el proxy, SSR y el aislamiento de sesiones, expedientes y publicaciones HERMES en los puertos 13240/13241 con ambas imágenes construidas. `& .\scripts\identity-contract.ps1 -Check` verifica OpenAPI y los tipos TypeScript con las dependencias locales instaladas.
 
 ## Estructura prevista del repositorio
 

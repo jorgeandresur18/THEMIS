@@ -150,7 +150,8 @@ def main() -> None:
             status, html, headers = request(base, f"/workspace/cases/{dev_case}")
             assert status == 200 and "SYN-CASEWORK" in html and company["legal_name"] in html
             assert "no-store" in headers["Cache-Control"]
-            assert request(base, f"/api/v1/cases/{dev_case}", "DELETE")[0] == 404
+            assert request(base, f"/api/v1/cases/{dev_case}", "DELETE")[0] == 405
+            assert request(base, f"/api/v1/cases/{dev_case}")[0] == 200
         else:
             assert dev_case and request(base, f"/api/v1/cases/{dev_case}")[0] == 404
             status, payload, _ = request(base, "/api/v1/cases")
