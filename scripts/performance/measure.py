@@ -314,7 +314,14 @@ def explain(queries: dict[str, list[tuple[str, Any]]]) -> dict[str, Any]:
                 for sql, params in statements:
                     cur.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + sql, params)
                     plans[name].append(
-                        {"sql": sql.strip(), "parameters": params, "explain": cur.fetchone()[0][0]}
+                        {
+                            "sql": sql.strip(),
+                            "parameters": {
+                                key: str(value) if isinstance(value, UUID) else value
+                                for key, value in params.items()
+                            },
+                            "explain": cur.fetchone()[0][0],
+                        }
                     )
     return plans
 
