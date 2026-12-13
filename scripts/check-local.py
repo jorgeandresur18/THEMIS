@@ -98,7 +98,7 @@ def check_profile(mode: str) -> tuple[str, int, set[str]]:
         "-Atc",
         "SELECT version_num FROM atlas.alembic_version",
     )
-    assert version == "0004_hermes_imports"
+    assert version == "0005_synthetic_cases"
     code = (
         "import json; from sqlalchemy import create_engine, text; "
         "from themis.core.config import Settings; "

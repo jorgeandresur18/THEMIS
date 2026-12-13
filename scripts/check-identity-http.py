@@ -85,6 +85,7 @@ def main() -> None:
     }
     tokens: dict[str, str] = {}
     catalogs: dict[str, Any] = {}
+    dev_case = ""
     for mode, base in bases.items():
         status, payload, _ = request(base, "/api/v1/companies?tax_id=SYN0000000001")
         assert status == 200
@@ -102,6 +103,9 @@ def main() -> None:
         status, ficha, _ = request(base, f"/directory/{company['id']}")
         assert status == 200 and company["tax_id"] in ficha and "SYN-DIRECTORY" in ficha
         status, _, headers = request(base, "/workspace")
+        assert status in (303, 307) and headers["Location"] == "/access"
+        assert request(base, "/api/v1/cases")[0] == 401
+        status, _, headers = request(base, "/workspace/cases")
         assert status in (303, 307) and headers["Location"] == "/access"
         data = issue(mode, getattr(args, f"{mode}_project"))
         assert (
@@ -122,6 +126,37 @@ def main() -> None:
         status, html, headers = request(base, "/workspace")
         assert status == 200 and data["email"] in html and "no-store" in headers["Cache-Control"]
         assert request(base, "/api/v1/admin/audit-events")[0] == 403
+        status, html, headers = request(base, "/workspace/cases")
+        assert status == 200 and "Todavía no tienes expedientes" in html
+        assert "no-store" in headers["Cache-Control"]
+        if mode == "dev":
+            csrf = next(cookie.value for cookie in jar if cookie.name == "themis_dev_csrf")
+            headers = {"X-CSRF-Token": csrf}
+            status, payload, _ = request(base, "/api/v1/cases", "POST", {}, headers)
+            assert status == 201
+            dev_case = json.loads(payload)["id"]
+            status, payload, _ = request(
+                base,
+                f"/api/v1/cases/{dev_case}",
+                "PATCH",
+                {
+                    "company_id": company["id"],
+                    "start_date": "2024-07-01",
+                    "declared_modality": "employment_contract",
+                },
+                headers,
+            )
+            assert status == 200 and json.loads(payload)["status"] == "recorded"
+            status, html, headers = request(base, f"/workspace/cases/{dev_case}")
+            assert status == 200 and "SYN-CASEWORK" in html and company["legal_name"] in html
+            assert "no-store" in headers["Cache-Control"]
+            assert request(base, f"/api/v1/cases/{dev_case}", "DELETE")[0] == 404
+        else:
+            assert dev_case and request(base, f"/api/v1/cases/{dev_case}")[0] == 404
+            status, payload, _ = request(base, "/api/v1/cases")
+            assert status == 200 and json.loads(payload)["total"] == 0
+        status, listing, _ = request(base, "/directory")
+        assert status == 200 and dev_case not in listing
         session_cookie = f"themis_{mode}_session"
         tokens[mode] = next(cookie.value for cookie in jar if cookie.name == session_cookie)
 
@@ -149,6 +184,7 @@ def main() -> None:
     assert status == 201
     login = {"email": admin["email"], "password": admin["password"]}
     assert request(base, "/api/v1/auth/login", "POST", login)[0] == 204
+    assert request(base, "/api/v1/cases")[0] == 403
     assert request(base, "/api/v1/admin/sources")[:2] == (200, "[]")
     status, html, _ = request(base, "/workspace/imports")
     assert status == 200 and "Fuentes e importaciones sintéticas" in html
@@ -192,6 +228,7 @@ def main() -> None:
             assert json.loads(payload)["items"][0]["provenance"]["source_version"] == version
     print("Identidad HTTP/SSR verificada; cookies, sesiones y cierre aislados entre dev/demo.")
     print("Directorio HTTP/SSR y confirmación HERMES verificados; aislamiento entre perfiles.")
+    print("Expedientes HTTP/SSR verificados: sesión, edición, rol y aislamiento dev/demo.")
 
 
 if __name__ == "__main__":

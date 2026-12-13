@@ -1,0 +1,32 @@
+.main {
+  max-width: 58rem;
+  margin: 2rem auto;
+  padding: 0 1.25rem;
+  color: #162b39;
+  font-family: system-ui, sans-serif;
+}
+.badge {
+  display: inline-block;
+  padding: .35rem .8rem;
+  border-radius: 1rem;
+  background: #e5f2f2;
+  color: #154e50;
+  font-weight: 650;
+}
+.form fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid #657e8d;
+  border-radius: .6rem;
+}
+.form legend, .details dt { font-weight: 650; }
+.form label { display: grid; gap: .35rem; }
+.form select, .form button { font: inherit; padding: .55rem; }
+.form button { background: #164b68; color: white; border-radius: .3rem; }
+.list { list-style: none; padding: 0; }
+.list li { padding: .75rem 0; border-bottom: 1px solid #d6e1e8; }
+.list small { display: block; margin-top: .35rem; }
+.details dd { margin: .25rem 0 1rem; overflow-wrap: anywhere; }
+.pagination { display: flex; gap: 1rem; }

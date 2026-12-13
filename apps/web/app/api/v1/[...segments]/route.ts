@@ -4,6 +4,7 @@ const allowed = new Set([
   "POST auth/invitations/accept", "POST auth/login", "POST auth/logout",
   "GET auth/me", "GET admin/audit-events",
   "GET admin/sources", "POST admin/sources", "GET admin/imports", "POST admin/imports",
+  "GET cases", "POST cases",
 ]);
 
 function problem(status: number, title: string) {
@@ -22,7 +23,9 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
     (path === "companies" || /^companies\/[0-9a-f-]{36}$/i.test(path));
   const importDetail = request.method === "GET" &&
     /^admin\/imports\/[0-9a-f-]{36}(?:\/errors)?$/i.test(path);
-  if (!directory && !importDetail && !allowed.has(`${request.method} ${path}`)) {
+  const caseDetail = ["GET", "PATCH"].includes(request.method) &&
+    /^cases\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(path);
+  if (!directory && !importDetail && !caseDetail && !allowed.has(`${request.method} ${path}`)) {
     return problem(404, "Ruta no disponible");
   }
   const upload = request.method === "POST" && path === "admin/imports";
@@ -61,7 +64,7 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
         offset += chunk.length;
       }
     }
-    const search = ["admin/audit-events", "admin/imports", "companies"].includes(path)
+    const search = ["admin/audit-events", "admin/imports", "companies", "cases"].includes(path)
       ? new URL(request.url).search : "";
     const api = await fetch(`http://api:8000/v1/${path}${search}`, {
       method: request.method, headers, body, cache: "no-store", redirect: "error",
@@ -83,3 +86,4 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
 
 export const GET = proxy;
 export const POST = proxy;
+export const PATCH = proxy;
