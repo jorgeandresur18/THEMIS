@@ -83,6 +83,7 @@ En expedientes la sesión fija `app.user_id` con alcance de transacción; el rep
 HER-01/HER-02 comprueban `data_admin` en el servidor, y origen y CSRF para mutaciones. La ruta multipart limita el cuerpo y no persiste el archivo ni su nombre. La publicación es transaccional mediante `atlas.hermes_publish`: verifica identidad de la transacción, rol activo, revisión y pertenencia de las posiciones al catálogo; el rol de conexión no recibe escritura directa sobre las sociedades ni sus publicaciones. El límite de confianza es la API local y su rol de conexión, que establece el contexto de sesión; el parámetro de sesión por sí solo no constituye aislamiento frente a una conexión SQL comprometida.
 - `rule.sync`, `rule.review`, `rule.activate`, `rule.retire`
 - `case.create`, `case.read`, `case.update`, `case.delete`, `case.purge`, `account.purge`.
+- `obligation.create`, `obligation.read`, `obligation.update`, `obligation.delete`, `payment.create`, `payment.read`, `payment.update`, `payment.void`, `allocation.replace`.
 - `audit.read`
 - `backup.restore`, `tombstones.reapply`
 

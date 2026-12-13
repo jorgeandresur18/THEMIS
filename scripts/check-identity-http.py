@@ -67,7 +67,7 @@ def main() -> None:
         base: str,
         route: str,
         method: str = "GET",
-        payload: dict[str, str] | bytes | None = None,
+        payload: dict[str, str] | list[dict[str, str]] | bytes | None = None,
         extra: dict[str, str] | None = None,
     ) -> tuple[int, str, Any]:
         headers = {"Origin": base, **(extra or {})}
@@ -247,6 +247,36 @@ def main() -> None:
         status, payload, _ = request(base, "/api/v1/cases", "POST", {}, primary)
         assert status == 201
         account_case = json.loads(payload)["id"]
+        for case in (dev_case, account_case):
+            path = f"/api/v1/cases/{case}"
+            status, payload, _ = request(
+                base,
+                f"{path}/obligations",
+                "POST",
+                {"amount": "500.00", "concept": "agreed_remuneration"},
+                primary,
+            )
+            assert status == 201
+            obligation_id = json.loads(payload)["id"]
+            status, payload, _ = request(
+                base,
+                f"{path}/payments",
+                "POST",
+                {"amount": "150.00"},
+                primary,
+            )
+            assert status == 201
+            payment_id = json.loads(payload)["id"]
+            status, payload, _ = request(
+                base,
+                f"{path}/payments/{payment_id}/allocations",
+                "PUT",
+                [{"obligation_id": obligation_id, "amount": "125.00"}],
+                primary,
+            )
+            assert status == 200 and json.loads(payload)["unallocated_credit"] == "25.00"
+            status, data, _ = request(base, f"/workspace/cases/{case}", extra=primary)
+            assert status == 200 and "SYN-CASEWORK-FINANCE" in data and "25.00" in data
         pending = issue("dev", args.dev_project, "worker", "996")
         survivor = issue("dev", args.dev_project, "worker", "997")
         assert (
@@ -294,15 +324,33 @@ def main() -> None:
             if after_purge:
                 code = """
 from datetime import UTC, datetime
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
+from sys import argv
 from themis.core.config import Settings
 from themis.dike.lifecycle.database import RETENTION, purge
 engine = create_engine(Settings.load('themis_migrator').database_url, hide_parameters=True)
 with engine.begin() as db:
     cases, users = purge(db, datetime.now(UTC)+RETENTION)
     assert cases >= 2 and users >= 1
+    for table in ('obligations', 'payments', 'allocations'):
+        result = db.execute(
+            text(f'SELECT count(*) FROM atlas.casework_{table} WHERE case_id IN (:a,:b)'),
+            {'a': argv[1], 'b': argv[2]},
+        )
+        assert result.scalar_one() == 0
 """
-                local.compose("run", "--rm", "--no-deps", "-T", "migrate", "python", "-c", code)
+                local.compose(
+                    "run",
+                    "--rm",
+                    "--no-deps",
+                    "-T",
+                    "migrate",
+                    "python",
+                    "-c",
+                    code,
+                    dev_case,
+                    account_case,
+                )
             local.restore(backup)
             assert request(base, "/api/v1/auth/me", extra=primary)[0] == 401
             assert request(base, "/api/v1/auth/me", extra=surviving_session)[0] == 401
@@ -316,6 +364,8 @@ with engine.begin() as db:
             assert request(base, "/api/v1/auth/login", "POST", survivor_login)[0] == 204
             for case in (dev_case, account_case):
                 assert request(base, f"/api/v1/cases/{case}")[0] == 404
+                assert request(base, f"/api/v1/cases/{case}/obligations")[0] == 404
+                assert request(base, f"/api/v1/cases/{case}/payments")[0] == 404
         print(
             "Respaldo anterior restaurado antes y después de purga sintética; sesiones revocadas."
         )

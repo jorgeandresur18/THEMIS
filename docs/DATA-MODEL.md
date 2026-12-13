@@ -165,6 +165,8 @@ PROMPT 010 materializa `cases` como `atlas.casework_cases` en `0005_synthetic_ca
 **work_periods** y **affiliation_periods**: `id`, `case_id FK ON DELETE CASCADE`, `start_date date NULL`, `end_date date NULL`, `verification_level`, `declared_origin text NULL` (solo afiliación), `created_at`, `updated_at`. CHECK de orden de fechas cuando ambas existen.
 
 **obligations**
+
+`0007_case_finance` materializa las tres tablas en `atlas` con prefijo `casework_`. Obligaciones y abonos conservan `catalog_version`, `revision`, `created_at`, `updated_at` y verificación `declared`. Cada modificación o reemplazo de asignaciones incrementa la revisión correspondiente. Las marcas operativas de anulación son distintas de la fecha declarada del abono.
 | Columna | Tipo | Nulo | Notas |
 |---|---|---|---|
 | id | uuid | no | PK |
@@ -198,6 +200,7 @@ PROMPT 010 materializa `cases` como `atlas.casework_cases` en `0005_synthetic_ca
 - PK (`payment_id`, `obligation_id`).
 - Invariante: Σ asignaciones de cada abono ≤ importe del abono. Reemplazar asignaciones, reducir importe, anular o borrar una obligación asignada en transacciones que bloqueen primero el abono padre (varios abonos en orden de ID) y vuelvan a comprobar totales bajo el bloqueo. Restringir escrituras a ese camino transaccional; un trigger diferible sin bloqueo no basta. Eliminar obligación asignada devuelve conflicto hasta desasignarla en 0.1.
 - Añadir `case_id` a asignaciones y FKs compuestas a abono y obligación. Rechazar referencias ajenas sin revelar existencia. Un abono anulado conserva filas para historial, no admite más cambios y no contribuye al cálculo.
+- Implementación: `allocated_amount` del abono se sincroniza en la misma transacción que el reemplazo de filas. PostgreSQL comprueba `0 ≤ allocated_amount ≤ amount`; la aplicación no puede escribir directamente en asignaciones ni en el total. Las mutaciones bloquean el expediente; la sustitución, la rectificación de un abono, su anulación y el borrado de obligaciones bloquean primero los abonos afectados (por ID cuando hay varios). Los hijos se purgan en cascada con el expediente. La lectura exige padre visible y propiedad; las políticas RLS preparadas consultan al padre, conforme a ADR-0017.
 
 **Conciliación histórica (`as_of`, inclusiva).** Se evalúa la revisión capturada del caso, no se reconstruye qué sabía la aplicación en una fecha pasada. En esa revisión, una rectificación o anulación corrige el hecho declarado incluso en una reevaluación de un corte anterior; los resultados ya guardados permanecen intactos.
 

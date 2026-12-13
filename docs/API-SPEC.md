@@ -129,6 +129,10 @@ Para cada colección `C ∈ {work-periods, affiliation-periods, obligations, pay
 | POST | `/v1/cases/{case_id}/payments/{payment_id}/void` | own | `{reason: "duplicate" \| "entry_error"}` → `200`; conserva historial |
 | PUT | `/v1/cases/{case_id}/payments/{payment_id}/allocations` | own | Reemplazo atómico: `[{obligation_id, amount}]`. `404` para obligación fuera del caso o inexistente; `422` para importes inválidos o IDs repetidos; `409` si el estado actual (abono anulado o total disponible) impide la operación. |
 
+**PROMPT 012:** disponibles las colecciones `obligations` y `payments` y sus operaciones de la tabla; los períodos de trabajo/afiliación siguen pendientes. Se exige `worker`, propiedad y, para las mutaciones, origen y CSRF. El alta devuelve `201`, las rectificaciones y la anulación `200`, y el borrado de una obligación sin asignaciones `204`. Una obligación con asignaciones, incluidas las de abonos anulados, devuelve `409`. Eliminar una obligación es una rectificación del expediente activo; la garantía de restauración de DIK-12 se aplica a una baja del expediente o de la cuenta.
+
+`GET obligations` devuelve `{items, options}`; `options` contiene las fechas y los importes de `SYN-CASEWORK-FINANCE` v1.0.0. `GET payments` devuelve `{items}`. Los abonos incluyen sus asignaciones, `allocated_amount` y `unallocated_credit` en cadenas USD; en un abono anulado se conserva la asignación y el crédito se devuelve como `null`. `PUT .../allocations` devuelve el abono actualizado; `[]` retira las asignaciones del abono activo. Se admite rectificar `paid_on` a `null`; si se reduce el importe por debajo de lo asignado se devuelve `409`. Las respuestas incluyen revisión, fechas de registro y verificación `declared`. Estas operaciones describen registros vigentes declarados; no calculan saldos, atraso ni conciliación histórica.
+
 ### 6.3 Cuestionario (RF-09)
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|

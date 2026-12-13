@@ -199,10 +199,19 @@ def test_finance_workflow_and_owner_scope(
         with TestClient(create_app(settings), base_url="http://localhost") as other:
             assert other.get(f"{case}/payments").status_code == 401
             worker(owner, other, number + 1)
-            assert other.get(f"{case}/payments").status_code == 404
-            assert (
-                other.put(f"{abono}/allocations", headers=csrf(other), json=[]).status_code == 404
-            )
+            for method, path, payload in (
+                ("GET", f"{case}/obligations", None),
+                ("POST", f"{case}/obligations", {"concept": "agreed_remuneration", "amount": "50"}),
+                ("PATCH", f"{case}/obligations/{first}", {"amount": "50"}),
+                ("DELETE", f"{case}/obligations/{first}", None),
+                ("GET", f"{case}/payments", None),
+                ("POST", f"{case}/payments", {"amount": "50"}),
+                ("PATCH", abono, {"amount": "50"}),
+                ("POST", f"{abono}/void", {"reason": "duplicate"}),
+                ("PUT", f"{abono}/allocations", []),
+            ):
+                headers = csrf(other) | {"Content-Type": "application/json"}
+                assert other.request(method, path, headers=headers, json=payload).status_code == 404
         assert remove(client, case) == 204
         assert client.get(f"{case}/payments").status_code == 404
         assert client.get(f"{case}/obligations").status_code == 404

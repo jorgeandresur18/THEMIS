@@ -40,6 +40,10 @@ No uses una base habitual para ensayar la restauración. `test-dike.ps1 -Http` u
 
 Los ensayos comprobados corresponden a una instalación sintética y al conjunto de tablas actual. La purga se ejecuta con el operador local `themis_migrator`; la aplicación no tiene esos permisos. Los hijos futuros deben añadir su política de purga antes de entrar en uso. La separación de un rol exclusivo de purga, cifrado, custodia independiente fuera del equipo, RPO/RTO, validación de plazos y ensayo operativo completo siguen pendientes antes de la Puerta B.
 
+Con `0007_case_finance`, las obligaciones, los abonos y sus asignaciones requieren un expediente visible. Al reaplicar una baja, los hijos quedan inaccesibles; al purgar el expediente, las claves foráneas los eliminan en cascada. Un respaldo de `0006_deletion_recovery` con punto de control válido se migra en fase cerrada antes de la reaplicación y reapertura.
+
+**Evidencia de PROMPT 012:** el humo creó obligaciones, abonos y asignaciones en dos expedientes desechables. Tras la baja directa del primero y la baja de la cuenta titular del segundo, las consultas de ambos hijos devolvieron `404` incluso al restaurar un dump anterior. En la purga con reloj simulado se comprobó que las tres tablas quedaron sin filas de esos expedientes. El ensayo conservó el registro independiente y repitió la restauración después de purgar. Otro ensayo aislado restauró una copia de `0006_deletion_recovery` y verificó su actualización a `0007_case_finance`. Las bases habituales no se restauraron.
+
 ## Evidencia — PROMPT 011
 
 - `scripts/test-dike.ps1 -Http`: **28 pruebas aprobadas con PostgreSQL 17.12**. Alembic subió a `0006_deletion_recovery`, revirtió a `0001_atlas` y reaplicó sobre un volumen desechable. `test_lifecycle.py` cubrió borrado con RLS desactivado y con `ENABLE`/`FORCE`, denegación ajena, dos confirmaciones concurrentes, fallo antes de persistir, rollback después de persistir, reconciliación repetida, purga con reloj simulado y registro ausente, corrupto o truncado.

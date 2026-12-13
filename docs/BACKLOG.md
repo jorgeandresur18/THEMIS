@@ -73,6 +73,10 @@
 | DIK-12 | Registro independiente, purga y restauración con revocación | P1 | RF-12, RNF-09/14 | PA-13 |
 | DIK-13 | Contexto transaccional y permisos mínimos con repositorios de propietario; preparar políticas y probar ambos modos; activación antes de datos reales | P1 | RNF-01, RNF-13 | PA-02, PA-15 |
 
+**PROMPT 012 (DIK-05, parcial):** registro, rectificación, anulación y asignaciones de obligaciones y abonos sintéticos verificados; RF-06 y base de asignaciones de RF-07. `scripts/test-dike.ps1 -Http`: **31 pruebas con PostgreSQL**, reversión de Alembic, concurrencia, reversión transaccional y RLS en ambos modos. El humo registró y asignó abonos, verificó la ficha SSR y restauró un respaldo anterior a la baja de expedientes y cuentas sin reactivar sus hijos financieros. La conciliación por fecha de corte y las conclusiones de atraso/vencimiento de PA-03 siguen pendientes en DIK-05. RNF-09 operativo, automatización de retención y Puerta B siguen pendientes.
+
+`scripts/check-local.py` verificó los perfiles habituales dev y demo en `0007_case_finance`, con aislamiento entre ambos y 36 sociedades sintéticas por perfil.
+
 **PROMPT 011 (DIK-12 y eliminación de DIK-04): verificado para el alcance sintético.** 28 pruebas con PostgreSQL; un dump anterior a la eliminación mantuvo inaccesibles la cuenta y los expedientes tras restaurar antes y después de la purga simulada. El dump corrupto mantuvo el perfil cerrado. [Evidencia y procedimiento](DATA-LIFECYCLE.md). RNF-09 operativo, programación de purga y expiración, RPO/RTO, política jurídica y ensayo completo de Puerta B siguen pendientes.
 
 **DIK-03 (PROMPT 007): verificado para el catálogo local.** Migración reversible y 19 pruebas Pytest en PostgreSQL. `check-local.py` pasó en los perfiles habituales; se verificaron también filtro, ausencia de coincidencias y ficha SSR en ambos perfiles. PROMPT 008 integró la importación y PROMPT 009 acreditó RNF-04 con los índices existentes.

@@ -102,7 +102,7 @@ def check_profile(mode: str) -> tuple[str, str, int, set[str]]:
         "-Atc",
         "SELECT version_num FROM atlas.alembic_version",
     )
-    assert version == "0006_deletion_recovery"
+    assert version == "0007_case_finance"
     row_security = docker(
         *compose,
         "exec",
@@ -114,9 +114,11 @@ def check_profile(mode: str) -> tuple[str, str, int, set[str]]:
         "-d",
         database,
         "-Atc",
-        "SELECT relrowsecurity FROM pg_class WHERE oid='atlas.casework_cases'::regclass",
+        "SELECT count(*)=4 AND NOT bool_or(relrowsecurity) FROM pg_class WHERE oid IN ("
+        "'atlas.casework_cases'::regclass,'atlas.casework_obligations'::regclass,"
+        "'atlas.casework_payments'::regclass,'atlas.casework_allocations'::regclass)",
     )
-    assert row_security == "f", f"{mode}: unexpected RLS mode for synthetic cases"
+    assert row_security == "t", f"{mode}: unexpected RLS mode for synthetic casework"
     code = (
         "import json; from sqlalchemy import create_engine, text; "
         "from themis.core.config import Settings; "
