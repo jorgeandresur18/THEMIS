@@ -1,0 +1,102 @@
+# THEMIS: Matriz de trazabilidad
+
+**Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
+**Base:** ERS v0.6; TEST-PLAN; BACKLOG; ADR. Las filas indican pruebas planificadas, no resultados.
+
+Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito actualiza esta matriz en el mismo commit.
+
+## 1. Requisitos funcionales
+
+| Req. | Pri. | Componente / módulo | ADR | Especificación | Pruebas (TEST-PLAN) | PA | Backlog |
+|---|---|---|---|---|---|---|---|
+| RF-01 | M | DIKE `identity` | 0004 | API §3; SECURITY §3 | 3.4, 3.5 autorización, 3.7 E2E | PA-02 | DIK-01 |
+| RF-02 | M | HERMES | 0010 | SAD §5.4; API §5; DATA-MODEL §4.2 | 3.4 HERMES | PA-01 | HER-01, HER-02 |
+| RF-03 | M | DIKE `directory` | 0011 | API §4 | 3.4 búsqueda, 3.8 RNF-04 | PA-01, PA-08 | DIK-03 |
+| RF-04 | M | DIKE `directory` | 0010 | API §4; DATA-GOVERNANCE §4 | 3.4, 3.7 CU-01 | PA-01 | DIK-03 |
+| RF-05 | M | DIKE `casework` | 0006, 0010 | API §6.1 | 3.1, 3.5 | PA-02 | DIK-04 |
+| RF-06 | M | DIKE `casework` | 0007 | API §6.2; DATA-MODEL §4.3 | 3.1/3.4: verificación declarada y concurrencia | PA-03 | DIK-05 |
+| RF-07 | M | DIKE `casework`, regla PAY-001…003 | 0006, 0007 | DATA-MODEL §4.3 | 3.1/3.4: corte, faltantes, atraso histórico, asignaciones | PA-03 | DIK-05 |
+| RF-08 | M | DIKE `casework`, regla AFF-001 | 0006 | API §6.2 | 3.1 | PA-04 | DIK-06, DIK-09 |
+| RF-09 | M | DIKE `casework`, regla CON-001 | — | API §6.3 | 3.1 | PA-05 | DIK-07, DIK-09 |
+| RF-10 | M | DIKE `rules`, `evaluation` | 0005, 0006 | SAD §5.1–5.2; API §7 | 3.1, 3.3 golden, 3.8 RNF-15 | PA-04, PA-06 | DIK-09 |
+| RF-11 | M | DIKE `reports` | 0006 | SAD §5.3; API §7 | 3.3 golden, 3.10 | PA-06 | DIK-10 |
+| RF-12 | M | DIKE `casework`, purga | 0020 | SECURITY §10 | 3.4: fallos parciales, purga, restauración, revocación | PA-02, PA-13 | DIK-04, DIK-12 |
+| RF-13 | M | DIKE `audit`, `core` | 0014 | SECURITY §7 | 3.4 restricciones, 3.10 logs | PA-07 | DIK-01, HEP-04 |
+| RF-14 | M | DIKE `rules` | 0005 | API §8; DATA-MODEL §4.4 | 3.5 separación de funciones, 3.9 hash | PA-06 | DIK-08 |
+| RF-15 | P 0.2 | ARTEMIS | — | — | — | PA-12 | — |
+| RF-16 | P 0.2 | DIKE `legal_corpus` | — | — | — | PA-12 | — |
+| RF-17 | M exp. | APOLLO + adaptador DIKE | 0008, 0019 | RESEARCH-METHODOLOGY §§4–5; API §10 | 3.2 propiedades, 3.3 S01–S15 y cuatro salidas | PA-09 | APO-07 → APO-01…06 |
+| RF-18 | P 0.3 | MNEMOSYNE / APOLLO | 0019 | RESEARCH-METHODOLOGY §6 | Comparación preregistrada y pareada | PA-12 | MNE-02 |
+| RF-19 | P 0.4 | — | — | — | — | PA-10 | — |
+| RF-20 | P 0.4 | — | — | — | — | PA-10 | — |
+| RF-21 | P 0.5 | — | — | — | — | PA-10 | — |
+| RF-22 | P 1.0 | — | — | — | — | PA-10 | — |
+| RF-23 | M | DIKE `patronal`, regla PAT-001 | 0009, 0010 | API §9; DATA-MODEL §4.6 | 3.1, 3.4 CHECK | PA-11 | DIK-11 |
+| RF-24 | M | DIKE `evaluation`, `patronal` | — | API §7, §9 | 3.1, 3.7 CU-05 | PA-11 | DIK-09, DIK-11 |
+| RF-25 | P 0.3 | MNEMOSYNE | — | ERS §14.1 | — | PA-12 | — |
+| RF-26 | P 0.3 | MNEMOSYNE | — | ERS §14.1 | — | PA-12 | — |
+| RF-27 | P 0.2 | DIKE `patronal` | — | — | — | PA-12 | — |
+| RF-28 | M | `apps/web`, ZEUS | 0009 | SAD §7 | 3.7 landing | PA-11 | ATL-11, ZEU-01 |
+
+## 2. Requisitos no funcionales
+
+| Req. | Componente | ADR | Pruebas | PA | Backlog |
+|---|---|---|---|---|---|
+| RNF-01 | `core`, DIKE `identity`, repositorios | 0014, 0017 | 3.5 matriz | PA-02 | DIK-02 |
+| RNF-02 | `core`, infraestructura | 0002, 0020 | 3.10 secretos/cabeceras; SECURITY §13 cifrado y transporte antes de B | PA-07, PA-13 | ATL-05/06/11/13, HEP-04 |
+| RNF-03 | Transversal | 0020 | 3.10 logs; política de derechos y revisión documental | PA-07 | HEP-04 |
+| RNF-04 | `directory`, BD | 0011 | 3.8 carga | PA-08 | HER-03, HEP-03 |
+| RNF-05 | `evaluation` | 0006 | 3.8 | PA-08 | HEP-03 |
+| RNF-06 | `apps/web` | — | 3.8 axe + manual | PA-08 | HEP-02 |
+| RNF-07 | CI | — | 3.8 cobertura | PA-08 | ATL-10 |
+| RNF-08 | ATLAS | 0003, 0009 | 3.8 instalación limpia | PA-08 | ATL-05, ATL-13 |
+| RNF-09 | Infra local | 0020 | 3.4 restauración; ensayo completo antes de B | PA-13 | DIK-12 |
+| RNF-10 | `rules`, `evaluation` | 0013 | 3.3 golden | PA-06 | DIK-09 |
+| RNF-11 | HERMES | — | 3.8 fallo de fuente | PA-08 | HER-02 |
+| RNF-12 | Transversal | 0003, 0009, 0013 | Inventario | PA-14 | ZEU-03 |
+| RNF-13 | BD, `core` | 0017 | 3.5 RLS | PA-15 | DIK-13 |
+| RNF-14 | DIKE purga | 0020 | 3.4 purga, expiración y recuperación | PA-13 | DIK-12 |
+| RNF-15 | `evaluation`, APOLLO | 0006, 0007, 0008 | 3.2, 3.3, 3.8 | PA-06, PA-09 | DIK-09, APO-01 |
+
+## 3. Reglas de negocio
+
+| Regla | Implementación | Pruebas |
+|---|---|---|
+| RB-01 | Enum `finding_status` | 3.1 todas las reglas |
+| RB-02 | PAY-001, PAY-003, `payment_allocations` | 3.1, 3.2 |
+| RB-03 | PAY-002, `as_of` | 3.1 |
+| RB-04 | AFF-001 (sin plazos legales en 0.1), CON-001 | 3.1, PA-05 |
+| RB-05 | Ausencia de inferencias desde el directorio | Revisión + 3.1 |
+| RB-06 | `legal_rule_versions` CHECK + activación | 3.5 |
+| RB-07 | Servidor fija `declared`; verificación simulada solo de escenarios autorizados | 3.4 rechaza nivel enviado; PA-03/09 |
+| RB-08 | Sin funciones de calificación en 0.1 | API §13 |
+| RB-09 | Separación D2/D3; textos de limitación | 3.7 CU-05, PA-11 |
+| RB-10 | NULL ≠ 0; PAT-001 respecto de `as_of` | 3.1, 3.4 |
+| RB-11 | Fuera de 0.1 | — |
+| RB-12 | Separación BD / `research/` | Revisión documental |
+| RB-13 | Ausencia de puntuación global | 3.6 contrato (ningún campo `score`) |
+| RB-14 | Manifiesto verificable e integridad entre fuentes, casos y certificados; sin campos libres de identidad | 3.4/3.5, PA-01/02/11 |
+| RB-15 | Adaptador APOLLO sin escritura en `findings` | 3.9 arquitectura, 3.4 |
+
+## 4. Decisiones aprobadas y ADR
+
+| Decisión | ADR | Documentos |
+|---|---|---|
+| D-01 | — (nomenclatura) | ERS §13, AGENTS.md §5 |
+| D-02 | 0001 | ERS §1.2 |
+| D-03 | 0003 | SAD §7 |
+| D-04 | 0004 | SECURITY §3 |
+| D-05 | 0017 | SECURITY §5, DATA-MODEL §6 |
+| D-06 | 0009 | SAD §7, ROADMAP |
+| D-07 | 0010 | DATA-GOVERNANCE §4 |
+| D-08 | 0019 (antecedente 0015) | RESEARCH-METHODOLOGY §4 |
+| D-09 | — | README, AGENTS.md §1 |
+| D-10 | — (herramienta de pruebas) | TEST-PLAN §2 |
+| D-11 | 0010 | DATA-MODEL §4.2 |
+| D-12 | 0020 (antecedente 0016) | SECURITY §10, DATA-GOVERNANCE §6 |
+| D-13 | — | ERS v0.5 |
+
+## 5. Cobertura
+- RF obligatorios (M) de 0.1: **18 de 18** con componente, prueba y PA (RF-01…14, 17, 23, 24, 28).
+- RNF: **15 de 15** con prueba o verificación documental.
+- DIKE verifica RF-12/RNF-14 con copias sintéticas en 0.1; Puerta B exige además el ensayo operativo RNF-09 y RLS RNF-13. RB-05 y RB-12 se verifican también mediante revisión documental. Criterios de remediación por hallazgo en [ATHENA-REVIEW-RESOLUTION.md](ATHENA-REVIEW-RESOLUTION.md).

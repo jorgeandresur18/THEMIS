@@ -1,0 +1,52 @@
+# Registros de decisiones de arquitectura (ADR)
+
+**Estados:**
+
+| Estado | Significado |
+|---|---|
+| **Aceptado** | Aprobado por el responsable (decisión D-xx) o fijado por la ERS. |
+| **Aceptado provisionalmente** | Aprobado con una condición de validación científica, jurídica o técnica. |
+| **Propuesto** | Recomendación de ATHENA pendiente de aprobación. |
+| **Rechazado** / **Sustituido por ADR-NNNN** | — |
+
+Un ADR *Aceptado* no se edita: para cambiarlo se crea uno nuevo que lo sustituya (AGENTS.md §4).
+
+| ADR | Título | Estado | Decisión origen |
+|---|---|---|---|
+| [0001](0001-monolito-modular.md) | Monolito modular | Aceptado | ERS §8, D-02 |
+| [0002](0002-web-api-proxy-mismo-origen.md) | Separación web/API con proxy en el mismo origen | Aceptado | PROMPT 004 |
+| [0003](0003-postgresql-sin-supabase.md) | PostgreSQL local sin dependencia de Supabase | Aceptado | D-03 |
+| [0004](0004-autenticacion-propia-sesiones.md) | Autenticación propia, sesiones opacas y registro cerrado | Aceptado | D-04 |
+| [0005](0005-reglas-como-codigo-versionado.md) | Reglas como código versionado con metadatos en BD | Aceptado | PROMPT 005 |
+| [0006](0006-evaluaciones-inmutables-fecha-corte.md) | Evaluaciones inmutables y fecha de corte explícita | Aceptado | PROMPT 005 |
+| [0007](0007-aritmetica-decimal.md) | Aritmética decimal para dinero | Aceptado | ERS §8, RB-02 |
+| [0008](0008-apollo-python-puro.md) | APOLLO como paquete Python puro | Aceptado | PROMPT 002 §3 |
+| [0009](0009-modo-demo-aislado-local.md) | Modo demo aislado y local | Aceptado | D-06 |
+| [0010](0010-datos-sinteticos-identificadores.md) | Datos sintéticos, identificadores SYN y exclusión de personas naturales | Aceptado | D-07, D-11 |
+| [0011](0011-busqueda-pg-trgm.md) | Búsqueda con pg_trgm y columna normalizada | Aceptado como candidato | PROMPT 004 |
+| [0012](0012-contrato-openapi-tipos-ts.md) | Contrato OpenAPI y tipos TypeScript generados | Aceptado, incremental | PROMPT 004 |
+| [0013](0013-sin-ia-generativa-mvp.md) | Sin IA generativa ni LLM en 0.1 | Aceptado | ERS §8, RNF-10 |
+| [0014](0014-errores-rfc9457-404.md) | Errores RFC 9457 y 404 ante recursos ajenos | Aceptado | PROMPT 004 |
+| [0015](0015-apollo-modelo-evidencia.md) | Modelo de evidencia de APOLLO | Histórico; sustituido experimentalmente por 0019 | D-08 |
+| [0016](0016-eliminacion-purga-respaldos.md) | Eliminación, purga y respaldos | Histórico; política sustituida provisionalmente por 0020 | D-12 |
+| [0017](0017-rls-antes-de-datos-reales.md) | RLS de PostgreSQL antes de datos reales | Aceptado | D-05 |
+| [0019](0019-apollo-max-y-revision-cientifica.md) | APOLLO con máximo y revisión previa | Experimental | PROMPT 004 |
+| [0020](0020-restauracion-y-registro-de-eliminacion.md) | Restauración segura y registro de eliminación | Provisional, pendiente de validación jurídica | PROMPT 004, D-12 |
+
+**Previsto en ATLAS:** ADR-0018, versiones del stack (ATL-03).
+
+## Plantilla
+
+```markdown
+# ADR-NNNN: Título
+- **Estado:**
+- **Fecha:**
+- **Decisores:**
+- **Requisitos relacionados:**
+
+## Contexto
+## Decisión
+## Alternativas consideradas
+## Consecuencias
+## Validación pendiente
+```

@@ -1,0 +1,376 @@
+# THEMIS: Modelo de datos
+
+**Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
+**Base:** ERS v0.6 §5; ADR-0003, 0005, 0006, 0007, 0010, 0017, 0020.  
+**Motor:** PostgreSQL (versión a fijar en ATLAS). Extensiones solo con sus consumidores; ADR-0011 especifica normalización en aplicación.
+
+---
+
+## 1. Convenciones
+
+| Aspecto | Convención |
+|---|---|
+| Nombres | Inglés, `snake_case`, tablas en plural |
+| Claves primarias | `id uuid` generado por la aplicación (ver SAD §8) |
+| Dinero | `numeric(12,2)` + `currency char(3) DEFAULT 'USD' CHECK (currency = 'USD')`; `CHECK (amount >= 0)` |
+| Fechas de negocio | `date` (zona `America/Guayaquil`) |
+| Marcas de tiempo | `timestamptz` en UTC |
+| Desconocido | `NULL`; nunca 0 ni cadena vacía (RB-10) |
+| Enumeraciones | Tipos `enum` de PostgreSQL o `text` con `CHECK`; decisión técnica en ATLAS (preferencia: `text` + `CHECK` por facilidad de migración) |
+| Borrado | Lógico y registrado independientemente; purga operativa dentro de 30 días (ADR-0020) |
+| Auditoría | Columnas `created_at`, `updated_at` en tablas mutables |
+
+## 2. Esquemas
+
+| Esquema | Contenido | Clasificación (DATA-GOVERNANCE §2) |
+|---|---|---|
+| `identity` | Usuarios, roles, invitaciones, sesiones, intentos de login | C2 |
+| `directory` | Fuentes, importaciones, empresas | C0 / C1 |
+| `casework` | Expedientes y sus datos | C3 |
+| `rules` | Reglas, versiones, revisiones | C1 |
+| `evaluation` | Evaluaciones, hallazgos, evaluaciones neutrosóficas | C3 |
+| `demo` | Certificados patronales sintéticos, escenarios APOLLO | C0 (sintético) |
+| `audit` | Bitácora; el registro de restauración es independiente | C1 |
+
+## 3. Enumeraciones del dominio
+
+| Nombre | Valores | Origen |
+|---|---|---|
+| `role` | `worker`, `data_admin`, `legal_reviewer`, `rules_admin`, `auditor`, `researcher` (reservado) | ERS §1.1 |
+| `license_status` | `unverified`, `permitted`, `synthetic`, `revoked` | ADR-0010 |
+| `tax_id_kind` | `ruc`, `synthetic` | RB-14 |
+| `taxpayer_type` | `company` (sociedad), `natural_person`, `unknown` | D-07 (solo `company` se admite) |
+| `dataset_kind` | `synthetic`, `real` | RF-05 (solo `synthetic` en 0.1) |
+| `declared_modality` | `employment_contract`, `professional_services_invoice`, `verbal_agreement`, `other`, `unknown` | RF-05 (catálogo provisional, revisión jurídica) |
+| `verification_level` | `declared`, `documentary`, `official` | RB-07 |
+| `obligation_concept` | `agreed_remuneration`, `other_agreed_payment` | RF-06 (sin conceptos legales calculados) |
+| `answer` | `yes`, `no`, `unknown`, `not_applicable` | RF-09 |
+| `dimension` | `D1_PAYMENTS`, `D2_AFFILIATION`, `D3_PATRONAL`, `D4_CONTRACT` | RB-13 |
+| `finding_status` | `no_discrepancy_detected`, `possible_discrepancy`, `indeterminate`, `not_applicable` | RB-01 |
+| `rule_lifecycle` | `draft`, `reviewed`, `active`, `retired` | RF-14 |
+| `rule_maturity` | `experimental`, `validated` | RF-14 |
+| `review_decision` | `approve`, `reject`, `request_changes` | CU-04 |
+| `certificate_status` | `arrears_capital`, `no_arrears_recorded`, `unknown`, `outdated` | RF-23 |
+| `epistemic_label` | `support_predominant`, `refutation_predominant`, `conflict`, `insufficient`, `weak` | RESEARCH-METHODOLOGY §4 |
+| `audit_outcome` | `success`, `failure`, `denied` | RF-13 |
+
+## 4. Tablas
+
+### 4.1 `identity`
+
+**users**
+| Columna | Tipo | Nulo | Restricciones / notas |
+|---|---|---|---|
+| id | uuid | no | PK |
+| email | citext | no | UNIQUE; en 0.1 identidad del catálogo reservado, nunca elegida por el participante |
+| password_hash | text | no | argon2id (formato PHC) |
+| status | text | no | `active`, `disabled`, `deleted` |
+| created_at, updated_at | timestamptz | no | |
+| deleted_at | timestamptz | sí | Borrado lógico de cuenta |
+
+**user_roles**: PK (`user_id`, `role`); `granted_by uuid` FK users; `granted_at timestamptz`. Cada alta o baja genera un evento de auditoría.
+
+**invitations**
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| id | uuid | no | PK |
+| token_hash | bytea | no | UNIQUE; hash del token de un solo uso |
+| intended_role | text | no | normalmente `worker` |
+| intended_identity | text | no | Identidad de prueba asignada por el emisor; alta y consumo en la misma transacción |
+| intended_password_hash | text | sí | Obligatorio mientras esté pendiente; transferir al alta y quitar de la invitación consumida |
+| created_by | uuid | no | FK users |
+| expires_at | timestamptz | no | |
+| consumed_at | timestamptz | sí | |
+| consumed_by | uuid | sí | FK users |
+
+**sessions**: `id uuid PK`, `user_id FK`, `token_hash bytea UNIQUE`, `csrf_hash bytea`, `created_at`, `last_seen_at`, `expires_at`, `revoked_at`. No almacena IP ni agente de usuario en claro.
+
+**login_attempts**: `bucket_key`, `window_start`, `count`, PK por clave y ventana. Usar identidades de prueba reconocidas, un cupo uniforme para entradas no reconocidas y un límite global de la instancia local; sin IP ni hash de texto libre. Purga a las 24 h.
+
+### 4.2 `directory`
+
+**data_sources**
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| id | uuid | no | PK |
+| code | text | no | UNIQUE (p. ej. `SYN-DIRECTORY`) |
+| name | text | no | |
+| license_status | text | no | `license_status` |
+| terms_reference | text | sí | Referencia a términos de reutilización verificados |
+| verified_by, verified_at | uuid, timestamptz | sí | Obligatorios si `permitted` |
+
+**source_imports**
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| id | uuid | no | PK |
+| source_id | uuid | no | FK data_sources |
+| source_version | text | no | Versión declarada por la fuente |
+| file_sha256 | bytea | no | |
+| dry_run | boolean | no | |
+| status | text | no | `validating`, `rejected`, `previewed`, `committed`, `failed` |
+| rows_total, rows_ok, rows_rejected | int | sí | |
+| imported_by | uuid | no | FK users |
+| started_at, finished_at | timestamptz | | |
+
+Única confirmación por (`source_id`, `source_version`), mediante índice parcial para `committed`. Mismo hash repite el resultado; hash distinto para la misma versión se rechaza. El manifiesto define el orden de las versiones; bloquear la fuente durante la confirmación y no aplicar una versión anterior a la última aceptada.
+
+**import_row_errors**: `import_id FK`, `row_number int`, `field text`, `error_code text`. **No almacena el valor rechazado.**
+
+**companies**
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| id | uuid | no | PK |
+| tax_id_kind | text | no | `ruc` o `synthetic` |
+| tax_id | text | no | UNIQUE (`tax_id_kind`, `tax_id`) |
+| legal_name | text | no | Razón social autorizada |
+| legal_name_norm | text | no | Minúsculas, sin tildes (ADR-0011); índice GIN `gin_trgm_ops` |
+| taxpayer_type | text | no | `CHECK (taxpayer_type = 'company')` |
+| tax_status | text | sí | NULL ⇒ «desconocido» |
+| sector_code | text | sí | Clasificación a definir con la fuente |
+| province | text | sí | |
+| source_id | uuid | no | FK data_sources |
+| last_import_id | uuid | no | FK source_imports |
+| source_updated_at | date | sí | Fecha de actualización informada por la fuente |
+| is_synthetic | boolean | no | |
+
+Restricciones (ADR-0010):
+- `CHECK (tax_id_kind <> 'synthetic' OR tax_id ~ '^SYN[0-9]{10}$')`
+- `CHECK (tax_id_kind <> 'ruc' OR tax_id ~ '^[0-9]{13}$')`
+- `CHECK (is_synthetic = (tax_id_kind = 'synthetic'))`
+- `CHECK (NOT is_synthetic OR legal_name ILIKE '%SINTÉTICA%')`
+- En 0.1, `CHECK (is_synthetic)` y lista cerrada de fuentes sintéticas. Fuente/importación deben corresponder entre sí (FK compuesta o restricción equivalente); la aplicación verifica el contenido contra el manifiesto. No se usa el marcador de nombre como único control.
+
+### 4.3 `casework`
+
+**cases**
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| id | uuid | no | PK |
+| owner_id | uuid | no | FK users; índice |
+| company_id | uuid | sí | FK companies |
+| declared_modality | text | no | `declared_modality` (por defecto `unknown`) |
+| start_date, end_date | date | sí | `CHECK (end_date IS NULL OR start_date IS NULL OR end_date >= start_date)` |
+| dataset_kind | text | no | En 0.1 `CHECK (dataset_kind = 'synthetic')`, que se retirará por migración tras la Puerta B |
+| created_at, updated_at | timestamptz | no | |
+| deleted_at | timestamptz | sí | |
+
+**work_periods** y **affiliation_periods**: `id`, `case_id FK ON DELETE CASCADE`, `start_date date NULL`, `end_date date NULL`, `verification_level`, `declared_origin text NULL` (solo afiliación), `created_at`, `updated_at`. CHECK de orden de fechas cuando ambas existen.
+
+**obligations**
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| id | uuid | no | PK |
+| case_id | uuid | no | FK ON DELETE CASCADE |
+| concept | text | no | `obligation_concept` |
+| period_start, period_end | date | sí | |
+| amount | numeric(12,2) | no | ≥ 0 |
+| currency | char(3) | no | USD |
+| due_date | date | sí | NULL ⇒ atraso indeterminado |
+| verification_level | text | no | |
+
+**payments**
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| id | uuid | no | PK |
+| case_id | uuid | no | FK ON DELETE CASCADE |
+| amount | numeric(12,2) | no | > 0 |
+| currency | char(3) | no | USD |
+| paid_on | date | sí | |
+| verification_level | text | no | |
+| voided_at | timestamptz | sí | Anulación (p. ej. duplicado); conserva historial |
+| void_reason | text | sí | `duplicate`, `entry_error` |
+
+**payment_allocations**
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| payment_id | uuid | no | FK ON DELETE CASCADE |
+| obligation_id | uuid | no | FK ON DELETE CASCADE |
+| amount | numeric(12,2) | no | > 0 |
+
+- PK (`payment_id`, `obligation_id`).
+- Invariante: Σ asignaciones de cada abono ≤ importe del abono. Reemplazar asignaciones, reducir importe, anular o borrar una obligación asignada en transacciones que bloqueen primero el abono padre (varios abonos en orden de ID) y vuelvan a comprobar totales bajo el bloqueo. Restringir escrituras a ese camino transaccional; un trigger diferible sin bloqueo no basta. Eliminar obligación asignada devuelve conflicto hasta desasignarla en 0.1.
+- Añadir `case_id` a asignaciones y FKs compuestas a abono y obligación. Rechazar referencias ajenas sin revelar existencia. Un abono anulado conserva filas para historial, no admite más cambios y no contribuye al cálculo.
+
+**Conciliación histórica (`as_of`, inclusiva).** Se evalúa la revisión capturada del caso, no se reconstruye qué sabía la aplicación en una fecha pasada. En esa revisión, una rectificación o anulación corrige el hecho declarado incluso en una reevaluación de un corte anterior; los resultados ya guardados permanecen intactos.
+
+1. Contar solo abonos no anulados con `paid_on ≤ as_of`. Un abono de fecha posterior no pertenece al corte. Los de fecha desconocida no se cuentan como pagados: se muestran por separado, con su posible efecto.
+2. Por obligación, `aplicado = suma asignada elegible`, `pendiente = max(importe − aplicado, 0)`, `sobrepago = max(aplicado − importe, 0)`. Por abono elegible, `crédito no asignado = importe del abono − suma de todas sus asignaciones`. No reasignar ni sumar sobrepago al crédito no asignado. Mostrar saldos **conocidos** y marcar que son parciales si hay asignaciones sin fecha.
+3. Solo hay saldo vencido al corte cuando `due_date < as_of` y queda saldo. Si hay asignaciones sin fecha que podrían cambiar la conclusión, devolver `indeterminate` (usar el límite inferior del saldo si todas se hubieran pagado y el superior usando solo pagos conocidos; un saldo estrictamente positivo en ambos permite detectar atraso). Vencimiento desconocido: `indeterminate` para atraso; el cálculo aritmético se conserva. En el propio vencimiento no hay atraso. Separar el atraso histórico ya saldado: se determina con lo asignado y pagado hasta el vencimiento inclusivo, únicamente si `as_of > due_date`, aplicando los mismos límites ante fechas desconocidas.
+4. Caso obligatorio: obligación USD 500, vence el 10, abono asignado USD 500 el 20. Al 15: pendiente y vencido USD 500. Al 20: pendiente USD 0, atraso histórico sí. `500 − 150 − 160 = 190` si ambos pagos son elegibles. No redondear ni aceptar más de dos decimales.
+
+**questionnaire_versions**: `id`, `version text UNIQUE`, `items jsonb` (código, texto, ayuda, orden), `status` (`draft`, `active`, `retired`), `created_at`.
+
+**questionnaire_answers**: PK (`case_id`, `questionnaire_version_id`, `question_code`); `answer`; `updated_at`.
+
+### 4.4 `rules`
+
+**legal_rules**: `id`, `code text UNIQUE`, `title`, `dimension`.
+
+**legal_rule_versions**
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| id | uuid | no | PK |
+| rule_id | uuid | no | FK |
+| version | text | no | UNIQUE (`rule_id`, `version`) |
+| lifecycle | text | no | `rule_lifecycle` |
+| maturity | text | no | `rule_maturity` |
+| jurisdiction | text | no | `EC` |
+| valid_from | date | sí | |
+| valid_to | date | sí | |
+| source_citation | text | sí | Obligatoria para `validated` (RB-06) |
+| source_url | text | sí | |
+| logic_ref | text | no | Ruta del módulo Python |
+| logic_sha256 | bytea | no | |
+| activated_by, activated_at | uuid, timestamptz | sí | |
+| created_at | timestamptz | no | |
+
+Restricciones:
+- `CHECK (maturity <> 'validated' OR source_citation IS NOT NULL)`.
+- La separación de funciones (el revisor aprobador ≠ `activated_by`) se valida en el servicio.
+- Revisiones referencian el manifiesto exacto aprobado (lógica y dependencias, fuente oficial, jurisdicción, vigencia). Transiciones y resolución temporal: ADR-0005. Los campos del manifiesto no se modifican tras publicar; la transición operativa de estado queda auditada.
+
+**rule_reviews**: `id`, `rule_version_id FK`, `reviewer_id FK users`, `decision`, `observations text`, `interpretive_discrepancy text NULL`, `reviewed_at`. Solo inserción.
+
+### 4.5 `evaluation`
+
+**evaluations** (inmutable: trigger que impide UPDATE y DELETE salvo por el proceso de purga)
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| id | uuid | no | PK |
+| case_id | uuid | no | FK ON DELETE CASCADE |
+| as_of | date | no | Fecha de corte (ADR-0006) |
+| engine_version | text | no | |
+| ruleset_manifest | jsonb | no | `{code: {version, logic_sha256, maturity}}` |
+| input_snapshot | jsonb | no | Forma canónica |
+| input_sha256 | bytea | no | |
+| created_by | uuid | no | |
+| created_at | timestamptz | no | |
+
+**findings**
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| id | uuid | no | PK |
+| evaluation_id | uuid | no | FK ON DELETE CASCADE |
+| rule_version_id | uuid | no | FK |
+| dimension | text | no | |
+| status | text | no | `finding_status` |
+| maturity | text | no | Copia de la madurez al evaluar |
+| explanation_key | text | no | |
+| explanation_params | jsonb | no | |
+| inputs_used | jsonb | no | |
+| legal_basis | text | sí | NULL si la regla es experimental sin fuente |
+| missing_data | jsonb | no | Lista |
+| limitations | jsonb | no | Lista |
+
+La evaluación conserva `result_sha256`, resultado canónico e HTML congelado (o sus entradas y artefactos de renderizado exactos), incluidos alcance, procedencia, fecha y limitaciones. Hallazgos y artefactos son inmutables hasta purga. APOLLO posterior no modifica el informe existente. Véase ADR-0006.
+
+**neutrosophic_assessments**
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| id | uuid | no | PK |
+| finding_id | uuid | no | FK ON DELETE CASCADE; demo anónima sin persistencia |
+| proposition | text | no | Texto de la proposición evaluada |
+| method_code | text | no | En evaluación privada 0.1: `apollo.nc`; comparación en demo |
+| method_version | text | no | |
+| rubric_code, rubric_version, rubric_sha256 | text, text, bytea | no | |
+| params | jsonb | no | Umbrales y operadores usados |
+| t, i, f | numeric(5,4) | no | Proyección redondeada de NC |
+| contradiction_intensity | numeric(5,4) | sí | K_abs |
+| contradiction_peak | numeric(5,4) | sí | K_peak |
+| contradiction_balance | numeric(5,4) | sí | B; NULL si indefinido |
+| epistemic_label | text | no | |
+| criteria | jsonb | no | Detalle por criterio (t_k, i_k, f_k, w_k, evidencias) |
+| method_output | jsonb | no | Resultado canónico de NC con banderas y abstención separadas |
+| input_sha256 | bytea | no | |
+| created_at | timestamptz | no | |
+
+- CHECK de rangos [0,1].
+
+### 4.6 `demo`
+
+**patronal_certificates**
+| Columna | Tipo | Nulo | Notas |
+|---|---|---|---|
+| id | uuid | no | PK |
+| is_synthetic | boolean | no | `CHECK (is_synthetic)` (RF-23) |
+| company_id | uuid | no | FK companies (sintética) |
+| capital_usd | numeric(12,2) | sí | NULL ⇒ desconocido; ≥ 0 |
+| issued_at | date | sí | |
+| cutoff_date | date | sí | Fecha de corte del documento |
+| valid_until | date | sí | |
+| scope | text | sí | Alcance documental |
+| source | text | no | p. ej. `SYNTHETIC-GENERATOR v0.1` |
+| verification_state | text | no | `synthetic` |
+
+El estado (`certificate_status`) **no se almacena**: lo calcula la regla PAT-001 respecto de la fecha de corte del análisis, para evitar extrapolar al presente (RB-10).
+
+**apollo_scenarios**: `id`, `code text UNIQUE`, `title`, `proposition`, `rubric_code`, `rubric_version`, `evidence jsonb`, `expected_label text NULL` (etiqueta por construcción, solo para pruebas), `generator_version`, `seed`.
+
+### 4.7 `audit`
+
+**audit_events** (solo inserción: grants de INSERT/SELECT y trigger que rechaza UPDATE/DELETE)
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | bigint identity | PK |
+| occurred_at | timestamptz | |
+| request_id | uuid | |
+| actor_id | uuid NULL | Usuario o NULL para el sistema |
+| actor_role | text NULL | |
+| action | text | Catálogo cerrado (SECURITY §7) |
+| target_type | text NULL | |
+| target_id | uuid NULL | |
+| outcome | text | `audit_outcome` |
+| metadata | jsonb | Lista blanca por acción; sin importes, nombres ni correos |
+
+El registro mínimo de restauración es independiente del conjunto respaldado (ADR-0020). Una tabla local en la BD, si se utiliza para seguimiento de purga, no sustituye ese registro. Referencias históricas a cuentas (p. ej. revisión o importación) no retienen la cuenta: FKs opcionales `ON DELETE SET NULL` cuando se requiera trazabilidad, con evento separado de auditoría y plazo acotado. Sesiones, invitaciones asociadas y roles de la cuenta se eliminan; evaluar las referencias de otros objetos al purgar.
+
+## 5. Diagrama entidad-relación
+
+```mermaid
+erDiagram
+    users ||--o{ user_roles : tiene
+    users ||--o{ sessions : abre
+    users ||--o{ cases : posee
+    data_sources ||--o{ source_imports : origina
+    data_sources ||--o{ companies : procede
+    source_imports ||--o{ import_row_errors : reporta
+    companies |o--o{ cases : "empleador opcional"
+    cases ||--o{ work_periods : contiene
+    cases ||--o{ affiliation_periods : contiene
+    cases ||--o{ obligations : contiene
+    cases ||--o{ payments : contiene
+    payments ||--o{ payment_allocations : asigna
+    obligations ||--o{ payment_allocations : recibe
+    cases ||--o{ questionnaire_answers : responde
+    questionnaire_versions ||--o{ questionnaire_answers : versiona
+    cases ||--o{ evaluations : evalua
+    evaluations ||--o{ findings : produce
+    legal_rules ||--o{ legal_rule_versions : versiona
+    legal_rule_versions ||--o{ rule_reviews : revisa
+    legal_rule_versions ||--o{ findings : aplica
+    findings |o--o{ neutrosophic_assessments : "experimental"
+    companies ||--o{ patronal_certificates : "sintético"
+```
+
+## 6. Seguridad a nivel de fila (ADR-0017)
+
+- DIKE fija el contexto transaccional al introducir operaciones de propietario, a partir de la sesión validada, nunca de datos suministrados por el cliente.
+- Antes de la Puerta B: `ENABLE` y `FORCE ROW LEVEL SECURITY` sobre tablas de propietario; `USING` y `WITH CHECK` comprueban identidad válida, caso visible y no eliminado, también a través de las claves de las tablas hijas. Contexto ausente o vacío deniega acceso. Lectura pública de escenarios se mantiene separada de resultados privados.
+- La API se conecta con un rol sin `BYPASSRLS`. Las migraciones usan un rol propietario distinto.
+
+## 7. Retención y purga (ADR-0020)
+| Dato | Retención | Mecanismo |
+|---|---|---|
+| Expediente eliminado y dependientes | Dentro de 30 días (provisional) | Purga en cascada; registro independiente para restauración |
+| Sesiones expiradas o revocadas | 7 días | Purga |
+| Intentos de login | 24 h | Purga |
+| Invitaciones expiradas | 30 días | Purga |
+| Bitácora de auditoría | A definir (jurídico) | Solo inserción; contiene identificadores sin contenido |
+| Importaciones y errores | Mientras exista la fuente | — |
+
+## 8. Datos sintéticos de semilla (MNEMOSYNE)
+- Generador con semilla fija versionada en `research/synthetic/`.
+- Directorio: hasta 100 000 sociedades `SYN##########` «EMPRESA SINTÉTICA NNNNNN S.A.» para RNF-04.
+- Expedientes de demostración asociados a cuentas de demo.
+- Certificados patronales sintéticos que cubren los cuatro estados.
+- Escenarios APOLLO S01 a S15 (RESEARCH-METHODOLOGY §5).

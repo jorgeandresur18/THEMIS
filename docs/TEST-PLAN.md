@@ -1,0 +1,144 @@
+# THEMIS: Plan de pruebas (HEPHAESTUS)
+
+**Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
+**Base:** ERS v0.6 §§7, 10; RNF-07; D-10. Pruebas planificadas; ninguna ejecución de producto en ATHENA.
+
+---
+
+## 1. Objetivos
+1. Verificar cada requisito obligatorio de 0.1 mediante pruebas automatizadas trazables.
+2. Impedir regresiones en aislamiento, reproducibilidad y aritmética.
+3. Demostrar las propiedades matemáticas de APOLLO (RESEARCH-METHODOLOGY §4.7).
+4. Producir evidencia de aceptación (PA-01 a PA-15) para ZEUS.
+
+## 2. Herramientas (candidatas; versiones a fijar en ATLAS)
+| Ámbito | Herramienta |
+|---|---|
+| Python unitario e integración | pytest, pytest-cov (con ramas) |
+| Propiedades | Hypothesis (D-10, aprobada) |
+| BD de prueba | PostgreSQL real (servicio de Compose o de CI); sin SQLite |
+| HTTP | Cliente de pruebas de FastAPI/httpx |
+| Arquitectura | `import-linter` o prueba propia de importaciones (decisión en ATLAS) |
+| E2E | Playwright |
+| Accesibilidad | @axe-core/playwright + revisión manual con teclado |
+| Lint / tipos | Ruff, mypy o pyright (estricto), ESLint, `tsc --noEmit` |
+| Seguridad | gitleaks, pip-audit, auditoría de paquetes npm |
+| Rendimiento | Script de carga documentado (herramienta a elegir en ATLAS sin servicios externos) |
+
+## 3. Niveles y técnicas
+
+### 3.1 Unitarias de dominio (sin BD)
+- Conciliación: 500 − 150 − 160 = 190; asignación parcial a varias obligaciones; Σ asignaciones > abono ⇒ error; excedente; abono anulado excluido; importes de 0,01 y máximos.
+- Atraso: vencimiento día 10, USD 500 pagados el 20; corte al 15 deja USD 500 vencidos, al 20 deja saldo cero y atraso histórico. Cubrir pago en el vencimiento, fecha de pago desconocida que puede cambiar el estado, fecha de vencimiento ausente y límites en los que el atraso es cierto pese a los faltantes. Separar sobrepago de crédito no asignado.
+- Afiliación (AFF-001): cobertura completa, brecha, solape, fecha desconocida ⇒ `indeterminate`, períodos inválidos.
+- Indicios (CON-001): facturación sin otros datos ⇒ sin conclusión de dependencia (PA-05); respuestas `unknown`.
+- Patronal (PAT-001): registro por siembra auditada; validar FK sintética, emisión y corte documental futuros, fechas incoherentes, vigencia, alcance y verificación ausentes; cubrir capital > 0, 0 y nulo, día de vencimiento y día siguiente. D3 no cancela D2.
+- Cada regla: **100 % de ramas** (RNF-07).
+
+### 3.2 Propiedades (Hypothesis)
+- APOLLO: P1 a P16 (RESEARCH-METHODOLOGY §4.7).
+- Conciliación: saldo = importe − Σ asignaciones válidas; nunca se usan floats; invariancia al orden de inserción.
+- Canonicalización: `input_sha256` estable ante permutaciones de claves y colecciones ordenadas.
+
+### 3.3 Golden (instantáneas)
+- Comparar bytes canónicos de cálculo ignorando metadatos operativos. Verificar que el HTML histórico permanezca idéntico tras rectificar, cambiar plantilla, retirar reglas o añadir APOLLO. Nueva evaluación con cambios pertinentes produce su propio artefacto.
+- Escenarios APOLLO S01–S15 y comparación exacta WM/NC/B0/B1 de §5; redondeo en salida, no en umbrales. Ejecutar después de APO-07.
+- Una actualización de golden exige revisión explícita en el PR.
+
+### 3.4 Integración (con PostgreSQL)
+- Migraciones: aplicar desde cero, retroceder y volver a aplicar.
+- HERMES: CSV válido; filas inválidas reportadas sin valores; duplicados internos; previsualización sin cambios; repetir versión/hash; misma versión con hash distinto, confirmación concurrente, versión anterior, indisponibilidad y archivo inválido sin cambios. Probar registro con prefijo permitido y nombre no generado, fuente no catalogada y exportación sin datos rechazados.
+- Búsqueda: exacta por identificador; parcial sin tildes ni mayúsculas («sintetica» encuentra «SINTÉTICA»); paginación; sin resultados.
+- Restricciones de BD: `SYN`, `is_synthetic`, `dataset_kind`, rangos de APOLLO, solo inserción en auditoría y evaluaciones.
+- Concurrencia: dos asignaciones incompatibles o reducción simultánea del abono no sobreasignan; rechazo de referencias de otro caso sin revelar existencia; evaluación y rectificación concurrentes generan una revisión consistente o conflicto.
+- Purga/restore: simular reloj y fallo entre registro y baja; restaurar copia anterior a la eliminación antes del plazo y después de purgar; nunca vuelve el acceso y se invalidan sesiones/invitaciones restauradas. Registro ausente/incompleto bloquea reapertura. Ensayo de cifrado, retención, RPO/RTO antes de B.
+
+### 3.5 Autorización (matriz automatizada)
+- Enumerar pares método/ruta y cotejar sus requisitos de propietario, rol, modo y CSRF. Una ruta nueva sin política ni caso negativo hace fallar la suite.
+- Para cada ruta privada: anónimo ⇒ 401; otro usuario ⇒ 404 en `own`; rol incorrecto ⇒ 403 en `role`; propietario ⇒ éxito.
+- Login/alta: origen erróneo, ausente o tipo no JSON se rechaza; invitación usada simultáneamente da un solo éxito. Mutación autenticada sin token o con token de otra sesión da 403. Comprobar expiración, revocación, orígenes y aislamiento de caché entre cuentas.
+- Separación de funciones: un revisor no puede activar como `validated` su propia revisión.
+- RLS (políticas con tablas consumidoras en DIKE, puertas 0.1/B según SECURITY): con rol efectivo de aplicación, lectura y escritura ajenas denegadas, incluidos hijos, contexto ausente o vacío, caso borrado y conexión reutilizada; probar el flujo permitido y la purga aislada.
+
+### 3.6 Contrato
+- El OpenAPI coincide con el artefacto versionado al existir consumidor; tipos TS regenerables. Probar por HTTP importes como cadenas, errores sanitizados y salidas discriminadas por método cuando se implementen.
+- Los importes se serializan como cadena en todas las respuestas (prueba que recorre los esquemas buscando `number` en campos monetarios).
+
+### 3.7 E2E (Playwright)
+- CU-01: buscar por identificador y por nombre; ver ficha con procedencia y aviso sintético.
+- CU-02: iniciar sesión con una cuenta de demo; crear caso; registrar obligación, abonos y asignaciones; períodos; cuestionario; evaluar con fecha de corte; descargar informe.
+- CU-05: certificado sintético con capital 0 y alerta de afiliación independiente.
+- CU-07: escenario APOLLO con comparación de métodos.
+- Landing: aviso de proyecto independiente.
+
+### 3.8 No funcionales
+| RNF | Prueba | Criterio |
+|---|---|---|
+| RNF-04 | Carga: 100 000 empresas sintéticas, 10 usuarios concurrentes, mezcla de búsquedas | p95 ≤ 2 s en entorno documentado (CPU, RAM, versiones) |
+| RNF-05 | Evaluación con 100 abonos y 100 períodos | p95 ≤ 2 s |
+| RNF-06 | axe sin violaciones serias o críticas en las páginas principales; recorrido completo con teclado | Lista de comprobación firmada |
+| RNF-07 | Cobertura | 100 % de ramas en `dike/rules/catalog`, `dike/casework/domain` y `apollo`; ≥ 80 % de líneas en el motor; CI falla si baja |
+| RNF-08 | Instalación limpia en CI desde cero | `compose up`, migraciones, semilla y prueba de humo verdes |
+| RNF-11 | Simulación de fuente indisponible | Se conserva la última importación con fecha y aviso |
+| RNF-15 | Ejecutar dos veces la misma evaluación con el mismo manifiesto | Resultado canónico idéntico byte a byte; UUID y marcas operativas pueden variar |
+
+### 3.9 Arquitectura
+- `apollo` solo importa la biblioteca estándar.
+- `*.domain` no importa `sqlalchemy`, `fastapi` ni `themis.core.db`.
+- Ningún módulo importa repositorios de otro módulo.
+- `logic_sha256` de las versiones publicadas no cambia.
+
+### 3.10 Seguridad y privacidad
+- gitleaks sin hallazgos.
+- Logs de API, proxy y validación sin valores rechazados, correos, importes, tokens ni consultas sensibles. Auditabilidad de éxito, denegación y rollback de acciones privilegiadas; comprobar integridad de la bitácora sin retener contenido sensible.
+- Cabeceras de seguridad presentes.
+- Neutralización de inyección en CSV y escapado HTML del informe.
+
+## 4. Pruebas de aceptación
+| PA | Requisitos | Escenario resumido | Nivel |
+|---|---|---|---|
+| PA-01 | RF-02–04 | Importación repetible; búsqueda; procedencia; sin datos personales; rechazo de personas naturales y fuentes sin licencia | Integración + E2E |
+| PA-02 | RF-01, 05, 12, RNF-01 | Aislamiento A/B; eliminación propia; alta solo por invitación | Autorización + E2E |
+| PA-03 | RF-06–07 | Conciliación 190,00; sin atraso antes del vencimiento; anulación de duplicado; asignaciones | Unitaria + E2E |
+| PA-04 | RF-08–10 | Faltantes ⇒ indeterminado; discrepancia ⇒ alerta preliminar | Unitaria |
+| PA-05 | RF-09–10 | Facturación sola no concluye dependencia | Unitaria |
+| PA-06 | RF-10–11, 14, RNF-10, RNF-15 | Determinismo; informe con versión y fecha de corte; experimental marcado; separación de funciones | Golden + autorización |
+| PA-07 | RF-13, RNF-02–03 | Auditoría sin datos sensibles y de solo inserción; sin secretos; revisión de privacidad documentada | Integración + CI |
+| PA-08 | RNF-04–08, 11 | Carga, accesibilidad, cobertura, instalación y fallo de fuente | No funcional |
+| PA-09 | RF-17 | Propiedades P1–P16; S01–S15; abstención/banderas y salidas por método | Propiedades + golden, tras APO-07 |
+| PA-11 | RF-23–24, 28 | Demo aislada; capital 0 no implica afiliación; vencido etiquetado; dimensiones independientes | E2E |
+| PA-13 | RF-12, RNF-09, RNF-14 | Purga a 30 días; restauración con reaplicación | Integración (antes de la Puerta B: ensayo completo) |
+| PA-14 | RNF-12 | Humo limpio local y ejecución de la demo sin dependencias externas; verificación local sin remoto ni CI alojada | Revisión documentada |
+| PA-15 | RNF-13 | RLS activo: 0 filas de otra cuenta | Integración (condición de la Puerta B) |
+| PA-10, PA-12 | Futuro | Fuera de 0.1 | — |
+
+## 5. Entornos y datos
+- Local y CI con PostgreSQL efímero; semilla sintética determinista.
+- Nunca datos reales (AGENTS.md §4).
+- Reloj inyectable para pruebas de tiempo.
+
+## 6. Verificación local y eventual integración continua
+
+ATLAS solo verifica el esqueleto local (ATL-13); las etapas de dominio se activan al existir consumidores. GitHub Actions, auditorías que consulten servicios y remotos autorizados se tratan aparte. La verificación local no necesita esas consultas.
+| Etapa | Trabajos | Bloquea fusión |
+|---|---|---|
+| 1. Estático | Ruff, tipos Python, ESLint, `tsc`, gitleaks | Sí |
+| 2. Unitarias y propiedades | pytest (dominio, APOLLO), cobertura | Sí |
+| 3. Integración | pytest con PostgreSQL; migraciones arriba y abajo; autorización | Sí |
+| 4. Contrato | Diferencia OpenAPI/tipos | Sí |
+| 5. E2E y accesibilidad | Playwright + axe (en PR a la rama principal) | Sí |
+| 6. Dependencias | pip-audit y auditoría npm | Sí ante críticas |
+| 7. Rendimiento | Manual o programado; no en cada PR | No (informe) |
+
+## 7. Criterios de entrada y salida
+- **Entrada a una historia:** criterios de aceptación definidos en BACKLOG; requisitos trazados.
+- **Salida:** pruebas verdes; cobertura cumplida; trazabilidad actualizada; sin defectos críticos ni altos abiertos.
+- **Salida de 0.1 (ZEUS):** PA-01 a PA-09, PA-11 y PA-14 aprobadas; PA-13 aprobada en la variante 0.1; PA-15 preparada (obligatoria en la Puerta B).
+
+## 8. Gestión de defectos
+| Severidad | Ejemplo | Política |
+|---|---|---|
+| Crítica | Fuga entre cuentas; cálculo monetario erróneo; dato real en repo | Bloquea todo; corrección inmediata |
+| Alta | Resultado no reproducible; regla experimental mostrada como normativa | Bloquea la versión |
+| Media | Error de validación o de interfaz con alternativa | Planificar |
+| Baja | Cosmética | Backlog |

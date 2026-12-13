@@ -1,0 +1,130 @@
+# THEMIS: Seguridad y privacidad
+
+**Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
+**Base:** ERS v0.6 RNF-01 a 03, RNF-13, RNF-14, RF-13; ADR-0004, 0009, 0014, 0017, 0020.
+
+> Los valores concretos (parámetros de hash, duraciones, límites) son **propuestas** que se verificarán en ATLAS contra la documentación vigente de las bibliotecas elegidas y las guías de referencia. Este documento no afirma conformidad con ninguna norma.
+
+---
+
+## 1. Activos y clasificación
+
+| Activo | Clase | Impacto si se compromete |
+|---|---|---|
+| Expedientes, evaluaciones e informes | C3, sensible laboral | Alto: exposición de la situación laboral y económica de una persona |
+| Cuentas (correo, hash de contraseña, sesiones) | C2, personal | Alto |
+| Bitácora de auditoría | C1, interno | Medio: integridad de la trazabilidad |
+| Catálogo de reglas y revisiones | C1 | Medio: alteración de resultados |
+| Directorio sintético | C0 | Bajo; riesgo reputacional si se confunde con datos reales |
+| Secretos de configuración | Secreto | Alto |
+
+## 2. Modelo de amenazas (STRIDE resumido)
+
+| Amenaza | Ejemplo | Controles |
+|---|---|---|
+| Suplantación | Fuerza bruta de credenciales; robo de sesión | argon2id; limitación de intentos; cookie HttpOnly/SameSite; rotación de sesión al iniciar sesión; revocación |
+| Manipulación | Alteración de evaluaciones o reglas; CSRF | Evaluaciones inmutables (trigger); hash de la lógica de reglas; token CSRF y comprobación de `Origin`; separación de funciones |
+| Repudio | Negar una activación de regla o una importación | Bitácora de solo inserción con actor, acción, objetivo y `request_id` |
+| Divulgación | IDOR entre expedientes; filtrado por logs; enumeración | Repositorios con ámbito de propietario; 404 ante recursos ajenos; RLS antes de la Puerta B; logs con lista blanca; `no-store` |
+| Denegación de servicio | Búsquedas costosas; CSV enorme | `q` ≥ 3 caracteres; `page_size` ≤ 50; límite de tamaño de archivo; tiempo máximo de sentencia en BD |
+| Elevación de privilegios | Trabajador accede a rutas administrativas | RBAC en servidor; matriz de autorización automatizada; sin endpoint de asignación de roles en 0.1 |
+| Inyección | SQL, HTML en informes, CSV injection | ORM con parámetros; Jinja2 con autoescape; los valores exportables que empiezan por `= + - @` se neutralizan |
+| Uso indebido | Usar THEMIS para señalar empresas o personas | Sin rankings ni listas; directorio sintético; avisos; sin exportación masiva |
+
+## 3. Autenticación (ADR-0004, APROBADA)
+
+| Aspecto | Diseño |
+|---|---|
+| Alta | El emisor local genera identidad reservada, contraseña de prueba y token aleatorio; solo conserva hashes. Bloquear y consumir la invitación y crear la cuenta en una transacción. No registrar ni enviar secretos a servicios externos. |
+| Contraseñas | argon2id mediante una biblioteca madura y mantenida (candidatas: `argon2-cffi` o `pwdlib`; se elige en ATLAS). Parámetros según la recomendación vigente de OWASP, que se verifica en ATLAS. Longitud mínima de 12 caracteres, máxima de 128; sin reglas de composición arbitrarias; rechazo de contraseñas triviales mediante una lista local |
+| Sesión | Token opaco aleatorio de 256 bits generado con `secrets`; en BD solo su hash; expiración por inactividad (propuesta: 30 min) y absoluta (propuesta: 12 h); rotación al iniciar sesión y revocación al reemitir credenciales |
+| Cookie | `HttpOnly`; `SameSite=Lax`; `Secure` fuera de localhost; `Path=/`; nombre con prefijo `__Host-` cuando haya HTTPS |
+| CSRF | Login/aceptación: exigir JSON y `Origin` exacto confiable, incluso antes de tener sesión. Emitir en cookie legible un token CSRF aleatorio vinculado a la sesión; verificar `X-CSRF-Token` contra su hash en sesión y validar `Origin` en mutaciones autenticadas. Rotarlo con la sesión, retirar ambas cookies al cerrar y rechazar solicitudes sin origen, cruzadas o con token de otra sesión. |
+| Limitación de intentos | Ventana en PostgreSQL con actualización atómica; cupos por identidad de prueba reconocida, cupo para entradas no reconocidas y límite global local. Respuesta de credenciales inválidas genérica, sin indicar existencia de cuenta; no almacenar IP ni hash de correo libre. |
+| Mensajes | Error de login genérico; no revela si el correo existe |
+| Cierre de sesión | Revoca la sesión en el servidor |
+
+## 4. Autorización
+
+1. **RBAC** con roles `worker`, `data_admin`, `legal_reviewer`, `rules_admin`, `auditor` y `researcher` (reservado). Las comprobaciones se hacen en el servidor, como dependencia de FastAPI por ruta.
+2. **Propiedad:** los repositorios de `casework` y `evaluation` exigen `owner_id`, filtran casos eliminados y comprueban que cada hijo pertenezca al caso de la ruta. Requerir también `worker` para expedientes; los roles administrativos no dan acceso a expedientes de terceros. Política por método y ruta en API-SPEC.
+3. **Respuesta ante recurso ajeno:** 404 (ADR-0014).
+4. **Separación de funciones:** quien revisa una versión de regla no puede activarla como `validated`; `data_admin` no accede a expedientes; `auditor` no lee contenido de expedientes.
+5. **Asignación de roles:** solo mediante un comando local, auditado. Sin endpoint en 0.1.
+6. **Matriz automatizada:** prueba que recorre todas las rutas y valida el comportamiento esperado para anónimo, otro usuario y rol incorrecto (TEST-PLAN §3.5).
+
+## 5. Seguridad a nivel de fila (ADR-0017, APROBADA por D-05)
+
+| Etapa | Acción |
+|---|---|
+| 0.1 | ATLAS distingue roles de migración y aplicación; DIKE añade permisos mínimos y contexto transaccional al introducir datos de propietario. La API aplica rol y propiedad; no depende de RLS para 0.1. Las políticas se preparan y prueban en DIKE sobre sus tablas, no en la migración base de ATLAS. |
+| Antes de la Puerta B | `ENABLE` + `FORCE ROW LEVEL SECURITY` en tablas de propietario; PA-15 prueba lectura y escritura, tablas hijas, contexto ausente, conexiones reutilizadas y rol real sin `BYPASSRLS`. |
+
+## 6. Privacidad por diseño
+
+- **Minimización:** no se recogen nombre, cédula, teléfono, dirección, IP ni agente de usuario. Solo el correo para la cuenta.
+- **Finalidad:** diagnóstico privado del propio usuario; sin reutilización para investigación (RB-12).
+- **Solo datos sintéticos en 0.1:** `dataset_kind = synthetic` por restricción de BD; directorio `SYN`.
+- **Derechos:** acceso (GET de los propios recursos), rectificación (PATCH), eliminación (DELETE de caso o cuenta) y exportación (informe HTML).
+- **Aviso de privacidad:** borrador en ZEUS; requiere revisión jurídica antes de la Puerta B.
+- **Personas naturales:** excluidas del directorio (D-07).
+
+## 7. Registro y auditoría
+
+**Logs de aplicación:** JSON con `timestamp`, `level`, `request_id`, `route` (plantilla, no la URL con identificadores de consulta), `status`, `duration_ms` y `user_id` (UUID). **Prohibido** registrar cuerpos de petición o respuesta, importes, correos, nombres, tokens, cookies o cabeceras de autenticación. Hay una prueba automatizada que busca patrones prohibidos en los logs generados por la suite.
+
+**Catálogo de acciones auditadas (RF-13):**
+- `auth.login`, `auth.logout`, `auth.credential_reissue`, `auth.invitation_accept`
+- `user.role_grant`, `user.role_revoke`, `user.delete`
+- `source.create`, `source.license_change`, `import.dry_run`, `import.commit`, `import.reject`
+- `rule.sync`, `rule.review`, `rule.activate`, `rule.retire`
+- `case.delete`, `case.purge`, `account.purge`
+- `audit.read`
+- `backup.restore`, `tombstones.reapply`
+
+El campo `metadata` admite solo claves de una lista blanca por acción. Cada operación privilegiada tiene resultado auditable, incluso si se deniega o falla. El éxito de una escritura y su evento se confirman juntos en la misma transacción; registrar fallos fuera de la transacción revertida. No devolver éxito si no se pudo registrar un cambio privilegiado. Sanitizar también proxy, errores de validación y trazas; no guardar URL con consultas ni valores inválidos.
+
+## 8. Secretos y configuración
+- Secretos solo en variables de entorno; `.env` en `.gitignore`; `.env.example` sin valores reales.
+- gitleaks (o equivalente) en CI y como gancho previo al commit.
+- Sin credenciales gubernamentales ni de terceros (RNF-02).
+- Credenciales de BD distintas para migraciones y para la aplicación.
+
+## 9. Cabeceras y transporte
+- En la web y el informe: `Content-Security-Policy` restrictiva (el informe no tiene scripts), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` o `frame-ancestors 'none'`, `Permissions-Policy` mínima.
+- CORS desactivado (mismo origen mediante proxy).
+- Demo y desarrollo exponen solo el puerto web en loopback; API y BD en red interna, sin puertos de host. Validar `Host` y `Origin` efectivos contra configuración del perfil; no confiar en cabeceras reenviadas de clientes. Browser, proxy y SSR no almacenan respuestas privadas (`no-store`, sin prerender/caché de rutas privadas).
+- HTTPS y HSTS obligatorios en cualquier despliegue no local (Puerta B).
+
+## 10. Eliminación, purga y respaldos (ADR-0020, provisional)
+
+| Paso | Momento | Efecto |
+|---|---|---|
+| Eliminación | Desde la confirmación | Bloqueo de acceso; registro independiente duradero desde la solicitud, reconciliable ante fallo parcial; revocar sesiones si es baja de cuenta. |
+| Purga | Dentro de 30 días (provisional) | Borrar dependientes, resultados, instantáneas e informes. El registro independiente no contiene el contenido eliminado. |
+| Respaldos | Hasta 30 días desde creación (provisional) | Última copia que contenga un dato eliminado caduca como máximo 60 días desde la eliminación. No incluye informes ya descargados. |
+| Restauración | Antes de reabrir | Restaurar en aislamiento, verificar el registro, reaplicar eliminaciones e invalidar todas las sesiones e invitaciones recuperadas. No abrir si el registro es incompleto. |
+| Fuera de control | — | Informes HTML ya descargados por el usuario; se informa en el aviso |
+
+En 0.1 los respaldos son locales y solo contienen datos sintéticos. La política requiere validación jurídica (retenciones obligatorias) antes de la Puerta B.
+
+## 11. Gestión de vulnerabilidades
+- `pip-audit` y `pnpm audit`/`npm audit` en CI; actualizaciones de dependencias mediante PR revisado.
+- Versiones fijadas con archivos de bloqueo.
+- Defectos de seguridad críticos bloquean la integración.
+
+## 12. Respuesta a incidentes (mínima para 0.1)
+1. Contener: revocar sesiones y rotar secretos.
+2. Evaluar el alcance con la bitácora.
+3. Registrar el incidente.
+4. Antes de la Puerta B: protocolo completo con notificación conforme a la LOPDP (requiere revisión jurídica).
+
+## 13. Lista de comprobación de seguridad para la Puerta B
+- [ ] RLS activo y PA-15 aprobada.
+- [ ] HTTPS/HSTS, cookies `__Host-`.
+- [ ] Revisión jurídica de privacidad, aviso y bases de tratamiento.
+- [ ] Purga y restauración probadas (PA-13); RPO/RTO definidos.
+- [ ] Protocolo de incidentes aprobado.
+- [ ] Pruebas de seguridad (dinámicas y manuales) sin hallazgos críticos.
+- [ ] Inventario de datos y registro de actividades de tratamiento.
+- [ ] Cifrado en reposo de volúmenes y respaldos, gestión de claves y prueba documentada de recuperación; la demo sintética local no acredita este control.

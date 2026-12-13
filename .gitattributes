@@ -1,0 +1,4 @@
+* text=auto eol=lf
+docs/THEMIS-ERS-v0.4.md -text
+docs/THEMIS-ERS-v0.5.md -text
+docs/THEMIS-ERS-v0.6.md -text

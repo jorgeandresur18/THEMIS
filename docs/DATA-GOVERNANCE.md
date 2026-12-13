@@ -1,0 +1,91 @@
+# THEMIS: Gobernanza de datos
+
+**Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
+**Base:** ERS v0.6 §1, §5, §6, §14, RB-05, RB-07, RB-10, RB-12, RB-14; ADR-0010, ADR-0020.
+
+---
+
+## 1. Principios
+1. **Legitimidad de la fuente:** solo entran datos con permiso de reutilización verificado, aportados voluntariamente por su titular o sintéticos.
+2. **Minimización:** se recoge lo estrictamente necesario para la finalidad declarada.
+3. **Procedencia explícita:** todo dato lleva su fuente, versión, fecha y nivel de verificación.
+4. **Lo desconocido permanece desconocido:** nunca se convierte en cero, «no» ni «cumple» (RB-10).
+5. **Sin inferencias prohibidas:** no se infiere afiliación, salario, deuda ni dependencia desde el RUC o la ausencia de datos (RB-05).
+6. **Separación:** identidades, expedientes, directorio, investigación y agregados se mantienen separados (RB-12).
+7. **Sin datos reales hasta la Puerta B.**
+
+## 2. Clasificación
+
+| Clase | Descripción | Ejemplos | Tratamiento |
+|---|---|---|---|
+| C0 | Público local | Directorio y escenarios de demo | Etiqueta sintética visible. Que un expediente sea sintético no lo convierte en público. |
+| C1 | Interno | Catálogo de reglas, importaciones, auditoría | Acceso por rol |
+| C2 | Personal | Correo de la cuenta, sesiones | Acceso del titular y del sistema; nunca en logs |
+| C3 | Sensible laboral | Expedientes, pagos, períodos, evaluaciones | Solo el propietario; RLS antes de datos reales; purga |
+| Prohibido | No se recoge | Etnia, religión, salud, afiliación política o sindical, cédula, contactos privados, grabaciones encubiertas | Rechazo por diseño |
+
+## 3. Registro de fuentes
+
+| Código | Fuente | Estado de licencia | Uso en 0.1 | Observaciones |
+|---|---|---|---|---|
+| SYN-DIRECTORY | Generador sintético de THEMIS | `synthetic` | Sí | Identificadores `SYN` |
+| SYN-PATRONAL | Generador de certificados sintéticos | `synthetic` | Sí | `is_synthetic = true` |
+| SRI (información empresarial) | sri.gob.ec | `unverified` | **No** | Verificar términos y campos reutilizables; sin API presunta |
+| Supercias (información societaria) | supercias.gob.ec | `unverified` | **No** | Ídem |
+| IESS (certificado de obligaciones patronales) | iess.gob.ec | No aplica | **No** | Solo enlace informativo; sin extracción; certificados reales en 0.2 si los aporta su titular legítimo (RF-27) |
+| INEC | ecuadorencifras.gob.ec | `unverified` | **No** | Contexto agregado futuro |
+| Ofertas laborales públicas | Por determinar | `unverified` | **No** | 0.3; verificar condiciones de cada portal; sin scraping de portales restringidos |
+
+Un cambio a `permitted` exige `terms_reference`, la verificación documentada, el actor y la fecha, y un evento de auditoría (`source.license_change`).
+
+## 4. Datos sintéticos (ADR-0010, APROBADA por D-07 y D-11)
+
+- **Invariante de 0.1:** API, CLI, siembra y restauración solo admiten catálogos identificados por código, versión y procedencia de generador local. Ningún modo amplía esta lista. Un valor `synthetic` declarado por el cliente no autoriza nada.
+- **Directorio:** el manifiesto local de fuentes y versiones fija semilla, versión del generador y fecha sintética de referencia. HERMES deriva el registro permitido por `SYN` y verifica la fila completa normalizada contra ese registro, incluido el nombre generado (p. ej. `EMPRESA SINTÉTICA 0000000042 S.A.`), clasificación, ubicación y fecha. CSV, nombres de columnas erróneos y campos no reconocidos nunca se vuelcan a logs ni se conservan como archivo. El hash del CSV registra lo importado; el manifiesto verifica la procedencia.
+- **Expediente y cuestionario:** el trabajador registra o modifica casos incompletos a partir de opciones sintéticas generadas para la demo (fechas, importes y períodos parametrizados por escenario, empleador `SYN` opcional y catálogos cerrados). El servidor valida pertenencia de los valores al conjunto sintético, además de sus invariantes de negocio. No hay alias libre, texto de evidencia ni carga de documentos. Una combinación puede coincidir casualmente con valores del mundo real; no existe vínculo con una fuente ni entidad real.
+- **Identidades:** invitaciones vinculadas a identificadores generados como `worker-001@example.test`. El alta usa esa identidad y credencial de prueba emitida localmente; no acepta correos o contraseñas elegidos por el participante. En login los valores recibidos no se persisten ni registran. Revisiones experimentales y metadatos públicos tienen opciones/códigos o textos fijos de catálogo, no observaciones libres en la demo.
+- **Certificados y escenarios:** se registran por siembra local con manifiesto del generador; un certificado solo referencia una empresa sintética. Escenarios y verificación simulada no se crean con entradas libres.
+- **Defensa de BD:** en 0.1, restricción `synthetic` en fuentes, empresas, expedientes y certificados, e integridad de referencias entre esos registros. Validar manifiesto, entradas y enlaces al importar o restaurar; rechazar inconsistencias. Mostrar el distintivo en fichas, informes y demo.
+
+## 5. Calidad de datos
+| Dimensión | Control |
+|---|---|
+| Validez | Validación de esquema y de filas en HERMES; Pydantic en la API; CHECK en BD |
+| Unicidad | UNIQUE (`tax_id_kind`, `tax_id`); idempotencia por hash de archivo |
+| Completitud | Faltantes explícitos en `missing_data` |
+| Actualidad | `source_updated_at` visible; aviso de fuente desactualizada (RNF-11) |
+| Coherencia | CHECK de fechas; invariantes de asignaciones |
+| Verificación | `verification_level` sin elevación automática (RB-07) |
+
+## 6. Retención y eliminación (ADR-0020, provisional: requiere validación jurídica)
+
+| Dato | Retención propuesta |
+|---|---|
+| Expediente eliminado y dependientes (incluidas instantáneas) | Purga a 30 días |
+| Cuenta eliminada | Purga a 30 días junto con sus expedientes |
+| Respaldos | Hasta 30 días desde su creación; límite derivado de 60 días desde la eliminación para la última copia que aún contenga el objeto. Restauración aislada con registro independiente y revocación de todas las sesiones e invitaciones restauradas (ADR-0020). |
+| Sesiones / intentos de login | 7 días / 24 h |
+| Auditoría | Por definir con asesoría jurídica; sin contenido sensible |
+| Directorio sintético | Indefinida |
+| Audios de investigación (0.3) | Eliminación tras transcripción revisada, máximo 30 días (ERS §14.1), sujeta a aprobación de la política completa |
+
+## 7. Datos de investigación (MNEMOSYNE)
+- En 0.1 solo datos sintéticos.
+- El corpus científico se almacena separado de la BD de la aplicación (`research/`), sin identificadores reales.
+- Consentimientos (0.3) separados del corpus; el dataset analítico usa códigos aleatorios y categorías amplias.
+- Publicación con supresión de celdas pequeñas (umbral inicial n < 10, que no garantiza el anonimato) y evaluación de combinaciones reidentificables.
+
+## 8. Prohibiciones operativas
+- Datos reales en Git, fixtures, logs, issues, capturas de pantalla o mensajes de commit.
+- Scraping, consultas masivas o automatizadas a portales institucionales.
+- Uso de credenciales de terceros.
+- Envío de datos a servicios de IA externos.
+- Listas negras, rankings o perfiles de personas.
+
+## 9. Responsabilidades
+| Rol | Responsabilidad |
+|---|---|
+| Responsable del proyecto | Aprueba fuentes, políticas y puertas; custodio de los datos |
+| Administrador de datos | Registra fuentes y ejecuta importaciones; no accede a expedientes |
+| Revisor jurídico (por designar) | Valida licencias, plazos de retención y bases de tratamiento |
+| Agentes de programación | Cumplen `AGENTS.md`; nunca incorporan datos reales |

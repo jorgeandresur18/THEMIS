@@ -1,0 +1,214 @@
+# THEMIS: Especificación de la API REST v1
+
+**Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
+**Base:** ERS v0.6 §6 y §13; ADR-0002, 0004, 0006, 0007, 0012, 0014.  
+Este documento es el contrato de diseño. En ATLAS/DIKE el contrato ejecutable será el OpenAPI generado por FastAPI y versionado en `packages/contracts/openapi.json`. Cualquier divergencia se resuelve actualizando ambos en el mismo cambio.
+
+---
+
+## 1. Convenciones generales
+
+| Aspecto | Convención |
+|---|---|
+| Prefijo | `/v1`. En el navegador se accede como `/api/v1` mediante el proxy de Next.js (mismo origen) |
+| Formato | JSON UTF-8; nombres `snake_case` |
+| Identificadores | UUID en cadena |
+| Dinero | **Cadena decimal** con dos decimales, p. ej. `"190.00"`; moneda implícita USD, campo `currency: "USD"` en recursos monetarios |
+| Fechas | `YYYY-MM-DD`; marcas de tiempo ISO 8601 UTC con `Z` |
+| Desconocido | `null` (nunca `0` ni `""`) |
+| Paginación | `?page=1&page_size=20` (máx. 50). Respuesta `{items, total, page, page_size}` |
+| Errores | `application/problem+json` (RFC 9457): `type` (URN `urn:themis:problem:<code>`), `title`, `status`, `detail`, `instance`, `request_id`; validación con `errors: [{field, code}]` |
+| Autenticación | Cookie de sesión `HttpOnly`, `SameSite=Lax`, `Secure` fuera de localhost |
+| CSRF | Login y aceptación de invitación: `Origin` exacto autorizado y JSON, sin token de sesión previo. Mutaciones autenticadas: mismo `Origin` más `X-CSRF-Token` vinculado a la sesión (SECURITY §3). Demo pública de cálculo sin escritura ni cookies de sesión en la operación: mismo `Origin` y JSON. |
+| Recursos ajenos | `404 Not Found` (indistinguible de inexistente) |
+| Rol insuficiente en rutas administrativas | `403 Forbidden` |
+| Sin sesión en ruta privada | `401 Unauthorized` |
+| Correlación | Cabecera de respuesta `X-Request-ID` |
+| Caché | Rutas privadas: `Cache-Control: no-store` |
+
+**Códigos de problema comunes:** `unauthenticated`, `forbidden`, `not_found`, `validation_error`, `conflict`, `rate_limited`, `csrf_failed`, `synthetic_only`, `source_not_licensed`, `separation_of_duties`, `immutable_resource`.
+
+**Columna Acceso:** `pub` público; `auth` cualquier sesión; `own` propietario del caso; `role:x` rol requerido; `demo` solo en modo demo o con datos sintéticos.
+
+## 2. Salud
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/v1/health` | pub | `200 {"status":"ok"}`. Sin versión, dependencias ni datos internos |
+
+## 3. Autenticación (RF-01; ADR-0004)
+| Método | Ruta | Acceso | Cuerpo / respuesta |
+|---|---|---|---|
+| POST | `/v1/auth/invitations/accept` | pub | `{token}` → `201 {user}`. Identidad y credencial de prueba preasignadas por el emisor; consumir token y crear cuenta atómicamente. |
+| POST | `/v1/auth/login` | pub | `{email, password}` → `204` + cookies. Fallo: `401` genérico. Límite de intentos: `429` |
+| POST | `/v1/auth/logout` | auth | `204`; revoca la sesión |
+| GET | `/v1/auth/me` | auth | `{id, email, roles[]}` |
+| DELETE | `/v1/auth/me` | auth | `204` solo después de confirmar baja, invalidación y registro independiente de la eliminación. En 0.1 la reemisión de credenciales es local, sin contraseña elegida por el usuario. |
+
+La creación de invitaciones **no tiene endpoint** en 0.1: se hace con el comando local `themis users invite --role worker` (ATLAS/DIKE), que imprime el token una sola vez.
+
+## 4. Directorio (RF-03, RF-04)
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/v1/companies` | pub | Exactamente uno de `tax_id` (`SYN` exacto) o `q` (3–100 caracteres normalizados, subcadena literal, incluidos `%` y `_`); `page`, `page_size`. Orden por nombre normalizado e ID. |
+| GET | `/v1/companies/{company_id}` | pub | Ficha |
+
+**Respuesta de ficha**
+```json
+{
+  "id": "…",
+  "tax_id_kind": "synthetic",
+  "tax_id": "SYN0000000042",
+  "legal_name": "EMPRESA SINTÉTICA 000042 S.A.",
+  "tax_status": null,
+  "tax_status_label": "desconocido",
+  "sector_code": "…",
+  "province": "…",
+  "is_synthetic": true,
+  "provenance": {"source_code": "SYN-DIRECTORY", "source_version": "0.1.0", "source_updated_at": "2026-12-01", "imported_at": "…Z"},
+  "notices": ["Datos sintéticos con fines de demostración.", "La ausencia de datos no indica incumplimiento."]
+}
+```
+Lista sin resultados: `200 {items: [], total: 0, …}` con `notices: ["Sin coincidencias."]`. No se admite RUC en 0.1. La paginación limita respuesta, no garantiza impedir recorridos; no hay exportación masiva.
+
+## 5. HERMES: administración de fuentes e importaciones (RF-02, RF-13)
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/v1/admin/sources` | role:data_admin | Lista de fuentes |
+| POST | `/v1/admin/sources` | role:data_admin | `{code}` del manifiesto local. Los metadatos se derivan en servidor; no se acepta una licencia ni un nombre suministrado por el cliente. |
+| POST | `/v1/admin/imports` | role:data_admin | `multipart/form-data`: `file` (CSV ≤ 20 MB), `source_id`, `source_version`, `dry_run` (bool). Respuesta `201 {import}` |
+| GET | `/v1/admin/imports` | role:data_admin | Paginado |
+| GET | `/v1/admin/imports/{import_id}` | role:data_admin | Resumen: estado y conteos |
+| GET | `/v1/admin/imports/{import_id}/errors` | role:data_admin | `{items: [{row_number, field, error_code}]}`, sin valores |
+
+**CSV UTF-8, esquema cerrado:** `tax_id_kind, tax_id, legal_name, taxpayer_type, tax_status, sector_code, province, source_updated_at`. Cabecera inválida, columnas extra, formato ilegible o exceso de tamaño rechazan el archivo; no se registran valores rechazados. Si la estructura es válida, se validan filas contra el manifiesto y se rechazan todas las ocurrencias de IDs repetidos dentro del CSV. La simulación registra conteos y errores sin modificar empresas. La confirmación revalida, escribe filas válidas y metadatos atómicamente y aplica la versión/idempotencia de DATA-MODEL §4.2; una importación sin filas válidas no se confirma. Una fuente indisponible deja vigente la última importación con aviso.
+
+## 6. Expedientes (RF-05 a RF-09, RF-12)
+
+### 6.1 Caso
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| POST | `/v1/cases` | role:worker | `{company_id?, declared_modality?, start_date?, end_date?}` de opciones de prueba; el servidor fija propietario y `dataset_kind`. Campos extra se rechazan sin reflejar sus valores. |
+| GET | `/v1/cases` | own | Lista paginada de casos propios |
+| GET | `/v1/cases/{case_id}` | own | Caso con resumen de componentes |
+| PATCH | `/v1/cases/{case_id}` | own | Rectificación parcial (RF-12) |
+| DELETE | `/v1/cases/{case_id}` | own | `204`; borrado lógico inmediato, purga a 30 días |
+
+### 6.2 Componentes del caso
+Para cada colección `C ∈ {work-periods, affiliation-periods, obligations, payments}`:
+
+| Método | Ruta | Acceso |
+|---|---|---|
+| POST | `/v1/cases/{case_id}/C` | own |
+| GET | `/v1/cases/{case_id}/C` | own |
+| PATCH | `/v1/cases/{case_id}/C/{item_id}` | own |
+| DELETE | `/v1/cases/{case_id}/C/{item_id}` | own (excepto `payments`, que se anulan) |
+
+**Obligación:** `{concept, period_start?, period_end?, amount: "500.00", currency: "USD", due_date?}`.  
+**Abono:** `{amount: "150.00", currency: "USD", paid_on?}`.  
+**Períodos:** `{start_date?, end_date?}`; afiliación admite `declared_origin` de catálogo. El servidor impone `declared` en todos los aportes. Importes y fechas válidos en el conjunto sintético; no se aceptan precisiones monetarias superiores a dos decimales.
+
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| POST | `/v1/cases/{case_id}/payments/{payment_id}/void` | own | `{reason: "duplicate" \| "entry_error"}` → `200`; conserva historial |
+| PUT | `/v1/cases/{case_id}/payments/{payment_id}/allocations` | own | Reemplazo atómico: `[{obligation_id, amount}]`. `404` para obligación fuera del caso o inexistente; `422` para importes inválidos o IDs repetidos; `409` si el estado actual (abono anulado o total disponible) impide la operación. |
+
+### 6.3 Cuestionario (RF-09)
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/v1/questionnaires/current` | pub | Versión activa con preguntas |
+| GET | `/v1/cases/{case_id}/questionnaire` | own | Respuestas y versión |
+| PUT | `/v1/cases/{case_id}/questionnaire` | own | `{questionnaire_version, answers: [{question_code, answer}]}` |
+
+## 7. Evaluación e informe (RF-10, RF-11; ADR-0006)
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| POST | `/v1/cases/{case_id}/evaluate` | own | `{as_of: "2026-12-13"}` (obligatorio) → `201 {evaluation}` |
+| GET | `/v1/cases/{case_id}/evaluations` | own | Lista de evaluaciones (sin instantánea) |
+| GET | `/v1/cases/{case_id}/evaluations/{evaluation_id}` | own | Evaluación completa |
+| GET | `/v1/cases/{case_id}/report?evaluation_id=…` | own | `text/html; charset=utf-8`, `Content-Disposition: attachment`. Sin `evaluation_id` usa la última; si no hay ninguna, `409 conflict` |
+
+**Evaluación (resumen)**
+```json
+{
+  "id": "…", "case_id": "…", "as_of": "2026-12-13",
+  "engine_version": "0.1.0", "input_sha256": "hex…",
+  "ruleset_manifest": {"PAY-001": {"version": "0.1.0", "maturity": "experimental", "logic_sha256": "hex…"}},
+  "dimensions": {
+    "D1_PAYMENTS":   {"findings": [ { "rule": "PAY-001", "rule_version": "0.1.0", "status": "possible_discrepancy",
+                                      "maturity": "experimental", "explanation": "…", "inputs_used": {"obligation_id": "…", "amount": "500.00", "allocated": "310.00", "balance": "190.00"},
+                                      "legal_basis": null, "missing_data": [], "limitations": ["Regla experimental sin validación jurídica."] } ] },
+    "D2_AFFILIATION": {"findings": []},
+    "D3_PATRONAL":    {"findings": []},
+    "D4_CONTRACT":    {"findings": []}
+  },
+  "notices": ["Las dimensiones son independientes y no se combinan.", "Los resultados son indicios, no determinaciones jurídicas."]
+}
+```
+No existe ningún campo de puntuación global (RB-13). D1 informa `pending`, `overpayment`, `unassigned_credit`, importes de fecha desconocida, estado de atraso al corte y atraso histórico por separado (DATA-MODEL §4.3). D3 en caso privado se indica no evaluada; es un escenario de demo independiente. El informe histórico se entrega congelado, no cambia tras rectificar, publicar reglas o evaluar APOLLO más tarde. `evaluation_id` debe pertenecer al caso en la ruta; la última evaluación se determina en orden estable por creación e ID.
+
+## 8. Reglas (RF-14; ADR-0005)
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/v1/rules` | auth | Reglas con su versión activa (metadatos públicos: código, título, dimensión, madurez, fuente) |
+| GET | `/v1/rules/{code}/versions` | role:legal_reviewer, rules_admin | Todas las versiones |
+| GET | `/v1/rules/{code}/versions/{version}` | role:legal_reviewer, rules_admin | Detalle con revisiones |
+| POST | `/v1/rules/{code}/versions/{version}/reviews` | role:legal_reviewer | `{decision, manifest_sha256, observation_code?}`; en 0.1 solo códigos sintéticos, no validación jurídica real. |
+| POST | `/v1/rules/{code}/versions/{version}/activate` | role:rules_admin | `{maturity, manifest_sha256}`. No permite editar vigencia. En 0.1 solo `experimental`; la transición normativa futura exige aprobación vigente de otra persona sobre ese manifiesto (ADR-0005). |
+| POST | `/v1/rules/{code}/versions/{version}/retire` | role:rules_admin | Retira; no afecta evaluaciones históricas |
+
+Las versiones nuevas **no se crean por API**: se registran como `draft` con el comando de sincronización del catálogo de código.
+
+## 9. Mora patronal demo (RF-23, RF-24)
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/v1/demo/patronal` | demo, pub | Lista de certificados sintéticos |
+| GET | `/v1/demo/patronal/{certificate_id}/analysis?as_of=…` | demo, pub | `{certificate, status, status_label, limitations[], separate_from_affiliation: true}` |
+
+Ejemplo de limitaciones: «Un certificado sin mora registrada no prueba que toda la plantilla esté afiliada», «El capital no representa necesariamente la deuda total con accesorios», «Documento desactualizado respecto de la fecha de corte».
+
+Registro mediante la siembra local auditada del manifiesto, sin endpoint de carga. `as_of` es obligatorio. Sin documento evaluable al corte (emisión posterior, fecha de corte documental posterior, fechas incoherentes, falta de vigencia/emisión/alcance o verificación) → `unknown`; si cumple esas condiciones y `as_of > valid_until` → `outdated`; con vigencia y capital ausente → `unknown`; con capital 0 → `no_arrears_recorded`; con capital positivo → `arrears_capital`. En todo caso el capital, si existe, corresponde al corte documental, no al saldo actual.
+
+## 10. APOLLO experimental (RF-17; ADR-0008/0019)
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/v1/demo/apollo/scenarios` | demo, pub | Escenarios sintéticos |
+| GET | `/v1/demo/apollo/scenarios/{scenario_id}` | demo, pub | Proposición, criterios, evidencias |
+| POST | `/v1/demo/apollo/scenarios/{scenario_id}/assess` | demo, pub | `{methods: ["apollo.nc","apollo.wm","baseline.kleene3","baseline.fuzzy"]}` → comparación sin persistir; entradas, fecha de corte y parámetros fijos del escenario versionado. |
+| POST | `/v1/cases/{case_id}/experimental-assessment` | own | `{finding_id, method: "apollo.nc"}`; caso `real` ⇒ `422 synthetic_only` |
+
+**Resultado de método**
+```json
+{
+  "method": "apollo.nc", "method_version": "0.2.0-exp",
+  "rubric": {"code": "AFF-COVERAGE", "version": "0.1.0", "sha256": "hex…"},
+  "t": "0.8000", "i": "1.0000", "f": "0.8000",
+  "contradiction": {"intensity": "0.8000", "peak": "0.8000", "balance": "1.0000"},
+  "epistemic_label": "conflict", "abstains": true,
+  "flags": {"conflict": true, "insufficient": true, "ambiguous": true, "weak": false},
+  "criteria": [{"code": "k1", "weight": "1.0000", "t": "0.8000", "i": "1.0000", "f": "0.8000", "evidence": ["e1", "e2"], "flags": ["internal_inconsistency"]}],
+  "params": {"tau_i": "0.50", "tau_k": "0.50", "tau_min": "0.30", "combine": "max"},
+  "notices": ["Resultado experimental no validado.", "T, I y F no son probabilidades.", "No constituye determinación jurídica."]
+}
+```
+
+Las salidas son variantes discriminadas por método: WM/NC incluyen tripleta, intensidad/equilibrio y banderas; B0 incluye pesos por voto y B1 incluye `membership` y `certainty`. No se fabrican tripletas para B0/B1. El adaptador solo usa la instantánea del hallazgo perteneciente al caso, no entradas libres. El alcance canónico y los valores sin redondear se rigen por RESEARCH-METHODOLOGY §4.
+
+## 11. Auditoría (RF-13)
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/v1/admin/audit-events` | role:auditor | Filtros: `action`, `from`, `to`, `actor_id`; paginado |
+
+## 12. Inventario de autorización
+
+La prueba `authz-matrix` (TEST-PLAN §3.5) recorre el inventario de rutas de FastAPI y falla si alguna ruta no está clasificada en esta tabla.
+
+| Clase | Rutas |
+|---|---|
+| pub | health, auth/login, auth/invitations/accept, companies, questionnaires/current, demo/* |
+| auth | POST auth/logout, GET/DELETE auth/me, GET rules |
+| role:worker | POST cases; GET cases lista únicamente propios |
+| own + worker | GET/PATCH/DELETE del caso y métodos de cada recurso hijo expresamente enumerados en §§6, 7 y 10; comprobar caso visible y pertenencia del hijo a ese caso |
+| role | GET/POST admin/sources, POST/GET admin/imports y GET detalle/errores: `data_admin`; GET admin/audit-events: `auditor`; GET versiones: `legal_reviewer` o `rules_admin`; POST reviews: `legal_reviewer`; POST activate/retire: `rules_admin` |
+
+## 13. Rutas excluidas (por diseño)
+No existen: búsquedas masivas o exportación del directorio, consulta de afiliación individual, rankings, listas, publicación de expedientes, endpoints de captura remota ni conectores institucionales.

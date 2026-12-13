@@ -1,0 +1,109 @@
+# THEMIS: Backlog priorizado
+
+**Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
+**Base:** ERS v0.6 §11; ROADMAP.
+
+**Estados:** `pendiente` · `en curso` · `en revisión` · `hecho` · `bloqueado`. La autorización de fase cubre únicamente los ítems explícitamente incluidos en su alcance; remoto y CI alojada quedan fuera de esa autorización. Prioridades P0–P3.
+
+---
+
+## Fase 00: ATHENA
+
+| ID | Ítem | Prior. | Estado | Criterio de aceptación |
+|---|---|---|---|---|
+| ATH-01 | Análisis de la ERS v0.4 y propuesta arquitectónica | P0 | hecho | Presentado al responsable (PROMPT 001) |
+| ATH-02 | ERS v0.6 y registro de resolución | P0 | en revisión | Huellas v0.4/v0.5 intactas; alcance y aceptación trazados |
+| ATH-03 | SAD, DATA-MODEL, API-SPEC, SECURITY, DATA-GOVERNANCE | P0 | en revisión | Coherentes con la ERS v0.6 y los ADR |
+| ATH-04 | TEST-PLAN, TRACEABILITY-MATRIX, RESEARCH-METHODOLOGY, RISK-REGISTER, ROADMAP, BACKLOG | P0 | en revisión | Todos los RF M trazados a componente y prueba |
+| ATH-05 | ADR corregidos y antecedentes conservados | P0 | en revisión | Estados del índice, revisión de 0005/0006 y condiciones de 0019/0020 |
+| ATH-06 | README, AGENTS.md, CLAUDE.md compatibles | P0 | en revisión | CLAUDE.md importa AGENTS.md sin reglas duplicadas ni contradictorias |
+| ATH-07 | Revisión y aprobación del responsable | P0 | pendiente | Aprobación expresa de v0.6, del paquete corregido y del cierre de ATHENA |
+
+## Fase 01: ATLAS (definitivo, pendiente de autorización)
+
+| ID | Ítem | Prior. | Depende | Requisitos | Criterio de aceptación |
+|---|---|---|---|---|---|
+| ATL-01 | Inicializar Git local y preservar bytes de las ERS históricas en Git y checkout | P0 | ATH-07 e inicio autorizado | D-09 | Primer commit local; huellas v0.4/v0.5 iguales tras checkout limpio |
+| ATL-03 | Seleccionar versiones estables compatibles y herramientas; registrar ADR-0018 | P0 | ATL-01 | RNF-08 | Matriz de versiones reproducible; archivos de bloqueo se generan en ATL-04 |
+| ATL-04 | Esqueleto web/API, infraestructura y comandos mínimos; generar archivos de bloqueo desde los manifiestos | P0 | ATL-03 | ADR-0001 | Construcción local limpia sin dominio ni paquetes vacíos innecesarios |
+| ATL-05 | Compose con BD local y perfil demo separado; configuración de ejemplo | P0 | ATL-04 | ADR-0009, RNF-08 | Web solo loopback, API y BD internas, credenciales y volumen separados por entorno |
+| ATL-06 | Salud HTTP y configuración mínima del esqueleto | P0 | ATL-04 | ADR-0014 | Salud 200, configuración inválida falla al arrancar, errores sin datos sensibles |
+| ATL-07 | Alembic inicial y roles mínimos de migración/aplicación | P0 | ATL-05 | RNF-08 | Migrar arriba/abajo/arriba localmente; rol de aplicación no administra esquema. Sin tablas de dominio, extensiones sin consumidor, auditoría ni RLS anticipados. |
+| ATL-11 | Proxy mismo origen con aviso base en web | P0 | ATL-05, ATL-06 | ADR-0002 | Humo por web, revisión de puertos y cabeceras; sin caché de respuestas privadas |
+| ATL-08 | Fixture mínimo de verificación local, sin siembra de dominio | P1 | ATL-07 | RNF-08 | Repetición de humo reproducible con el mismo fixture; generador de directorio en HER-03 |
+| ATL-10 | Chequeos locales sobre módulos presentes | P1 | ATL-04 | RNF-07 | Lint, tipos y humo verdes; reglas de importación y cobertura de dominio cuando existan sus módulos |
+| ATL-12 | OpenAPI de salud si web lo consume; posponer tipos de dominio | P1 | ATL-06 | ADR-0012 | Si hay consumidor, regeneración verificable localmente; si no, registrar que se activa con el primer contrato consumido |
+| ATL-13 | Documentar y ejecutar verificación local desde limpio | P0 | ATL-05–08, ATL-10–12 | RNF-08, RNF-12 | Checkout limpio reproduce instalación, migración, humo, lint y tipos sin remoto ni CI alojada |
+| ATL-02 | Remoto privado en cuenta propia o expresamente autorizada | Opcional | ATL-01 y permiso independiente | D-09 | Privacidad y alcance verificados antes del primer envío |
+| ATL-09 | CI alojada reutilizando comandos locales | Opcional | ATL-02, ATL-13 y permiso independiente | RNF-07 | Revisar permisos, registros, artefactos y datos antes de habilitar |
+| ATL-14 | Ganchos locales | Opcional | ATL-10 | — | Documentados si se incorporan; no bloquean fase |
+
+**Salida de ATLAS:** ítems locales cumplidos, con ATL-12 condicionado al consumidor y verificación ATL-13 reproducida. No se requiere cuenta remota. Extensiones, auditoría, autorización, siembra y migraciones de dominio se introducen con su consumidor.
+
+## Fase 02: DIKE (núcleo funcional)
+
+| ID | Ítem | Prior. | Requisitos | PA |
+|---|---|---|---|---|
+| DIK-01 | Identidad: usuarios, invitaciones (comando), login/logout, sesiones, CSRF, limitación de intentos, roles, auditoría | P1 | RF-01, RF-13, RNF-01 | PA-02, PA-07 |
+| DIK-02 | Matriz de autorización automatizada | P1 | RNF-01 | PA-02 |
+| DIK-03 | Directorio: búsqueda y ficha con procedencia | P1 | RF-03, RF-04, RNF-04 | PA-01, PA-08 |
+| DIK-04 | Expediente: caso, rectificación, borrado lógico | P1 | RF-05, RF-12 | PA-02 |
+| DIK-05 | Obligaciones, abonos, anulación, asignaciones y conciliación | P1 | RF-06, RF-07 | PA-03 |
+| DIK-06 | Períodos trabajados y de afiliación | P1 | RF-08 | PA-04 |
+| DIK-07 | Cuestionario versionado | P1 | RF-09 | PA-05 |
+| DIK-08 | Catálogo de reglas, sincronización, revisiones, activación, separación de funciones | P1 | RF-14, RB-06 | PA-06 |
+| DIK-09 | Motor de evaluación, instantáneas, hallazgos D1–D4 y reglas PAY-001…003, AFF-001, CON-001 | P1 | RF-10, RB-01…05, RB-13 | PA-04, PA-05, PA-06 |
+| DIK-10 | Informe HTML | P1 | RF-11 | PA-06 |
+| DIK-11 | Mora patronal sintética y PAT-001 | P1 | RF-23, RF-24 | PA-11 |
+| DIK-12 | Registro independiente, purga y restauración con revocación | P1 | RF-12, RNF-09/14 | PA-13 |
+| DIK-13 | Contexto transaccional y permisos mínimos con repositorios de propietario; preparar políticas y probar ambos modos; activación antes de datos reales | P1 | RNF-01, RNF-13 | PA-02, PA-15 |
+
+## Fase 03: HERMES
+
+| ID | Ítem | Prior. | Requisitos | PA |
+|---|---|---|---|---|
+| HER-01 | Registro de fuentes y estado de licencia | P1 | RF-02 | PA-01 |
+| HER-02 | Importación CSV: validación, normalización, simulación, confirmación idempotente, errores sin valores | P1 | RF-02, RNF-11 | PA-01 |
+| HER-03 | Generador del directorio sintético de 100 000 filas para RNF-04 | P1 | RNF-04 | PA-08 |
+
+## Fase 04: APOLLO
+
+| ID | Ítem | Prior. | Requisitos | PA |
+|---|---|---|---|---|
+| APO-01 | Modelo, canonicalización y hash | P1 | RF-17, RNF-15 | PA-09 |
+| APO-02 | `apollo.wm` v0.1 (referencia) | P1 | RF-17 | PA-09 |
+| APO-03 | `apollo.nc` v0.2.0-exp | P1 | RF-17 | PA-09 |
+| APO-04 | Líneas base `kleene3` y `fuzzy` | P1 | RF-17, ERS §9.1 | PA-09 |
+| APO-05 | Propiedades P1–P16 y escenarios S01–S15 | P1 | RF-17 | PA-09 |
+| APO-06 | Adaptador DIKE y endpoints de demo | P1 | RF-17, RB-15 | PA-09 |
+| APO-07 | Punto de paso científico de ADR-0019 antes de APO-01…06 | P0 para APOLLO | D-08 | Registro de decisión, rúbrica y vectores revisados |
+
+## Fase 07: HEPHAESTUS (transversal)
+
+| ID | Ítem | Prior. | Requisitos |
+|---|---|---|---|
+| HEP-01 | E2E CU-01, CU-02, CU-05, CU-07 | P1 | PA-01…PA-09, PA-11 |
+| HEP-02 | Accesibilidad (axe + manual) | P1 | RNF-06 |
+| HEP-03 | Carga y rendimiento documentados | P1 | RNF-04, RNF-05 |
+| HEP-04 | Prueba de logs sin datos sensibles | P1 | RF-13, RNF-03 |
+
+## Fase 08: MNEMOSYNE (transversal)
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| MNE-01 | Dataset cards de los generadores sintéticos | P1 |
+| MNE-02 | Borrador de preregistro del experimento RF-18 | P2 |
+| MNE-03 | Localización y verificación de la bibliografía (RESEARCH-METHODOLOGY §9) | P2 |
+| MNE-04 | Elicitación de tablas de calidad con especialistas | P3 |
+
+## Fase 09: ZEUS
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| ZEU-01 | Landing con avisos de independencia y datos sintéticos | P1 |
+| ZEU-02 | Guía de demo local y presentación técnica | P1 |
+| ZEU-03 | Ejecución y registro de PA-01…09, PA-11, PA-13, PA-14 | P1 |
+| ZEU-04 | Informe de cierre de 0.1 y evaluación de la Puerta A | P1 |
+
+## Posteriores (sin planificar)
+RF-15, RF-16 (DIKE corpus jurídico), RF-27 → 0.2 · RF-18, RF-25, RF-26 → 0.3 · RF-19, RF-20 → 0.4 · RF-21 → 0.5 · RF-22 → 1.0.
