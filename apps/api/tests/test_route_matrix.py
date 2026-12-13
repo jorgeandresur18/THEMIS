@@ -38,6 +38,12 @@ def test_dike_method_route_inventory_and_error_contract() -> None:
         ("POST", "/v1/cases/{case_id}/payments/{payment_id}/void"): "role:worker+owner+csrf",
         ("PUT", "/v1/cases/{case_id}/payments/{payment_id}/allocations"): "role:worker+owner+csrf",
     }
+    for collection in ("work-periods", "affiliation-periods"):
+        path = f"/v1/cases/{{case_id}}/{collection}"
+        matrix["GET", path] = "role:worker+owner"
+        matrix["POST", path] = "role:worker+owner+csrf"
+        matrix["PATCH", f"{path}/{{period_id}}"] = "role:worker+owner+csrf"
+        matrix["DELETE", f"{path}/{{period_id}}"] = "role:worker+owner+csrf"
     schema = app.openapi()
     assert {
         (method.upper(), path)

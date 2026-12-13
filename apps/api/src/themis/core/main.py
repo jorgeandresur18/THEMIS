@@ -26,6 +26,7 @@ from themis.core.lifecycle_gate import LifecycleGate
 from themis.core.problems import Problem, problem
 from themis.dike.audit import record
 from themis.dike.casework.finance_routes import router as finance_router
+from themis.dike.casework.period_routes import router as period_router
 from themis.dike.casework.routes import router as casework_router
 from themis.dike.directory import router as directory_router
 from themis.dike.identity.routes import router
@@ -90,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(hermes_router)
     app.include_router(casework_router)
     app.include_router(finance_router)
+    app.include_router(period_router)
 
     @app.middleware("http")
     async def request_context(request: Request, call_next: RequestResponseEndpoint) -> Response:
@@ -151,7 +153,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             }.get(request.method)
         if route == "/v1/auth/me" and request.method == "DELETE":
             action = "user.delete"
-        action = getattr(request.state, "finance_audit", action)
+        action = getattr(request.state, "casework_audit", action)
         if action:
             engine: Engine = app.state.engine
             try:

@@ -40,7 +40,7 @@ router = APIRouter(
 @contextmanager
 def access(request: Request, case_id: UUID, action: str) -> Iterator[Finance | Response]:
     engine: Engine = request.app.state.engine
-    request.state.finance_audit = action
+    request.state.casework_audit = action
     with engine.begin() as db:
         cases = authorize(db, request, action)
         if isinstance(cases, Response):
