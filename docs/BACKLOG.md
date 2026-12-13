@@ -73,6 +73,12 @@
 | DIK-12 | Registro independiente, purga y restauración con revocación | P1 | RF-12, RNF-09/14 | PA-13 |
 | DIK-13 | Contexto transaccional y permisos mínimos con repositorios de propietario; preparar políticas y probar ambos modos; activación antes de datos reales | P1 | RNF-01, RNF-13 | PA-02, PA-15 |
 
+**PROMPT 013 (DIK-06 / RF-08):** registro versionado de períodos trabajados y de afiliación declarada; comparación descriptiva a corte inclusivo en la ficha privada. La conciliación histórica de DIK-05 no es prerrequisito y sigue pendiente. La evaluación formal AFF-001 y sus instantáneas corresponden a DIK-09, con DIK-08 para versionamiento de reglas; PA-04 sigue parcial. Los aportes no son períodos de afiliación: un historial de aportaciones y un contrato de ausencia acreditada o contradicción requieren aprobación. Mora patronal sigue en DIK-11 (RF-23/RF-24); horario, supervisión y demás indicios pertenecen a DIK-07 (RF-09) y su evaluación a DIK-09. La modalidad declarada se conserva en DIK-04.
+
+Se verificaron **33 pruebas con PostgreSQL** y reversión de Alembic a `0001_atlas`, así como **5 pruebas temporales** con `node --test apps/web/tests/coverage.test.mjs`: cobertura declarada completa, inicio posterior, interrupciones, solapes, límites inclusivos, ausencia de evidencia y fechas desconocidas. No hay casos aprobados de ausencia acreditada o contradicción probatoria con el contrato de captura vigente.
+
+`scripts/check-local.py` verificó ambos perfiles habituales en `0008_case_periods`, con bases y registros de eliminación aislados. RNF-09 operativo, automatización de retención y Puerta B siguen pendientes.
+
 **PROMPT 012 (DIK-05, parcial):** registro, rectificación, anulación y asignaciones de obligaciones y abonos sintéticos verificados; RF-06 y base de asignaciones de RF-07. `scripts/test-dike.ps1 -Http`: **31 pruebas con PostgreSQL**, reversión de Alembic, concurrencia, reversión transaccional y RLS en ambos modos. El humo registró y asignó abonos, verificó la ficha SSR y restauró un respaldo anterior a la baja de expedientes y cuentas sin reactivar sus hijos financieros. La conciliación por fecha de corte y las conclusiones de atraso/vencimiento de PA-03 siguen pendientes en DIK-05. RNF-09 operativo, automatización de retención y Puerta B siguen pendientes.
 
 `scripts/check-local.py` verificó los perfiles habituales dev y demo en `0007_case_finance`, con aislamiento entre ambos y 36 sociedades sintéticas por perfil.

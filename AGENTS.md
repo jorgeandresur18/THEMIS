@@ -16,7 +16,7 @@ Este archivo es la **fuente única de instrucciones** para cualquier agente de p
 
 | Elemento | Estado |
 |---|---|
-| Fase en curso | **02 DIKE local**, registro financiero y asignaciones de `DIK-05` por PROMPT 012; conciliación histórica pendiente |
+| Fase en curso | **02 DIKE local**, períodos trabajados y de afiliación de `DIK-06` por PROMPT 013; conciliación histórica de `DIK-05` pendiente |
 | Fases previas | ATHENA cerrada y ATLAS local verificada |
 | Fase siguiente | Las demás etapas y módulos requieren autorización expresa |
 | ERS | `docs/THEMIS-ERS-v0.6.md` aprobada; preservar v0.4, v0.5 y v0.6. |

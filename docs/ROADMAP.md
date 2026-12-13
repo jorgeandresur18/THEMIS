@@ -13,7 +13,7 @@
 |---|---|---|---|---|---|
 | 00 | ATHENA | Arquitectura y planificación | **Cerrada documentalmente** | — | Aprobación condicionada de PROMPT 005, satisfecha |
 | 01 | ATLAS | Infraestructura | Criterios locales verificados | Cierre de ATHENA + autorización | Evidencia en BACKLOG; no autoriza DIKE |
-| 02 | DIKE | Núcleo funcional | Identidad, directorio y expedientes básicos verificados; DIK-12 sintético; PROMPT 012 implementa registro y asignaciones de DIK-05 (conciliación pendiente) | ATLAS verificada | DIK-01…12 hechos; PA asociadas verdes; siguientes etapas bajo autorización expresa |
+| 02 | DIKE | Núcleo funcional | Identidad, directorio, expedientes y DIK-12 sintético; DIK-05 parcial; PROMPT 013 incorpora períodos y comparación descriptiva de cobertura (DIK-06) | ATLAS verificada | DIK-01…12 hechos; PA asociadas verdes; siguientes etapas bajo autorización expresa |
 | 03 | HERMES | Ingeniería de datos | HER-01 y HER-02 verificados en PROMPT 008; HER-03 verificado en [PROMPT 009](performance/PROMPT-009.md) | ATLAS cerrada (puede solaparse con DIKE tras DIK-01) | HER-01…03 |
 | 04 | APOLLO | Computación neutrosófica | No autorizada | ATLAS cerrada y APO-07 aprobada antes de implementar | APO-01…06 y PA-09 |
 | 05 | ARTEMIS | Inteligencia documental | Versión 0.2 | 0.1 cerrada + autorización | — |
@@ -23,6 +23,8 @@
 | 09 | ZEUS | Integración y lanzamiento | No autorizada | DIKE, HERMES y APOLLO cerrados | Puerta A evaluada |
 
 ## 2. Secuencia orientativa del MVP 0.1 (un desarrollador; no es compromiso)
+
+**Prioridad de investigación:** afiliación y continuidad de cobertura. Los pagos aportan contexto y se conservan como dimensión independiente. Las aportaciones acreditadas, la ausencia sustentada por evidencia y la contradicción probatoria necesitan un contrato de datos aprobado; la mora patronal y los indicios contractuales conservan sus actividades y dimensiones propias.
 
 | Semana | Fases | Resultado verificable |
 |---|---|---|

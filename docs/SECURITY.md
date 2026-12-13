@@ -62,6 +62,8 @@
 
 En expedientes la sesión fija `app.user_id` con alcance de transacción; el repositorio exige propietario y `deleted_at IS NULL` en todas las consultas y escrituras de un caso existente. Las mutaciones también exigen origen y CSRF. `0005_synthetic_cases` prepara una política con `USING` y `WITH CHECK`; `themis_app` no es el propietario, no puede cambiar `owner_id` ni `deleted_at`, ni ejecutar `DELETE`. En pruebas desechables se ejercitan RLS desactivado y `ENABLE` + `FORCE`, incluida la reutilización de la misma conexión tras `COMMIT` y `ROLLBACK`. El contexto viaja desde la sesión validada; no se toma de parámetros del cliente.
 
+Los períodos de trabajo y afiliación heredan el ámbito del expediente. La aplicación solo puede leer e insertar revisiones; no puede modificar ni borrar filas previas. Se registra `case.read` para consultas y `case.update` para altas, rectificaciones y retiros, con el expediente como objetivo en operaciones autorizadas y correlación por `request_id`. La auditoría no almacena el contenido de las revisiones.
+
 ## 6. Privacidad por diseño
 
 - **Minimización:** no se recogen nombre, cédula, teléfono, dirección, IP ni agente de usuario. Solo el correo para la cuenta.

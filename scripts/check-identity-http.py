@@ -249,6 +249,33 @@ def main() -> None:
         account_case = json.loads(payload)["id"]
         for case in (dev_case, account_case):
             path = f"/api/v1/cases/{case}"
+            for collection in ("work-periods", "affiliation-periods"):
+                status, body, _ = request(
+                    base,
+                    f"{path}/{collection}",
+                    "POST",
+                    {"start_date": "2024-04-01", "end_date": "2024-10-01"},
+                    primary,
+                )
+                assert status == 201
+                period = json.loads(body)["id"]
+                status, body, _ = request(
+                    base,
+                    f"{path}/{collection}/{period}",
+                    "PATCH",
+                    {"end_date": "2025-01-01"},
+                    primary,
+                )
+                assert status == 200 and json.loads(body)["revision"] == 2
+                assert request(bases["demo"], f"{path}/{collection}")[0] == 403
+                assert (
+                    request(
+                        bases["demo"],
+                        f"{path}/{collection}",
+                        extra={"Cookie": f"themis_demo_session={primary_token}"},
+                    )[0]
+                    == 401
+                )
             status, payload, _ = request(
                 base,
                 f"{path}/obligations",
@@ -277,6 +304,7 @@ def main() -> None:
             assert status == 200 and json.loads(payload)["unallocated_credit"] == "25.00"
             status, data, _ = request(base, f"/workspace/cases/{case}", extra=primary)
             assert status == 200 and "SYN-CASEWORK-FINANCE" in data and "25.00" in data
+            assert "Seguridad social" in data and "SYN-CASEWORK-PERIODS" in data
         pending = issue("dev", args.dev_project, "worker", "996")
         survivor = issue("dev", args.dev_project, "worker", "997")
         assert (
@@ -332,7 +360,7 @@ engine = create_engine(Settings.load('themis_migrator').database_url, hide_param
 with engine.begin() as db:
     cases, users = purge(db, datetime.now(UTC)+RETENTION)
     assert cases >= 2 and users >= 1
-    for table in ('obligations', 'payments', 'allocations'):
+    for table in ('obligations', 'payments', 'allocations', 'work_periods', 'affiliation_periods'):
         result = db.execute(
             text(f'SELECT count(*) FROM atlas.casework_{table} WHERE case_id IN (:a,:b)'),
             {'a': argv[1], 'b': argv[2]},
@@ -352,6 +380,13 @@ with engine.begin() as db:
                     account_case,
                 )
             local.restore(backup)
+            hidden = local.pg(
+                "psql",
+                "-Atc",
+                "SELECT count(*) FROM atlas.casework_cases "
+                f"WHERE id IN ('{dev_case}', '{account_case}') AND deleted_at IS NULL",
+            )
+            assert hidden.strip() == b"0"
             assert request(base, "/api/v1/auth/me", extra=primary)[0] == 401
             assert request(base, "/api/v1/auth/me", extra=surviving_session)[0] == 401
             assert request(base, "/api/v1/auth/login", "POST", login)[0] == 401
@@ -366,6 +401,8 @@ with engine.begin() as db:
                 assert request(base, f"/api/v1/cases/{case}")[0] == 404
                 assert request(base, f"/api/v1/cases/{case}/obligations")[0] == 404
                 assert request(base, f"/api/v1/cases/{case}/payments")[0] == 404
+                assert request(base, f"/api/v1/cases/{case}/work-periods")[0] == 404
+                assert request(base, f"/api/v1/cases/{case}/affiliation-periods")[0] == 404
         print(
             "Respaldo anterior restaurado antes y después de purga sintética; sesiones revocadas."
         )

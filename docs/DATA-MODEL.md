@@ -148,7 +148,7 @@ Restricciones (ADR-0010):
 
 ### 4.3 `casework`
 
-PROMPT 010 materializa `cases` como `atlas.casework_cases` en `0005_synthetic_cases`. Las claves foráneas apuntan a `atlas.identity_users` y `atlas.directory_companies`. El índice de propietario cubre casos visibles y orden de listado. El catálogo `SYN-CASEWORK` 1.0.0 admite ocho fechas (inicios de trimestre de 2024–2025), modalidad de §3 y sociedad sintética opcional. El estado de datos básicos y la procedencia se derivan al leer. En PROMPT 011, `0006_deletion_recovery` añade `atlas.lifecycle_checkpoint` (identidad, época, secuencia y huella) y las funciones de borrado lógico con privilegios restringidos; la API no recibe permisos directos sobre `deleted_at` ni permisos de purga. El registro de intención vive fuera de PostgreSQL. La política `casework_owner` sigue sin activar RLS en 0.1 (ADR-0017). Las tablas hijas de esta sección siguen siendo diseño.
+PROMPT 010 materializa `cases` como `atlas.casework_cases` en `0005_synthetic_cases`. Las claves foráneas apuntan a `atlas.identity_users` y `atlas.directory_companies`. El índice de propietario cubre casos visibles y orden de listado. El catálogo `SYN-CASEWORK` 1.0.0 admite ocho fechas (inicios de trimestre de 2024–2025), modalidad de §3 y sociedad sintética opcional. El estado de datos básicos y la procedencia se derivan al leer. En PROMPT 011, `0006_deletion_recovery` añade `atlas.lifecycle_checkpoint` (identidad, época, secuencia y huella) y las funciones de borrado lógico con privilegios restringidos; la API no recibe permisos directos sobre `deleted_at` ni permisos de purga. El registro de intención vive fuera de PostgreSQL. La política `casework_owner` sigue sin activar RLS en 0.1 (ADR-0017).
 
 **cases**
 | Columna | Tipo | Nulo | Notas |
@@ -163,6 +163,10 @@ PROMPT 010 materializa `cases` como `atlas.casework_cases` en `0005_synthetic_ca
 | deleted_at | timestamptz | sí | |
 
 **work_periods** y **affiliation_periods**: `id`, `case_id FK ON DELETE CASCADE`, `start_date date NULL`, `end_date date NULL`, `verification_level`, `declared_origin text NULL` (solo afiliación), `created_at`, `updated_at`. CHECK de orden de fechas cuando ambas existen.
+
+`0008_case_periods` materializa `atlas.casework_work_periods` y `atlas.casework_affiliation_periods`. Cada fila es una revisión con PK `(case_id, id, revision)` y `recorded_at` en UTC; la API deriva creación de la primera revisión y actualización de la vigente. Rectificar o retirar añade una revisión bajo bloqueo del expediente. Si la última tiene `removed=true`, el período no se lista. La sociedad y las fechas generales de la relación permanecen en el expediente; la comparación usa los períodos trabajados explícitos. RLS de los hijos consulta el expediente visible; la purga borra todas sus revisiones en cascada.
+
+**Comparación descriptiva:** la ficha recorta los intervalos conocidos al `as_of` inclusivo, une solapes y adyacencias y compara la unión trabajada con la unión de afiliaciones declaradas. Los tramos sin coincidencia muestran falta de evidencia; si hay afiliaciones incompletas pertinentes al corte, muestran indeterminación. Los tramos laborales con extremos desconocidos quedan fuera de la comparación y se señalan. Las colecciones se consultan por separado en sus revisiones vigentes; una edición concurrente puede requerir recargar la ficha. El corte no reconstruye qué sabía la aplicación en esa fecha. Este incremento no incluye aportaciones, acreditación, polaridad probatoria ni las instantáneas transaccionales de ADR-0006.
 
 **obligations**
 

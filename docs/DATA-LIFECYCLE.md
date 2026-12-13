@@ -44,6 +44,8 @@ Con `0007_case_finance`, las obligaciones, los abonos y sus asignaciones requier
 
 **Evidencia de PROMPT 012:** el humo creó obligaciones, abonos y asignaciones en dos expedientes desechables. Tras la baja directa del primero y la baja de la cuenta titular del segundo, las consultas de ambos hijos devolvieron `404` incluso al restaurar un dump anterior. En la purga con reloj simulado se comprobó que las tres tablas quedaron sin filas de esos expedientes. El ensayo conservó el registro independiente y repitió la restauración después de purgar. Otro ensayo aislado restauró una copia de `0006_deletion_recovery` y verificó su actualización a `0007_case_finance`. Las bases habituales no se restauraron.
 
+**PROMPT 013:** `0008_case_periods` aplica el mismo control a los períodos de trabajo, los de afiliación y todas sus revisiones. Dos ensayos aislados restauraron respaldos válidos de `0006_deletion_recovery` y `0007_case_finance` y verificaron su migración con acceso cerrado antes de reaplicar las marcas. Retirar un período dentro de un expediente activo rectifica su historial; las marcas independientes garantizan la baja del expediente o de la cuenta.
+
 ## Evidencia — PROMPT 011
 
 - `scripts/test-dike.ps1 -Http`: **28 pruebas aprobadas con PostgreSQL 17.12**. Alembic subió a `0006_deletion_recovery`, revirtió a `0001_atlas` y reaplicó sobre un volumen desechable. `test_lifecycle.py` cubrió borrado con RLS desactivado y con `ENABLE`/`FORCE`, denegación ajena, dos confirmaciones concurrentes, fallo antes de persistir, rollback después de persistir, reconciliación repetida, purga con reloj simulado y registro ausente, corrupto o truncado.
