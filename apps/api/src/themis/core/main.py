@@ -1,19 +1,28 @@
+import json
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Literal
+from datetime import UTC, datetime
+from time import perf_counter
+from typing import Any, Literal
+from uuid import uuid4
 
 import uvicorn
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException
+from starlette.middleware.base import RequestResponseEndpoint
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from themis.core.config import Settings
+from themis.core.problems import Problem, problem
+from themis.dike.audit import record
+from themis.dike.identity.routes import router
 
 logger = logging.getLogger(__name__)
 
@@ -22,13 +31,16 @@ class Health(BaseModel):
     status: Literal["ok"] = "ok"
 
 
-def problem(status: int, code: str, title: str) -> JSONResponse:
-    return JSONResponse(
-        {"type": f"urn:themis:problem:{code}", "title": title, "status": status},
-        status_code=status,
-        media_type="application/problem+json",
-        headers={"Cache-Control": "no-store"},
-    )
+class ThemisAPI(FastAPI):
+    def openapi(self) -> dict[str, Any]:
+        schema = super().openapi()
+        for path in schema["paths"].values():
+            for operation in path.values():
+                for code, entry in operation.get("responses", {}).items():
+                    content = entry.get("content", {})
+                    if code.isdecimal() and int(code) >= 400 and "application/json" in content:
+                        content["application/problem+json"] = content.pop("application/json")
+        return schema
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -36,19 +48,87 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        engine = create_engine(config.database_url, connect_args={"connect_timeout": 2})
+        engine = create_engine(
+            config.database_url,
+            connect_args={"connect_timeout": 2},
+            hide_parameters=True,
+            pool_pre_ping=True,
+        )
         app.state.engine = engine
         try:
             yield
         finally:
             engine.dispose()
 
-    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = ThemisAPI(
+        title="THEMIS",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        responses={422: {"model": Problem}},
+    )
+    app.state.allowed_origins = {
+        f"http://127.0.0.1:{config.web_port}",
+        f"http://localhost:{config.web_port}",
+    }
+    app.state.cookie_prefix = f"themis_{config.mode}"
+    app.include_router(router)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["api", "127.0.0.1", "localhost"])
 
+    @app.middleware("http")
+    async def request_context(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        request.state.request_id = uuid4()
+        start = perf_counter()
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = str(request.state.request_id)
+        response.headers["Cache-Control"] = "no-store"
+        route = getattr(request.scope.get("route"), "path", "unmatched")
+        logger.info(
+            "%s",
+            json.dumps(
+                {
+                    "timestamp": datetime.now(UTC).isoformat(),
+                    "level": "INFO",
+                    "request_id": str(request.state.request_id),
+                    "route": route,
+                    "status": response.status_code,
+                    "duration_ms": round((perf_counter() - start) * 1000),
+                    "user_id": getattr(request.state, "user_id", None),
+                }
+            ),
+        )
+        return response
+
     @app.exception_handler(HTTPException)
-    async def http_error(_request: Request, exc: HTTPException) -> JSONResponse:
-        return problem(exc.status_code, "http_error", "Solicitud no disponible")
+    async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
+        code = "not_found" if exc.status_code == 404 else "http_error"
+        return problem(request, exc.status_code, code, "Solicitud no disponible")
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, _exc: RequestValidationError) -> JSONResponse:
+        return problem(request, 422, "validation_error", "Entrada no válida")
+
+    @app.exception_handler(SQLAlchemyError)
+    def database_error(request: Request, _exc: SQLAlchemyError) -> JSONResponse:
+        route = getattr(request.scope.get("route"), "path", None)
+        action = {
+            "/v1/auth/login": "auth.login",
+            "/v1/auth/logout": "auth.logout",
+            "/v1/auth/invitations/accept": "auth.invitation_accept",
+            "/v1/admin/audit-events": "audit.read",
+        }.get(route or "")
+        if action:
+            engine: Engine = app.state.engine
+            try:
+                with engine.begin() as db:
+                    record(db, request.state.request_id, action, "failure")
+            except SQLAlchemyError:
+                logger.warning(
+                    "audit_persistence_unavailable request_id=%s", request.state.request_id
+                )
+        return problem(request, 503, "database_unavailable", "Servicio no disponible")
 
     @app.get("/v1/health", response_model=Health)
     def health(request: Request) -> JSONResponse:
@@ -58,11 +138,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 connection.execute(text("SELECT 1"))
         except SQLAlchemyError:
             logger.warning("database_unavailable")
-            return problem(503, "database_unavailable", "Servicio no disponible")
+            return problem(request, 503, "database_unavailable", "Servicio no disponible")
         return JSONResponse(Health().model_dump(), headers={"Cache-Control": "no-store"})
 
     return app
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     uvicorn.run(create_app(), host="0.0.0.0", port=8000, access_log=False, proxy_headers=False)

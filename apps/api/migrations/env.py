@@ -11,7 +11,7 @@ if context.is_offline_mode():
     with context.begin_transaction():
         context.run_migrations()
 else:
-    engine = create_engine(settings.database_url, poolclass=NullPool)
+    engine = create_engine(settings.database_url, poolclass=NullPool, hide_parameters=True)
     with engine.connect() as connection:
         context.configure(connection=connection, version_table_schema="atlas")
         with context.begin_transaction():

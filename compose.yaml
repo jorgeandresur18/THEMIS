@@ -39,6 +39,7 @@ services:
     <<: *api
     environment:
       THEMIS_MODE: ${THEMIS_MODE}
+      THEMIS_WEB_PORT: ${THEMIS_WEB_PORT:?Select a local web port}
       DB_HOST: db
       DB_PASSWORD: ${DB_APP_PASSWORD}
     depends_on:
@@ -55,6 +56,7 @@ services:
     image: themis-web:local
     environment:
       THEMIS_WEB_PORT: ${THEMIS_WEB_PORT:?Select a local web port}
+      THEMIS_MODE: ${THEMIS_MODE}
     ports:
       - "127.0.0.1:${THEMIS_WEB_PORT}:3000"
     depends_on:

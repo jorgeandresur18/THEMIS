@@ -1,0 +1,25 @@
+from themis.core.config import Settings
+from themis.core.main import create_app
+
+
+def test_dike_method_route_inventory_and_error_contract() -> None:
+    settings = Settings.load(
+        "themis_app", {"THEMIS_MODE": "dev", "DB_HOST": "db", "DB_PASSWORD": "not-used"}
+    )
+    app = create_app(settings)
+    matrix = {
+        ("GET", "/v1/health"): "public",
+        ("POST", "/v1/auth/invitations/accept"): "origin+invitation",
+        ("POST", "/v1/auth/login"): "origin+credentials",
+        ("GET", "/v1/auth/me"): "authenticated:self",
+        ("POST", "/v1/auth/logout"): "authenticated:self+csrf",
+        ("GET", "/v1/admin/audit-events"): "role:auditor",
+    }
+    schema = app.openapi()
+    assert {
+        (method.upper(), path)
+        for path, operations in schema["paths"].items()
+        for method in operations
+    } == set(matrix)
+    error = schema["paths"]["/v1/auth/me"]["get"]["responses"]["401"]
+    assert set(error["content"]) == {"application/problem+json"}

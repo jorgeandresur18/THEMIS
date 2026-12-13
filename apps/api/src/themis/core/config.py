@@ -13,6 +13,7 @@ Mode = Literal["dev", "demo"]
 class Settings:
     mode: Mode
     database_url: URL
+    web_port: int
 
     @classmethod
     def load(cls, role: Role, environ: Mapping[str, str] = os.environ) -> "Settings":
@@ -28,6 +29,9 @@ class Settings:
         password = environ.get("DB_PASSWORD")
         if host not in {"db"} or not password:
             raise ValueError("A local Compose DB_HOST and DB_PASSWORD are required")
+        port = int(environ.get("THEMIS_WEB_PORT", "3000" if mode == "dev" else "3010"))
+        if not 1 <= port <= 65535:
+            raise ValueError("Invalid THEMIS_WEB_PORT")
 
         return cls(
             mode,
@@ -39,4 +43,5 @@ class Settings:
                 port=5432,
                 database=f"themis_{mode}",
             ),
+            port,
         )
