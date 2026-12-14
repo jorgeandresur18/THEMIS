@@ -1,0 +1,395 @@
+# THEMIS
+## Especificación de Requisitos de Software (ERS)
+- **Responsable del proyecto:** responsable de THEMIS identificado en la línea base vigente.
+- **Afiliación:** iniciativa independiente de investigación y desarrollo, a título personal.
+- **Identificador:** THM-SRS-001 | **Revisión candidata:** 0.7 R2 (PROMPT 017) | **Fecha:** 13 de diciembre de 2026
+- **Estado:** borrador consolidado de ATHENA, pendiente de revisión independiente y aprobación expresa. La [ERS v0.6](THEMIS-ERS-v0.6.md) sigue vigente. Esta propuesta no autoriza implementación.
+- **Jurisdicción inicial:** Ecuador. **Idioma:** español. **Moneda:** USD.
+- **Propiedad intelectual:** reservada. Repositorio privado; no se incorpora licencia abierta sin autorización expresa del responsable.
+
+**Historial:** 0.2 identidad y responsabilidad; 0.3 mora, investigación y neutrosofía experimental; 0.4 nomenclatura y línea base; 0.5 consolidación inicial (anexo A); 0.6 remediación de la revisión independiente (anexo B).
+
+**Delta candidato v0.7 R2:** marcado en esta revisión y resumido en el anexo C. Conserva íntegros los 28 enunciados RF originales, incluidos los 18 obligatorios y sus prioridades. Las ampliaciones se listan en §2.1. La [candidata de PROMPT 015](THEMIS-ERS-v0.7-CANDIDATE.md) se conserva intacta. Para esta revisión rigen como propuestas el [contrato probatorio y AFF-001](AFFILIATION-EVIDENCE-SPEC-v0.7-CANDIDATE-R2.md), los [controles](AFFILIATION-EVIDENCE-CONTROLS-v0.7-R2.md) y el [registro de remediación](ATHENA-AFFILIATION-REMEDIATION-R2.md); los contratos vigentes no cambian.
+
+**Naturaleza:** especificación de producto y plan técnico; no acredita software implementado ni autorización institucional. THEMIS no pertenece a G7 Studio ni es un sistema oficial del IESS.
+
+**Documentos derivados:** SAD (`THEMIS-SAD-v0.1.md`), modelo de datos (`DATA-MODEL.md`), contrato API (`API-SPEC.md`), seguridad (`SECURITY.md`), gobernanza de datos (`DATA-GOVERNANCE.md`), plan de pruebas (`TEST-PLAN.md`), trazabilidad (`TRACEABILITY-MATRIX.md`), metodología científica (`RESEARCH-METHODOLOGY.md`), riesgos (`RISK-REGISTER.md`), hoja de ruta (`ROADMAP.md`), backlog (`BACKLOG.md`) y ADR (`docs/adr/`). En caso de conflicto prevalece esta ERS una vez aprobada.
+
+## 1. Propósito y alcance
+THEMIS será una aplicación web de inteligencia y transparencia laboral para Ecuador, centrada inicialmente en microempresas y pymes. Permitirá consultar empleadores mediante datos empresariales autorizados, realizar diagnósticos privados sobre pagos, afiliación y condiciones contractuales, y generar informes explicables. Incluirá una demostración experimental de computación neutrosófica y un módulo de mora patronal con certificados simulados. Posteriormente podrá incorporar análisis documental autorizado, investigación de campo voluntaria, participación ciudadana y colaboración institucional.
+
+El objetivo del MVP es que un trabajador pueda identificar a un empleador, registrar su situación y obtener un diagnóstico privado reproducible, con información faltante explícita, y demostrar el análisis de mora patronal y evidencia incierta sin datos personales reales. No sustituye a autoridades ni certifica infracciones. La falta de registros o reseñas no demuestra incumplimiento.
+
+**[v0.7 candidata]** La prioridad es investigar posibles irregularidades de afiliación: ausencia, inicio posterior, discontinuidades y contradicciones entre declaraciones y evidencias. Los indicios de dependencia y la mora patronal aportan contexto mediante sus dimensiones propias; la conciliación financiera es complementaria y sigue prevista. THEMIS apoya investigación privada y reproducible y no ejerce competencias institucionales ni determina infracciones automáticamente.
+
+Durante 0.1 todos los modos, incluidas pruebas, operan con entradas sintéticas verificables en entorno local. Las cuentas se crean por invitación ligada a una identidad de prueba. La landing es anónima en loopback; no se publica en internet. La Puerta B no autoriza automáticamente el registro abierto ni ningún tratamiento.
+
+### 1.1 Actores
+- Visitante: consulta el directorio experimental autorizado.
+- Trabajador: gestiona exclusivamente sus expedientes y exportaciones.
+- Administrador de datos: registra fuentes, importa archivos y mantiene la procedencia; no accede por defecto a expedientes.
+- Revisor jurídico: valida reglas y, únicamente con permiso específico, expedientes asignados (acceso a expedientes fuera de 0.1).
+- **[v0.5]** Administrador de reglas: activa y retira versiones de reglas; no puede aprobar su propia revisión (separación de funciones).
+- **[v0.5]** Auditor: consulta la bitácora de auditoría; no accede a contenido de expedientes.
+- Investigador: utiliza datos sintéticos o agregados anonimizados; sin acceso a identidades (rol reservado; sin funciones en 0.1).
+- Moderador y representante empresarial: roles futuros para gestión de reseñas y rectificaciones.
+- IESS: destinatario potencial de una propuesta piloto; no es usuario integrado ni colaborador confirmado.
+
+### 1.2 Frontera de versiones
+| Versión | Entregable | Condición de avance |
+|---|---|---|
+| 0.1 MVP | Directorio, expedientes privados, reglas de pagos y afiliación, cuestionario contractual, informe, mora sintética y neutrosofía experimental | Pruebas funcionales, seguridad y demo local reproducible **[v0.5]** |
+| 0.2 Evidence | Carga privada, extracción PDF/OCR, RAG jurídico (DIKE) **[v0.5]**, certificados autorizados | Validación documental, permisos, seguridad de archivos y RLS activo **[v0.5]** |
+| 0.3 Research | Comparación de métodos, estudio de mora y entrevistas voluntarias | Protocolo reproducible, revisión ética, jurídica y científica independiente **[v0.5]** |
+| 0.4 Community | Experiencias estructuradas y agregados por empresa | Evaluación jurídica, moderación y protección contra identificación |
+| 0.5 Observatory | Estadísticas agregadas y análisis de patrones | Control de sesgo, anonimización y suficiencia de datos |
+| 1.0 Pilot | Propuesta institucional, interoperabilidad autorizada | Convenio o autorización, auditoría y aceptación institucional |
+
+Fuera del MVP: calificaciones públicas, lista negra, scraping de portales restringidos, consultas individuales al IESS por terceros, denuncias automáticas, entrenamiento de modelos propios, fiscalización automatizada, predicciones de culpabilidad, integración gubernamental en tiempo real y comercialización de datos. No se incorporarán datos internos de empleadores sin autorización. Tampoco grabaciones encubiertas, perfiles por etnia/religión, vigilancia de entrevistadores, recopilación dirigida a adversarios personales ni publicación de expedientes identificables. Las consultas masivas no se habilitarán sin permiso expreso del proveedor. **[v0.5]** Tampoco forman parte de 0.1: registro abierto de usuarios, personas naturales en el directorio, cálculo de derechos laborales legalmente debidos, IA generativa, OCR, RAG, vectorización, transcripción de audio, despliegue en infraestructura contratada ni servicios externos de pago.
+
+**[v0.7 candidata]** El incremento probatorio de 0.1 se limita a declaraciones y metadatos de escenarios documentales sintéticos, retrospectivas sobre información elegible actualmente disponible, instantáneas congeladas y reproducción de evaluaciones conservadas. Se difieren la reconstrucción histórica general, la baja protegida individual de evidencias, la autenticación institucional, el historial de aportaciones y las cargas privadas de documentos. Las extensiones futuras requieren decisiones y autorizaciones propias; no se reasignan a 0.2 por omisión. RF-17 sigue siendo experimental y su implementación se mantiene condicionada a APO-07.
+
+## 2. Requisitos funcionales
+Prioridad M = obligatorio para MVP; P = posterior. Cada requisito tiene identificador estable y criterio de aceptación. Los valores operativos son propuestas, no obligaciones legales.
+
+| ID | Prioridad | Requisito: el sistema deberá… | Criterio de aceptación |
+|---|---|---|---|
+| RF-01 | M | Permitir inicio y cierre de sesión del trabajador. **[v0.5]** El alta de cuentas se realiza mediante invitación de un solo uso; no existe registro abierto en 0.1. | Una cuenta autenticada accede a sus expedientes; otra cuenta no puede leerlos. Sin invitación válida y vigente no se crea cuenta. |
+| RF-02 | M | Importar CSV empresariales con fuente, fecha y versión. En 0.1 solo se admite el catálogo sintético controlado y los campos verificables de DATA-GOVERNANCE §4. | CSV inválido estructuralmente no modifica el directorio; filas inválidas se reportan sin sus valores; confirmar nuevamente una versión aceptada con el mismo hash no duplica ni altera empresas. |
+| RF-03 | M | Buscar por identificador `SYN` exacto y por subcadena literal normalizada de razón social en 0.1. La búsqueda por RUC se reserva para cuando se autoricen fuentes reales. | Exactitud, paginación estable, coincidencia sin tildes ni mayúsculas y ausencia explícita de coincidencias; ningún cálculo de dígito verificador en 0.1. |
+| RF-04 | M | Mostrar ficha empresarial con campos autorizados, fuente y fecha de actualización. **[v0.5]** El directorio experimental excluye personas naturales. | No muestra nombres personales, domicilios particulares ni indicadores de infracción; estado desconocido se etiqueta; registros de persona natural o de tipo desconocido se rechazan en la importación. |
+| RF-05 | M | Crear expediente privado con modalidad declarada, fechas y empleador opcional. En 0.1 el servidor deriva la procedencia sintética de opciones verificables, sin alias libre. | Se guarda y modifica un caso incompleto; se rechazan datos y referencias fuera del conjunto sintético. |
+| RF-06 | M | Registrar importes acordados, vencimientos y abonos declarados. THEMIS no calcula derechos legales. El servidor asigna `declared` a aportes del trabajador; niveles documentales u oficiales simulados solo en escenarios controlados. | Valida importes USD y fechas, rechaza elevar la verificación por API y permite anular duplicados sin perder historial. |
+| RF-07 | M | Conciliar obligaciones y pagos por período, considerando asignación explícita de abonos **[v0.5]** (un abono puede asignarse parcialmente a varias obligaciones) y una **fecha de corte explícita**. | Para obligación de $500 y abonos de $150 y $160, saldo $190; si no vence a la fecha de corte, no se marca atraso; la suma asignada no excede el abono; el excedente se muestra por separado. |
+| RF-08 | M | Registrar períodos trabajados y períodos de afiliación aportados por el usuario. | Una fecha desconocida produce estado indeterminado; un período discrepante genera alerta preliminar, no infracción confirmada. |
+| RF-09 | M | Capturar indicios de dependencia con respuestas sí/no/desconocido/no aplica, mediante cuestionario versionado **[v0.5]**. | Horario, supervisión, autonomía y prestación personal se registran sin concluir automáticamente una relación laboral. |
+| RF-10 | M | Ejecutar reglas versionadas y devolver estado, explicación, entradas, fundamento, datos faltantes, limitaciones, **fecha de corte y madurez normativa [v0.5]**. | Misma entrada, misma fecha de corte y misma versión generan resultado idéntico; regla sin validación jurídica se etiqueta experimental. |
+| RF-11 | M | Generar informe privado descargable en HTML imprimible, con fecha y alcance. | Incluye hallazgos, limitaciones, procedencia, fecha de corte y versión de reglas; no se publica ni remite automáticamente. |
+| RF-12 | M | Permitir rectificar y eliminar expedientes propios, sujeto a retención legal aplicable. El acceso se corta al confirmar la eliminación y la purga operativa incluye las instantáneas. | La rectificación permite una nueva evaluación; el informe histórico se conserva mientras exista el caso. Restaurar una copia anterior, incluso antes de la purga, no reactiva el caso ni sesiones antiguas (PA-13). |
+| RF-13 | M | Mantener bitácora de importaciones, cambios de reglas, cambios de rol, eliminaciones y accesos privilegiados. | Se registra actor, fecha, acción, objetivo y resultado, sin copiar contenido sensible a logs; la bitácora es de solo inserción. |
+| RF-14 | M | Administrar reglas con **ciclo de vida** borrador, revisada, activa y retirada, **madurez normativa** experimental o validada **[v0.5]**, y vigencia temporal. | Solo una versión activa se ejecuta; solo una versión validada por un revisor distinto del activador produce conclusión normativa; las demás se etiquetan experimentales; cambios no alteran informes históricos; una versión publicada no se edita. |
+| RF-15 | P 0.2 | Cargar documentos privados y extraer campos mediante PDF/OCR con revisión del usuario (ARTEMIS). | Extracción incierta se marca; el usuario confirma o corrige antes del análisis. |
+| RF-16 | P 0.2 | Recuperar normativa desde corpus oficial versionado y generar explicaciones con referencias. **[v0.5]** Responsabilidad de DIKE (submódulo de corpus jurídico). | Cada cita se verifica contra fuente, artículo y vigencia; sin fundamento suficiente se abstiene. |
+| RF-17 | M (experimental) | Representar apoyo, indeterminación y refutación mediante tripletas neutrosóficas. **[v0.5]** Solo sobre conjuntos sintéticos en 0.1; reporta por separado intensidad y equilibrio de la contradicción; método provisional sujeto a revisión científica. | Valores en [0,1], sin suma obligatoria; se conserva método, versión, rúbrica y parámetros; contradicciones relevantes no se eliminan por deduplicación; sin interpretarlos como probabilidad de infracción. |
+| RF-18 | P 0.3 | Ejecutar experimentos reproducibles de comparación con métodos base. | Dataset, partición, parámetros, resultados y errores quedan registrados; no se exige superioridad del método. |
+| RF-19 | P 0.4 | Recibir experiencias laborales voluntarias con verificación privada y moderación. | No publica identidad, documentos ni acusaciones no verificadas; admite rectificación y revisión de abuso. |
+| RF-20 | P 0.4 | Mostrar agregados de experiencia laboral por dimensiones, separados de resoluciones oficiales. | Muestra tamaño de muestra, fecha, metodología y limitaciones; suprime grupos pequeños; no equipara opiniones a cumplimiento legal. |
+| RF-21 | P 0.5 | Generar indicadores agregados por sector y provincia. | Excluye celdas con riesgo de reidentificación y distingue muestra voluntaria de estimación poblacional. |
+| RF-22 | P 1.0 | Intercambiar información con instituciones solo bajo autorización específica. | Sin autorización no se habilita conector; registra finalidad, permisos y trazabilidad. |
+| RF-23 | M | Registrar certificados de obligaciones patronales sintéticos mediante siembra local auditada, con fecha de emisión, fecha de corte, vigencia y alcance; en 0.1 no se vinculan a expedientes. | Distingue capital en mora, sin mora registrada, desconocido y desactualizado, con fechas y fuente. Un certificado no sintético o asociado a una empresa no autorizada se rechaza. |
+| RF-24 | M | Mostrar el análisis patronal y el diagnóstico de afiliación como dimensiones independientes. **[v0.5]** Las dimensiones son D1 pagos, D2 afiliación, D3 mora patronal y D4 indicios contractuales. | Un certificado sin mora no cancela una alerta de afiliación; ninguna dimensión se combina con otra en una puntuación única; no genera ranking empresarial. |
+| RF-25 | P 0.3 | Registrar entrevistas de investigación voluntarias con consentimiento específico y campos mínimos. | Sin consentimiento válido no se registra audio; la retirada bloquea usos futuros y activa procedimiento de eliminación aplicable. |
+| RF-26 | P 0.3 | Extraer variables de entrevistas autorizadas y producir registros anonimizados sujetos a revisión. | No publica voces, nombres, RUC, detalles singulares ni citas identificables; diferencias entre oferta y hecho consumado se conservan. |
+| RF-27 | P 0.2 | Incorporar certificados reales aportados legítimamente y verificados por un revisor. | Registra alcance, vigencia indicada y estado de comprobación; no altera el directorio público. |
+| RF-28 | M | Proporcionar landing anónima local y modo demostración aislado con datos ficticios. | Solo web en loopback; no muestra casos reales ni solicita credenciales del IESS; informa que es un proyecto independiente, que los datos son sintéticos y que no es un sistema oficial. |
+
+### 2.1 Ampliaciones candidatas, sin renumerar requisitos
+
+Estos cambios complementan los RF vigentes indicados. «Futuro» no modifica las prioridades ya aprobadas.
+
+| Requisito afectado | Ampliación propuesta | Criterio de aceptación candidato |
+|---|---|---|
+| RF-05/08 · MVP | Representar fuente, afirmación y comprobación por separado. Fijar sujeto, sociedad y relación originales y registrar revisiones. | Una corrección de sociedad no traslada evidencia, no hereda comprobación ni mezcla relaciones. Un registro legado sin vínculo demostrable permanece sin atribuir. `SYN-AFF-13`. |
+| RF-06/08/13 · MVP | Declaraciones privadas con nivel impuesto por servidor y documentos simulados solo por siembra interna controlada; operador explícitamente autorizado, manifiesto cerrado y política versionada. Separar integridad, comprobación sintética y autenticidad institucional. | Rechazar elevación de nivel, manipulación de manifiesto y lectura ajena; una fuente pendiente no aporta respaldo apto. `SYN-AFF-03/11/18`. |
+| RF-08/10/14 · MVP | AFF-001 en D2 compara períodos trabajados y cobertura por segmentos disjuntos; conserva todos los estados de RB-01 y trazas de apoyo, oposición, exclusión y faltantes. | Conflictos coincidentes y faltantes impiden afirmar un resultado concluyente sobre su tramo; la precedencia del resumen no oculta las discrepancias que sí se observan en otros tramos. Disjunción de períodos o empleadores no produce conflicto. `SYN-AFF-06/07/12/17`. |
+| RF-10/11/12/14 · MVP | `as_of` inclusivo, fechas operativas separadas y reproducción de entradas conservadas. Congelar política, revisiones y versiones. Permitir evidencia retrospectiva posterior solo bajo política aprobada que demuestre alcance pasado. | Rectificación o comprobación tardía afecta nuevas retrospectivas, sin mutar la evaluación conservada. Misma instantánea más manifiesto producen los mismos bytes de cálculo. `SYN-AFF-09/10/20`. |
+| RF-12/13 · MVP para caso/cuenta; individual futura | Proteger evidencia y derivados por las bajas existentes, con cierre ante incoherencia. La baja individual exigiría extender la marca independiente y suprimir o invalidar dependencias, incluso informes congelados. | Una copia anterior no reactiva el contenido bloqueado. Las evaluaciones suprimidas no se reproducen ni se reconstruyen. `SYN-AFF-15/19`. |
+| RF-10/12 · Futuro | Reconstrucción general con corte de conocimiento distinto, historia completa y visibilidad confirmada; respetar bajas posteriores. | Ante una laguna de esa historia se informa indisponibilidad; no se usan datos vigentes para reconstruir el pasado. `SYN-AFF-21`. |
+| RF-17 · Experimental, sujeto a APO-07 | El adaptador consume proposición por sujeto, sociedad, relación, tramo, corte y política. Mantener exclusiones y abstención cuando difiera la elegibilidad temporal frente a DIKE, sin cambiar el hallazgo. | Observación posterior al corte queda excluida de APOLLO incluso si DIKE la admite; no se altera su fecha, ni se genera salida inventada cuando falta una entrada válida. `SYN-AFF-16`. |
+
+**Precisiones R2 para §2.1 (candidatas):**
+
+- **RF-05/08/10/14:** derivar AFF-001 estrictamente de períodos trabajados y afirmaciones con identidad fija, fechas ciertas/posibles y comprobaciones efectivas. No atribuir automáticamente DIK-06 legado al empleador actual. Una comprobación parcial no prueba un inicio posterior. Dos comprobaciones efectivas incompatibles bloquean respaldo en su solape, sin borrar la afirmación. La precedencia de RB-01 conserva un desglose obligatorio e indicadores independientes de discrepancia, respaldo negativo, conflicto, insuficiencia e indeterminación temporal en API, ficha e informe.
+- **RF-06/08/13:** la aprobación de manifiesto y la ejecución de siembra son capacidades separadas; autorización vigente ligada a instalación, perfil, expediente y alcance. La operación interna verifica visibilidad al escribir, es idempotente sin reactivar datos y no concede lectura privada general ni autoridad institucional.
+- **RF-10/11/12/14:** una vista consistente y revalidada antes de persistir congela versiones, selección al corte y manifiesto; reproducir sin seleccionar revisiones nuevas. No admitir `knowledge_cutoff` general en 0.1. La entrega se protege hasta la última salida controlada de API, proxy, SSR o descarga; habilitar esos flujos probatorios solo después de verificar su cierre concurrente y no reaparición. Las bajas de cuenta/caso cubren todos los derivados; la excepción futura de baja individual a RF-12 y ADR-0006 queda sin activar.
+- **RF-17:** diferenciar conjunto matemático válido vacío, abstención del método y valoración no disponible. Conservar fechas originales y conjuntos de elegibilidad separados, sin alterar la metodología. Rúbrica y adaptación ejecutables requieren APO-07 y autorización.
+
+## 3. Reglas de negocio del MVP
+- RB-01: las alertas representan discrepancias o indicios, nunca culpabilidad. Estados: sin discrepancia detectada, posible discrepancia, indeterminado, no aplica.
+- RB-02: dinero USD exacto a dos decimales. Vincular abono y obligación del mismo caso; las sumas por abono se comprueban bajo bloqueo transaccional y no pueden superar el abono. Separar saldo pendiente, sobrepago y crédito no asignado; no compensarlos automáticamente.
+- RB-03: corte explícito e inclusivo sobre la revisión registrada. Excluir abonos posteriores y separar los de fecha desconocida. Si un faltante impide decidir atraso, indicar indeterminación. Saldo vencido al corte y atraso histórico saldado son resultados distintos. Cálculo en DATA-MODEL §4.3.
+- RB-04: comparar períodos de trabajo y cobertura aportados por el usuario; aplicar excepciones y plazos únicamente tras revisión jurídica. Facturar no demuestra por sí mismo relación de dependencia.
+- RB-05: no inferir afiliación, salario, deuda ni relación de dependencia desde el RUC o la ausencia de datos públicos.
+- RB-06: ninguna norma se activa como conclusión normativa sin fuente oficial, vigencia, jurisdicción, revisión y versión; registrar discrepancias interpretativas.
+- RB-07: las evidencias declaradas, documentales y resoluciones oficiales se distinguen; no elevar automáticamente su nivel de verificación.
+- RB-08: toda calificación pública futura requiere política de moderación, rectificación y umbrales de privacidad aprobados; no habrá ranking de presuntos infractores.
+- RB-09: la mora patronal registrada, falta de afiliación y deuda salarial son conceptos distintos. El certificado no prueba que toda la plantilla esté afiliada ni representa necesariamente deuda total con accesorios.
+- RB-10: conservar fecha de emisión, fecha de corte y alcance documental; no extrapolar certificados vencidos al presente. Los datos ausentes no se convierten en ceros.
+- RB-11: las ofertas de contratación se registran como declaraciones, nunca como infracciones consumadas. El tamaño empresarial se determina por fuente y criterio documentados, no por percepción del entrevistador.
+- RB-12: el diagnóstico privado y el corpus científico son independientes. No se usan expedientes personales en investigación sin fundamento jurídico, autorización pertinente y evaluación de conflicto de interés.
+- **RB-13 [v0.5]:** las dimensiones D1 (pagos), D2 (afiliación), D3 (mora patronal) y D4 (indicios contractuales) se evalúan y presentan de forma independiente. Ninguna se compensa con otra ni se agrega en una puntuación, índice o ranking.
+- **RB-14 [v0.5]:** los datos sintéticos usan identificadores y nombres inequívocamente ficticios (prefijo `SYN`, nombres con la palabra «SINTÉTICA») que no pueden coincidir con identificadores tributarios reales, y se etiquetan visiblemente como sintéticos.
+- **RB-15 [v0.5]:** los resultados de APOLLO son experimentales, se muestran separados de los hallazgos de las reglas y nunca modifican el estado de un hallazgo.
+
+**[v0.7 candidata, precisiones de RB-01/04/05/07/09/13/15]** La ausencia respaldada exige afirmación explícita sobre afiliación, coincidencia de sujeto/sociedad/relación y tramo, procedencia verificable y comprobación apta. Un campo vacío, consulta incompleta, falta de aportaciones, declaración sin comprobar o certificado patronal no basta. Las observaciones (incluida la oposición declarativa y el conflicto entre respaldos aptos) no añaden estados a RB-01. Cuando coexisten estados por tramo, se conservan todos; si hay resumen, prevalece indeterminado sobre posible discrepancia, luego sin discrepancia y por último no aplica, con desglose obligatorio. El corte de hechos se interpreta en días civiles de `America/Guayaquil`, con marcas operativas UTC. La inmutabilidad no autoriza servir datos sujetos a eliminación protegida.
+
+## 4. Casos de uso principales
+**CU-01 · Consultar empresa:** visitante ingresa RUC (o identificador sintético) o nombre; el sistema normaliza, busca y muestra ficha con fuente. Alternativas: sin coincidencia, homónimos, fuente desactualizada. No se consulta afiliación individual.
+
+**CU-02 · Diagnóstico privado:** trabajador autenticado crea expediente, registra obligaciones, abonos y sus asignaciones, períodos trabajados, períodos de afiliación y cuestionario; ejecuta análisis con una fecha de corte; revisa faltantes; corrige y exporta. Alternativas: datos incompletos, regla no validada o fuente indisponible; se muestra indeterminación o carácter experimental.
+
+**[v0.7 candidata, extensión de CU-02]** En afiliación, distinguir declaración, respaldo simulado, oposición y faltantes por tramo; mostrar fundamento y límites del indicio. Antes de acceder a una evaluación conservada, volver a comprobar propiedad, visibilidad y eliminación aplicable.
+
+**CU-03 · Actualizar directorio:** administrador de datos registra la fuente y su estado de licencia, carga archivo, previsualiza campos permitidos (simulación), valida, importa y recibe reporte de errores. Alternativas: archivo inválido o fuente sin licencia verificada; no modifica datos existentes.
+
+**CU-04 · Administrar regla:** el administrador activa en 0.1 versiones experimentales con vigencia y manifiesto fijados. En el flujo normativo futuro, otra persona revisa y aprueba ese manifiesto antes de su activación; no se alteran informes históricos.
+
+**CU-05 · Analizar mora simulada:** usuario de demo selecciona certificado ficticio y fecha de corte; el sistema presenta monto de capital, fechas, estado y limitaciones por separado de la afiliación. Si falta vigencia o verificación, se abstiene de afirmar el estado actual.
+
+**CU-06 · Investigar condiciones ofertadas (futuro):** participante voluntario recibe información del estudio y decide participar; se registran variables mínimas; grabación solo con permiso separado; se revisa la transcripción, se anonimiza y se generan agregados. No se emplean entrevistas de selección como captación encubierta.
+
+**CU-07 · Evaluación experimental de evidencia:** se muestran tripletas e indicadores WM/NC y salidas propias de las líneas base determinista y difusa. Conflicto, ambigüedad e insuficiencia tienen señales separadas. No produce decisiones.
+
+## 5. Modelo lógico de datos
+**[v0.5]** El detalle completo (tipos, restricciones e índices) está en `DATA-MODEL.md`.
+
+| Entidad | Campos principales | Acceso |
+|---|---|---|
+| users, user_roles, sessions, invitations **[v0.5]** | identidad, roles, sesiones opacas, invitaciones de un solo uso | Propio / sistema |
+| data_sources **[v0.5]** | código, nombre, estado de licencia | Administrador de datos |
+| source_imports | id, fuente, versión, hash del archivo, simulación, resultado | Administrador de datos |
+| import_row_errors **[v0.5]** | importación, fila, campo, código de error (sin valor) | Administrador de datos |
+| companies | id, identificador tributario y su tipo **[v0.5]**, razón social autorizada, tipo de contribuyente, sector, fuente, fecha, sintético | Público limitado |
+| cases | id, owner_id, company_id opcional, modalidad, fechas, tipo de conjunto **[v0.5]** | Propietario |
+| work_periods **[v0.5]** | id, case_id, inicio, fin, nivel de verificación | Propietario |
+| affiliation_periods | id, case_id, inicio, fin, origen declarado, nivel de verificación | Propietario |
+| obligations | id, case_id, período, concepto, importe, vencimiento, nivel de verificación | Propietario |
+| payments | id, case_id, importe, fecha, nivel de verificación, anulación | Propietario |
+| payment_allocations **[v0.5]** | abono, obligación, importe asignado | Propietario |
+| questionnaire_versions **[v0.5]** | versión, preguntas | Lectura pública |
+| questionnaire_answers | case_id, versión, pregunta, respuesta | Propietario |
+| legal_rules, legal_rule_versions **[v0.5]** | código, dimensión; versión, ciclo de vida, madurez, fuente, vigencia, referencia y hash de la lógica | Revisor/administrador de reglas; lectura controlada |
+| rule_reviews **[v0.5]** | versión, revisor, decisión, observaciones, discrepancia interpretativa | Revisor |
+| evaluations **[v0.5]** | case_id, fecha de corte, instantánea inmutable de entradas, hash, manifiesto de reglas | Propietario |
+| findings | id, evaluation_id, regla/versión, dimensión, estado, madurez, explicación, entradas usadas, fundamento, faltantes, limitaciones | Propietario |
+| audit_events | actor, rol, acción, objetivo, fecha, resultado, identificador de solicitud | Auditor |
+| patronal_certificates | id, sintético (obligatorio en 0.1), empresa, capital_usd, emisión, fecha de corte, vigencia, alcance, fuente, verificación, estado **[v0.5]** | Demo |
+| neutrosophic_assessments | hallazgo del expediente privado, proposición, T/I/F, indicadores, banderas, método, versión, rúbrica, parámetros, criterios y hash de entrada; la comparación anónima no se guarda | Propietario |
+| Registro de eliminaciones independiente | tipo, UUID, fecha y secuencia desde la solicitud, sin contenido | Sistema de restauración |
+
+Futuro: documents, evidence_reviews, community_reviews, moderation_events, aggregated_statistics, research_consents, research_observations. El consentimiento y los identificadores se guardan aparte del corpus; el dataset analítico contiene códigos aleatorios, categorías amplias y variables normalizadas. No usar datos reales de expedientes en repositorios Git, logs o entrenamiento sin base jurídica y autorización adecuadas. Separar identidades, documentos y agregados.
+
+**[v0.7 candidata]** Añadir al modelo lógico de 0.1 fuentes sintéticas, afirmaciones y comprobaciones revisionadas, referencias exactas de procedencia, alcance original y trazas por segmento en la instantánea. Cada entidad pertenece al expediente y sus dependientes heredan su visibilidad. Esto no incorpora los documentos privados futuros ni modifica el esquema vigente.
+
+## 6. Interfaces y fuentes externas
+- Web responsive: directorio, ficha, acceso, expediente, pagos y asignaciones, períodos, cuestionario, resultados, exportación, demo y administración.
+- API REST versionada. Rutas de referencia de v0.4 conservadas: GET /v1/companies; GET /v1/companies/{id}; POST /v1/cases; POST /v1/cases/{id}/payments; POST /v1/cases/{id}/evaluate; GET /v1/cases/{id}/report; DELETE /v1/cases/{id}. **[v0.5]** El contrato completo está en `API-SPEC.md`. Todas las rutas privadas verifican propiedad y permisos en servidor; los recursos ajenos responden como inexistentes. Los importes viajan como cadenas decimales, nunca como números de coma flotante.
+- SRI y Supercias: importar únicamente campos y archivos cuya reutilización esté permitida; verificar condiciones, disponibilidad y actualización antes de conectar. Si no hay acceso autorizado, utilizar un directorio sintético para demo. No se presume que exista API pública. **[v0.5]** En 0.1 solo se usa el directorio sintético.
+- IESS: enlaces a canales oficiales, registros proporcionados por el trabajador y simulación del certificado patronal; sin integración automática en MVP. El portal oficial ofrece un certificado que muestra capital en mora [1]. No se ha confirmado una API de reutilización masiva. Para investigación poblacional solicitar datos agregados o anonimizados al IESS.
+- INEC: estadísticas públicas como contexto futuro, no como prueba individual.
+
+**[v0.7 candidata]** La evidencia privada se propone como contrato separado compatible con DIK-06; la siembra es interna y no ofrece carga documental por web. Las rutas, esquemas y tipos vigentes solo se podrían cambiar con autorización posterior.
+
+## 7. Requisitos no funcionales
+| ID | Requisito y criterio de aceptación propuesto |
+|---|---|
+| RNF-01 | 0.1: la API aplica rol y propiedad por método y recurso; PostgreSQL separa permisos de aplicación, migración y purga. RLS por propietario se exige antes de datos reales (RNF-13). Pruebas negativas para cada método privado, incluidos recursos hijos y casos borrados. |
+| RNF-02 | HTTPS en despliegue, secretos fuera de repositorio, cifrado en almacenamiento según infraestructura; sin credenciales gubernamentales. |
+| RNF-03 | Minimización, aviso de privacidad, finalidad explícita, mecanismo de acceso/rectificación/eliminación; revisión jurídica antes de datos reales. |
+| RNF-04 | Objetivo de búsqueda p95 ≤ 2 s con 100.000 filas sintéticas y 10 usuarios concurrentes en entorno de prueba documentado. |
+| RNF-05 | Evaluación determinista p95 ≤ 2 s para 100 pagos y 100 períodos, sin IA externa, en entorno documentado. |
+| RNF-06 | Interfaz operable con teclado, etiquetas accesibles y contraste; objetivo WCAG 2.2 AA sujeto a auditoría. |
+| RNF-07 | Cobertura de reglas críticas del 100% de ramas identificadas y ≥80% de cobertura de líneas del motor; CI bloquea regresiones. |
+| RNF-08 | Instalación reproducible con configuración de ejemplo, migraciones y dataset sintético; instrucciones verificadas en entorno limpio. |
+| RNF-09 | Copias de seguridad y restauración probada antes de piloto real; política de retención, RPO/RTO pendientes de aprobación. |
+| RNF-10 | Cada hallazgo incluye versión de regla, datos usados y limitaciones; sin dependencias de LLM para cálculos financieros. |
+| RNF-11 | Ante indisponibilidad de fuente, conservar última versión autorizada con fecha y aviso; no inventar resultados. |
+| RNF-12 | MVP verificable localmente y sin dependencias externas en ejecución ni infraestructura contratada. Remoto y CI alojada son opciones de desarrollo con autorización independiente; no son condición de salida de ATLAS. |
+| **RNF-13 [v0.5]** | Políticas de seguridad a nivel de fila (RLS) de PostgreSQL activas y probadas sobre todas las tablas de propietario antes de incorporar cualquier dato real (condición de Puerta B). Desde 0.1 la API fija el usuario de la transacción para permitir su activación sin rediseño. |
+| RNF-14 | Purga operativa dentro de 30 días desde la solicitud confirmada (provisional), incluidas instantáneas, informes y resultados APOLLO. Copias retenidas hasta 30 días desde su creación (provisional); última copia con datos eliminados vence a más tardar 60 días desde la solicitud. Antes de reabrir, toda restauración reaplica el registro independiente y revoca todas las sesiones restauradas. |
+| RNF-15 | Misma entrada canónica, fecha de corte, método y manifiesto fijado producen los mismos bytes de resultado de cálculo; UUID y fechas de registro quedan fuera del cálculo. DIKE usa dinero decimal exacto; APOLLO usa aritmética determinista sin `float`, con contrato de serialización propio. |
+
+## 8. Arquitectura propuesta (decisión técnica revisable)
+Monolito modular: Next.js + TypeScript; Python + FastAPI + Pydantic; PostgreSQL local sin Supabase; Docker Compose, Git y pruebas locales. `pg_trgm` es candidato con consumidor y prueba de rendimiento. Remoto privado y CI alojada requieren permiso independiente. Dinero con Decimal, autenticación propia con bibliotecas maduras y registro cerrado, demo aislada. APOLLO en Python puro, separado de reglas normativas. Sin Redis, microservicios, GPU, vectorización ni modelos generativos en 0.1. Las tecnologías documentales y experimentales posteriores se evaluarán en sus fases mediante ADR. Detalle en `THEMIS-SAD-v0.1.md`.
+
+## 9. Plan científico: neutrosofía
+Hipótesis: representar explícitamente apoyo, indeterminación y refutación podría mejorar la gestión de evidencia incompleta o contradictoria respecto de métodos base. No se presume superioridad.
+
+La proposición analizada será un hallazgo concreto, no la reputación de una empresa. N(x) = (T,I,F), cada componente entre 0 y 1. T representa apoyo a la proposición; F, apoyo a su negación; I, incertidumbre operacionalizada mediante criterios predefinidos. Debe especificarse cómo se ponderan fuentes, se agregan evidencias y se gestionan dependencias y contradicciones. Los valores no son probabilidades ni determinaciones jurídicas. No fijar umbrales de producción hasta validación.
+
+Comparar motor determinista, lógica difusa y método neutrosófico sobre los mismos casos sintéticos etiquetados por especialistas; si se dispone de datos reales autorizados, evaluar por separado. Separar desarrollo y prueba para evitar fuga de datos. Medir precisión, sensibilidad, F1, falsos positivos, abstención, cobertura de decisiones y concordancia entre revisores. Reportar limitaciones y resultados negativos. El artículo científico es un entregable de investigación independiente del lanzamiento del MVP.
+
+### 9.1 Implementación experimental mínima
+**Experimental.** `RESEARCH-METHODOLOGY.md` §§4–5 y ADR-0019 definen el método con `max`, aplazan `prob_sum` y fijan APO-07 antes de implementar APOLLO. No bloquea ATLAS ni implica validación científica.
+
+- **Método de referencia `apollo.wm`:** instanciación restrictiva de la media de v0.4, no una restricción de la ERS original. Conserva la media ponderada independiente y `(0,1,0)` si falta evidencia; su reducción por criterio, alcance y pérdida de información se fijan en RESEARCH-METHODOLOGY §4.
+- **Método candidato `apollo.nc` (v0.2, canales independientes):** T y F se obtienen de evidencias favorables y contrarias por separado; I se obtiene de canales propios (ausencia, ambigüedad, déficit de calidad); las evidencias de igual procedencia y polaridad no se cuentan dos veces, pero las de polaridad opuesta dentro de una misma procedencia se conservan como contradicción interna; se reportan por separado la intensidad absoluta de la contradicción y su equilibrio relativo.
+- Conservar criterios, pesos, rúbrica y parámetros; no forzar suma unitaria. Una contradicción puede producir T y F elevados; no equivale a culpabilidad. No emitir decisiones automáticas ni umbrales jurídicos; los umbrales de la etiqueta epistémica son valores ilustrativos no calibrados. Comparar con reglas simples que también permitan abstención y con un método difuso; especialistas deben revisar la rúbrica antes de datos reales. Ninguna formulación se presenta como científicamente validada.
+
+**[v0.7 candidata]** La retrospectiva de DIKE no modifica el dominio de APOLLO. Registrar exclusión de observaciones posteriores a `as_of` o abstención cuando no pueda producirse una entrada elegible, sin sustituir fechas ni alterar métodos y rúbricas. APO-07 precede al adaptador ejecutable; el resultado experimental permanece separado de AFF-001.
+
+## 10. Pruebas de aceptación y trazabilidad
+Detalle en `TEST-PLAN.md` y `TRACEABILITY-MATRIX.md`.
+
+| Prueba | Requisitos | Resultado esperado |
+|---|---|---|
+| PA-01 | RF-02–04 | Importación repetible, búsqueda exacta y parcial, procedencia visible, sin exposición de datos personales; personas naturales y fuentes sin licencia rechazadas **[v0.5]**. |
+| PA-02 | RF-01,05,12, RNF-01 | Usuario A no puede leer/modificar/eliminar el caso de B; eliminación propia funciona; sin invitación no hay alta **[v0.5]**. |
+| PA-03 | RF-06–07 | USD 500 − 150 − 160 = 190; corte anterior al pago, vencimiento inclusivo, atraso histórico, fechas desconocidas, anulación, excedentes separados y dos escrituras concurrentes sin sobreasignación. |
+| PA-04 | RF-08–10 | Datos faltantes producen indeterminado; discrepancia de fechas produce alerta preliminar. |
+| PA-05 | RF-09–10 | Facturación sin más datos no produce conclusión de dependencia. |
+| PA-06 | RF-10–11,14, RNF-10, RNF-15 | Repetición de evaluación idéntica; informe indica versión, fecha de corte y fundamentos; regla no validada marcada experimental; separación de funciones en activación **[v0.5]**. |
+| PA-07 | RF-13, RNF-02–03 | Bitácora sin datos sensibles y de solo inserción; secretos ausentes; revisión de privacidad documentada. |
+| PA-08 | RNF-04–08,11 | Pruebas de carga, accesibilidad, cobertura, instalación y fallo de fuente documentadas. |
+| PA-09 | RF-17 | MVP: tripletas reproducibles, caso faltante, contradicción (intensidad y equilibrio), deduplicación por procedencia sin pérdida de contradicción, propiedades matemáticas verificadas y explicación de pesos; futura comparación experimental. |
+| PA-10 | RF-19–22 | Futuro: moderación, rectificación, agregados seguros e integración autorizada. |
+| PA-11 | RF-23–24,28 | Demo aislada: certificado con cero capital no implica afiliación completa; certificado vencido se etiqueta; sin datos reales; dimensiones independientes. |
+| PA-12 | RF-15–16,18,25–27 | Futuro: extracción revisable, consentimiento, anonimización, verificación y evaluación científica documentadas. |
+| PA-13 | RNF-09, RNF-14, RF-12 | Con reloj simulado, purga dentro de 30 días; restaurar copias anteriores antes y después de purgar no da acceso al objeto ni a sesiones antiguas. Ensayo operativo completo antes de Puerta B. |
+| PA-14 | RNF-12 | Instalación y verificación local documentadas; ejecución y demo sin dependencias de red externa; remoto y CI alojada no bloquean la salida. |
+| PA-15 | RNF-13 | Antes de B: con el rol real de aplicación y RLS activo, lecturas y escrituras ajenas se deniegan, incluido sobre hijos, sin contexto y tras reutilizar conexiones. |
+
+**[v0.7 candidata R2]** Los [oráculos corregidos](AFFILIATION-EVIDENCE-ACCEPTANCE-v0.7-R2.md) separan derivación, segmentos, resumen/presentación, seguridad/restauración y controles científicos. Son criterios verificables de diseño, no pruebas de software ejecutadas. Amplían PA-02/04/06/07/13/15 sin sustituir sus criterios originales; PA-09 sigue condicionado a APO-07. El plan deberá medir el costo de segmentación, carga, trazas y purga sin rebajar RNF-04/05/07/15.
+
+## 11. Backlog de ejecución (orden, no calendario comprometido)
+**[v0.5]** El backlog priorizado y sus criterios de aceptación están en `BACKLOG.md`.
+**[v0.7 candidata R2]** Una sola [ruta crítica D2](ATHENA-AFFILIATION-REMEDIATION-R2.md#3-ruta-crítica-d2): aprobación y autorización posterior → modelo privado sintético → controles DIK-02/12/13 → política y reglas DIK-08 → AFF-001 e instantáneas DIK-09 → entrega formal DIK-10. Puede prepararse DIK-08 en paralelo con el modelo y controles, sin adelantar la habilitación de DIK-09 ni exponer datos sin protección. Se reutiliza la base local declarativa de DIK-06, no se la presenta como evaluación formal.
+
+La conciliación DIK-05/D1, el cuestionario DIK-07/D4 y la mora DIK-11/D3 conservan sus aceptaciones y son ramas complementarias del MVP completo, no prerrequisitos de esta demo. PA-04 no se cierra con D2. ARTEMIS requiere su etapa y Puerta B, DIONYSUS es posterior y opcional, y APOLLO conserva APO-07 como revisión independiente previa; MNEMOSYNE mantiene el corpus separado de los expedientes.
+
+Definición de terminado: código revisado, pruebas aprobadas, documentación actualizada, sin defectos críticos abiertos, requisitos trazados y sin datos reales no autorizados. La demo interna puede usar reglas experimentales claramente identificadas. La apertura a usuarios reales exige validación jurídica y de privacidad; el MVP no equivale a una aprobación institucional.
+
+## 12. Gestión de cambios y decisiones pendientes
+Cada solicitud de cambio debe indicar motivo, requisito afectado, versión objetivo, impacto en datos/seguridad/costo, criterio de aceptación y aprobación del responsable. No añadir funciones fuera del MVP sin reemplazar alcance o moverlas a una versión posterior. Mantener historial de cambios y decisiones de arquitectura (ADR). **[v0.5]** Las revisiones publicadas de la ERS no se editan; cada cambio produce una nueva revisión.
+
+**[v0.7 candidata]** Pendientes de aprobación: alcance de la fuente y política retrospectiva; autoridad de siembra y comprobación; claves y tratamiento de legado; matriz de AFF-001, versión, contrato y manifiesto; extensión futura de baja individual y retención; requisitos de completitud para la reconstrucción histórica futura y revisión científica APO-07. Aprobar la ERS no activa implementación, Puerta B ni una regla normativa.
+
+Pendientes antes del piloto: confirmar fuentes autorizadas y licencias de reutilización; validar Código del Trabajo, Ley de Seguridad Social, resoluciones IESS y LOPDP con textos oficiales vigentes; conseguir revisor laboralista; definir retención, capacidad y presupuesto; aprobar metodología neutrosófica (revisión científica independiente) y de calificaciones; comprobar disponibilidad de nombre comercial; **[v0.5]** confirmar algoritmo oficial del dígito verificador del RUC; validar jurídicamente el plazo de purga de 30 días y la política de respaldos; definir RPO/RTO. No hay acceso institucional ni colaboración confirmada. Este documento no constituye dictamen jurídico ni afirma cumplimiento formal con una norma de especificación.
+
+Referencias de trabajo para verificación posterior: https://www.sri.gob.ec/ · https://www.supercias.gob.ec/ · https://www.iess.gob.ec/ · https://www.trabajo.gob.ec/ · https://www.ecuadorencifras.gob.ec/ . La estructura se inspira en prácticas de especificación de requisitos (ISO/IEC/IEEE 29148), sin declarar certificación ni conformidad.
+
+## 13. Diseño de producción y nomenclatura
+**[v0.5]** La nomenclatura completa queda aprobada por el responsable del proyecto. Los nombres son etiquetas de módulos o fases, no modelos entrenados ni servicios independientes obligatorios. THEMIS es el nombre del sistema completo.
+
+| Nombre | Función aprobada | Versión |
+|---|---|---|
+| ATHENA | Arquitectura y planificación (exclusivamente fase; sin módulo de software) | Fase 00 |
+| ATLAS | Infraestructura: repositorio, entornos, configuración y CI | Fase 01 / MVP |
+| DIKE | Núcleo funcional: identidad, directorio, expedientes, conciliación, reglas, evaluaciones, informes, mora demo, auditoría; **recuperación jurídica (corpus normativo) en 0.2** | MVP |
+| HERMES | Ingeniería de datos: importación autorizada, normalización, validación y procedencia | MVP parcial |
+| APOLLO | Computación neutrosófica experimental y métodos de comparación | MVP parcial (experimental) |
+| ARTEMIS | Inteligencia documental: extracción PDF/OCR con revisión | 0.2 |
+| DIONYSUS | Explicaciones y generación de contenido sin datos sensibles; en 0.1 las explicaciones son plantillas deterministas de DIKE | Posterior, opcional |
+| HEPHAESTUS | Ingeniería y calidad: herramientas de desarrollo y pruebas; no agente autónomo en producción | Transversal |
+| MNEMOSYNE | Investigación científica: protocolos, datos sintéticos, experimentos y resultados | Transversal |
+| ZEUS | Integración final y lanzamiento según las puertas | Fase 09 |
+
+DIKE (Domain Intelligence & Knowledge Engine, expansión inglesa propuesta) centraliza la lógica de dominio. ATLAS proporciona los cimientos tecnológicos sobre los que se ejecutan los componentes.
+
+Flujo: interfaz Next.js → API FastAPI → DIKE (servicios de identidad, directorio, casos, reglas y evaluación) → PostgreSQL. APOLLO recibe entradas estructuradas, no credenciales ni expedientes completos. HERMES importa archivos permitidos mediante validación previa. El API central aplica permisos; no hay agentes con acceso libre a internet, sistemas patronales o IESS.
+
+ATLAS establece el esqueleto local, perfiles aislados, migración base y verificación reproducible. Contratos, migraciones y controles de dominio se introducen con sus consumidores. No se requiere remoto. Dependencias fijadas y secretos fuera del repositorio.
+
+Endpoints adicionales: GET /v1/demo/patronal; POST /v1/cases/{id}/experimental-assessment (solo expedientes sintéticos en MVP); **[v0.5]** GET /v1/demo/apollo/scenarios y POST /v1/demo/apollo/scenarios/{id}/assess. El servicio de investigación futura será separado y sin rutas públicas de consulta individual. No se expone ningún endpoint de captura remota o consultas masivas.
+
+## 14. Programa de investigación aplicada
+| Línea | Pregunta de investigación | Fuente admisible |
+|---|---|---|
+| THM-R01 | ¿Cómo detectar posibles discrepancias de afiliación? | Casos sintéticos; registros propios aportados legítimamente |
+| THM-R02 | ¿Qué modalidades se ofrecen a candidatos en pymes? | Ofertas públicas reutilizables; entrevistas y encuestas voluntarias |
+| THM-R03 | ¿Cómo se distribuye y evoluciona la mora patronal? | Estadísticas institucionales agregadas; certificados autorizados |
+| THM-R04 | ¿Qué discrepancias existen entre pagos y acuerdos? | Casos sintéticos y registros privados autorizados |
+| THM-R05 | ¿Aporta valor la representación neutrosófica? | Corpus de evaluación con etiquetas y protocolo reproducible |
+
+Metodología detallada en `RESEARCH-METHODOLOGY.md`.
+
+### 14.1 Protocolo de campo (fuera del MVP)
+Estudio exploratorio propuesto: 30–50 entrevistas voluntarias con representantes o trabajadores de microempresas y pymes; no constituye muestra representativa nacional. Reclutar por invitación neutral separada de procesos de selección propios. Informar finalidad, responsable, tratamiento, retención y derechos; obtener autorización independiente para audio y uso científico. Permitir participar sin grabación. No registrar origen étnico, religión, contactos privados ni identidades innecesarias. Consultar marco SPDP [2–3] y revisión ética/jurídica antes de iniciar. No enviar grabaciones a servicios de IA externos sin evaluación y autorización apropiadas.
+
+Variables: sector, provincia, tamaño según criterio documentado, cargo generalizado, rango salarial USD, modalidad ofrecida, jornada, presencialidad, afiliación declarada, periodicidad de pago y autonomía. Cada campo lleva fuente, fecha y estado de verificación. Categorías desconocidas permanecen desconocidas. Controlar sesgo de selección y duplicados; no publicar audios ni citas identificables. Política propuesta: eliminar audios tras transcripción revisada y como máximo 30 días, salvo obligación aplicable y justificación aprobada; no iniciar hasta aprobar la política completa. En publicaciones suprimir celdas pequeñas (umbral inicial n<10, no garantía de anonimato) y evaluar combinaciones reidentificables.
+
+### 14.2 Mora patronal
+MVP: registros ficticios sin consultas reales. Investigación posterior: solicitar al IESS series agregadas por sector, provincia, tamaño y período, con denominadores y definiciones. Si solo se dispone de certificados autorizados, tratar el conjunto como muestra no probabilística. Medir proporción con mora dentro de la muestra, capital registrado y cambios temporales comparables; distinguir conteo de empleadores y monto de deuda. Sin denominador válido no estimar tasa poblacional. No construir listas negras ni perfiles de personas; no automatizar capturas de portales ni eludir controles. Cualquier conexión requiere permiso, documentación de interfaz y revisión jurídica.
+
+## 15. Plan de entrega y paso a producción
+**Cronograma histórico orientativo de v0.5/v0.6.** Se conserva como antecedente del MVP completo, sin compromiso de fechas ni efectos de precedencia. DIK-05 y DIK-07 no preceden al corte focalizado de D2; para ese corte rige exclusivamente §11 y la ruta R2 enlazada allí.
+
+| Etapa | Semana | Resultado verificable |
+|---|---|---|
+| Arquitectura (ATHENA) **[v0.5]** | 0 | Documentos y ADR aprobados por el responsable |
+| Fundamentos (ATLAS) | 1 | Git local, esqueleto, perfiles aislados, migración base y verificación local |
+| Directorio y permisos (DIKE / HERMES) | 2 | Búsqueda e importación reproducible; aislamiento de cuentas |
+| Expedientes y pagos (DIKE) | 3–4 | Conciliación exacta y cuestionario; pruebas de casos límite |
+| Motor jurídico preliminar (DIKE) | 5 | Reglas versionadas, afiliación e informe explicable |
+| Mora y APOLLO | 6 | Certificados ficticios y evaluación neutrosófica reproducible |
+| QA y demo (HEPHAESTUS / ZEUS) | 7–8 | Pruebas de aceptación, landing, manual y presentación técnica |
+
+### 15.1 Nomenclatura de fases de producción
+| Fase | Nombre | Responsabilidad |
+|---|---|---|
+| 00 | ATHENA | Arquitectura y planificación |
+| 01 | ATLAS | Infraestructura |
+| 02 | DIKE | Núcleo funcional |
+| 03 | HERMES | Ingeniería de datos |
+| 04 | APOLLO | Computación neutrosófica |
+| 05 | ARTEMIS | Inteligencia documental (0.2) |
+| 06 | DIONYSUS | Explicaciones y generación de contenido (posterior, opcional) |
+| 07 | HEPHAESTUS | Ingeniería y calidad (transversal) |
+| 08 | MNEMOSYNE | Investigación científica (transversal) |
+| 09 | ZEUS | Integración y lanzamiento según las puertas |
+
+Las pruebas y la documentación comienzan desde la fase inicial; ARTEMIS y DIONYSUS no son condiciones para el MVP 0.1. Ninguna fase se inicia sin aprobación expresa del responsable.
+
+**Puerta A, demo [v0.5]:** demostración local, solo datos ficticios, sin acceso a fuentes privadas, sin resultados normativos no revisados presentados como definitivos. **Puerta B, piloto con personas:** revisión jurídica y de privacidad, RLS activo y probado (RNF-13), consentimiento cuando corresponda, pruebas de seguridad, restauración, purga validada, atención de derechos, protocolo de incidentes, infraestructura con HTTPS y responsable definidos. **Puerta C, integración institucional:** autorización formal, acuerdo de datos, requisitos del IESS y auditoría. Ninguna puerta posterior es automática.
+
+Entregables: código privado, README de instalación, ERS, SAD/ADR, diccionario de datos, contrato API OpenAPI, matriz de pruebas, guía de demo, protocolo científico y resumen ejecutivo. La presentación al IESS propondrá una evaluación técnica voluntaria; no afirmará respaldo institucional ni ofrecerá beneficios a funcionarios a cambio de actuaciones personales. Separar todo reclamo laboral propio del estudio y de la colaboración institucional.
+
+## 16. Referencias verificadas y pendientes
+[1] IESS, Certificado de obligaciones patronales: https://www.iess.gob.ec/es/web/empleador/certificado-de-obligaciones-patronales — confirma la existencia del servicio y que el certificado muestra capital de obligaciones en mora. No acredita permiso de extracción ni API.
+
+[2] SPDP, Consentimiento: https://www.spdp.gob.ec/docs/proteccion-de-datos-personales/general/consentimiento/ — referencia de protección de datos; revisar aplicación concreta con especialista.
+
+[3] SPDP, Marco normativo: https://www.spdp.gob.ec/marco-normativo/ — textos para revisión de LOPDP y su reglamento.
+
+Consulta de fuentes web: 13 de diciembre de 2026 (heredada de la revisión 0.4; **[v0.5]** esta revisión no realizó nuevas consultas web). Quedan pendientes la revisión de normativa laboral vigente, el permiso de reutilización de fuentes, validación de rúbricas y presupuesto. La bibliografía científica sobre conjuntos neutrosóficos, lógica difusa y teoría de la evidencia está pendiente de localización y verificación (`RESEARCH-METHODOLOGY.md` §9). No se ha iniciado la implementación ni confirmado acuerdos, resultados científicos o acceso institucional mediante esta revisión documental.
+
+## Anexo A. Registro de cambios 0.4 → 0.5
+| ID | Decisión / hallazgo | Sección afectada | Cambio |
+|---|---|---|---|
+| C-01 | D-01, A-01, A-02 | §13, §15.1, RF-16 | Nomenclatura completa aprobada; ATHENA solo fase; recuperación jurídica asignada a DIKE. |
+| C-02 | D-04, A-04 | RF-01, §1, §1.2 | Registro cerrado; alta por invitación de un solo uso; registro abierto condicionado a Puerta B. |
+| C-03 | D-07, A-05 | RF-04, §1.2 | Exclusión de personas naturales del directorio experimental. |
+| C-04 | D-11, A-21 | RF-03, RB-14 | Identificadores sintéticos inequívocos con prefijo `SYN` y nombres «SINTÉTICA». |
+| C-05 | A-14 | RF-03, §12 | Validación de formato del RUC; dígito verificador solo como advertencia. |
+| C-06 | A-15 | RF-06, §1.2 | Obligaciones declaradas; sin cálculo de derechos legales. |
+| C-07 | A-06 | RF-07, RF-10, RB-03, RNF-15 | Fecha de corte explícita y conservada; determinismo. |
+| C-08 | A-07 | RF-07, RB-02, §5 | Asignaciones explícitas y parciales de abonos; excedentes separados. |
+| C-09 | A-08 | RF-08, §5 | Entidad de períodos trabajados. |
+| C-10 | A-09, A-10 | RF-14, §1.1, CU-04 | Ciclo de vida y madurez normativa separados; rol de administrador de reglas; separación de funciones. |
+| C-11 | A-11, A-12 | RF-23, §5 | Certificados solo sintéticos en 0.1; fecha de corte, alcance y estado; sin vínculo con expedientes. |
+| C-12 | A-13 | RF-05, RF-17 | Tipo de conjunto en expedientes; APOLLO solo sobre sintéticos. |
+| C-13 | D-08 | RF-17, §9.1, RB-15, CU-07 | Revisión del método neutrosófico; método de referencia y método candidato; contradicción en intensidad y equilibrio; aprobación provisional. |
+| C-14 | D-12, A-16 | RF-12, RNF-14, PA-13 | Purga provisional a 30 días incluidos respaldos e instantáneas. |
+| C-15 | D-05 | RNF-13, PA-15, §15.1 | RLS obligatorio antes de datos reales. |
+| C-16 | A-20 | RF-24, RB-13 | Cuatro dimensiones independientes no agregables. |
+| C-17 | A-17 | RF-09, §5 | Cuestionario versionado. |
+| C-18 | A-18 | RF-10, §5 | Campos completos de hallazgos. |
+| C-19 | A-19 | §10 | PA-13, PA-14 y PA-15; orden de PA-10 corregido. |
+| C-20 | D-03, D-06 | §8, RNF-12, RF-28, §15.1 | Sin Supabase en 0.1; demo local; sin infraestructura contratada. |
+| C-21 | D-09 | Encabezado | Repositorio privado; propiedad intelectual reservada. |
+| C-22 | A-22 | §15 | ATHENA incluida como etapa previa; estimación de 8 semanas posterior a su cierre. |
+| C-23 | — | §1.1 | Rol de auditor. |
+| C-24 | — | §5, §6, §7 | Referencias a documentos derivados; importes como cadenas decimales en la API. |
+
+La tabla precedente documenta el historial 0.4 → 0.5; no prevalece sobre las decisiones de 0.6.
+
+## Anexo B. Cambios 0.5 → 0.6
+
+- **C-01, A-01/02/03:** procedencia verificable, identidad de prueba, niveles de verificación no asignables por el trabajador y autorización local explícita.
+- **C-02, A-04:** eliminación efectiva desde la confirmación, registro de restauración independiente, caducidad de copias y resultados históricos congelados.
+- **C-03:** el contrato de conciliación de DATA-MODEL §4.3 y API-SPEC §§6–7 fija el corte inclusivo y el tratamiento de asignaciones y fechas desconocidas.
+- **A-05/06, M-01…05, B-01:** registro local de certificados, demo anónima local, ATLAS verificable sin remoto y gobernanza coherente con ADR.
+- **AP-01…06:** WM de referencia, NC experimental con `max`, dos líneas base y revisión científica obligatoria antes de implementar APOLLO.
+- Se conservan los 18 RF obligatorios y los 15 RNF. Los criterios nuevos o precisados se detallan en [ATHENA-REVIEW-RESOLUTION.md](ATHENA-REVIEW-RESOLUTION.md).
+
+## Anexo C. Cambios candidatos 0.6 → 0.7
+
+| Delta | Requisitos o secciones | Diferencia verificable |
+|---|---|---|
+| Prioridad D2 | §§1, 4 y 11 | La primera demo focalizada prioriza afiliación. D1 conciliación, D3 mora y D4 dependencia siguen siendo dimensiones independientes y conservan sus requisitos. |
+| Evidencia, identidad y autoridad | §§2.1, 3 y 5; RF-05/06/08/13 | Fuente, afirmación y comprobación independientes; alcance original; política negativa explícita y siembra restringida. No incorpora autenticación institucional en 0.1. |
+| Evaluación e historia | §§2.1, 4 y 10; RF-08/10/11/14 | Segmentos trazables, estados de RB-01 y precedencia explícita; retrospectiva e instantáneas en 0.1, reconstrucción general futura. |
+| Eliminación y API privada | §§2.1, 5 y 6; RF-12/13, RNF-01/13/14 | Herencia de baja de caso/cuenta; baja protegida individual condicionada a ampliación de DIK-12. Se proponen contratos candidatos sin adoptar rutas ni esquemas nuevos. |
+| Interfaz experimental | §9; RF-17, RB-15 | Diferencias de elegibilidad con APOLLO documentadas; métodos y revisión APO-07 conservados. |
+
+Los 18 RF obligatorios son RF-01 a RF-14, RF-17, RF-23, RF-24 y RF-28. Se conservan también los diez RF posteriores, los quince RNF, las quince RB y los quince criterios PA originales. No se asignan IDs oficiales nuevos. El [registro R2 de los 12 hallazgos](ATHENA-AFFILIATION-REMEDIATION-R2.md#1-resolución-de-prompt-016) conserva el mapeo de PROMPT 016, los riesgos, las condiciones de cierre y las aprobaciones pendientes.
