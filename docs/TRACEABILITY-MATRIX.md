@@ -1,7 +1,12 @@
 # THEMIS: Matriz de trazabilidad
 
 **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
-**Base:** ERS v0.6; TEST-PLAN; BACKLOG; ADR. Las filas indican pruebas planificadas, no resultados.
+**Base:** [ERS v0.7](THEMIS-ERS-v0.7.md); TEST-PLAN; BACKLOG; ADR. Las filas indican pruebas planificadas, no resultados.
+
+| Condición de PROMPT 019 | Requisitos y actividad | Criterio pendiente |
+|---|---|---|
+| OBS-01 · Cabezas incompatibles del mismo identificador | RF-08/10/14, RB-07, RNF-15; incremento sobre DIK-06, DIK-08/09 | [OBS-01/CA-01](ATHENA-ERS-v0.7-APPROVAL.md#2-observaciones-obligatorias-para-el-contrato-ejecutable), extensión de `SYN-AFF-11`; PA-04/06 parciales o pendientes. |
+| OBS-02 · Entrega y baja | RF-11/12, RNF-01/13/14; DIK-02/09/10/12/13 | [OBS-02/CA-01](ATHENA-ERS-v0.7-APPROVAL.md#2-observaciones-obligatorias-para-el-contrato-ejecutable), extensión de `SYN-AFF-19`; condición previa a habilitación, vinculada a PA-02/13/15. |
 
 Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito actualiza esta matriz en el mismo commit.
 

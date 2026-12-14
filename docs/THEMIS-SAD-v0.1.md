@@ -2,7 +2,7 @@
 
 **Identificador:** THM-SAD-001 | **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026  
 **Fase de diseño:** 00 ATHENA | **Estado:** línea base documental aprobada al cierre
-**Base:** ERS v0.6 aprobada, decisiones de ATHENA e índice en `docs/adr/`.
+**Base documental vigente:** [ERS v0.7](THEMIS-ERS-v0.7.md) y [aprobación PROMPT 019](ATHENA-ERS-v0.7-APPROVAL.md), decisiones de ATHENA e índice en `docs/adr/`. El diseño de detalle existente procede de v0.6; las decisiones de afiliación R2 quedan como referencia documental para una implementación posterior, con OBS-01 y OBS-02. No se adopta aquí un nuevo mecanismo de entrega ni se modifica un ADR.
 
 **Convención de estado de las decisiones:**
 

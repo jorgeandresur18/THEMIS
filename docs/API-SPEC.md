@@ -1,7 +1,9 @@
 # THEMIS: Especificación de la API REST v1
 
 **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
-**Base:** ERS v0.6 §6 y §13; ADR-0002, 0004, 0006, 0007, 0012, 0014.  
+**Base documental vigente:** [ERS v0.7](THEMIS-ERS-v0.7.md) §6 y §13; ADR-0002, 0004, 0006, 0007, 0012, 0014.
+
+**PROMPT 019:** la activación de la ERS no altera este contrato, sus rutas, tipos ni OpenAPI. El contrato privado de evidencias y la exposición de indicadores D2 requieren autorización posterior y deben incorporar [OBS-01 y OBS-02](ATHENA-ERS-v0.7-APPROVAL.md#2-observaciones-obligatorias-para-el-contrato-ejecutable).
 Este documento es el contrato de diseño. En ATLAS/DIKE el contrato ejecutable será el OpenAPI generado por FastAPI y versionado en `packages/contracts/openapi.json`. Cualquier divergencia se resuelve actualizando ambos en el mismo cambio.
 
 ---

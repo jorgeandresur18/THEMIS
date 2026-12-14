@@ -1,7 +1,9 @@
 # THEMIS: Gobernanza de datos
 
 **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
-**Base:** ERS v0.6 §1, §5, §6, §14, RB-05, RB-07, RB-10, RB-12, RB-14; ADR-0010, ADR-0020.
+**Base:** [ERS v0.7](THEMIS-ERS-v0.7.md) §1, §5, §6, §14, RB-05, RB-07, RB-10, RB-12, RB-14; ADR-0010, ADR-0020.
+
+**PROMPT 019:** se acepta documentalmente la siembra probatoria sintética con aprobación separada, operador limitado y alcance por destino. Catálogo, manifiestos y operación ejecutables requieren autorización posterior. No se amplían permisos actuales ni se autorizan adjuntos reales, baja individual protegida ni reconstrucción histórica general.
 
 ---
 

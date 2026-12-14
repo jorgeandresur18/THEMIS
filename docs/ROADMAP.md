@@ -1,7 +1,7 @@
 # THEMIS: Hoja de ruta
 
 **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
-**Base:** ERS v0.6 §1.2, §15.
+**Base:** [ERS v0.7](THEMIS-ERS-v0.7.md) §§1.2, 11 y 15; [aprobación PROMPT 019](ATHENA-ERS-v0.7-APPROVAL.md).
 
 > Las fases son identificadores de trabajo, no compromisos de calendario. **Ninguna fase se inicia sin aprobación expresa del responsable.** Las puertas no se abren automáticamente.
 
@@ -22,9 +22,20 @@
 | 08 | MNEMOSYNE | Investigación científica | Transversal | Desde ATHENA (solo documental) | Continua |
 | 09 | ZEUS | Integración y lanzamiento | No autorizada | DIKE, HERMES y APOLLO cerrados | Puerta A evaluada |
 
-## 2. Secuencia orientativa del MVP 0.1 (un desarrollador; no es compromiso)
+## 2. Ruta crítica D2 y secuencia histórica
 
-**Prioridad de investigación:** afiliación y continuidad de cobertura. Los pagos aportan contexto y se conservan como dimensión independiente. Las aportaciones acreditadas, la ausencia sustentada por evidencia y la contradicción probatoria necesitan un contrato de datos aprobado; la mora patronal y los indicios contractuales conservan sus actividades y dimensiones propias.
+**Prioridad de investigación:** afiliación y continuidad de cobertura. Esta secuencia se refiere a la futura demostración focalizada; ninguna etapa de implementación queda autorizada por PROMPT 019.
+
+1. Modelo privado de evidencias sintéticas, sobre períodos de **DIK-06** y expedientes de **DIK-04**.
+2. Propiedad y autorización (**DIK-02**), RLS y permisos (**DIK-13**) y ciclo de vida (**DIK-12**); desarrollar los criterios de OBS-01 y OBS-02 en los contratos respectivos.
+3. **DIK-08:** política y reglas versionadas.
+4. **DIK-09:** AFF-001 e instantáneas.
+5. **DIK-10:** informes privados.
+6. Validación de la demostración D2 exclusivamente sintética, experimental y local. Habilitar las superficies protegidas solo tras la comprobación funcional de OBS-02.
+
+DIK-05, DIK-07 y DIK-11 son ramas complementarias del MVP completo, no prerrequisitos de esta demostración. D1, D2, D3 y D4 conservan su independencia. PA-04 y el MVP siguen pendientes de sus aceptaciones completas.
+
+**Cronograma histórico orientativo de la línea anterior:** la tabla siguiente se conserva como antecedente del MVP completo; no fija precedencias D2 ni compromisos de calendario.
 
 | Semana | Fases | Resultado verificable |
 |---|---|---|
@@ -42,7 +53,7 @@ Remoto, CI alojada y ganchos no forman parte de la salida local. `prob_sum` se a
 
 | Versión | Contenido | Puerta / condición |
 |---|---|---|
-| 0.1 MVP | ERS v0.6 §1.2 | **Puerta A:** demo anónima en loopback, solo datos ficticios, reglas no revisadas marcadas como experimentales |
+| 0.1 MVP | [ERS v0.7](THEMIS-ERS-v0.7.md) §1.2 | **Puerta A:** demo anónima en loopback, solo datos ficticios, reglas no revisadas marcadas como experimentales |
 | 0.2 Evidence | ARTEMIS (PDF/OCR), DIKE corpus jurídico (RAG), certificados reales aportados | **Puerta B** previa: RLS activo (PA-15), revisión jurídica y de privacidad, HTTPS, purga y restauración validadas, incidentes, presupuesto |
 | 0.3 Research | RF-18 experimento; RF-25/26 entrevistas | Revisión ética, jurídica y científica; preregistro |
 | 0.4 Community | RF-19, RF-20 | Moderación y protección contra identificación |
@@ -54,5 +65,6 @@ Remoto, CI alojada y ganchos no forman parte de la salida local. `prob_sum` se a
 - [x] Huellas originales v0.4 y v0.5 verificadas en la consolidación.
 - [x] Hallazgos con decisión, criterio y fase de verificación en [el registro de resolución](ATHENA-REVIEW-RESOLUTION.md).
 - [x] ERS v0.6 y paquete corregido aprobados al cumplirse la comprobación final de PROMPT 005, incluidos ADR-0005/0006.
+- [x] ERS v0.7 activada documentalmente en PROMPT 019, con OBS-01 y OBS-02 registradas; ejecución no autorizada por este acto.
 - [x] ATHENA cerrada documentalmente. Riesgos abiertos y condiciones de APO-07 y Puerta B conservados.
 - [x] ATLAS autorizado en alcance local. Remoto y GitHub Actions quedan fuera de esta autorización.

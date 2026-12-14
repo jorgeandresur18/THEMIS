@@ -1,7 +1,9 @@
 # THEMIS: Plan de pruebas (HEPHAESTUS)
 
 **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
-**Base:** ERS v0.6 §§7, 10; RNF-07; D-10. Pruebas planificadas; ninguna ejecución de producto en ATHENA.
+**Base:** [ERS v0.7](THEMIS-ERS-v0.7.md) §§7, 10; RNF-07; D-10. Pruebas planificadas; ninguna ejecución de producto en ATHENA.
+
+**D2, por ejecutar bajo autorización posterior:** los [oráculos R2](AFFILIATION-EVIDENCE-ACCEPTANCE-v0.7-R2.md) se complementan con [OBS-01/CA-01 y OBS-02/CA-01](ATHENA-ERS-v0.7-APPROVAL.md#2-observaciones-obligatorias-para-el-contrato-ejecutable). El segundo criterio es una puerta funcional antes de habilitar la entrega protegida. Ninguno reemplaza PA-04, PA-13 o PA-15.
 
 ---
 

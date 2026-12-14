@@ -1,7 +1,7 @@
 # THEMIS: Metodología de investigación (MNEMOSYNE) y especificación de APOLLO
 
 **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
-**Base:** ERS v0.6 §9, §14; RF-17, RF-18; ADR-0008, ADR-0019 (revisión experimental de ADR-0015).
+**Base:** [ERS v0.7](THEMIS-ERS-v0.7.md) §9, §14; RF-17, RF-18; ADR-0008, ADR-0019 (revisión experimental de ADR-0015). La activación documental conserva APO-07 como revisión obligatoria y no modifica métodos, rúbricas ni elegibilidad matemática.
 
 > **Estado científico.** Todas las formulaciones de este documento son **propuestas metodológicas no validadas**. D-08 las aprueba solo de forma provisional, sujetas a revisión científica adicional. Ningún resultado de APOLLO es una probabilidad, una determinación jurídica ni evidencia de superioridad de la neutrosofía. Las referencias bibliográficas están **pendientes de localización y verificación** (§9); no se citan como verificadas.
 

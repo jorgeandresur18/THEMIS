@@ -1,7 +1,7 @@
 # THEMIS: Backlog priorizado
 
 **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
-**Base:** ERS v0.6 §11; ROADMAP.
+**Base:** [ERS v0.7](THEMIS-ERS-v0.7.md) §11; [ROADMAP](ROADMAP.md); [aprobación PROMPT 019](ATHENA-ERS-v0.7-APPROVAL.md).
 
 **Estados:** `pendiente` · `en curso` · `en revisión` · `hecho` · `bloqueado`. La autorización de fase cubre únicamente los ítems explícitamente incluidos en su alcance; remoto y CI alojada quedan fuera de esa autorización. Prioridades P0–P3.
 
@@ -74,6 +74,10 @@
 | DIK-13 | Contexto transaccional y permisos mínimos con repositorios de propietario; preparar políticas y probar ambos modos; activación antes de datos reales | P1 | RNF-01, RNF-13 | PA-02, PA-15 |
 
 **PROMPT 013 (DIK-06 / RF-08):** registro versionado de períodos trabajados y de afiliación declarada; comparación descriptiva a corte inclusivo en la ficha privada. La conciliación histórica de DIK-05 no es prerrequisito y sigue pendiente. La evaluación formal AFF-001 y sus instantáneas corresponden a DIK-09, con DIK-08 para versionamiento de reglas; PA-04 sigue parcial. Los aportes no son períodos de afiliación: un historial de aportaciones y un contrato de ausencia acreditada o contradicción requieren aprobación. Mora patronal sigue en DIK-11 (RF-23/RF-24); horario, supervisión y demás indicios pertenecen a DIK-07 (RF-09) y su evaluación a DIK-09. La modalidad declarada se conserva en DIK-04.
+
+**PROMPT 019 — prioridad D2, programación documental:** (1) modelo privado de evidencias sintéticas compatible con **DIK-06/DIK-04**; (2) propiedad, autorización, RLS y ciclo de vida (**DIK-02/DIK-13/DIK-12**); (3) **DIK-08** política y reglas versionadas; (4) **DIK-09** AFF-001 e instantáneas; (5) **DIK-10** informes privados; (6) validación de la demostración D2. El incremento probatorio no recibe un ID nuevo en esta aprobación. El [registro](ATHENA-ERS-v0.7-APPROVAL.md) identifica contratos pendientes y los criterios **OBS-01/CA-01** y **OBS-02/CA-01**. No se inicia ninguna actividad funcional ni se habilitan superficies privadas nuevas.
+
+**Ramas del MVP:** DIK-05 (D1), DIK-07 (D4) y DIK-11 (D3) conservan alcance y PA sin preceder la demostración focalizada D2. PA-04 y el MVP no se cierran con esta aprobación ni con la evaluación exclusiva de D2. APO-07 y Puerta B son independientes.
 
 Se verificaron **33 pruebas con PostgreSQL** y reversión de Alembic a `0001_atlas`, así como **5 pruebas temporales** con `node --test apps/web/tests/coverage.test.mjs`: cobertura declarada completa, inicio posterior, interrupciones, solapes, límites inclusivos, ausencia de evidencia y fechas desconocidas. No hay casos aprobados de ausencia acreditada o contradicción probatoria con el contrato de captura vigente.
 

@@ -9,6 +9,7 @@
 | Aspecto | Estado |
 |---|---|
 | Fase | **02 DIKE**, PROMPT 013: períodos sintéticos de trabajo y afiliación. |
+| Línea base documental | [ERS v0.7](docs/THEMIS-ERS-v0.7.md), activada por [PROMPT 019](docs/ATHENA-ERS-v0.7-APPROVAL.md). La ampliación de D2 aún no tiene autorización de implementación. |
 | Implementación | Identidad, auditoría, directorio e importación CSV sintéticos; expediente privado de datos básicos. Evidencia en `docs/BACKLOG.md`. |
 | Datos | Solo se usarán datos **sintéticos** hasta la Puerta B (ver `docs/ROADMAP.md`). |
 | Instalación | Docker Engine, plugin Compose, Git y Python para el chequeo de humo; no necesita una cuenta remota. |
@@ -23,7 +24,7 @@
 - APOLLO: evaluación neutrosófica experimental (T, I, F) comparada con métodos determinista y difuso.
 - Demostración local; sin infraestructura contratada ni servicios externos.
 
-Fuera del MVP: registro abierto, datos reales, OCR, RAG, IA generativa, rankings, listas negras, scraping e integraciones institucionales. Ver `docs/THEMIS-ERS-v0.6.md` §1.2.
+Fuera del MVP: registro abierto, datos reales, OCR, RAG, IA generativa, rankings, listas negras, scraping e integraciones institucionales. Ver [ERS v0.7](docs/THEMIS-ERS-v0.7.md) §1.2.
 
 ## Stack previsto
 
@@ -95,7 +96,9 @@ docs            ERS, SAD, especificaciones y ADR
 |---|---|
 | `docs/THEMIS-ERS-v0.4.md` | Especificación de requisitos, revisión 0.4 (conservada intacta) |
 | `docs/THEMIS-ERS-v0.5.md` | Borrador histórico, conservado intacto |
-| `docs/THEMIS-ERS-v0.6.md` | Especificación aprobada, línea base vigente |
+| `docs/THEMIS-ERS-v0.6.md` | Línea base anterior, conservada intacta |
+| `docs/THEMIS-ERS-v0.7.md` | Línea base documental vigente, aprobada con observaciones |
+| `docs/ATHENA-ERS-v0.7-APPROVAL.md` | Aprobación, huellas del paquete revisado y condiciones de habilitación |
 | `docs/ATHENA-REVIEW-RESOLUTION.md` | Resolución de la auditoría, criterios y fases de verificación |
 | `docs/THEMIS-SAD-v0.1.md` | Documento de arquitectura de software |
 | `docs/DATA-MODEL.md` | Modelo de datos y diccionario |

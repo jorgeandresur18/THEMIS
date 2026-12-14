@@ -1,7 +1,9 @@
 # THEMIS: Modelo de datos
 
 **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
-**Base:** ERS v0.6 §5; ADR-0003, 0005, 0006, 0007, 0010, 0017, 0020.  
+**Base:** [ERS v0.7](THEMIS-ERS-v0.7.md) §5; ADR-0003, 0005, 0006, 0007, 0010, 0017, 0020.
+
+**PROMPT 019:** el modelo existente no cambia. El futuro incremento probatorio de D2 tomará como referencia el [diseño R2](AFFILIATION-EVIDENCE-SPEC-v0.7-CANDIDATE-R2.md) y el [registro de aprobación](ATHENA-ERS-v0.7-APPROVAL.md): fuente, afirmación y comprobación revisionadas, vínculo de atribución explícito y, para OBS-01, bloqueo del respaldo por cabezas incompatibles incluso si comparten identificador. Las tablas, restricciones y migraciones quedan por aprobar.
 **Motor:** PostgreSQL (versión a fijar en ATLAS). Extensiones solo con sus consumidores; ADR-0011 especifica normalización en aplicación.
 
 ---
