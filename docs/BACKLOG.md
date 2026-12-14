@@ -79,6 +79,8 @@
 
 **Ramas del MVP:** DIK-05 (D1), DIK-07 (D4) y DIK-11 (D3) conservan alcance y PA sin preceder la demostración focalizada D2. PA-04 y el MVP no se cierran con esta aprobación ni con la evaluación exclusiva de D2. APO-07 y Puerta B son independientes.
 
+**PROMPT 020:** base de persistencia y servicios internos sobre DIK-06/DIK-04 (`0009_affiliation_evidence`), propiedad y separación de roles (DIK-02), políticas RLS preparadas (DIK-13), y baja, restauración y purga de dependientes (DIK-12). Ver [entidades, pruebas y límites](DIKE-AFFILIATION-EVIDENCE.md). OBS-01 se comprueba en la selección interna; OBS-02 bloquea nuevas entregas. DIK-08, DIK-09, DIK-10 y las aceptaciones globales PA-04, PA-06 y PA-15 quedan pendientes.
+
 Se verificaron **33 pruebas con PostgreSQL** y reversión de Alembic a `0001_atlas`, así como **5 pruebas temporales** con `node --test apps/web/tests/coverage.test.mjs`: cobertura declarada completa, inicio posterior, interrupciones, solapes, límites inclusivos, ausencia de evidencia y fechas desconocidas. No hay casos aprobados de ausencia acreditada o contradicción probatoria con el contrato de captura vigente.
 
 `scripts/check-local.py` verificó ambos perfiles habituales en `0008_case_periods`, con bases y registros de eliminación aislados. RNF-09 operativo, automatización de retención y Puerta B siguen pendientes.

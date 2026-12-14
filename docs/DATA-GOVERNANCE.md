@@ -3,7 +3,7 @@
 **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
 **Base:** [ERS v0.7](THEMIS-ERS-v0.7.md) §1, §5, §6, §14, RB-05, RB-07, RB-10, RB-12, RB-14; ADR-0010, ADR-0020.
 
-**PROMPT 019:** se acepta documentalmente la siembra probatoria sintética con aprobación separada, operador limitado y alcance por destino. Catálogo, manifiestos y operación ejecutables requieren autorización posterior. No se amplían permisos actuales ni se autorizan adjuntos reales, baja individual protegida ni reconstrucción histórica general.
+**PROMPT 020:** la [siembra probatoria interna](DIKE-AFFILIATION-EVIDENCE.md) usa un catálogo cerrado v1.0.0, autorizaciones con huellas y dos identidades de base distintas. La huella acredita integridad respecto del manifiesto, sin certificar autenticidad ni veracidad. No se admiten archivos, adjuntos, baja individual protegida ni reconstrucción histórica general.
 
 ---
 

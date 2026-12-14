@@ -5,6 +5,8 @@
 
 **D2, por ejecutar bajo autorización posterior:** los [oráculos R2](AFFILIATION-EVIDENCE-ACCEPTANCE-v0.7-R2.md) se complementan con [OBS-01/CA-01 y OBS-02/CA-01](ATHENA-ERS-v0.7-APPROVAL.md#2-observaciones-obligatorias-para-el-contrato-ejecutable). El segundo criterio es una puerta funcional antes de habilitar la entrega protegida. Ninguno reemplaza PA-04, PA-13 o PA-15.
 
+**PROMPT 020:** `apps/api/tests/test_evidence.py` ejercita la base interna en PostgreSQL real en dos modos RLS y compara actos bajo concurrencia. `scripts/test-dike.ps1 -Http` prueba migración, regresiones HTTP existentes y restauración desechable anterior a las bajas. Estas pruebas solo cubren los objetos internos y el oráculo de selección OBS-01; no acreditan AFF-001 ni OBS-02.
+
 ---
 
 ## 1. Objetivos

@@ -4,6 +4,8 @@ Alcance: cuentas y expedientes sintéticos de DIKE. La política es provisional 
 
 **Dependencia para nuevos artefactos D2:** la [ERS v0.7](THEMIS-ERS-v0.7.md) conserva la baja de caso/cuenta y difiere la baja individual de evidencia. La futura extensión debe proteger derivados y superar [OBS-02](ATHENA-ERS-v0.7-APPROVAL.md#2-observaciones-obligatorias-para-el-contrato-ejecutable) antes de exponer evidencias privadas, SSR, reproducción o descargas. Los procedimientos y garantías ya verificados abajo no acreditan esa extensión.
 
+**PROMPT 020:** la [base interna](DIKE-AFFILIATION-EVIDENCE.md) queda bajo el diario independiente de DIK-12. Los servicios mantienen el bloqueo durante la transacción; después de una baja, una autorización anterior no confirma ni repite escrituras. La purga por caso borra sus dependencias en cascada. Un respaldo `0008_case_periods` se migra a `0009_affiliation_evidence` con la instalación cerrada antes de reaplicar marcas. La rotación de época invalida las autorizaciones de siembra anteriores. La baja lógica y la purga física conservan la retención existente.
+
 ## Registro y confirmación
 
 Compose crea `lifecycle-data` por proyecto. Solo la API y el operador local de migración lo montan; PostgreSQL y la web no lo montan. El directorio del contenedor es privado para el usuario de aplicación (`0700`) y los archivos se crean con `0600`. `journal.json` conserva perfil, identidad aleatoria de instalación, época de apertura y marcas con tipo, UUID, fecha UTC, secuencia y hashes encadenados. La escritura reemplaza el archivo atómicamente tras sincronizar los bytes y sincroniza el directorio del volumen. El dump de PostgreSQL incluye **solo el punto de control**, no el registro.

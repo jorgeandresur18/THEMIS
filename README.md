@@ -8,8 +8,8 @@
 
 | Aspecto | Estado |
 |---|---|
-| Fase | **02 DIKE**, PROMPT 013: períodos sintéticos de trabajo y afiliación. |
-| Línea base documental | [ERS v0.7](docs/THEMIS-ERS-v0.7.md), activada por [PROMPT 019](docs/ATHENA-ERS-v0.7-APPROVAL.md). La ampliación de D2 aún no tiene autorización de implementación. |
+| Fase | **02 DIKE**, PROMPT 020: base interna de evidencias sintéticas de afiliación. |
+| Línea base documental | [ERS v0.7](docs/THEMIS-ERS-v0.7.md), activada por [PROMPT 019](docs/ATHENA-ERS-v0.7-APPROVAL.md). PROMPT 020 solo autoriza persistencia y controles internos; sin nuevas superficies probatorias. |
 | Implementación | Identidad, auditoría, directorio e importación CSV sintéticos; expediente privado de datos básicos. Evidencia en `docs/BACKLOG.md`. |
 | Datos | Solo se usarán datos **sintéticos** hasta la Puerta B (ver `docs/ROADMAP.md`). |
 | Instalación | Docker Engine, plugin Compose, Git y Python para el chequeo de humo; no necesita una cuenta remota. |

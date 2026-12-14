@@ -26,6 +26,8 @@
 
 **Prioridad de investigación:** afiliación y continuidad de cobertura. Esta secuencia se refiere a la futura demostración focalizada; ninguna etapa de implementación queda autorizada por PROMPT 019.
 
+**Avance de PROMPT 020:** base interna del paso 1 y controles de persistencia del paso 2. La entrega protegida de OBS-02 sigue pendiente; el siguiente trabajo requiere autorización.
+
 1. Modelo privado de evidencias sintéticas, sobre períodos de **DIK-06** y expedientes de **DIK-04**.
 2. Propiedad y autorización (**DIK-02**), RLS y permisos (**DIK-13**) y ciclo de vida (**DIK-12**); desarrollar los criterios de OBS-01 y OBS-02 en los contratos respectivos.
 3. **DIK-08:** política y reglas versionadas.

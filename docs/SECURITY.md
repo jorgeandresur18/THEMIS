@@ -3,7 +3,7 @@
 **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
 **Base:** [ERS v0.7](THEMIS-ERS-v0.7.md) RNF-01 a 03, RNF-13, RNF-14, RF-13; ADR-0004, 0009, 0014, 0017, 0020.
 
-**Condición futura de habilitación:** [OBS-02](ATHENA-ERS-v0.7-APPROVAL.md#2-observaciones-obligatorias-para-el-contrato-ejecutable) exige aprobar y probar espera acotada, cancelación, descarte de cuerpos, recuperación del árbitro y cierre conservador hasta la última salida controlada. No se da por cumplida con los controles actuales de la API. El operador sintético aprobado como concepto no equivale a un rol o privilegio ya otorgado.
+**PROMPT 020:** la [base interna de afiliación](DIKE-AFFILIATION-EVIDENCE.md) deniega lectura directa a la aplicación y a los roles de siembra. La habilitación local de los roles de aprobación y ejecución es separada y explícita. [OBS-02](ATHENA-ERS-v0.7-APPROVAL.md#2-observaciones-obligatorias-para-el-contrato-ejecutable) sigue exigiendo aprobar y probar espera acotada, cancelación, descarte de cuerpos, recuperación del árbitro y cierre conservador hasta la última salida controlada; el bloqueo actual de la API no acredita esa garantía.
 
 > Los valores concretos (parámetros de hash, duraciones, límites) son **propuestas** que se verificarán en ATLAS contra la documentación vigente de las bibliotecas elegidas y las guías de referencia. Este documento no afirma conformidad con ninguna norma.
 

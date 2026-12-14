@@ -5,7 +5,9 @@ from typing import Literal
 
 from sqlalchemy import URL
 
-Role = Literal["themis_app", "themis_migrator"]
+Role = Literal[
+    "themis_app", "themis_migrator", "themis_evidence_approver", "themis_evidence_operator"
+]
 Mode = Literal["dev", "demo"]
 
 

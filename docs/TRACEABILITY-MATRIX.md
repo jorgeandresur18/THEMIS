@@ -3,9 +3,9 @@
 **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
 **Base:** [ERS v0.7](THEMIS-ERS-v0.7.md); TEST-PLAN; BACKLOG; ADR. Las filas indican pruebas planificadas, no resultados.
 
-| Condición de PROMPT 019 | Requisitos y actividad | Criterio pendiente |
+| Condición de PROMPT 019 | Requisitos y actividad | Criterio y estado |
 |---|---|---|
-| OBS-01 · Cabezas incompatibles del mismo identificador | RF-08/10/14, RB-07, RNF-15; incremento sobre DIK-06, DIK-08/09 | [OBS-01/CA-01](ATHENA-ERS-v0.7-APPROVAL.md#2-observaciones-obligatorias-para-el-contrato-ejecutable), extensión de `SYN-AFF-11`; PA-04/06 parciales o pendientes. |
+| OBS-01 · Cabezas incompatibles del mismo identificador | RF-08/10/14, RB-07, RNF-15; incremento sobre DIK-06, DIK-08/09 | [OBS-01/CA-01](ATHENA-ERS-v0.7-APPROVAL.md#2-observaciones-obligatorias-para-el-contrato-ejecutable), extensión de `SYN-AFF-11`; selección interna cubierta en `test_evidence.py`, evaluación formal pendiente. PA-04/06 no cerradas. |
 | OBS-02 · Entrega y baja | RF-11/12, RNF-01/13/14; DIK-02/09/10/12/13 | [OBS-02/CA-01](ATHENA-ERS-v0.7-APPROVAL.md#2-observaciones-obligatorias-para-el-contrato-ejecutable), extensión de `SYN-AFF-19`; condición previa a habilitación, vinculada a PA-02/13/15. |
 
 Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito actualiza esta matriz en el mismo commit.
@@ -110,6 +110,7 @@ Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito ac
 - **PROMPT 011:** DIK-12 / RF-12 / RNF-14 y PA-13 sintéticos: [procedimiento](DATA-LIFECYCLE.md), `0006_deletion_recovery`, `test_lifecycle.py` y humo de respaldo/restauración por Compose. RNF-09 operativo, cadencia de tareas, cifrado y validación de Puerta B siguen pendientes; no se acredita la purga de módulos aún no implementados.
 - **PROMPT 012:** `0007_case_finance` y `test_finance.py` cubren el registro de RF-06 y las asignaciones de RF-07, incluido RB-02 y verificación declarada RB-07. DIK-05 y PA-03 quedan parciales: faltan la evaluación reproducible con `as_of` explícito, saldo al corte, vencimiento, atraso histórico y tratamiento de fechas desconocidas. DIK-12 extiende la purga por expediente y la prueba de restauración a los hijos financieros. RNF-09 operativo, la automatización de retención y Puerta B siguen pendientes.
 - **PROMPT 013:** `0008_case_periods`, `test_periods.py` y `apps/web/tests/coverage.test.mjs` cubren el registro previsto por RF-08 / DIK-06 y la comparación descriptiva de RB-04. PA-04 queda parcial porque faltan RF-09–10, el cuestionario y AFF-001 formal. La matriz de rutas (DIK-02), RLS preparado (DIK-13) y la purga/restauración sintética (DIK-12) se amplían a ambas colecciones. No se atribuye evidencia de acreditación a una declaración ni se deduce ausencia acreditada de un vacío.
+- **PROMPT 020:** `0009_affiliation_evidence` y `test_evidence.py`: RF-08 y RB-07, atribución exacta y procedencia sintética; RNF-01/13/14 y RF-12, permisos mínimos, RLS, baja y purga de nuevas dependencias. RF-10/14 y RNF-15 reciben insumos revisionados; las reglas activas, evaluación e instantáneas quedan pendientes. Las pruebas del [modelo interno](DIKE-AFFILIATION-EVIDENCE.md) no cierran PA-04, PA-06 ni PA-15.
 
 - **DIK-01:** RF-01, y alcance de identidad/auditoría de RF-13 y RNF-01–03: `apps/api/tests/test_identity.py`, `test_route_matrix.py`, `scripts/test-dike.ps1` y `scripts/check-identity-http.py`. Los controles de propiedad de expedientes, RLS, retención y restauración requieren sus módulos y pruebas posteriores.
 - RF obligatorios (M) de 0.1: **18 de 18** con componente, prueba y PA (RF-01…14, 17, 23, 24, 28).

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 from datetime import UTC, datetime, timedelta
@@ -15,6 +16,72 @@ from uuid import uuid4
 from lifecycle import Local
 
 ROOT = Path(__file__).resolve().parents[1]
+
+EVIDENCE_TABLES = (
+    "scopes", "work_links", "sources", "assertions", "checks", "check_edges", "approvals",
+)
+
+
+def evidence_for_restore(local: Local, *cases: str) -> list[str]:
+    """Create a complete witness through the separately granted disposable roles."""
+    if "DIKE_TEST_EVIDENCE_PASSWORD" not in os.environ:
+        return []
+    code = """
+from datetime import UTC, datetime, timedelta
+from os import environ
+from pathlib import Path
+from sys import argv
+from uuid import UUID, uuid4
+import json
+
+from sqlalchemy import create_engine, text
+from themis.core.config import Settings
+from themis.dike import evidence
+from themis.dike.lifecycle.journal import Store
+
+settings = Settings.load('themis_migrator')
+owner = create_engine(settings.database_url, hide_parameters=True)
+password = environ['DIKE_TEST_EVIDENCE_PASSWORD']
+approver, operator = (
+    create_engine(settings.database_url.set(username='themis_evidence_'+role,
+                                           password=password+'-'+role), hide_parameters=True)
+    for role in ('approver','operator')
+)
+store = Store(Path('/var/lib/themis-lifecycle'), settings.mode)
+grants = []
+for case in map(UUID, argv[1:]):
+    with owner.begin() as db:
+        db.execute(text("UPDATE atlas.casework_cases SET company_id = "
+                        "(SELECT id FROM atlas.directory_companies WHERE catalog_number=1) "
+                        "WHERE id=:case"), {'case': case})
+        period = uuid4()
+        db.execute(text("INSERT INTO atlas.casework_work_periods(case_id,id,revision,start_date) "
+                        "VALUES (:case,:period,1,'2025-01-01')"), {'case': case, 'period': period})
+    claim, source, check = (str(uuid4()) for _ in range(3))
+    bounds = dict(start_min='2025-01-01',start_max='2025-01-01',
+                  end_min='2025-01-20',end_max='2025-01-20')
+    common = dict(scope='SYN-REL-A',revision=1)
+    check_plan = dict(common, action='check', claim=claim, source=source, source_revision=1,
+                      check=check, check_revision=1, result='pending',
+                      mask_start='2025-01-01',mask_end='2025-01-20')
+    for plan in (dict(common, action='link', period=str(period)),
+                 dict(common, action='document', claim=claim, source=source,
+                      polarity='affiliation_absent', **bounds),
+                 check_plan,
+                 dict(check_plan, check_revision=2, result='revoked', predecessors=[[check,1]])):
+        permission = evidence.approve(approver, store, case, plan,
+                                      datetime.now(UTC)+timedelta(minutes=10))
+        assert permission and evidence.execute(operator, store, permission)=='applied'
+    grants.append(str(permission))
+print(json.dumps(grants))
+"""
+    result: list[str] = json.loads(
+        local.compose(
+            "run", "--rm", "--no-deps", "-T", "-e", "DIKE_TEST_EVIDENCE_PASSWORD",
+            "migrate", "python", "-c", code, *cases,
+        )
+    )
+    return result
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -318,6 +385,7 @@ def main() -> None:
         survivor_token = next(cookie.value for cookie in jar if cookie.name == "themis_dev_session")
         surviving_session = {"Cookie": f"themis_dev_session={survivor_token}"}
 
+        evidence_grants = evidence_for_restore(local, dev_case, account_case)
         backup = local.backup()
         assert request(base, "/api/v1/auth/me", extra=primary)[0] == 200
         assert request(base, "/api/v1/auth/me", extra=surviving_session)[0] == 200
@@ -379,6 +447,14 @@ with engine.begin() as db:
                     dev_case,
                     account_case,
                 )
+                if evidence_grants:
+                    cases = "','".join((dev_case, account_case))
+                    for table in EVIDENCE_TABLES:
+                        count = local.pg(
+                            "psql", "-Atc", f"SELECT count(*) FROM atlas.evidence_{table} "
+                            f"WHERE case_id IN ('{cases}')",
+                        )
+                        assert count.strip() == b"0"
             local.restore(backup)
             hidden = local.pg(
                 "psql",
@@ -387,6 +463,29 @@ with engine.begin() as db:
                 f"WHERE id IN ('{dev_case}', '{account_case}') AND deleted_at IS NULL",
             )
             assert hidden.strip() == b"0"
+            if evidence_grants:
+                code = """
+from os import environ
+from pathlib import Path
+from sys import argv
+from uuid import UUID
+from sqlalchemy import create_engine
+from themis.core.config import Settings
+from themis.dike import evidence
+from themis.dike.lifecycle.journal import Store
+
+s = Settings.load('themis_migrator')
+engine = create_engine(s.database_url.set(username='themis_evidence_operator',
+                       password=environ['DIKE_TEST_EVIDENCE_PASSWORD']+'-operator'),
+                       hide_parameters=True)
+store = Store(Path('/var/lib/themis-lifecycle'), s.mode)
+for permission in map(UUID, argv[1:]):
+    assert evidence.execute(engine, store, permission)=='denied'
+"""
+                local.compose(
+                    "run", "--rm", "--no-deps", "-T", "-e", "DIKE_TEST_EVIDENCE_PASSWORD",
+                    "migrate", "python", "-c", code, *evidence_grants,
+                )
             assert request(base, "/api/v1/auth/me", extra=primary)[0] == 401
             assert request(base, "/api/v1/auth/me", extra=surviving_session)[0] == 401
             assert request(base, "/api/v1/auth/login", "POST", login)[0] == 401
@@ -406,6 +505,8 @@ with engine.begin() as db:
         print(
             "Respaldo anterior restaurado antes y después de purga sintética; sesiones revocadas."
         )
+        if evidence_grants:
+            print("Evidencias internas: purga de siete tablas; reintentos denegados al restaurar.")
     finally:
         if local.storage.exists():
             shutil.rmtree(local.storage)
