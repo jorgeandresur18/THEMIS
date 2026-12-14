@@ -81,6 +81,8 @@
 
 **PROMPT 020:** base de persistencia y servicios internos sobre DIK-06/DIK-04 (`0009_affiliation_evidence`), propiedad y separación de roles (DIK-02), políticas RLS preparadas (DIK-13), y baja, restauración y purga de dependientes (DIK-12). Ver [entidades, pruebas y límites](DIKE-AFFILIATION-EVIDENCE.md). OBS-01 se comprueba en la selección interna; OBS-02 bloquea nuevas entregas. DIK-08, DIK-09, DIK-10 y las aceptaciones globales PA-04, PA-06 y PA-15 quedan pendientes.
 
+**PROMPT 021 — DIK-08:** [fundamento interno](DIKE-VERSIONED-RULES.md) implementado con `0010_versioned_rules`: catálogo, revisiones, activación experimental, política probatoria y selección por corte. AFF-001 queda como borrador sin lógica. PA-06 permanece parcial: sin activación normativa ni administración HTTP. DIK-09 y DIK-10 siguen pendientes de autorización.
+
 Se verificaron **33 pruebas con PostgreSQL** y reversión de Alembic a `0001_atlas`, así como **5 pruebas temporales** con `node --test apps/web/tests/coverage.test.mjs`: cobertura declarada completa, inicio posterior, interrupciones, solapes, límites inclusivos, ausencia de evidencia y fechas desconocidas. No hay casos aprobados de ausencia acreditada o contradicción probatoria con el contrato de captura vigente.
 
 `scripts/check-local.py` verificó ambos perfiles habituales en `0008_case_periods`, con bases y registros de eliminación aislados. RNF-09 operativo, automatización de retención y Puerta B siguen pendientes.

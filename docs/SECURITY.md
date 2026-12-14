@@ -5,6 +5,8 @@
 
 **PROMPT 020:** la [base interna de afiliación](DIKE-AFFILIATION-EVIDENCE.md) deniega lectura directa a la aplicación y a los roles de siembra. La habilitación local de los roles de aprobación y ejecución es separada y explícita. [OBS-02](ATHENA-ERS-v0.7-APPROVAL.md#2-observaciones-obligatorias-para-el-contrato-ejecutable) sigue exigiendo aprobar y probar espera acotada, cancelación, descarte de cuerpos, recuperación del árbitro y cierre conservador hasta la última salida controlada; el bloqueo actual de la API no acredita esa garantía.
 
+**PROMPT 021:** el [registro interno](DIKE-VERSIONED-RULES.md) usa las sesiones y roles vigentes, sin conceder escritura directa de tablas al rol de aplicación ni privilegios adicionales sobre expedientes. Las transiciones administrativas fijan la huella del manifiesto y se auditan sin contenido probatorio.
+
 > Los valores concretos (parámetros de hash, duraciones, límites) son **propuestas** que se verificarán en ATLAS contra la documentación vigente de las bibliotecas elegidas y las guías de referencia. Este documento no afirma conformidad con ninguna norma.
 
 ---

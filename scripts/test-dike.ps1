@@ -50,6 +50,19 @@ CREATE ROLE themis_evidence_approver LOGIN PASSWORD '$approverPassword';
     }
     GrantEvidence
     Compose run --rm --no-deps -e DIKE_TEST_APP_PASSWORD -e DIKE_TEST_EVIDENCE_PASSWORD migrate pytest -q
+    function EvidenceFingerprint {
+        $result = docker compose --project-name $project --env-file .env.dev exec -T db `
+            psql -U postgres -d themis_dev -Atc "SELECT count(*) || ':' || md5(string_agg(row_to_json(a)::text, ',' ORDER BY case_id,scope,id,revision)) FROM atlas.evidence_assertions a"
+        if ($LASTEXITCODE -or $result -notmatch '^[1-9][0-9]*:[0-9a-f]{32}$') {
+            throw 'Faltan afirmaciones probatorias sintéticas de regresión'
+        }
+        return $result
+    }
+    $evidenceBefore = EvidenceFingerprint
+    Compose run --rm --no-deps migrate alembic downgrade 0009_affiliation_evidence
+    if ((EvidenceFingerprint) -ne $evidenceBefore) { throw 'El rollback alteró la evidencia previa' }
+    Compose run --rm --no-deps migrate alembic upgrade head
+    if ((EvidenceFingerprint) -ne $evidenceBefore) { throw 'La actualización alteró la evidencia previa' }
     $before = PeriodFingerprint
     Compose run --rm --no-deps migrate alembic downgrade 0008_case_periods
     if ((PeriodFingerprint) -ne $before) { throw 'El rollback alteró períodos anteriores' }
@@ -62,6 +75,26 @@ CREATE ROLE themis_evidence_approver LOGIN PASSWORD '$approverPassword';
         $env:THEMIS_WEB_PORT = '13241'
         docker compose --project-name $demo --env-file .env.demo up --no-build --wait --wait-timeout 180
         if ($LASTEXITCODE) { throw 'Falló el perfil demo de pruebas' }
+        $ruleSession = docker compose --project-name $project --env-file .env.dev exec -T db `
+            psql -U postgres -d themis_dev -Atc "SELECT encode(s.token_hash,'hex') FROM atlas.identity_sessions s JOIN atlas.identity_users u ON u.id=s.user_id WHERE u.email='rules_admin-861@example.test' AND s.revoked_at IS NULL"
+        if ($LASTEXITCODE -or $ruleSession -cnotmatch '^[0-9a-f]{64}$') {
+            throw 'Falta la sesión sintética de administración de reglas'
+        }
+        $registerRule = @"
+SET ROLE themis_app;
+SELECT atlas.rule_register(decode('$ruleSession','hex'),
+    convert_to(replace(convert_from(manifest,'UTF8'),'"version":"1.0.0"','"version":"9.0.0"'),'UTF8'))
+    IS NOT NULL FROM atlas.evidence_policy_versions WHERE version='1.0.0';
+"@
+        $accepted = $registerRule | docker compose --project-name $project --env-file .env.dev exec -T db `
+            psql -U postgres -d themis_dev -qAt -v ON_ERROR_STOP=1
+        if ($LASTEXITCODE -or $accepted -ne 't') { throw 'Dev no aceptó su sesión de reglas' }
+        $rejected = $registerRule | docker compose --project-name $demo --env-file .env.demo exec -T db `
+            psql -U postgres -d themis_demo -qAt -v ON_ERROR_STOP=1
+        if ($LASTEXITCODE -or $rejected -ne 'f') { throw 'Demo aceptó una sesión de reglas ajena' }
+        $registerRule = $null
+        $ruleSession = $null
+        Write-Output 'DIK-08: sesión administrativa y registro aislados entre dev y demo.'
         python -B scripts/check-identity-http.py --dev-project $project --dev-port 13240 `
             --demo-project $demo --demo-port 13241
         if ($LASTEXITCODE) { throw 'Falló el flujo de identidad HTTP' }

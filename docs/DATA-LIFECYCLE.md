@@ -6,6 +6,8 @@ Alcance: cuentas y expedientes sintéticos de DIKE. La política es provisional 
 
 **PROMPT 020:** la [base interna](DIKE-AFFILIATION-EVIDENCE.md) queda bajo el diario independiente de DIK-12. Los servicios mantienen el bloqueo durante la transacción; después de una baja, una autorización anterior no confirma ni repite escrituras. La purga por caso borra sus dependencias en cascada. Un respaldo `0008_case_periods` se migra a `0009_affiliation_evidence` con la instalación cerrada antes de reaplicar marcas. La rotación de época invalida las autorizaciones de siembra anteriores. La baja lógica y la purga física conservan la retención existente.
 
+**PROMPT 021:** el restaurador exige `0010_versioned_rules` al reabrir y puede actualizar una copia de `0009_affiliation_evidence` con el diario cerrado. El [registro de reglas](DIKE-VERSIONED-RULES.md) no contiene contenido de expedientes; las operaciones administrativas mantienen el bloqueo hasta el cierre de su transacción.
+
 ## Registro y confirmación
 
 Compose crea `lifecycle-data` por proyecto. Solo la API y el operador local de migración lo montan; PostgreSQL y la web no lo montan. El directorio del contenedor es privado para el usuario de aplicación (`0700`) y los archivos se crean con `0600`. `journal.json` conserva perfil, identidad aleatoria de instalación, época de apertura y marcas con tipo, UUID, fecha UTC, secuencia y hashes encadenados. La escritura reemplaza el archivo atómicamente tras sincronizar los bytes y sincroniza el directorio del volumen. El dump de PostgreSQL incluye **solo el punto de control**, no el registro.

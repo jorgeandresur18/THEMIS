@@ -27,7 +27,7 @@ Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito ac
 | RF-11 | M | DIKE `reports` | 0006 | SAD §5.3; API §7 | 3.3 golden, 3.10 | PA-06 | DIK-10 |
 | RF-12 | M | DIKE `casework`, purga | 0020 | SECURITY §10 | 3.4: fallos parciales, purga, restauración, revocación | PA-02, PA-13 | DIK-04, DIK-12 |
 | RF-13 | M | DIKE `audit`, `core` | 0014 | SECURITY §7 | 3.4 restricciones, 3.10 logs | PA-07 | DIK-01, HEP-04 |
-| RF-14 | M | DIKE `rules` | 0005 | API §8; DATA-MODEL §4.4 | 3.5 separación de funciones, 3.9 hash | PA-06 | DIK-08 |
+| RF-14 | M | DIKE `rules` | `0010_versioned_rules` | [Registro interno DIK-08](DIKE-VERSIONED-RULES.md); API §8 prevista | `test_rule_registry.py`: vigencia, separación de funciones y manifiesto | PA-06 parcial | DIK-08 |
 | RF-15 | P 0.2 | ARTEMIS | — | — | — | PA-12 | — |
 | RF-16 | P 0.2 | DIKE `legal_corpus` | — | — | — | PA-12 | — |
 | RF-17 | M exp. | APOLLO + adaptador DIKE | 0008, 0019 | RESEARCH-METHODOLOGY §§4–5; API §10 | 3.2 propiedades, 3.3 S01–S15 y cuatro salidas | PA-09 | APO-07 → APO-01…06 |

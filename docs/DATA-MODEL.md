@@ -221,6 +221,8 @@ PROMPT 010 materializa `cases` como `atlas.casework_cases` en `0005_synthetic_ca
 
 ### 4.4 `rules`
 
+**PROMPT 021.** [Modelo implementado](DIKE-VERSIONED-RULES.md) en `0010_versioned_rules`. `legal_rules` usa identificador entero interno y código estable; `legal_rule_versions` añade manifiesto canónico, rango de vigencia, referencia exacta a `evidence_policy_versions` y restricciones de no solapamiento. `logic_ref` y `logic_sha256` admiten nulo para un borrador sin implementación; no se habilita madurez `validated`. `rule_reviews` conserva la revisión técnica sobre la huella exacta sin conclusiones jurídicas; `rule_registry` incrementa su generación en la misma transacción. El detalle general de abajo conserva el diseño completo previsto, incluidas funciones diferidas.
+
 **legal_rules**: `id`, `code text UNIQUE`, `title`, `dimension`.
 
 **legal_rule_versions**

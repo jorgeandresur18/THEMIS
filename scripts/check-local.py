@@ -102,7 +102,7 @@ def check_profile(mode: str) -> tuple[str, str, int, set[str]]:
         "-Atc",
         "SELECT version_num FROM atlas.alembic_version",
     )
-    assert version == "0009_affiliation_evidence"
+    assert version == "0010_versioned_rules"
     row_security = docker(
         *compose,
         "exec",

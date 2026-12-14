@@ -7,6 +7,8 @@
 
 **PROMPT 020:** `apps/api/tests/test_evidence.py` ejercita la base interna en PostgreSQL real en dos modos RLS y compara actos bajo concurrencia. `scripts/test-dike.ps1 -Http` prueba migración, regresiones HTTP existentes y restauración desechable anterior a las bajas. Estas pruebas solo cubren los objetos internos y el oráculo de selección OBS-01; no acreditan AFF-001 ni OBS-02.
 
+**PROMPT 021:** `test_rule_registry.py` verifica permisos, auditoría, transiciones, concurrencia y cortes en PostgreSQL; `test_rule_temporal.py` verifica canonicalización, huellas, linaje y elegibilidad sobre vistas sintéticas. El alcance y la actualización controlada constan en [DIK-08](DIKE-VERSIONED-RULES.md). La prueba de administración completa PA-06 y AFF-001 quedan pendientes.
+
 ---
 
 ## 1. Objetivos

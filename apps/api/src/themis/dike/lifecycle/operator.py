@@ -118,7 +118,7 @@ def finish_restore(engine: Engine, store: Store, now: datetime) -> tuple[int, in
             SELECT version_num FROM atlas.alembic_version
         """)
             ).scalar_one()
-            != "0009_affiliation_evidence"
+            != "0010_versioned_rules"
         ):
             raise Unavailable
         reconcile(db, journal)
@@ -213,7 +213,12 @@ def main() -> None:
                     version = db.execute(
                         text("SELECT version_num FROM atlas.alembic_version")
                     ).scalar_one()
-                if version in {"0006_deletion_recovery", "0007_case_finance", "0008_case_periods"}:
+                if version in {
+                    "0006_deletion_recovery",
+                    "0007_case_finance",
+                    "0008_case_periods",
+                    "0009_affiliation_evidence",
+                }:
                     subprocess.run(["alembic", "upgrade", "head"], check=True)
                 output = finish_restore(engine, store, datetime.now(UTC))
             elif args.command == "recover":

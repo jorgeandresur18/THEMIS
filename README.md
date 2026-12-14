@@ -8,8 +8,8 @@
 
 | Aspecto | Estado |
 |---|---|
-| Fase | **02 DIKE**, PROMPT 020: base interna de evidencias sintéticas de afiliación. |
-| Línea base documental | [ERS v0.7](docs/THEMIS-ERS-v0.7.md), activada por [PROMPT 019](docs/ATHENA-ERS-v0.7-APPROVAL.md). PROMPT 020 solo autoriza persistencia y controles internos; sin nuevas superficies probatorias. |
+| Fase | **02 DIKE**, PROMPT 021: [fundamento de reglas versionadas](docs/DIKE-VERSIONED-RULES.md), DIK-08. |
+| Línea base documental | [ERS v0.7](docs/THEMIS-ERS-v0.7.md), activada por [PROMPT 019](docs/ATHENA-ERS-v0.7-APPROVAL.md). La base sintética y el registro de reglas son internos. |
 | Implementación | Identidad, auditoría, directorio e importación CSV sintéticos; expediente privado de datos básicos. Evidencia en `docs/BACKLOG.md`. |
 | Datos | Solo se usarán datos **sintéticos** hasta la Puerta B (ver `docs/ROADMAP.md`). |
 | Instalación | Docker Engine, plugin Compose, Git y Python para el chequeo de humo; no necesita una cuenta remota. |

@@ -30,7 +30,7 @@
 
 1. Modelo privado de evidencias sintéticas, sobre períodos de **DIK-06** y expedientes de **DIK-04**.
 2. Propiedad y autorización (**DIK-02**), RLS y permisos (**DIK-13**) y ciclo de vida (**DIK-12**); desarrollar los criterios de OBS-01 y OBS-02 en los contratos respectivos.
-3. **DIK-08:** política y reglas versionadas.
+3. **DIK-08:** [fundamento interno de política y reglas versionadas](DIKE-VERSIONED-RULES.md) implementado por PROMPT 021. La activación normativa y el uso por DIK-09 no forman parte de este corte.
 4. **DIK-09:** AFF-001 e instantáneas.
 5. **DIK-10:** informes privados.
 6. Validación de la demostración D2 exclusivamente sintética, experimental y local. Habilitar las superficies protegidas solo tras la comprobación funcional de OBS-02.

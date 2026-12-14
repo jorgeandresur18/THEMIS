@@ -16,7 +16,7 @@ Este archivo es la **fuente única de instrucciones** para cualquier agente de p
 
 | Elemento | Estado |
 |---|---|
-| Fase en curso | **DIKE**, PROMPT 020: base interna de evidencias sintéticas sobre `DIK-06`. La exposición probatoria y `DIK-08` en adelante requieren autorización posterior. |
+| Fase en curso | **DIKE**, PROMPT 021: registro interno y política experimentales de `DIK-08`. `DIK-09`, la evaluación y la exposición probatoria requieren autorización posterior. |
 | Fases previas | ATHENA cerrada y ATLAS local verificada |
 | Fase siguiente | Las demás etapas y módulos requieren autorización expresa |
 | ERS | [v0.7 vigente](docs/THEMIS-ERS-v0.7.md), aprobada con observaciones en el [registro de PROMPT 019](docs/ATHENA-ERS-v0.7-APPROVAL.md). Preservar v0.4–v0.6 y los cinco documentos R2 revisados. |
