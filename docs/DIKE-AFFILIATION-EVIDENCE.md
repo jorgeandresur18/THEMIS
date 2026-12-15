@@ -1,5 +1,7 @@
 # DIKE — Base interna de evidencias sintéticas de afiliación
 
+> **PROMPT 023-B:** el dominio temporal, los estados de observación/emisión/vigencia, la atribución por empleador histórico y el adaptador temporal descritos en [la remediación](DIKE-REMEDIATION-023B.md) sustituyen lo que aquí se dice sobre la ventana de enero de 2025, la heurística de última edición del expediente y la validación del empleador actual.
+
 PROMPT 020; ERS v0.7; DIK-06/04, controles DIK-02/12/13. La migración `0009_affiliation_evidence` continúa `0008_case_periods`. El esquema y sus rutinas viven en `apps/api/migrations/versions/0009_affiliation_evidence.sql`; el punto de entrada interno es `themis.dike.evidence`. No hay rutas de evidencia nuevas.
 
 | Tabla `atlas` | Contenido e invariantes |

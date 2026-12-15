@@ -166,6 +166,8 @@ PROMPT 010 materializa `cases` como `atlas.casework_cases` en `0005_synthetic_ca
 
 **work_periods** y **affiliation_periods**: `id`, `case_id FK ON DELETE CASCADE`, `start_date date NULL`, `end_date date NULL`, `verification_level`, `declared_origin text NULL` (solo afiliación), `created_at`, `updated_at`. CHECK de orden de fechas cuando ambas existen.
 
+**PROMPT 023-B:** `0011_temporal_attribution` sustituye el catálogo trimestral de períodos por el dominio diario `[2024-01-01, 2025-12-31]` compartido con las evidencias, añade `atlas.casework_employer_history` (cambios de empleador con línea base; borrado en cascada con el expediente) y los estados temporales y de atribución de evidencias. Detalle y efectos sobre datos existentes en la [remediación](DIKE-REMEDIATION-023B.md).
+
 `0008_case_periods` materializa `atlas.casework_work_periods` y `atlas.casework_affiliation_periods`. Cada fila es una revisión con PK `(case_id, id, revision)` y `recorded_at` en UTC; la API deriva creación de la primera revisión y actualización de la vigente. Rectificar o retirar añade una revisión bajo bloqueo del expediente. Si la última tiene `removed=true`, el período no se lista. La sociedad y las fechas generales de la relación permanecen en el expediente; la comparación usa los períodos trabajados explícitos. RLS de los hijos consulta el expediente visible; la purga borra todas sus revisiones en cascada.
 
 **Comparación descriptiva:** la ficha recorta los intervalos conocidos al `as_of` inclusivo, une solapes y adyacencias y compara la unión trabajada con la unión de afiliaciones declaradas. Los tramos sin coincidencia muestran falta de evidencia; si hay afiliaciones incompletas pertinentes al corte, muestran indeterminación. Los tramos laborales con extremos desconocidos quedan fuera de la comparación y se señalan. Las colecciones se consultan por separado en sus revisiones vigentes; una edición concurrente puede requerir recargar la ficha. El corte no reconstruye qué sabía la aplicación en esa fecha. Este incremento no incluye aportaciones, acreditación, polaridad probatoria ni las instantáneas transaccionales de ADR-0006.
@@ -220,6 +222,8 @@ PROMPT 010 materializa `cases` como `atlas.casework_cases` en `0005_synthetic_ca
 **questionnaire_answers**: PK (`case_id`, `questionnaire_version_id`, `question_code`); `answer`; `updated_at`.
 
 ### 4.4 `rules`
+
+**PROMPT 023-B (`0011_temporal_attribution`).** Escrituras del registro solo mediante el login `themis_rules` más sesión humana; transiciones de ciclo de vida solo hacia adelante; filas de `legal_rules`, `legal_rule_versions`, `evidence_policy_versions` y `rule_reviews` no borrables; activación de AFF-001 bloqueada hasta DIK-09. Ver [remediación](DIKE-REMEDIATION-023B.md).
 
 **PROMPT 021.** [Modelo implementado](DIKE-VERSIONED-RULES.md) en `0010_versioned_rules`. `legal_rules` usa identificador entero interno y código estable; `legal_rule_versions` añade manifiesto canónico, rango de vigencia, referencia exacta a `evidence_policy_versions` y restricciones de no solapamiento. `logic_ref` y `logic_sha256` admiten nulo para un borrador sin implementación; no se habilita madurez `validated`. `rule_reviews` conserva la revisión técnica sobre la huella exacta sin conclusiones jurídicas; `rule_registry` incrementa su generación en la misma transacción. El detalle general de abajo conserva el diseño completo previsto, incluidas funciones diferidas.
 

@@ -126,7 +126,7 @@ Para cada colección `C ∈ {work-periods, affiliation-periods, obligations, pay
 **Abono:** `{amount: "150.00", currency: "USD", paid_on?}`.  
 **Períodos:** `{start_date?, end_date?}`; afiliación admite `declared_origin` de catálogo. El servidor impone `declared` en todos los aportes. Importes y fechas válidos en el conjunto sintético; no se aceptan precisiones monetarias superiores a dos decimales.
 
-**PROMPT 013:** `work-periods` y `affiliation-periods` implementan las cuatro operaciones de la tabla con rol `worker`, propiedad y, en mutaciones, origen y CSRF. `POST` devuelve `201`; `PATCH`, `200`; `DELETE`, `204`. `GET` devuelve `{items, dates}` con revisiones vigentes y fechas sintéticas seleccionables. En `PATCH`, omitir conserva el dato; `null` indica fecha u origen desconocido. Si se conocen ambas fechas, inicio ≤ fin. El único origen distinto de `null` es `SYN-SELF-REPORT`. La respuesta incluye UUID, revisión, creación y última actualización (UTC), catálogo `SYN-CASEWORK-PERIODS` y verificación `declared`. El retiro quita el período de la vista vigente y conserva su historial. La ficha compara esas listas con un corte inclusivo elegido por el usuario; no crea una evaluación de §7.
+**PROMPT 013:** `work-periods` y `affiliation-periods` implementan las cuatro operaciones de la tabla con rol `worker`, propiedad y, en mutaciones, origen y CSRF. `POST` devuelve `201`; `PATCH`, `200`; `DELETE`, `204`. `GET` devuelve `{items, date_min, date_max}` con revisiones vigentes y los límites del dominio sintético diario `[2024-01-01, 2025-12-31]` (días civiles inclusivos; PROMPT 023-B, [A-03](DIKE-REMEDIATION-023B.md#1-a-03--dominio-temporal-común)). Hasta PROMPT 023-B devolvía `{items, dates}` con inicios de trimestre. En `PATCH`, omitir conserva el dato; `null` indica fecha u origen desconocido. Si se conocen ambas fechas, inicio ≤ fin. El único origen distinto de `null` es `SYN-SELF-REPORT`. La respuesta incluye UUID, revisión, creación y última actualización (UTC), catálogo `SYN-CASEWORK-PERIODS` y verificación `declared`. El retiro quita el período de la vista vigente y conserva su historial. La ficha compara esas listas con un corte inclusivo elegido por el usuario; no crea una evaluación de §7.
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
@@ -181,7 +181,7 @@ No existe ningún campo de puntuación global (RB-13). D1 informa `pending`, `ov
 | POST | `/v1/rules/{code}/versions/{version}/activate` | role:rules_admin | `{maturity, manifest_sha256}`. No permite editar vigencia. En 0.1 solo `experimental`; la transición normativa futura exige aprobación vigente de otra persona sobre ese manifiesto (ADR-0005). |
 | POST | `/v1/rules/{code}/versions/{version}/retire` | role:rules_admin | Retira; no afecta evaluaciones históricas |
 
-Las versiones nuevas **no se crean por API**: se registran como `draft` con el comando de sincronización del catálogo de código.
+Las versiones nuevas **no se crean por API**: se registran como `draft` con el comando de sincronización del catálogo de código (`python -m themis.dike.rules.sync rule <CODE> <VERSION>`, login `themis_rules` y sesión humana `rules_admin`; [PROMPT 023-B](DIKE-REMEDIATION-023B.md#3-a-02--catálogo-verificable-de-reglas-adr-0005)). Las rutas de esta sección siguen sin implementarse.
 
 ## 9. Mora patronal demo (RF-23, RF-24)
 | Método | Ruta | Acceso | Descripción |

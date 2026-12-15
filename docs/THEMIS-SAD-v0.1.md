@@ -120,7 +120,7 @@ class RuleResult:
 ```
 
 - La lógica de cada versión reside en `dike/rules/catalog/<code>/v<major>_<minor>_<patch>.py`.
-- Un comando de sincronización registra cada versión en `legal_rule_versions` con `logic_sha256` (hash del código fuente normalizado). Si el hash de una versión publicada cambia, CI falla.
+- Un comando de sincronización registra cada versión en `legal_rule_versions` con `logic_sha256` (hash del código fuente normalizado). Si el hash de una versión publicada cambia, CI falla. **Implementado en PROMPT 023-B** ([detalle](DIKE-REMEDIATION-023B.md#3-a-02--catálogo-verificable-de-reglas-adr-0005)): carpeta con el slug Python del código (`aff_001`), metadatos leídos sin ejecutar, huellas calculadas por el servidor y `LOCK.json` verificado por pruebas mientras la CI no esté autorizada.
 - **Ejecución:** solo versiones con `lifecycle = active` y vigencia que incluya `as_of`. La madurez (`experimental` | `validated`) determina la etiqueta normativa.
 - **Activación:** solo experimental en 0.1. Vigencia, transiciones, dependencias de lógica y revisión del manifiesto para activación normativa futura: ADR-0005.
 

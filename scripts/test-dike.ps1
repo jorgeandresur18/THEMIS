@@ -9,6 +9,7 @@ $demoEnvFile = ".verify/$demo.env"
 $previousPort = $env:THEMIS_WEB_PORT
 $previousPassword = $env:DIKE_TEST_APP_PASSWORD
 $previousEvidence = $env:DIKE_TEST_EVIDENCE_PASSWORD
+$previousRules = $env:DIKE_TEST_RULES_PASSWORD
 
 Push-Location $root
 try {
@@ -50,57 +51,84 @@ try {
         Compose run --rm --no-deps -e "THEMIS_AUTHORIZED_MIGRATION=${Command}:$Revision" migrate alembic $Command $Revision
     }
 
-    Compose up -d --wait --wait-timeout 180 db
-    Compose run --rm --no-deps migrate alembic upgrade head
-    Migrate downgrade 0001_atlas
-    Migrate upgrade head
-    Compose run --rm --no-deps migrate alembic current
-    Compose run --rm --no-deps migrate python -m themis.dike.lifecycle.operator initialize
-    $env:DIKE_TEST_APP_PASSWORD = $password
-    $env:DIKE_TEST_EVIDENCE_PASSWORD = [Guid]::NewGuid().ToString('N')
-    $operatorPassword = "$($env:DIKE_TEST_EVIDENCE_PASSWORD)-operator"
-    $approverPassword = "$($env:DIKE_TEST_EVIDENCE_PASSWORD)-approver"
-    @"
-CREATE ROLE themis_evidence_operator LOGIN PASSWORD '$operatorPassword';
-CREATE ROLE themis_evidence_approver LOGIN PASSWORD '$approverPassword';
-"@ | docker compose --project-name $project --env-file $envFile exec -T db `
-        psql -U postgres -d themis_dev -v ON_ERROR_STOP=1
-    if ($LASTEXITCODE) { throw 'Falló la creación de roles desechables de evidencia' }
-    function GrantEvidence {
-        Get-Content -Raw infra/postgres/evidence-role-grants.sql |
-            docker compose --project-name $project --env-file $envFile exec -T db `
-                psql -U postgres -d themis_dev -v ON_ERROR_STOP=1
-        if ($LASTEXITCODE) { throw 'Falló la asignación de permisos de evidencia' }
+    function Psql([string]$Sql, [string]$Target = $script:project, [string]$Settings = $script:envFile, [string]$Database = 'themis_dev') {
+        if ($Target -notmatch '^themis-dike-test-[0-9a-f]{8}(-demo)?$') { throw 'Proyecto no desechable' }
+        $Sql | docker compose --project-name $Target --env-file $Settings exec -T db `
+            psql -U postgres -d $Database -v ON_ERROR_STOP=1 -qAt
+        if ($LASTEXITCODE) { throw 'Falló una consulta de verificación' }
     }
+    function Revision { Psql 'SELECT version_num FROM atlas.alembic_version' }
     function PeriodFingerprint {
-        $result = docker compose --project-name $project --env-file $envFile exec -T db `
-            psql -U postgres -d themis_dev -Atc "SELECT count(*) || ':' || md5(string_agg(row_to_json(p)::text, ',' ORDER BY case_id,id,revision)) FROM atlas.casework_work_periods p"
-        if ($LASTEXITCODE -or $result -notmatch '^[1-9][0-9]*:[0-9a-f]{32}$') {
-            throw 'Faltan períodos sintéticos de regresión'
-        }
+        $result = Psql "SELECT count(*) || ':' || md5(string_agg(row_to_json(p)::text, ',' ORDER BY case_id,id,revision)) FROM atlas.casework_work_periods p"
+        if ($result -notmatch '^[1-9][0-9]*:[0-9a-f]{32}$') { throw 'Faltan períodos sintéticos de regresión' }
         return $result
     }
-    GrantEvidence
-    Compose run --rm --no-deps -e DIKE_TEST_APP_PASSWORD -e DIKE_TEST_EVIDENCE_PASSWORD migrate pytest -q
     function EvidenceFingerprint {
-        $result = docker compose --project-name $project --env-file $envFile exec -T db `
-            psql -U postgres -d themis_dev -Atc "SELECT count(*) || ':' || md5(string_agg(row_to_json(a)::text, ',' ORDER BY case_id,scope,id,revision)) FROM atlas.evidence_assertions a"
-        if ($LASTEXITCODE -or $result -notmatch '^[1-9][0-9]*:[0-9a-f]{32}$') {
-            throw 'Faltan afirmaciones probatorias sintéticas de regresión'
-        }
+        $result = Psql "SELECT count(*) || ':' || md5(string_agg(row_to_json(a)::text, ',' ORDER BY case_id,scope,id,revision)) FROM atlas.evidence_assertions a"
+        if ($result -notmatch '^[1-9][0-9]*:[0-9a-f]{32}$') { throw 'Faltan afirmaciones probatorias sintéticas de regresión' }
         return $result
     }
+
+    # Empty-database cycle, then synthetic legacy data recorded under 0010.
+    Compose up -d --wait --wait-timeout 180 db
+    Compose run --rm --no-deps migrate alembic upgrade 0010_versioned_rules
+    Migrate downgrade 0001_atlas
+    Migrate upgrade 0010_versioned_rules
+    Compose run --rm --no-deps migrate python -m themis.dike.lifecycle.operator initialize
+    Psql (Get-Content -Raw apps/api/tests/fixtures/legacy-0010.sql) | Out-Null
     $evidenceBefore = EvidenceFingerprint
+    $periodsBefore = PeriodFingerprint
+
+    # 0011 backfill keeps uncertainty explicit; its rollback restores 0010 byte for byte.
+    Migrate upgrade $head
+    if ((Psql (Get-Content -Raw apps/api/tests/fixtures/legacy-0011-check.sql)) -ne 't') {
+        throw 'El backfill de 0011 no conserva los estados de incertidumbre'
+    }
+    Migrate downgrade 0010_versioned_rules
+    if ((EvidenceFingerprint) -ne $evidenceBefore) { throw 'El rollback de 0011 alteró la evidencia' }
+    if ((PeriodFingerprint) -ne $periodsBefore) { throw 'El rollback de 0011 alteró los períodos' }
     Migrate downgrade 0009_affiliation_evidence
-    if ((EvidenceFingerprint) -ne $evidenceBefore) { throw 'El rollback alteró la evidencia previa' }
-    Migrate upgrade head
-    if ((EvidenceFingerprint) -ne $evidenceBefore) { throw 'La actualización alteró la evidencia previa' }
-    $before = PeriodFingerprint
+    if ((EvidenceFingerprint) -ne $evidenceBefore) { throw 'El rollback de 0010 alteró la evidencia' }
     Migrate downgrade 0008_case_periods
-    if ((PeriodFingerprint) -ne $before) { throw 'El rollback alteró períodos anteriores' }
+    if ((PeriodFingerprint) -ne $periodsBefore) { throw 'El rollback de 0009 alteró los períodos' }
     Migrate upgrade head
-    if ((PeriodFingerprint) -ne $before) { throw 'La actualización alteró períodos anteriores' }
-    GrantEvidence
+    if ((PeriodFingerprint) -ne $periodsBefore) { throw 'La actualización alteró los períodos' }
+    if ((Revision) -ne $head) { throw 'La base de prueba no quedó en la cabeza del código' }
+    Write-Output "Migraciones: backfill 0011 verificado y ciclo 0011>0010>0009>0008>$head sin pérdida."
+
+    $env:DIKE_TEST_APP_PASSWORD = $password
+    $env:DIKE_TEST_EVIDENCE_PASSWORD = Secret
+    $env:DIKE_TEST_RULES_PASSWORD = Secret
+    function ProvisionRoles([string]$Target, [string]$Settings, [string]$Database) {
+        @"
+CREATE ROLE themis_evidence_operator LOGIN PASSWORD '$($env:DIKE_TEST_EVIDENCE_PASSWORD)-operator';
+CREATE ROLE themis_evidence_approver LOGIN PASSWORD '$($env:DIKE_TEST_EVIDENCE_PASSWORD)-approver';
+CREATE ROLE themis_rules LOGIN PASSWORD '$($env:DIKE_TEST_RULES_PASSWORD)';
+"@ | docker compose --project-name $Target --env-file $Settings exec -T db psql -U postgres -d $Database -v ON_ERROR_STOP=1 -q
+        if ($LASTEXITCODE) { throw 'Falló la creación de roles desechables' }
+        foreach ($grants in 'infra/postgres/evidence-role-grants.sql', 'infra/postgres/rules-role-grants.sql') {
+            Get-Content -Raw $grants | docker compose --project-name $Target --env-file $Settings exec -T db `
+                psql -U postgres -d $Database -v ON_ERROR_STOP=1 -q
+            if ($LASTEXITCODE) { throw "Falló la asignación de $grants" }
+        }
+    }
+    ProvisionRoles $project $envFile 'themis_dev'
+    Compose run --rm --no-deps -e DIKE_TEST_APP_PASSWORD -e DIKE_TEST_EVIDENCE_PASSWORD `
+        -e DIKE_TEST_RULES_PASSWORD -e PYTHONPATH=/app/src:/app/tests migrate `
+        pytest -q -p _coverage
+
+    # With daily-domain data present, rolling back to 0010 must refuse and change nothing.
+    $evidenceNow = EvidenceFingerprint
+    $ErrorActionPreference = 'Continue'  # this command is expected to fail
+    docker compose --project-name $project --env-file $envFile run --rm --no-deps `
+        -e "THEMIS_AUTHORIZED_MIGRATION=downgrade:0010_versioned_rules" migrate `
+        alembic downgrade 0010_versioned_rules *> $null
+    $refused = $LASTEXITCODE -ne 0
+    $ErrorActionPreference = 'Stop'
+    if (-not $refused -or (Revision) -ne $head -or (EvidenceFingerprint) -ne $evidenceNow) {
+        throw 'El rollback con datos diarios no se rechazó de forma conservadora'
+    }
+    Write-Output 'Rollback a 0010 rechazado con datos del dominio diario; base intacta.'
     if ($Http) {
         $env:THEMIS_WEB_PORT = '13240'
         Compose up --no-build --wait --wait-timeout 180
@@ -108,21 +136,22 @@ CREATE ROLE themis_evidence_approver LOGIN PASSWORD '$approverPassword';
         docker compose --project-name $demo --env-file $demoEnvFile up --no-build --wait --wait-timeout 180
         if ($LASTEXITCODE) { throw 'Falló el perfil demo de pruebas' }
         $ruleSession = docker compose --project-name $project --env-file $envFile exec -T db `
-            psql -U postgres -d themis_dev -Atc "SELECT encode(s.token_hash,'hex') FROM atlas.identity_sessions s JOIN atlas.identity_users u ON u.id=s.user_id WHERE u.email='rules_admin-861@example.test' AND s.revoked_at IS NULL"
+            psql -U postgres -d themis_dev -Atc "SELECT encode(s.token_hash,'hex') FROM atlas.identity_sessions s JOIN atlas.identity_users u ON u.id=s.user_id WHERE u.email LIKE 'rules_admin-%' AND s.revoked_at IS NULL ORDER BY s.created_at DESC LIMIT 1"
         if ($LASTEXITCODE -or $ruleSession -cnotmatch '^[0-9a-f]{64}$') {
             throw 'Falta la sesión sintética de administración de reglas'
         }
         $registerRule = @"
-SET ROLE themis_app;
 SELECT atlas.rule_register(decode('$ruleSession','hex'),
     convert_to(replace(convert_from(manifest,'UTF8'),'"version":"1.0.0"','"version":"9.0.0"'),'UTF8'))
     IS NOT NULL FROM atlas.evidence_policy_versions WHERE version='1.0.0';
 "@
+        ProvisionRoles $demo $demoEnvFile 'themis_demo'
+        # session_user must be the dedicated login; the application role can no longer call it.
         $accepted = $registerRule | docker compose --project-name $project --env-file $envFile exec -T db `
-            psql -U postgres -d themis_dev -qAt -v ON_ERROR_STOP=1
+            psql -U themis_rules -d themis_dev -qAt -v ON_ERROR_STOP=1
         if ($LASTEXITCODE -or $accepted -ne 't') { throw 'Dev no aceptó su sesión de reglas' }
         $rejected = $registerRule | docker compose --project-name $demo --env-file $demoEnvFile exec -T db `
-            psql -U postgres -d themis_demo -qAt -v ON_ERROR_STOP=1
+            psql -U themis_rules -d themis_demo -qAt -v ON_ERROR_STOP=1
         if ($LASTEXITCODE -or $rejected -ne 'f') { throw 'Demo aceptó una sesión de reglas ajena' }
         $registerRule = $null
         $ruleSession = $null
@@ -137,6 +166,7 @@ finally {
     $ErrorActionPreference = 'Continue'
     $env:DIKE_TEST_APP_PASSWORD = $previousPassword
     $env:DIKE_TEST_EVIDENCE_PASSWORD = $previousEvidence
+    $env:DIKE_TEST_RULES_PASSWORD = $previousRules
     if ($Http) {
         $env:THEMIS_WEB_PORT = '13241'
         docker compose --project-name $demo --env-file $demoEnvFile down --volumes

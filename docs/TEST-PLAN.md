@@ -7,6 +7,8 @@
 
 **PROMPT 020:** `apps/api/tests/test_evidence.py` ejercita la base interna en PostgreSQL real en dos modos RLS y compara actos bajo concurrencia. `scripts/test-dike.ps1 -Http` prueba migración, regresiones HTTP existentes y restauración desechable anterior a las bajas. Estas pruebas solo cubren los objetos internos y el oráculo de selección OBS-01; no acreditan AFF-001 ni OBS-02.
 
+**PROMPT 023-B:** suites divididas en escenarios independientes; `scripts/test-dike.ps1` añade la migración de datos heredados de 0010 a 0011 y su rollback, y el rechazo conservador del rollback con datos diarios. La cobertura de líneas de `themis/*` se mide con `pytest -p _coverage` (`sys.monitoring`, sin dependencias nuevas); no mide funciones SQL y **no sustituye** la verificación por requisitos. `scripts/check-environments.py` repite las verificaciones de A-04.
+
 **PROMPT 021:** `test_rule_registry.py` verifica permisos, auditoría, transiciones, concurrencia y cortes en PostgreSQL; `test_rule_temporal.py` verifica canonicalización, huellas, linaje y elegibilidad sobre vistas sintéticas. El alcance y la actualización controlada constan en [DIK-08](DIKE-VERSIONED-RULES.md). La prueba de administración completa PA-06 y AFF-001 quedan pendientes.
 
 ---

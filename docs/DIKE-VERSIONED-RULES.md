@@ -1,5 +1,7 @@
 # DIKE — Registro de reglas versionadas
 
+> **PROMPT 023-B:** el registro ya no acepta manifiestos ni artefactos aportados por el llamador. Las reglas se registran desde el catálogo empaquetado con huellas calculadas por el servidor, mediante el login `themis_rules`; la aplicación conserva solo lectura. Ver [remediación](DIKE-REMEDIATION-023B.md#3-a-02--catálogo-verificable-de-reglas-adr-0005).
+
 **PROMPT 021 · DIK-08 · ERS v0.7.** El registro de uso interno no implementa evaluaciones. `AFF-001` identifica D2 y el propósito de comparar períodos trabajados y cobertura de afiliación. La revisión `0.1.0` es un borrador sin referencia ni huella de lógica ejecutable; su manifiesto conserva las huellas exactas de la especificación, controles, oráculos R2 y aprobación que contiene OBS-01/02. El registro acepta identidades sintéticas de prueba `SYN-*`; ninguna de las demás reglas del producto se ejecuta en este corte.
 
 ## Persistencia y activación

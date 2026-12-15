@@ -8,6 +8,8 @@ Alcance: cuentas y expedientes sintéticos de DIKE. La política es provisional 
 
 **PROMPT 021:** el restaurador exige `0010_versioned_rules` al reabrir y puede actualizar una copia de `0009_affiliation_evidence` con el diario cerrado. El [registro de reglas](DIKE-VERSIONED-RULES.md) no contiene contenido de expedientes; las operaciones administrativas mantienen el bloqueo hasta el cierre de su transacción.
 
+**PROMPT 023-B:** `atlas.casework_employer_history` y las columnas temporales y de atribución nuevas dependen del expediente y se purgan en cascada con él; las pruebas verifican que no quedan filas tras la purga.
+
 **PROMPT 023-A (sustituye la actualización automática descrita en PROMPT 020/021):** al reabrir, el restaurador exige que la copia esté en la revisión declarada del entorno y en la cabeza de su imagen. Una copia de revisión anterior solo se actualiza con autorización explícita (`THEMIS_AUTHORIZED_MIGRATION=upgrade:<revisión>`); sin ella la instalación permanece cerrada. Procedimiento en [ATLAS-ENVIRONMENTS](ATLAS-ENVIRONMENTS.md).
 
 ## Registro y confirmación

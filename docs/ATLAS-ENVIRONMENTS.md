@@ -6,7 +6,7 @@
 
 | Elemento | Valor |
 |---|---|
-| Cabeza Alembic del código (`main`) | `0010_versioned_rules` |
+| Cabeza Alembic del código (`main`) | `0011_temporal_attribution` (PROMPT 023-B) |
 | DEV habitual (`themis-dev`, puerto 3000) | `0008_case_periods`, verificado el 2026-12-14 sin arrancar `migrate`, `api` ni `web`. Imagen `themis-api:prompt013` / `themis-web:prompt013` |
 | DEMO habitual (`themis-demo`, puerto 3010) | `0008_case_periods`, verificado igual que DEV |
 | Política de reinicio de contenedores | `no` (ningún contenedor habitual se reinicia solo al abrir Docker) |
@@ -55,5 +55,9 @@ Requiere autorización expresa del responsable para ese entorno y revisión.
 & .\scripts\test-dike.ps1 -Build        # construye themis-*:test (requiere red la primera vez)
 & .\scripts\test-dike.ps1 -Http         # usa themis-*:test existentes
 ```
+
+Las verificaciones de A-04 (arranque sin migrar, `schema-gate`, autorización de Alembic, migración con respaldo y recuperación) se repiten con `python -B scripts/check-environments.py` sobre un proyecto desechable.
+
+Desde `0011`, las escrituras del registro de reglas requieren el login dedicado `themis_rules`, provisto por el administrador local igual que los roles de evidencia (`infra/postgres/rules-role-grants.sql`); `test-dike.ps1` lo crea solo en sus bases desechables.
 
 El script rechaza etiquetas que no empiecen por `test` o que coincidan con un entorno habitual. Crea un proyecto y credenciales propias, migra solo dentro de él con autorización explícita y elimina proyecto, volúmenes y archivos de entorno al terminar. En Windows PowerShell 5.1 no redirigir su salida de error (`2>&1`, `*>`): convierte los avisos de Docker en errores terminales.
