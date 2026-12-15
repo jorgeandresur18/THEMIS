@@ -82,16 +82,18 @@ Sin fechas comprometidas; cada paso requiere autorización expresa.
 
 ## 5. Registro de decisiones pendientes
 
+La matriz completa (alternativas, justificación, riesgos, dependencias, consecuencias y estado) está en la [revisión 024-A.1](ATHENA-v0.8-REVIEW.md#3-matriz-de-decisiones-d-14-a-d-31). La tabla siguiente es el resumen de 024-A; la recomendación de D-17 se actualizó allí con la preferencia del autor por el formulario propio.
+
 | ID | Decisión | Opciones | Recomendación |
 |---|---|---|---|
 | D-14 | Aprobar la ERS v0.8 candidata | Aprobar / aprobar con observaciones / rechazar | Revisión independiente previa |
 | D-15 | Aprobar la adenda temporal R2 | Aprobar / modificar | Aprobar antes de cerrar DIK-09 |
 | D-16 | Líneas R0/R1/R2 y adelanto de encuestas sobre 0.3 | Aprobar / mantener 0.3 | Aprobar; entrevistas siguen en 0.3 |
-| D-17 | Canal de recopilación para R1 | A propio / B Google Forms / ambos | R0: C + modelo de A; R1 según D-29 y evaluación jurídica |
+| D-17 | Canal de recopilación para R1 | A propio / B Google Forms / ambos | A principal (prototipo R0, R1 según D-29); B y C como importación autorizada |
 | D-18 | Separación física del corpus | Base de datos separada / esquema separado | Base separada con roles propios para R1 |
 | D-19 | Retiro de participación | Código de retiro / sin retiro tras envío anónimo | Código aleatorio hasta congelamiento |
 | D-20 | Provincia | Excluir / incluir con supresión | Excluir en R1; región por defecto |
-| D-21 | Tamaño del lugar de trabajo | Incluir / excluir | Incluir en rangos amplios |
+| D-21 | Tamaño del lugar de trabajo | Incluir / excluir | Excluir de la primera versión (revisado en 024-A.1) |
 | D-22 | Edad y género | Excluir / rangos amplios | Excluir en la primera versión |
 | D-23 | Umbral de celda y supresión | n<10 / otro | n<10 inicial con supresión complementaria |
 | D-24 | Plazos de conservación del dominio B | Definir | Tras revisión jurídica |

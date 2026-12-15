@@ -63,11 +63,11 @@ Todas las variables son **categóricas y cerradas**, con opciones codificadas **
 
 **Hipótesis exploratorias** (preregistradas como descriptivas, no confirmatorias): HE-1, la no afiliación declarada es más frecuente entre quienes declaran facturar que entre quienes declaran contrato de dependencia; HE-2, las interrupciones de afiliación declaradas se concentran en antigüedades bajas; HE-3, los retrasos de pago declarados coexisten con mayor no afiliación declarada. Las hipótesis experimentales sobre neutrosofía se formulan aparte (RB-20).
 
-**Población objetivo.** Personas mayores de edad que trabajaron en Ecuador en los últimos 12 meses mediante relación laboral o prestación de servicios. **Población alcanzada** = quienes reciben la invitación por los canales usados y deciden responder; no es la población objetivo.
+**Población objetivo.** Personas mayores de edad que trabajaron en Ecuador en los últimos 12 meses mediante relación laboral o prestación de servicios. **Población alcanzada** = quienes reciben la invitación por los canales usados y deciden responder; no es la población objetivo. **Elegibilidad:** dos preguntas de filtro (mayoría de edad; trabajo en Ecuador en los últimos 12 meses). Quien no las cumple termina sin que se guarde ninguna respuesta; las respuestas de filtro no se almacenan como variables.
 
 **Muestreo y sesgos.** Muestreo por conveniencia con canales declarados y fechados. Sesgos esperados: autoselección (más participación de quienes perciben problemas), cobertura digital, sesgo de canal y de deseabilidad social. Mitigaciones: registrar el canal agregado, comparar marginales con estadísticas oficiales de empleo solo como diagnóstico de diferencias (fuente pendiente de verificación) y **no** extrapolar. Cualquier ponderación sería un análisis de sensibilidad, no una estimación poblacional (RB-17).
 
-**Validez del instrumento.** Revisión por especialistas laborales; pruebas de comprensión con respuestas sintéticas en R0; prueba cognitiva con personas solo como parte de R1 y bajo sus condiciones; registro de cambios de versión.
+**Validez del instrumento.** Revisión por especialistas laborales; pruebas de comprensión con respuestas sintéticas en R0; prueba cognitiva con personas solo como parte de R1 y bajo sus condiciones; registro de cambios de versión. Como la ambigüedad real solo se detecta con personas, R1 empieza con una **fase cognitiva acotada** (pocas personas, sin almacenar respuestas sustantivas, solo hallazgos de comprensión agregados); sus cambios generan una versión nueva del instrumento antes de abrir la recopilación del piloto.
 
 **Preregistro.** Antes de recibir datos reales: preguntas, hipótesis, variables, reglas de limpieza, tamaño mínimo para reportar, análisis y salidas, con huella (RF-41).
 
@@ -95,7 +95,7 @@ Todas las variables son **categóricas y cerradas**, con opciones codificadas **
 | Gestión de versiones | Nativa (RF-29) | Externa, manual | Por diccionario |
 | Portabilidad | Alta | Dependencia del proveedor; CSV portable | Alta |
 
-**Recomendación propuesta (D-17):** en **R0**, implementar C y el modelo de A con respuestas sintéticas (no requieren internet ni terceros). Para **R1**, elegir entre A, que exige una decisión de infraestructura y la Puerta B, y B, condicionada a evaluación jurídica de encargado y transferencia, a uso de una cuenta propia del responsable y a configuración sin correos. En ambos casos, la importación pasa por RF-33.
+**Recomendación propuesta (D-17), revisada en PROMPT 024-A.1 con la preferencia del autor:** **A como canal principal**: prototipo local y sintético en R0; en R1, condicionado a la decisión de infraestructura expuesta (D-29) y a la Puerta B-R. **B y C se mantienen como importación autorizada** mediante RF-33: C desde R0 para validación sintética; B solo como alternativa o respaldo en R1, condicionada a evaluación jurídica de encargado y transferencia, cuenta propia del responsable y configuración sin correos ni datos de acceso. Si D-29 no se aprueba, el piloto con A no puede empezar y B pasa a ser la única vía de R1, sujeta a la misma evaluación.
 
 ## 5. Privacidad y criterios de la Puerta B-R
 
@@ -104,7 +104,7 @@ Criterios necesarios antes de autorizar un piloto real (ninguno se declara cumpl
 1. Revisión jurídica documentada de LOPDP aplicada: responsable del tratamiento, base de licitud, encargados, transferencias y atención de derechos.
 2. Revisión ética por la vía aplicable (comité o mecanismo pendiente de verificación).
 3. Hoja de información al participante y consentimiento aprobados y versionados.
-4. Mecanismo de retiro y sus límites comunicados (RF-36, D-19).
+4. Mecanismo de retiro y sus límites comunicados (RF-36, D-19). El código de retiro permite reencontrar una respuesta; aunque no se vincule con identidades, la revisión jurídica debe valorar si convierte el corpus en seudonimizado y sus efectos.
 5. Política de conservación con plazos y purga verificable (RNF-19).
 6. Control de acceso y separación de identidades operativas (B-07): quien aprueba no ejecuta; accesos nominales y auditados.
 7. Seguridad del almacenamiento y aislamiento del corpus (RNF-18).
