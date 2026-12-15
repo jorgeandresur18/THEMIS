@@ -1,0 +1,59 @@
+# ATLAS — Entornos y gobierno de migraciones
+
+**PROMPT 023-A · corrige A-04 y B-01 de la auditoría HEPHAESTUS (PROMPT 022).** Rige la operación local de DEV, DEMO y TEST. No modifica la ERS ni los documentos aprobados.
+
+## 1. Estado de referencia
+
+| Elemento | Valor |
+|---|---|
+| Cabeza Alembic del código (`main`) | `0010_versioned_rules` |
+| DEV habitual (`themis-dev`, puerto 3000) | `0008_case_periods`, verificado el 2026-12-14 sin arrancar `migrate`, `api` ni `web`. Imagen `themis-api:prompt013` / `themis-web:prompt013` |
+| DEMO habitual (`themis-demo`, puerto 3010) | `0008_case_periods`, verificado igual que DEV |
+| Política de reinicio de contenedores | `no` (ningún contenedor habitual se reinicia solo al abrir Docker) |
+
+La cabeza del código y la revisión efectiva de un entorno son cosas distintas. Un entorno habitual solo cambia de revisión mediante el procedimiento autorizado del §4.
+
+## 2. Mecanismos de protección
+
+1. **Revisión e imagen declaradas por entorno.** Cada archivo de entorno debe declarar `THEMIS_SCHEMA_REVISION` y `THEMIS_IMAGE_TAG`. Compose rechaza el arranque si faltan. Las imágenes son `themis-api:<tag>` y `themis-web:<tag>`; TEST usa etiquetas `test*` y nunca las de DEV o DEMO.
+2. **`schema-gate` independiente de la imagen.** Antes de `migrate`, un contenedor con la imagen oficial de PostgreSQL compara la revisión real con la declarada. Solo continúa si coinciden o si la base está vacía. Nunca migra.
+3. **Arranque sin migraciones.** `operator startup` (código desde 0010+): exige que la cabeza de la imagen sea igual a la revisión declarada. Instala una base **vacía** hasta esa revisión, inicializa el registro de DIK-12 y, en cualquier otro caso, falla sin tocar la base. Las imágenes anteriores (0008) solo podían «actualizar» a su propia cabeza, que coincide con la base declarada, y `schema-gate` cubre el resto.
+4. **Autorización en Alembic.** En una base con tablas, `upgrade`, `downgrade` y `stamp` exigen `THEMIS_AUTHORIZED_MIGRATION=<comando>:<revisión>` idéntico al comando ejecutado (`migrations/env.py`). Las degradaciones nunca son automáticas. La restauración de un respaldo de otra revisión deja la instalación cerrada salvo autorización explícita.
+5. **Recursos separados.** Proyecto Compose, volúmenes, redes y credenciales distintos para DEV (`themis-dev`), DEMO (`themis-demo`) y cada TEST (`themis-dike-test-<hex>`). Las credenciales de TEST se generan en `.verify/` (ignorado por Git) y se borran al terminar.
+
+Ninguna barrera depende solo de la etiqueta de imagen.
+
+## 3. Condiciones para levantar DEV o DEMO
+
+```powershell
+python -B scripts/check-local.py status        # no arranca nada; informa cabezas y revisiones
+docker compose --env-file .env.dev up --wait --wait-timeout 180
+docker compose --env-file .env.demo up --wait --wait-timeout 180
+python -B scripts/check-local.py
+```
+
+Requisitos: `.env.<perfil>` declara la revisión real y una imagen cuya cabeza coincide (hoy: `0008_case_periods` y `prompt013`). No usar `--build` en un entorno habitual: construir con otra etiqueta y migrar por el §4. Nunca ejecutar `docker compose down -v` sobre DEV o DEMO.
+
+## 4. Migración autorizada de un entorno persistente
+
+Requiere autorización expresa del responsable para ese entorno y revisión.
+
+1. Construir la imagen nueva con una etiqueta nueva (`docker build -t themis-api:<tag> apps/api`, ídem web) y comprobar `docker run --rm --network none themis-api:<tag> alembic heads`.
+2. Detener `api` y `web` (`docker compose --env-file .env.dev stop api web`); `db` puede seguir activa.
+3. Ejecutar:
+   ```powershell
+   python -B scripts/lifecycle.py dev upgrade --target <revisión> --image-tag <tag> --confirm-upgrade
+   ```
+   El comando rechaza servicios activos, una base distinta de la declarada o una imagen cuya cabeza no sea el objetivo. Hace un respaldo DIK-12, verifica su SHA-256 y solo entonces aplica `alembic upgrade <revisión>` con la autorización explícita. Comprueba la revisión resultante.
+4. Declarar en `.env.dev` la nueva `THEMIS_SCHEMA_REVISION` y `THEMIS_IMAGE_TAG`, arrancar y ejecutar `check-local.py`.
+
+**Recuperación.** Si la migración falla, PostgreSQL revierte la transacción y la base conserva la revisión anterior. Para revertir una migración completada: detener `api`/`web`, ejecutar la degradación autorizada con la imagen nueva (`docker compose --env-file .env.dev run --rm --no-deps -e THEMIS_AUTHORIZED_MIGRATION=downgrade:<anterior> migrate alembic downgrade <anterior>`), volver a declarar la revisión e imagen anteriores y arrancar. Se pierden los datos creados solo en las tablas nuevas. El respaldo verificado del paso 3 se restaura con `scripts/lifecycle.py ... restore` **en una base de la misma revisión** que el respaldo. Restaurar sobre una base ya migrada no elimina las tablas nuevas; este caso no se ha probado y no debe usarse como vía de recuperación.
+
+## 5. Pruebas desechables
+
+```powershell
+& .\scripts\test-dike.ps1 -Build        # construye themis-*:test (requiere red la primera vez)
+& .\scripts\test-dike.ps1 -Http         # usa themis-*:test existentes
+```
+
+El script rechaza etiquetas que no empiecen por `test` o que coincidan con un entorno habitual. Crea un proyecto y credenciales propias, migra solo dentro de él con autorización explícita y elimina proyecto, volúmenes y archivos de entorno al terminar. En Windows PowerShell 5.1 no redirigir su salida de error (`2>&1`, `*>`): convierte los avisos de Docker en errores terminales.

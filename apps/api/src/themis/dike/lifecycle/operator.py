@@ -27,6 +27,70 @@ from themis.dike.lifecycle.database import (
 from themis.dike.lifecycle.journal import Backup, Journal, Store, Unavailable
 
 
+class Incompatible(Unavailable):
+    """Image code, declared revision and database revision do not agree."""
+
+
+def code_head() -> str:
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+    if head is None:
+        raise Incompatible
+    return head
+
+
+def declared_revision() -> str:
+    revision = os.environ.get("THEMIS_SCHEMA_REVISION", "")
+    if not revision:
+        raise Incompatible
+    return revision
+
+
+def database_revision(engine: Engine) -> str | None:
+    """Return the stamped revision, None for an empty schema; fail on anything ambiguous."""
+    with engine.connect() as db:
+        if db.execute(text("SELECT to_regclass('atlas.alembic_version')")).scalar() is None:
+            populated = db.execute(
+                text("""
+                SELECT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n
+                               ON n.oid=c.relnamespace WHERE n.nspname='atlas')
+            """)
+            ).scalar_one()
+            if populated:
+                raise Incompatible
+            return None
+        versions = db.execute(text("SELECT version_num FROM atlas.alembic_version")).scalars().all()
+    if len(versions) != 1:
+        raise Incompatible
+    return str(versions[0])
+
+
+def status(engine: Engine) -> dict[str, object]:
+    head, declared = code_head(), os.environ.get("THEMIS_SCHEMA_REVISION") or None
+    current = database_revision(engine)
+    return {
+        "code_head": head,
+        "declared": declared,
+        "database": current,
+        "compatible": head == declared == current,
+    }
+
+
+def startup(engine: Engine, store: Store) -> None:
+    """Start without migrating persistent state; only an empty database is installed."""
+    expected = declared_revision()
+    if expected != code_head():
+        raise Incompatible
+    current = database_revision(engine)
+    if current is None:
+        subprocess.run(["alembic", "upgrade", expected], check=True)
+    elif current != expected:
+        raise Incompatible
+    initialize(engine, store)
+
+
 def initialize(engine: Engine, store: Store) -> None:
     with engine.begin() as db:
         existing = checkpoint(db)
@@ -112,15 +176,9 @@ def finish_restore(engine: Engine, store: Store, now: datetime) -> tuple[int, in
             backup.identity, backup.epoch, backup.sequence, backup.digest
         ):
             raise Unavailable
-        if (
-            db.execute(
-                text("""
-            SELECT version_num FROM atlas.alembic_version
-        """)
-            ).scalar_one()
-            != "0010_versioned_rules"
-        ):
-            raise Unavailable
+        restored = db.execute(text("SELECT version_num FROM atlas.alembic_version")).scalar_one()
+        if restored != code_head() or restored != declared_revision():
+            raise Incompatible
         reconcile(db, journal)
         revoke_restored(db, now)
         result = purge(db, now)
@@ -174,6 +232,7 @@ def main() -> None:
             "finish-restore",
             "recover",
             "purge",
+            "status",
         ),
     )
     parser.add_argument("--manifest")
@@ -187,8 +246,9 @@ def main() -> None:
     try:
         with store.lock(exclusive=True):
             if args.command == "startup":
-                subprocess.run(["alembic", "upgrade", "head"], check=True)
-                initialize(engine, store)
+                startup(engine, store)
+            elif args.command == "status":
+                output = status(engine)
             elif args.command == "initialize":
                 initialize(engine, store)
             elif args.command == "begin-backup":
@@ -213,13 +273,11 @@ def main() -> None:
                     version = db.execute(
                         text("SELECT version_num FROM atlas.alembic_version")
                     ).scalar_one()
-                if version in {
-                    "0006_deletion_recovery",
-                    "0007_case_finance",
-                    "0008_case_periods",
-                    "0009_affiliation_evidence",
-                }:
-                    subprocess.run(["alembic", "upgrade", "head"], check=True)
+                expected = declared_revision()
+                if version != expected:
+                    # An older copy is upgraded only with explicit authorization, enforced in
+                    # migrations/env.py; otherwise the installation remains closed.
+                    subprocess.run(["alembic", "upgrade", expected], check=True)
                 output = finish_restore(engine, store, datetime.now(UTC))
             elif args.command == "recover":
                 recover(engine, store)

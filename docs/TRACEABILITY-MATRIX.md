@@ -54,7 +54,7 @@ Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito ac
 | RNF-05 | `evaluation` | 0006 | 3.8 | PA-08 | HEP-03 |
 | RNF-06 | `apps/web` | — | 3.8 axe + manual | PA-08 | HEP-02 |
 | RNF-07 | CI | — | 3.8 cobertura | PA-08 | ATL-10 |
-| RNF-08 | ATLAS | 0003, 0009 | 3.8 instalación limpia | PA-08 | ATL-05, ATL-13 |
+| RNF-08 | ATLAS | 0003, 0009 | 3.8 instalación limpia; [gobierno de entornos y migraciones](ATLAS-ENVIRONMENTS.md) (A-04/B-01, PROMPT 023-A) | PA-08 | ATL-05, ATL-07, ATL-13 |
 | RNF-09 | Infra local | 0020 | 3.4 restauración; ensayo completo antes de B | PA-13 | DIK-12 |
 | RNF-10 | `rules`, `evaluation` | 0013 | 3.3 golden | PA-06 | DIK-09 |
 | RNF-11 | HERMES | — | 3.8 fallo de fuente | PA-08 | HER-02 |

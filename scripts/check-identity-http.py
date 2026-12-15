@@ -18,7 +18,13 @@ from lifecycle import Local
 ROOT = Path(__file__).resolve().parents[1]
 
 EVIDENCE_TABLES = (
-    "scopes", "work_links", "sources", "assertions", "checks", "check_edges", "approvals",
+    "scopes",
+    "work_links",
+    "sources",
+    "assertions",
+    "checks",
+    "check_edges",
+    "approvals",
 )
 
 
@@ -77,8 +83,17 @@ print(json.dumps(grants))
 """
     result: list[str] = json.loads(
         local.compose(
-            "run", "--rm", "--no-deps", "-T", "-e", "DIKE_TEST_EVIDENCE_PASSWORD",
-            "migrate", "python", "-c", code, *cases,
+            "run",
+            "--rm",
+            "--no-deps",
+            "-T",
+            "-e",
+            "DIKE_TEST_EVIDENCE_PASSWORD",
+            "migrate",
+            "python",
+            "-c",
+            code,
+            *cases,
         )
     )
     return result
@@ -89,13 +104,16 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+ENV_FILES: dict[str, str] = {}
+
+
 def issue(mode: str, project: str, role: str = "worker", number: str = "999") -> dict[str, str]:
     result = subprocess.run(
         [
             "docker",
             "compose",
             "--env-file",
-            f".env.{mode}",
+            ENV_FILES.get(mode, f".env.{mode}"),
             "--project-name",
             project,
             "run",
@@ -126,7 +144,11 @@ def main() -> None:
     for mode in ("dev", "demo"):
         parser.add_argument(f"--{mode}-project", required=True)
         parser.add_argument(f"--{mode}-port", required=True, type=int)
+        parser.add_argument(f"--{mode}-env-file", default="")
     args = parser.parse_args()
+    for mode in ("dev", "demo"):
+        if getattr(args, f"{mode}_env_file"):
+            ENV_FILES[mode] = getattr(args, f"{mode}_env_file")
     jar = CookieJar()
     opener = build_opener(NoRedirect(), HTTPCookieProcessor(jar))
 
@@ -303,7 +325,7 @@ def main() -> None:
             assert json.loads(payload)["items"][0]["provenance"]["source_version"] == version
 
     base = bases["dev"]
-    local = Local("dev", args.dev_project)
+    local = Local("dev", args.dev_project, ENV_FILES.get("dev", ""))
     assert args.dev_project.startswith("themis-dike-test-") and not local.storage.exists()
     try:
         login = {key: dev_credentials[key] for key in ("email", "password")}
@@ -451,7 +473,9 @@ with engine.begin() as db:
                     cases = "','".join((dev_case, account_case))
                     for table in EVIDENCE_TABLES:
                         count = local.pg(
-                            "psql", "-Atc", f"SELECT count(*) FROM atlas.evidence_{table} "
+                            "psql",
+                            "-Atc",
+                            f"SELECT count(*) FROM atlas.evidence_{table} "
                             f"WHERE case_id IN ('{cases}')",
                         )
                         assert count.strip() == b"0"
@@ -483,8 +507,17 @@ for permission in map(UUID, argv[1:]):
     assert evidence.execute(engine, store, permission)=='denied'
 """
                 local.compose(
-                    "run", "--rm", "--no-deps", "-T", "-e", "DIKE_TEST_EVIDENCE_PASSWORD",
-                    "migrate", "python", "-c", code, *evidence_grants,
+                    "run",
+                    "--rm",
+                    "--no-deps",
+                    "-T",
+                    "-e",
+                    "DIKE_TEST_EVIDENCE_PASSWORD",
+                    "migrate",
+                    "python",
+                    "-c",
+                    code,
+                    *evidence_grants,
                 )
             assert request(base, "/api/v1/auth/me", extra=primary)[0] == 401
             assert request(base, "/api/v1/auth/me", extra=surviving_session)[0] == 401

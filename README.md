@@ -39,13 +39,13 @@ Requisitos: Git, Docker Desktop (o Docker Engine con el plugin Compose), Python 
 ```powershell
 git clone https://github.com/jorgeandresur18/THEMIS.git
 cd THEMIS
-& .\scripts\init-local.ps1        # genera .env.dev y .env.demo con secretos locales (no versionados)
+& .\scripts\init-local.ps1        # genera .env.dev y .env.demo: secretos locales, imagen `local` y la cabeza Alembic del código
 docker compose --env-file .env.dev up --build --wait --wait-timeout 180
 docker compose --env-file .env.demo up --wait --wait-timeout 180
 python -B scripts/check-local.py
 ```
 
-Los secretos, respaldos (`.recovery/`) y volúmenes de datos no se publican: cada instalación genera los suyos y arranca con datos exclusivamente sintéticos. Para crear una cuenta de prueba, ver «Acceso sintético local».
+Los secretos, respaldos (`.recovery/`) y volúmenes de datos no se publican: cada instalación genera los suyos y arranca con datos exclusivamente sintéticos. En una instalación nueva, el primer arranque instala la base vacía hasta la revisión declarada. Las actualizaciones posteriores siguen el [procedimiento autorizado](docs/ATLAS-ENVIRONMENTS.md#4-migración-autorizada-de-un-entorno-persistente) y no se hacen con `--build` sobre un entorno con datos. Para crear una cuenta de prueba, ver «Acceso sintético local».
 
 ## Ejecutar ATLAS
 
@@ -61,7 +61,8 @@ python -B scripts/check-local.py
 - Desarrollo: <http://127.0.0.1:3000>. Demo: <http://127.0.0.1:3010>. Estado: `/api/v1/health` en cada puerto. Si uno está ocupado, cambia `THEMIS_WEB_PORT` en el archivo del perfil.
 - El script genera secretos locales distintos por rol y perfil, en archivos ignorados por Git. Cada perfil usa su propia BD, red y volumen. API y PostgreSQL no publican puertos.
 - El primer build descarga dependencias e imágenes oficiales fijadas en [ADR-0018](docs/adr/0018-versiones-atlas.md). La ejecución de la aplicación no necesita acceso externo. Si cambia un secreto después de inicializar el volumen, editar el archivo no cambia la contraseña de PostgreSQL.
-- Alembic registra `0008_case_periods`. En `/workspace/cases`, un `worker` puede gestionar sus expedientes y registrar períodos trabajados y de afiliación, obligaciones, abonos y asignaciones. La ficha compara la cobertura declarada al corte elegido. La baja de cuenta se confirma en `/workspace`. Los respaldos y la reconciliación se operan en local según [el procedimiento DIK-12](docs/DATA-LIFECYCLE.md).
+- **Revisiones:** la cabeza Alembic del código es `0010_versioned_rules`. DEV y DEMO habituales de esta instalación siguen en `0008_case_periods` con la imagen `prompt013`. Ningún arranque migra una base existente: cada `.env.<perfil>` declara `THEMIS_SCHEMA_REVISION` y `THEMIS_IMAGE_TAG`, `schema-gate` detiene el inicio si no coinciden con la base, y las migraciones siguen el [procedimiento autorizado de ATLAS](docs/ATLAS-ENVIRONMENTS.md). Consulta el estado sin arrancar nada con `python -B scripts/check-local.py status`.
+- En `/workspace/cases`, un `worker` puede gestionar sus expedientes y registrar períodos trabajados y de afiliación, obligaciones, abonos y asignaciones. La ficha compara la cobertura declarada al corte elegido. La baja de cuenta se confirma en `/workspace`. Los respaldos y la reconciliación se operan en local según [el procedimiento DIK-12](docs/DATA-LIFECYCLE.md).
 - `/directory` conserva acceso sin sesión al catálogo de 36 sociedades ficticias. Un `data_admin` puede registrar `SYN-DIRECTORY` en `/workspace/imports`, elegir una revisión, previsualizar su CSV y confirmar las filas válidas. La confirmación actualiza la procedencia; los atributos societarios siguen generados y de solo lectura.
 
 Ejemplo de CSV de una fila para la revisión sintética `1.0.1` (guardar en UTF-8):
@@ -93,7 +94,7 @@ docker compose --env-file .env.dev run --rm --no-deps migrate python -m themis.d
 
 Abre `/access` en el perfil elegido, selecciona «Tengo una invitación», pega el token y luego inicia sesión con la credencial emitida. El comando muestra esos valores una sola vez: no compartirlos ni guardarlos en Git. Para un auditor, usar `--role auditor`; `reissue <correo>` revoca las sesiones y emite una contraseña nueva. `grant-role` y `revoke-role` solo están disponibles al operador local.
 
-`& .\scripts\test-dike.ps1` ejecuta la suite PostgreSQL y el ciclo reversible en un proyecto desechable, incluidos los dos modos de RLS. Añadir `-Http` para probar el proxy, SSR y el aislamiento de sesiones, expedientes y publicaciones HERMES en los puertos 13240/13241 con ambas imágenes construidas. `& .\scripts\identity-contract.ps1 -Check` verifica OpenAPI y los tipos TypeScript con las dependencias locales instaladas.
+`& .\scripts\test-dike.ps1` ejecuta la suite PostgreSQL y el ciclo reversible en un proyecto desechable con imágenes `themis-*:test` y credenciales propias (`-Build` las construye), incluidos los dos modos de RLS. Añadir `-Http` para probar el proxy, SSR y el aislamiento de sesiones, expedientes y publicaciones HERMES en los puertos 13240/13241 con ambas imágenes construidas. `& .\scripts\identity-contract.ps1 -Check` verifica OpenAPI y los tipos TypeScript con las dependencias locales instaladas.
 
 ## Estructura prevista del repositorio
 
@@ -116,6 +117,7 @@ docs            ERS, SAD, especificaciones y ADR
 | `docs/THEMIS-ERS-v0.6.md` | Línea base anterior, conservada intacta |
 | `docs/THEMIS-ERS-v0.7.md` | Línea base documental vigente, aprobada con observaciones |
 | `docs/ATHENA-ERS-v0.7-APPROVAL.md` | Aprobación, huellas del paquete revisado y condiciones de habilitación |
+| `docs/ATLAS-ENVIRONMENTS.md` | Entornos DEV/DEMO/TEST, protección y migración autorizada |
 | `docs/ATLAS-PUBLIC-REPOSITORY-DECISION.md` | Decisión del propietario: repositorio público, auditoría previa y límites |
 | `docs/ATHENA-REVIEW-RESOLUTION.md` | Resolución de la auditoría, criterios y fases de verificación |
 | `docs/THEMIS-SAD-v0.1.md` | Documento de arquitectura de software |

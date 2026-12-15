@@ -8,6 +8,8 @@ Alcance: cuentas y expedientes sintéticos de DIKE. La política es provisional 
 
 **PROMPT 021:** el restaurador exige `0010_versioned_rules` al reabrir y puede actualizar una copia de `0009_affiliation_evidence` con el diario cerrado. El [registro de reglas](DIKE-VERSIONED-RULES.md) no contiene contenido de expedientes; las operaciones administrativas mantienen el bloqueo hasta el cierre de su transacción.
 
+**PROMPT 023-A (sustituye la actualización automática descrita en PROMPT 020/021):** al reabrir, el restaurador exige que la copia esté en la revisión declarada del entorno y en la cabeza de su imagen. Una copia de revisión anterior solo se actualiza con autorización explícita (`THEMIS_AUTHORIZED_MIGRATION=upgrade:<revisión>`); sin ella la instalación permanece cerrada. Procedimiento en [ATLAS-ENVIRONMENTS](ATLAS-ENVIRONMENTS.md).
+
 ## Registro y confirmación
 
 Compose crea `lifecycle-data` por proyecto. Solo la API y el operador local de migración lo montan; PostgreSQL y la web no lo montan. El directorio del contenedor es privado para el usuario de aplicación (`0700`) y los archivos se crean con `0600`. `journal.json` conserva perfil, identidad aleatoria de instalación, época de apertura y marcas con tipo, UUID, fecha UTC, secuencia y hashes encadenados. La escritura reemplaza el archivo atómicamente tras sincronizar los bytes y sincroniza el directorio del volumen. El dump de PostgreSQL incluye **solo el punto de control**, no el registro.

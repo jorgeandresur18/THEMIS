@@ -25,11 +25,11 @@ La rectificación solo conserva fechas si se acredita el mismo acto de origen; l
 
 ## Migración y actualización controlada
 
-`0010_versioned_rules` sucede a `0009_affiliation_evidence`; mantiene datos anteriores y añade la referencia a política sin reclasificar comprobaciones. El downgrade elimina el registro nuevo, retira su FK y conserva las entradas históricas de auditoría. Verificar el downgrade solo en copias desechables. El restaurador admite respaldos válidos de `0009` y los migra con la instalación cerrada antes de reabrir y reaplicar garantías de DIK-12.
+`0010_versioned_rules` sucede a `0009_affiliation_evidence`; mantiene datos anteriores y añade la referencia a política sin reclasificar comprobaciones. El downgrade elimina el registro nuevo, retira su FK y conserva las entradas históricas de auditoría. Verificar el downgrade solo en copias desechables. El restaurador admite respaldos válidos de `0009`, pero desde PROMPT 023-A solo los migra con autorización explícita ([ATLAS-ENVIRONMENTS](ATLAS-ENVIRONMENTS.md)); sin ella la instalación queda cerrada.
 
 Restaurar recupera el registro contenido en la copia, no las activaciones posteriores a ella. Una futura reproducción deberá comprobar la versión y los artefactos exactos capturados, y declarar una dependencia no disponible si la copia no los contiene.
 
-Para actualizar un perfil habitual, autorizar primero la ventana local; verificar identidad del diario y estado Alembic; hacer un respaldo controlado compatible con DIK-12; cerrar el servicio; iniciar el código nuevo mediante el operador de ciclo de vida (`startup` aplica `alembic upgrade head`); verificar cabeza `0010_versioned_rules`, catálogo, comprobaciones existentes, estado del diario y humo antes de reabrir. En caso de fallo conservar el cierre y resolver en una copia desechable. PROMPT 021 no actualiza dev/demo habituales.
+Para actualizar un perfil habitual, autorizar primero la ventana local y seguir el [procedimiento de ATLAS](ATLAS-ENVIRONMENTS.md#4-migración-autorizada-de-un-entorno-persistente) (desde PROMPT 023-A, `startup` ya no migra bases existentes); verificar cabeza `0010_versioned_rules`, catálogo, comprobaciones existentes, estado del diario y humo antes de reabrir. En caso de fallo conservar el cierre y resolver en una copia desechable. PROMPT 021 no actualiza dev/demo habituales.
 
 ## Dependencias de DIK-09
 

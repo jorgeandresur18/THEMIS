@@ -106,9 +106,11 @@ Desde la raíz del repositorio:
 | Acción | Comando |
 |---|---|
 | Inicializar configuración | `& .\scripts\init-local.ps1` |
-| Construir e iniciar dev | `docker compose --env-file .env.dev up --build --wait --wait-timeout 180` |
+| Estado de revisiones (sin arrancar) | `python -B scripts/check-local.py status` |
+| Iniciar dev | `docker compose --env-file .env.dev up --wait --wait-timeout 180` (sin `--build`; la imagen y revisión las declara `.env.dev`) |
 | Iniciar demo | `docker compose --env-file .env.demo up --wait --wait-timeout 180` |
-| Migración | `docker compose --env-file .env.dev run --rm --no-deps migrate alembic upgrade head` |
+| Migración | Solo con autorización expresa: `python -B scripts/lifecycle.py <perfil> upgrade --target <rev> --image-tag <tag> --confirm-upgrade` ([ATLAS-ENVIRONMENTS](docs/ATLAS-ENVIRONMENTS.md)). Nunca `alembic upgrade` directo sobre DEV/DEMO ni `down -v`. |
+| Pruebas desechables | `& .\scripts\test-dike.ps1 [-Build] [-Http]` (imágenes `themis-*:test`, credenciales en `.verify/`) |
 | Humo local dev/demo | `python -B scripts/check-local.py` |
 | Pruebas API | `docker compose --env-file .env.dev exec -T api pytest -q` |
 | Lint/tipos | Usar `ruff check .`, `ruff format --check .`, `mypy src tests` en `api`; `npm run lint` y `npm run typecheck` en `web`. |

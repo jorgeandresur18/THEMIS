@@ -1,7 +1,10 @@
 """Smoke-test both running ATLAS profiles, without external requests."""
 
+import argparse
 import json
+import re
 import subprocess
+import sys
 from hashlib import sha256
 from pathlib import Path
 from urllib.error import HTTPError
@@ -32,6 +35,76 @@ def docker(*args: str) -> str:
     if result.returncode:
         raise RuntimeError(f"Docker failed: {args[0]}/{args[-1]}")
     return result.stdout.strip()
+
+
+def repository_head() -> str:
+    """The Alembic head in this checkout: the revision nobody names as down_revision."""
+    revisions, parents = set(), set()
+    for path in (ROOT / "apps/api/migrations/versions").glob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        revisions |= set(re.findall(r'^revision = "([^"]+)"', text, re.M))
+        parents |= set(re.findall(r'^down_revision = "([^"]+)"', text, re.M))
+    [head] = revisions - parents
+    return head
+
+
+def declared(env_file: str) -> dict[str, str]:
+    values = dict(
+        line.split("=", 1)
+        for line in (ROOT / env_file).read_text(encoding="ascii").splitlines()
+        if "=" in line
+    )
+    return {key: values.get(key, "") for key in ("THEMIS_IMAGE_TAG", "THEMIS_SCHEMA_REVISION")}
+
+
+def status(env_file: str, project: str, mode: str) -> dict[str, object]:
+    """Report code and schema state without starting, migrating or recreating anything."""
+    state: dict[str, object] = {"project": project, "repository_head": repository_head()}
+    state.update(declared(env_file))
+    tag = state["THEMIS_IMAGE_TAG"]
+    image = subprocess.run(
+        ["docker", "run", "--rm", "--network", "none", f"themis-api:{tag}", "alembic", "heads"],
+        cwd=ROOT,
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    state["image_head"] = image.stdout.split()[0] if not image.returncode and image.stdout else None
+    running = subprocess.run(
+        [
+            "docker",
+            "ps",
+            "-q",
+            "--filter",
+            "status=running",
+            "--filter",
+            f"label=com.docker.compose.project={project}",
+            "--filter",
+            "label=com.docker.compose.service=db",
+        ],
+        check=False,
+        text=True,
+        capture_output=True,
+    ).stdout.strip()
+    state["database"] = (
+        docker(
+            "exec",
+            running,
+            "psql",
+            "-U",
+            "postgres",
+            "-d",
+            f"themis_{mode}",
+            "-XAtc",
+            "SELECT version_num FROM atlas.alembic_version",
+        )
+        if running
+        else "db detenida: no verificada"
+    )
+    state["consistent"] = (
+        state["database"] == state["THEMIS_SCHEMA_REVISION"] == state["image_head"]
+    )
+    return state
 
 
 def check_profile(mode: str) -> tuple[str, str, int, set[str]]:
@@ -102,7 +175,11 @@ def check_profile(mode: str) -> tuple[str, str, int, set[str]]:
         "-Atc",
         "SELECT version_num FROM atlas.alembic_version",
     )
-    assert version == "0010_versioned_rules"
+    state = status(f".env.{mode}", f"themis-{mode}", mode)
+    print(json.dumps(state, ensure_ascii=False))
+    assert version == state["THEMIS_SCHEMA_REVISION"] == state["image_head"], (
+        f"{mode}: revisión efectiva, declarada e imagen no coinciden"
+    )
     row_security = docker(
         *compose,
         "exec",
@@ -153,6 +230,26 @@ def check_profile(mode: str) -> tuple[str, str, int, set[str]]:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["status"]:
+        # python -B scripts/check-local.py status [--env-file F --project P --mode M]
+        parser = argparse.ArgumentParser()
+        parser.add_argument("command")
+        parser.add_argument("--mode", choices=("dev", "demo"))
+        parser.add_argument("--env-file")
+        parser.add_argument("--project")
+        options = parser.parse_args()
+        for mode in (options.mode,) if options.mode else ("dev", "demo"):
+            print(
+                json.dumps(
+                    status(
+                        options.env_file or f".env.{mode}",
+                        options.project or f"themis-{mode}",
+                        mode,
+                    ),
+                    ensure_ascii=False,
+                )
+            )
+        sys.exit(0)
     check_repository()
     dev_volume, dev_ledger, dev_port, dev_passwords = check_profile("dev")
     demo_volume, demo_ledger, demo_port, demo_passwords = check_profile("demo")

@@ -51,7 +51,9 @@
 | ATL-10/11 | Verificados: Ruff, mypy, Pytest, ESLint y TypeScript; salud por proxy y controles de origen, cabeceras y puertos. Restricciones de dominio y cobertura de reglas se activan con sus módulos. |
 | ATL-12 | Diferido según el ADR: el proxy retransmite la respuesta sana sin interpretarla; no existe aún un cliente web tipado que consuma el contrato. |
 | ATL-13 | Verificado: arranque desde el checkout limpio `e218f40` con volúmenes nuevos y puertos alternos `13230`/`13231`; `check-local.py` pasó en ambos perfiles y el checkout se mantuvo limpio. Instrucciones en el README. |
-| ATL-02/09/14 | Remoto y CI alojada no autorizados; ganchos opcionales no incorporados. |
+| ATL-02 | Hecho: remoto público según [decisión del propietario](ATLAS-PUBLIC-REPOSITORY-DECISION.md), `main` publicado sin `force push`. |
+| ATL-05/07/13 — PROMPT 023-A | Corrección de A-04/B-01 de HEPHAESTUS: [gobierno de entornos y migraciones](ATLAS-ENVIRONMENTS.md). Revisión e imagen declaradas por entorno, `schema-gate`, arranque sin migraciones de bases existentes, autorización explícita en Alembic, migración con respaldo verificado y pruebas con imágenes y credenciales propias. |
+| ATL-09/14 | CI alojada no autorizada; ganchos opcionales no incorporados. |
 
 **Entrada a DIKE:** revisión del resultado de ATLAS por el responsable y autorización expresa del alcance funcional de DIKE. Mantener solo datos sintéticos; PA-02/03/06/13 siguen siendo pruebas del dominio, no del esqueleto. La revisión APO-07 y las condiciones de Puerta B conservan sus plazos propios.
 

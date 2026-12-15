@@ -2,11 +2,42 @@ name: themis-${THEMIS_MODE:?Select a local environment file}
 
 x-api: &api
   build: ./apps/api
-  image: themis-api:local
+  # Each environment declares its own tag; test builds never reuse habitual tags (docs/ATLAS-ENVIRONMENTS.md).
+  image: themis-api:${THEMIS_IMAGE_TAG:?Declare THEMIS_IMAGE_TAG for this environment}
   networks: [backend]
   volumes: [lifecycle-data:/var/lib/themis-lifecycle]
 
 services:
+  # Image-independent guard: refuses to start unless the database is empty or exactly at the
+  # declared Alembic revision. It never migrates.
+  schema-gate:
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    environment:
+      PGHOST: db
+      PGUSER: themis_migrator
+      PGDATABASE: themis_${THEMIS_MODE}
+      PGPASSWORD: ${DB_MIGRATION_PASSWORD}
+      THEMIS_SCHEMA_REVISION: ${THEMIS_SCHEMA_REVISION:?Declare the expected Alembic revision}
+    command:
+      - sh
+      - -ec
+      - >-
+        stamped=$$(psql -XAtqc "SELECT to_regclass('atlas.alembic_version') IS NOT NULL");
+        if [ "$$stamped" = t ]; then
+        current=$$(psql -XAtqc "SELECT coalesce(string_agg(version_num, ','), 'unversioned')
+        FROM atlas.alembic_version"); else
+        current=$$(psql -XAtqc "SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_class c
+        JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='atlas')
+        THEN 'unversioned' ELSE 'empty' END"); fi;
+        if [ "$$current" = "$$THEMIS_SCHEMA_REVISION" ] || [ "$$current" = empty ]; then
+        echo "schema-gate: base=$$current declarada=$$THEMIS_SCHEMA_REVISION"; exit 0; fi;
+        echo "schema-gate: base=$$current declarada=$$THEMIS_SCHEMA_REVISION; inicio detenido" >&2;
+        exit 1
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [backend]
+
   db:
     image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     environment:
@@ -30,11 +61,12 @@ services:
     command: ["python", "-m", "themis.dike.lifecycle.operator", "startup"]
     environment:
       THEMIS_MODE: ${THEMIS_MODE}
+      THEMIS_SCHEMA_REVISION: ${THEMIS_SCHEMA_REVISION}
       DB_HOST: db
       DB_PASSWORD: ${DB_MIGRATION_PASSWORD}
     depends_on:
-      db:
-        condition: service_healthy
+      schema-gate:
+        condition: service_completed_successfully
 
   api:
     <<: *api
@@ -54,7 +86,7 @@ services:
 
   web:
     build: ./apps/web
-    image: themis-web:local
+    image: themis-web:${THEMIS_IMAGE_TAG:?Declare THEMIS_IMAGE_TAG for this environment}
     environment:
       THEMIS_WEB_PORT: ${THEMIS_WEB_PORT:?Select a local web port}
       THEMIS_MODE: ${THEMIS_MODE}
