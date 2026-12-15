@@ -25,7 +25,7 @@ Este documento distingue el diseño de producto 0.1 y sus puntos de extensión d
 - Solo datos sintéticos hasta la Puerta B (§1 ERS).
 - Sin IA generativa ni LLM en cálculos (RNF-10, ADR-0013).
 - Sin acceso automatizado a portales institucionales.
-- Repositorio privado (D-09).
+- Repositorio privado (D-09), sustituido en cuanto a visibilidad por la [decisión del propietario de 2026-12-14](ATLAS-PUBLIC-REPOSITORY-DECISION.md): repositorio público en GitHub con propiedad intelectual reservada y sin licencia abierta.
 
 ### 2.2 Atributos de calidad priorizados
 | Prioridad | Atributo | Escenario medible | Requisito |

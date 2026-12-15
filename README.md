@@ -1,5 +1,7 @@
 # THEMIS
 
+> *«..And justice for all»*
+
 **Labor Intelligence System para Ecuador.** Sistema de inteligencia y transparencia laboral orientado a apoyar el análisis de posibles discrepancias en pagos, afiliación a la seguridad social, mora patronal y condiciones contractuales, con reglas deterministas explicables y computación neutrosófica experimental.
 
 > **Aviso.** THEMIS es una iniciativa independiente de investigación y desarrollo del Ing. Jorge Andrés Urgilés. **No** pertenece a G7 Studio, **no** es un sistema oficial del IESS ni de ninguna institución, no sustituye a autoridades, no emite dictámenes jurídicos y no clasifica empresas como infractoras. Sus resultados son indicios y discrepancias para revisión humana.
@@ -28,7 +30,22 @@ Fuera del MVP: registro abierto, datos reales, OCR, RAG, IA generativa, rankings
 
 ## Stack previsto
 
-Next.js + TypeScript + Tailwind CSS + shadcn/ui · Python + FastAPI + Pydantic + SQLAlchemy + Alembic · PostgreSQL · Docker Compose · Pytest, Hypothesis, Playwright, Ruff, ESLint. `pg_trgm` se evaluará con el directorio. ATLAS se verifica localmente; remoto privado y GitHub Actions requieren autorización separada.
+Next.js + TypeScript + Tailwind CSS + shadcn/ui · Python + FastAPI + Pydantic + SQLAlchemy + Alembic · PostgreSQL · Docker Compose · Pytest, Hypothesis, Playwright, Ruff, ESLint. `pg_trgm` se evaluará con el directorio. El repositorio público <https://github.com/jorgeandresur18/THEMIS> es el remoto oficial ([decisión del propietario](docs/ATLAS-PUBLIC-REPOSITORY-DECISION.md)); GitHub Actions y despliegues requieren autorización separada.
+
+## Reconstruir el entorno en otra computadora
+
+Requisitos: Git, Docker Desktop (o Docker Engine con el plugin Compose), Python 3 para los chequeos locales y PowerShell (Windows PowerShell 5.1 o PowerShell 7). El primer build necesita acceso a PyPI, npm y Docker Hub; después, la aplicación funciona sin red externa.
+
+```powershell
+git clone https://github.com/jorgeandresur18/THEMIS.git
+cd THEMIS
+& .\scripts\init-local.ps1        # genera .env.dev y .env.demo con secretos locales (no versionados)
+docker compose --env-file .env.dev up --build --wait --wait-timeout 180
+docker compose --env-file .env.demo up --wait --wait-timeout 180
+python -B scripts/check-local.py
+```
+
+Los secretos, respaldos (`.recovery/`) y volúmenes de datos no se publican: cada instalación genera los suyos y arranca con datos exclusivamente sintéticos. Para crear una cuenta de prueba, ver «Acceso sintético local».
 
 ## Ejecutar ATLAS
 
@@ -99,6 +116,7 @@ docs            ERS, SAD, especificaciones y ADR
 | `docs/THEMIS-ERS-v0.6.md` | Línea base anterior, conservada intacta |
 | `docs/THEMIS-ERS-v0.7.md` | Línea base documental vigente, aprobada con observaciones |
 | `docs/ATHENA-ERS-v0.7-APPROVAL.md` | Aprobación, huellas del paquete revisado y condiciones de habilitación |
+| `docs/ATLAS-PUBLIC-REPOSITORY-DECISION.md` | Decisión del propietario: repositorio público, auditoría previa y límites |
 | `docs/ATHENA-REVIEW-RESOLUTION.md` | Resolución de la auditoría, criterios y fases de verificación |
 | `docs/THEMIS-SAD-v0.1.md` | Documento de arquitectura de software |
 | `docs/DATA-MODEL.md` | Modelo de datos y diccionario |
@@ -119,4 +137,4 @@ Las instrucciones para agentes de programación están en `AGENTS.md` (fuente ú
 
 ## Propiedad intelectual
 
-© Ing. Jorge Andrés Urgilés. Todos los derechos reservados. Repositorio privado; no se concede licencia de uso, copia ni distribución.
+© Ing. Jorge Andrés Urgilés. Todos los derechos reservados. El repositorio es público por [decisión del propietario](docs/ATLAS-PUBLIC-REPOSITORY-DECISION.md), pero no se concede licencia de uso, copia, modificación ni distribución.

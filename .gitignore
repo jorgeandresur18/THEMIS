@@ -17,3 +17,18 @@ __pycache__/
 *.log
 .verify/
 .recovery/
+
+# Local OS/editor/build artifacts (never published)
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.tmp
+*.swp
+.coverage
+coverage/
+htmlcov/
+dist/
+build/
+*.dump
+*.sql.gz

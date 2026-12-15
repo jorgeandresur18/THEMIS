@@ -95,7 +95,7 @@ Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito ac
 | D-06 | 0009 | SAD §7, ROADMAP |
 | D-07 | 0010 | DATA-GOVERNANCE §4 |
 | D-08 | 0019 (antecedente 0015) | RESEARCH-METHODOLOGY §4 |
-| D-09 | — | README, AGENTS.md §1 |
+| D-09 | — | README, AGENTS.md §1; visibilidad pública según [ATLAS-PUBLIC-REPOSITORY-DECISION](ATLAS-PUBLIC-REPOSITORY-DECISION.md) |
 | D-10 | — (herramienta de pruebas) | TEST-PLAN §2 |
 | D-11 | 0010 | DATA-MODEL §4.2 |
 | D-12 | 0020 (antecedente 0016) | SECURITY §10, DATA-GOVERNANCE §6 |

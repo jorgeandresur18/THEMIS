@@ -34,7 +34,7 @@
 | ATL-10 | Chequeos locales sobre módulos presentes | P1 | ATL-04 | RNF-07 | Lint, tipos y humo verdes; reglas de importación y cobertura de dominio cuando existan sus módulos |
 | ATL-12 | OpenAPI de salud si web lo consume; posponer tipos de dominio | P1 | ATL-06 | ADR-0012 | Si hay consumidor, regeneración verificable localmente; si no, registrar que se activa con el primer contrato consumido |
 | ATL-13 | Documentar y ejecutar verificación local desde limpio | P0 | ATL-05–08, ATL-10–12 | RNF-08, RNF-12 | Checkout limpio reproduce instalación, migración, humo, lint y tipos sin remoto ni CI alojada |
-| ATL-02 | Remoto privado en cuenta propia o expresamente autorizada | Opcional | ATL-01 y permiso independiente | D-09 | Privacidad y alcance verificados antes del primer envío |
+| ATL-02 | Remoto en cuenta propia o expresamente autorizada; público por [decisión del propietario](ATLAS-PUBLIC-REPOSITORY-DECISION.md) | Opcional | ATL-01 y permiso independiente | D-09 | Auditoría de secretos y alcance antes del primer envío; `main` publicado sin `force push` |
 | ATL-09 | CI alojada reutilizando comandos locales | Opcional | ATL-02, ATL-13 y permiso independiente | RNF-07 | Revisar permisos, registros, artefactos y datos antes de habilitar |
 | ATL-14 | Ganchos locales | Opcional | ATL-10 | — | Documentados si se incorporan; no bloquean fase |
 
