@@ -16,10 +16,10 @@ Este archivo es la **fuente única de instrucciones** para cualquier agente de p
 
 | Elemento | Estado |
 |---|---|
-| Fase en curso | **DIKE**, PROMPT 023-B: remediación estructural previa a `DIK-09` (`0011_temporal_attribution`). `DIK-09`, AFF-001 ejecutable y la exposición probatoria requieren la reauditoría de PROMPT 023-C y autorización posterior. |
+| Fase en curso | **ATHENA, ampliación v0.8** (PROMPT 024-A a 024-A.5; 024-A.5 añade el diseño candidato del directorio unificado de organizaciones empleadoras y del selector del instrumento): paquete de requisitos de investigación preparado; el [acta](docs/ATHENA-ERS-v0.8-APPROVAL.md) registra la autorización expresa del responsable (15-12-2026) **condicionada a una verificación independiente pendiente** (acta §11). Relevo vigente: [docs/handover/2026-12-15-TRABAJO-CASA.md](docs/handover/2026-12-15-TRABAJO-CASA.md). **DIKE:** remediación 023-B (`0011_temporal_attribution`) reauditada en 023-C; `DIK-09`, AFF-001 ejecutable y la exposición probatoria siguen sin autorizar y dependen del incremento correctivo propuesto (D-30, N-01/N-02). Ninguna funcionalidad de investigación está implementada. |
 | Fases previas | ATHENA cerrada y ATLAS local verificada |
 | Fase siguiente | Las demás etapas y módulos requieren autorización expresa |
-| ERS | [v0.7 vigente](docs/THEMIS-ERS-v0.7.md), aprobada con observaciones en el [registro de PROMPT 019](docs/ATHENA-ERS-v0.7-APPROVAL.md). Preservar v0.4–v0.6 y los cinco documentos R2 revisados. |
+| ERS | [v0.7 vigente](docs/THEMIS-ERS-v0.7.md), aprobada con observaciones en el [registro de PROMPT 019](docs/ATHENA-ERS-v0.7-APPROVAL.md). Preservar v0.4–v0.6 y los cinco documentos R2 revisados. [v0.8 candidata](docs/THEMIS-ERS-v0.8-CANDIDATE.md) y adenda temporal al paquete probatorio R2: autorizadas por el responsable con condición; **no rigen** hasta la verificación independiente y la activación formal (acta §11). |
 
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.
 
@@ -80,6 +80,7 @@ THEMIS es el sistema completo. Los nombres no implican microservicios.
 - El contrato OpenAPI generado se versiona en `packages/contracts/`; la web consume tipos generados (ADR-0012).
 - Las dimensiones D1 a D4 nunca se combinan en una puntuación (RB-13).
 - Los logs no contienen importes, nombres, correos ni cuerpos de petición.
+- **Candidato v0.8 (no vigente):** el dominio B de investigación tendría almacenamiento, roles y respaldos separados del dominio A, sin enlaces entre ambos. Su ubicación física y su paquete de código requieren el ADR HER-04 (D-18); hasta entonces no se crea ningún paquete ni tabla de investigación. El directorio unificado de organizaciones (candidato 024-A.5) pertenece a HERMES, requiere el ADR HER-07 y no autoriza importar catastros reales ni consultar portales.
 
 ## 7. Idiomas y estilo
 
