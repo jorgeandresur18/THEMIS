@@ -1,10 +1,12 @@
 # THEMIS
 
-> *«..And justice for all»*
+**Labor Intelligence System para Ecuador.**
 
-**Labor Intelligence System para Ecuador.** Sistema de inteligencia y transparencia laboral orientado a apoyar el análisis de posibles discrepancias en pagos, afiliación a la seguridad social, mora patronal y condiciones contractuales, con reglas deterministas explicables y computación neutrosófica experimental.
+Sistema de inteligencia y transparencia laboral orientado al análisis de posibles discrepancias en pagos, afiliación a la seguridad social, mora patronal y condiciones contractuales, mediante reglas deterministas explicables y computación neutrosófica experimental.
 
-> **Aviso.** THEMIS es una iniciativa independiente de investigación y desarrollo del Ing. Jorge Andrés Urgilés. **No** pertenece a G7 Studio, **no** es un sistema oficial del IESS ni de ninguna institución, no sustituye a autoridades, no emite dictámenes jurídicos y no clasifica empresas como infractoras. Sus resultados son indicios y discrepancias para revisión humana.
+THEMIS es una iniciativa independiente de investigación y desarrollo del Ing. Jorge Andrés Urgilés.
+
+> **Aviso.** THEMIS **no** es un sistema oficial del IESS ni de ninguna institución, no sustituye a autoridades, no emite dictámenes jurídicos y no clasifica empresas como infractoras. Sus resultados son indicios y discrepancias para revisión humana.
 
 ## Estado
 

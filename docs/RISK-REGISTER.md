@@ -13,7 +13,7 @@
 | R-J3 | Jurídico | Reglas laborales mal interpretadas y percibidas como normativas | A | A | Madurez `experimental` visible; validación solo con revisor distinto; RB-06 | Abierto | Falta revisor (R-O2) |
 | R-J4 | Jurídico | Licencias de reutilización de SRI y Supercias no confirmadas | A | M | `license_status`; fuentes bloqueadas; directorio sintético | Aceptado para 0.1 | Antes de 0.2 |
 | R-J5 | Jurídico y ético | Conflicto de interés si el responsable usa THEMIS en un reclamo propio | B | A | Separación declarada (ERS §15); RB-12; datos propios fuera del corpus | Mitigado parcialmente | Declaración en publicaciones |
-| R-J6 | Reputacional | Percepción de vínculo con el IESS o G7 Studio | M | M | Avisos en la landing, el informe, el README y AGENTS.md | Mitigado parcialmente | ZEU-01 |
+| R-J6 | Reputacional | Percepción de vínculo con el IESS u otra institución u organización | M | M | Avisos en la landing, el informe, el README y AGENTS.md | Mitigado parcialmente | ZEU-01 |
 | R-J7 | Jurídico | Plazos operativos y de copias incompatibles con obligaciones de retención | M | M | ADR-0020 provisional; validar alcance y plazos antes de B | Abierto | Q-02 |
 | R-C1 | Científico | Circularidad entre la rúbrica y las etiquetas sintéticas | A | A | Etiquetado independiente; generador distinto; preregistro | Abierto | MNE-02 |
 | R-C2 | Científico | Interpretar T, I y F como probabilidades o veredictos | M | A | Avisos en API, UI e informe; RB-15; sin umbrales jurídicos | Mitigado parcialmente | Revisión de textos en ZEUS |

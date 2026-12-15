@@ -12,7 +12,7 @@ Esta decisión sustituye, **solo en lo relativo a la visibilidad del repositorio
 
 - **Propiedad intelectual reservada.** Publicar el código no concede licencia de uso, copia, modificación ni distribución. No se añade licencia abierta sin otra autorización expresa.
 - Solo datos **sintéticos** hasta la Puerta B. La publicación no habilita recopilación de datos reales, despliegue, servicios externos ni integraciones institucionales.
-- Identidad de THEMIS: iniciativa independiente; no pertenece a G7 Studio ni es un sistema oficial del IESS.
+- Identidad de THEMIS: iniciativa independiente de investigación y desarrollo del Ing. Jorge Andrés Urgilés; no es un sistema oficial del IESS. (Texto actualizado en PROMPT 023-B por decisión del autor sobre la identidad; ver `AGENTS.md` §1.)
 - Los secretos permanecen fuera de Git (`.env.dev`, `.env.demo`, `.recovery/`, volúmenes Docker), generados localmente por `scripts/init-local.ps1`.
 - CI alojada (ATL-09) y despliegues siguen requiriendo autorización independiente.
 

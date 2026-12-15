@@ -9,7 +9,7 @@ Este archivo es la **fuente única de instrucciones** para cualquier agente de p
 - **Sistema:** THEMIS, Labor Intelligence System para Ecuador.
 - **Responsable:** Ing. Jorge Andrés Urgilés, investigador independiente.
 - **Naturaleza:** investigación científica y desarrollo tecnológico; sistema de **apoyo a decisiones**, nunca autoridad judicial ni mecanismo de sanción.
-- THEMIS **no** pertenece a G7 Studio y **no** es un sistema oficial del IESS. No lo presentes así en código, textos de interfaz, documentación ni mensajes.
+- **Identidad (decisión del autor, PROMPT 023-B):** presentación oficial «THEMIS — Labor Intelligence System para Ecuador», iniciativa independiente de investigación y desarrollo del Ing. Jorge Andrés Urgilés. Autoría exclusivamente personal. **No uses eslogan** ni añadas referencias a marcas u organizaciones comerciales en código, interfaz, metadatos, documentación vigente ni mensajes. THEMIS **no** es un sistema oficial del IESS ni de ninguna institución. Los documentos aprobados con huella y el historial de Git se conservan intactos aunque contengan menciones anteriores.
 - **Repositorio público por decisión del propietario** ([registro](docs/ATLAS-PUBLIC-REPOSITORY-DECISION.md)); remoto `origin` = `https://github.com/jorgeandresur18/THEMIS.git`. Todo commit se publica: nunca incluyas secretos, datos reales ni archivos `.env`. Nada de `force push`. **Propiedad intelectual reservada.** No añadas archivos de licencia abierta ni cabeceras de licencia sin autorización expresa del responsable.
 
 ## 2. Estado actual
