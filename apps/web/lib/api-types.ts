@@ -504,19 +504,17 @@ export interface components {
         /** AffiliationPeriods */
         AffiliationPeriods: {
             /**
-             * Dates
-             * @default [
-             *       "2024-01-01",
-             *       "2024-04-01",
-             *       "2024-07-01",
-             *       "2024-10-01",
-             *       "2025-01-01",
-             *       "2025-04-01",
-             *       "2025-07-01",
-             *       "2025-10-01"
-             *     ]
+             * Date Max
+             * Format: date
+             * @default 2025-12-31
              */
-            dates: string[];
+            date_max: string;
+            /**
+             * Date Min
+             * Format: date
+             * @default 2024-01-01
+             */
+            date_min: string;
             /** Items */
             items: components["schemas"]["AffiliationPeriod"][];
         };
@@ -1231,19 +1229,17 @@ export interface components {
         /** WorkPeriods */
         WorkPeriods: {
             /**
-             * Dates
-             * @default [
-             *       "2024-01-01",
-             *       "2024-04-01",
-             *       "2024-07-01",
-             *       "2024-10-01",
-             *       "2025-01-01",
-             *       "2025-04-01",
-             *       "2025-07-01",
-             *       "2025-10-01"
-             *     ]
+             * Date Max
+             * Format: date
+             * @default 2025-12-31
              */
-            dates: string[];
+            date_max: string;
+            /**
+             * Date Min
+             * Format: date
+             * @default 2024-01-01
+             */
+            date_min: string;
             /** Items */
             items: components["schemas"]["WorkPeriod"][];
         };

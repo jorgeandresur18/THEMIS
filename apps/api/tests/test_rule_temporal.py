@@ -121,3 +121,12 @@ def test_unknown_dates_invisible_inputs_and_civil_cutoff() -> None:
     assert eligible(replace(ENTRY, visible=False), SCOPE, POLICY, JAN, CAPTURE) is None
     with pytest.raises(ValueError, match="after"):
         eligible(ENTRY, SCOPE, POLICY, FEB, datetime(2025, 2, 1, 4, tzinfo=UTC))
+
+
+def test_same_observation_act_keeps_its_date() -> None:
+    """B-06: a non-transcription revision citing the same act keeps that act's date."""
+    prior = ENTRY.origin
+    same = revision_origin(Origin(FEB, None, SOURCE, SOURCE), prior, transcription=False)
+    assert (same.observed_on, same.issued_on) == (JAN, JAN)
+    unknown = revision_origin(Origin(FEB, None, None, None), prior, transcription=False)
+    assert (unknown.observed_on, unknown.issued_on) == (None, None)

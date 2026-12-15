@@ -5,10 +5,12 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import Connection, text
 
-from themis.dike.casework.models import DATE_OPTIONS, CaseFields
-
 Kind = Literal["work", "affiliation"]
 Origin = Literal["SYN-SELF-REPORT"]
+# A-03: common synthetic domain shared with affiliation evidence; inclusive civil days
+# (America/Guayaquil). Consecutive periods meet without sharing a day, e.g. ... 03-31 | 04-01 ...
+DATE_MIN = date(2024, 1, 1)
+DATE_MAX = date(2025, 12, 31)
 
 
 class WorkFields(BaseModel):
@@ -19,8 +21,20 @@ class WorkFields(BaseModel):
 
     @field_validator("start_date", "end_date", mode="before")
     @classmethod
-    def catalog_date(cls, value: object) -> date | None:
-        return CaseFields.catalog_date(value)
+    def domain_date(cls, value: object) -> date | None:
+        if value is None:
+            return None
+        parsed = value if isinstance(value, date) else None
+        if isinstance(value, str):
+            try:
+                parsed = date.fromisoformat(value)
+            except ValueError:
+                parsed = None
+            if parsed is not None and parsed.isoformat() != value:
+                parsed = None  # only the plain YYYY-MM-DD form is accepted
+        if parsed is None or isinstance(parsed, datetime) or not DATE_MIN <= parsed <= DATE_MAX:
+            raise ValueError("Fecha fuera del dominio sintético diario")
+        return parsed
 
 
 class AffiliationFields(WorkFields):
@@ -44,12 +58,14 @@ class AffiliationPeriod(WorkPeriod):
 
 class WorkPeriods(BaseModel):
     items: list[WorkPeriod]
-    dates: tuple[date, ...] = DATE_OPTIONS
+    date_min: date = DATE_MIN
+    date_max: date = DATE_MAX
 
 
 class AffiliationPeriods(BaseModel):
     items: list[AffiliationPeriod]
-    dates: tuple[date, ...] = DATE_OPTIONS
+    date_min: date = DATE_MIN
+    date_max: date = DATE_MAX
 
 
 class Periods:

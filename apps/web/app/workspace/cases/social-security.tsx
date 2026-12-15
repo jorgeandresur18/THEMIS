@@ -15,12 +15,14 @@ const statuses = {
   indeterminate: "Cobertura indeterminada por fechas desconocidas",
 };
 
-export function SocialSecurity({ caseId, csrfCookie, work, affiliation, dates }: {
+// Common synthetic daily domain with inclusive civil days (America/Guayaquil), as published by the API.
+export function SocialSecurity({ caseId, csrfCookie, work, affiliation, dateMin, dateMax }: {
   caseId: string;
   csrfCookie: string;
   work: WorkPeriod[];
   affiliation: AffiliationPeriod[];
-  dates: readonly string[];
+  dateMin: string;
+  dateMax: string;
 }) {
   const [asOf, setAsOf] = useState("");
   const [pending, setPending] = useState(false);
@@ -51,7 +53,7 @@ export function SocialSecurity({ caseId, csrfCookie, work, affiliation, dates }:
       }
       if (response.status === 401) router.replace("/access");
       setMessage(response.status === 422
-        ? "Revisa el orden de las fechas y las opciones del catálogo."
+        ? `Revisa el orden de las fechas y que estén entre ${dateMin} y ${dateMax}.`
         : "No se pudo guardar el período. Verifica la sesión y vuelve a intentarlo.");
       return false;
     } catch {
@@ -82,11 +84,9 @@ export function SocialSecurity({ caseId, csrfCookie, work, affiliation, dates }:
         <legend>{item ? "Rectificar período" : "Agregar período sintético"}</legend>
         {(["start_date", "end_date"] as const).map((name) => <label key={name}>
           {name === "start_date" ? "Inicio" : "Fin"}
-          <select name={name} defaultValue={item?.[name] ?? ""}>
-            <option value="">Fecha desconocida</option>
-            {dates.map((date) => <option key={date}>{date}</option>)}
-          </select>
+          <input type="date" name={name} min={dateMin} max={dateMax} defaultValue={item?.[name] ?? ""} />
         </label>)}
+        <p>Deja una fecha vacía si es desconocida. Los extremos son días incluidos: un período que termina el 31 de marzo y otro que empieza el 1 de abril no comparten días.</p>
         {collection === "affiliation-periods" && <label>Origen declarado
           <select name="declared_origin" defaultValue={item && "declared_origin" in item ? item.declared_origin ?? "" : ""}>
             <option value="">Desconocido</option>
@@ -127,10 +127,7 @@ export function SocialSecurity({ caseId, csrfCookie, work, affiliation, dates }:
     {history("affiliation-periods", "Historial de afiliación declarada", affiliation)}
     <h3>Cobertura declarada al corte</h3>
     <label>Fecha de corte inclusiva{" "}
-      <select value={asOf} onChange={(event) => setAsOf(event.target.value)}>
-        <option value="">Seleccionar</option>
-        {dates.map((date) => <option key={date}>{date}</option>)}
-      </select>
+      <input type="date" value={asOf} min={dateMin} max={dateMax} onChange={(event) => setAsOf(event.target.value)} />
     </label>
     <p>Compara las revisiones vigentes de los períodos. No reconstruye la información conocida en la fecha de corte.</p>
     {preview && <>

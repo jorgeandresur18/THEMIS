@@ -1,4 +1,10 @@
-"""Internal DIK-08 service. The database never supplies a module to import."""
+"""Internal DIK-08 service. The database never supplies a module to import.
+
+Rule versions come only from the packaged logic catalog: the server builds the manifest and its
+digests (A-02). Writes go through the dedicated ``themis_rules`` login and a live human session
+(M-01); activation and selection re-verify packaged content, so a version whose code changed is
+never selected silently.
+"""
 
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -12,6 +18,7 @@ from sqlalchemy import Connection, Engine, text
 
 from themis.dike.lifecycle.database import checkpoint, exact
 from themis.dike.lifecycle.journal import Store, Unavailable
+from themis.dike.rules.logic_catalog import PACKAGED, Catalog, CatalogError
 from themis.dike.rules.manifests import PolicyManifest, RuleManifest, canonical, verified
 from themis.dike.rules.temporal import validate_cutoff
 
@@ -47,30 +54,7 @@ def policy_available(policy: PolicyManifest, catalog: Mapping[str, str]) -> bool
     )
 
 
-def logic_available(rule: RuleManifest, artifacts: Mapping[str, bytes]) -> bool:
-    if rule.logic is None:
-        return False
-    items = [*rule.dependencies.items(), (rule.logic.ref, rule.logic.sha256)]
-    return all(
-        ref in artifacts and sha256(artifacts[ref]).hexdigest() == digest for ref, digest in items
-    )
-
-
-def register(
-    db: Connection, session_digest: bytes, manifest: RuleManifest | PolicyManifest
-) -> UUID | None:
-    payload = canonical(manifest)
-    # Re-validate the serialized form, including mutable collections in otherwise frozen models.
-    verified(payload, sha256(payload).digest())
-    if isinstance(manifest, PolicyManifest):
-        catalog = db.execute(text(f"SELECT {CATALOG}")).scalar_one()
-        if not policy_available(manifest, catalog):
-            return cast(
-                UUID | None,
-                db.execute(
-                    text("SELECT atlas.rule_register(:session,NULL)"), {"session": session_digest}
-                ).scalar_one(),
-            )
+def submit(db: Connection, session_digest: bytes, payload: bytes | None) -> UUID | None:
     return cast(
         UUID | None,
         db.execute(
@@ -80,13 +64,47 @@ def register(
     )
 
 
+def register_policy(db: Connection, session_digest: bytes, manifest: PolicyManifest) -> UUID | None:
+    payload = canonical(manifest)
+    # Re-validate the serialized form, including mutable collections in otherwise frozen models.
+    verified(payload, sha256(payload).digest())
+    catalog = db.execute(text(f"SELECT {CATALOG}")).scalar_one()
+    return submit(db, session_digest, payload if policy_available(manifest, catalog) else None)
+
+
+def register_rule(
+    db: Connection,
+    session_digest: bytes,
+    code: str,
+    version: str,
+    catalog: Catalog = PACKAGED,
+) -> UUID | None:
+    """Register a packaged version as draft; the manifest is computed, never supplied."""
+    try:
+        entry = catalog.entry(code, version)
+        policy_code, policy_version = entry.metadata["POLICY"]
+        policy_digest = db.execute(
+            text("""
+                SELECT manifest_sha256 FROM atlas.evidence_policy_versions
+                WHERE code=:code AND version=:version
+            """),
+            {"code": policy_code, "version": policy_version},
+        ).scalar_one_or_none()
+        if policy_digest is None:
+            raise CatalogError("Policy not registered")
+        payload: bytes | None = canonical(catalog.manifest(entry, policy_digest.hex()))
+    except (CatalogError, OSError, SyntaxError, ValueError):
+        payload = None  # still audited as a denied registration
+    return submit(db, session_digest, payload)
+
+
 def change(
     db: Connection,
     session_digest: bytes,
     version_id: UUID,
     action: Change,
     expected_digest: bytes,
-    artifacts: Mapping[str, bytes],
+    catalog: Catalog = PACKAGED,
 ) -> bool:
     accepted_digest: bytes | None = expected_digest
     if action != "retire":
@@ -108,7 +126,7 @@ def change(
             available = (
                 policy_available(manifest, row.catalog)
                 if isinstance(manifest, PolicyManifest)
-                else logic_available(manifest, artifacts)
+                else catalog.matches(manifest)
             )
             if not available:
                 raise ValueError("Dependencies not available")
@@ -128,7 +146,11 @@ def change(
 
 
 def select(
-    db: Connection, code: str, as_of: date, evaluated_at: datetime, artifacts: Mapping[str, bytes]
+    db: Connection,
+    code: str,
+    as_of: date,
+    evaluated_at: datetime,
+    catalog: Catalog = PACKAGED,
 ) -> Selection:
     validate_cutoff(as_of, evaluated_at)
     row = db.execute(
@@ -160,7 +182,7 @@ def select(
             and row.policy_state == "active"
             and row.policy_applies
             and policy_available(policy, row.catalog)
-            and logic_available(rule, artifacts)
+            and catalog.matches(rule)
         ):
             return Selection("selected", row.generation, row.id, rule, policy)
     except ValueError:

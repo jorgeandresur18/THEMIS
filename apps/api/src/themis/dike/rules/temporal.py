@@ -58,9 +58,14 @@ def revision_origin(current: Origin, previous: Origin, transcription: bool) -> O
             if current.emission_act == previous.emission_act
             else current.issued_on
         )
+    # B-06: citing the same observation act keeps that act's date; a new act brings its own.
     observed = None
-    if current.observation_act is not None and current.observation_act != previous.observation_act:
-        observed = current.observed_on
+    if current.observation_act is not None:
+        observed = (
+            previous.observed_on
+            if current.observation_act == previous.observation_act
+            else current.observed_on
+        )
     return Origin(observed, issued, current.observation_act, current.emission_act)
 
 

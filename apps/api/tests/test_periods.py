@@ -52,7 +52,7 @@ def test_social_security_periods(
                     assert item["declared_origin"] == "SYN-SELF-REPORT"
 
                 for invalid in (
-                    {"start_date": "2024-04-02"},
+                    {"start_date": "2023-12-31"},
                     {"verification_level": "official"},
                     {"start_date": "2024-10-01", "end_date": "2024-01-01"},
                     {"accredited_absence": True},
@@ -168,3 +168,28 @@ def test_social_security_periods(
                 for table in TABLES:
                     db.execute(text(f"ALTER TABLE atlas.{table} NO FORCE ROW LEVEL SECURITY"))
                     db.execute(text(f"ALTER TABLE atlas.{table} DISABLE ROW LEVEL SECURITY"))
+
+
+def test_common_daily_domain(owner: Engine, client: TestClient) -> None:
+    """A-03: inclusive civil days in one synthetic domain shared with evidence."""
+    worker(owner, client, 985)
+    case = create_case(client)
+    path = f"/v1/cases/{case}/work-periods"
+    listing = client.get(path).json()
+    assert (listing["date_min"], listing["date_max"]) == ("2024-01-01", "2025-12-31")
+    assert "dates" not in listing
+    for start, end in (("2025-01-01", "2025-03-31"), ("2025-04-01", "2025-06-30")):
+        response = client.post(
+            path, json={"start_date": start, "end_date": end}, headers=csrf(client)
+        )
+        assert response.status_code == 201, response.text
+    items = client.get(path).json()["items"]
+    # Consecutive, non-overlapping periods: the first ends the day before the second starts.
+    assert [(i["start_date"], i["end_date"]) for i in items] == [
+        ("2025-01-01", "2025-03-31"),
+        ("2025-04-01", "2025-06-30"),
+    ]
+    for invalid in ("2026-01-01", "2023-12-31", "2025-1-5", "2025-02-30", "2025-01-01T00:00"):
+        response = client.post(path, json={"start_date": invalid}, headers=csrf(client))
+        assert response.status_code == 422, invalid
+    assert client.post(path, json={"start_date": None}, headers=csrf(client)).status_code == 201

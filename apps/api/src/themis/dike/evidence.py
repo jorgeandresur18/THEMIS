@@ -4,7 +4,7 @@ from dataclasses import asdict
 from datetime import datetime
 from json import dumps
 from typing import Literal, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import Engine, text
 
@@ -15,8 +15,14 @@ Execution = Literal["applied", "already_applied", "denied"]
 
 
 def declare(
-    engine: Engine, store: Store, worker: UUID, case: UUID, declaration: dict[str, object]
+    engine: Engine,
+    store: Store,
+    worker: UUID,
+    case: UUID,
+    declaration: dict[str, object],
+    request_id: UUID | None = None,
 ) -> bool:
+    """Record a worker declaration; the audit row carries the caller's request ID."""
     with store.lock(exclusive=False):
         journal = store.read()
         if journal.phase != "open":
@@ -28,10 +34,15 @@ def declare(
             return bool(
                 db.execute(
                     text("""
-                        SELECT atlas.evidence_declare(:case, CAST(:item AS jsonb),
+                        SELECT atlas.evidence_declare(:case, CAST(:item AS jsonb), :request,
                             :identity, :epoch, :sequence, :digest)
                     """),
-                    {"case": case, "item": dumps(declaration), **asdict(exact(journal))},
+                    {
+                        "case": case,
+                        "item": dumps(declaration),
+                        "request": request_id or uuid4(),
+                        **asdict(exact(journal)),
+                    },
                 ).scalar_one()
             )
 

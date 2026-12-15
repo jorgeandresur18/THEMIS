@@ -47,7 +47,8 @@ export default async function CaseDetail({ params }: { params: Promise<{ id: str
         <CaseForm key={record.updated_at} current={record} companies={directory} csrfCookie={csrfCookie} />
         {work && affiliation
           ? <SocialSecurity caseId={record.id} csrfCookie={csrfCookie} work={work.items}
-            affiliation={affiliation.items} dates={work.dates ?? []} />
+            affiliation={affiliation.items} dateMin={work.date_min ?? "2024-01-01"}
+            dateMax={work.date_max ?? "2025-12-31"} />
           : <section><h2>Seguridad social</h2><p role="alert">No se pudieron cargar los períodos.</p></section>}
         {obligations?.options && payments
           ? <FinancePanel caseId={record.id} csrfCookie={csrfCookie} obligations={obligations.items}
