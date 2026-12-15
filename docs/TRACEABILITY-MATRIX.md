@@ -117,4 +117,36 @@ Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito ac
 - **DIK-01:** RF-01, y alcance de identidad/auditoría de RF-13 y RNF-01–03: `apps/api/tests/test_identity.py`, `test_route_matrix.py`, `scripts/test-dike.ps1` y `scripts/check-identity-http.py`. Los controles de propiedad de expedientes, RLS, retención y restauración requieren sus módulos y pruebas posteriores.
 - RF obligatorios (M) de 0.1: **18 de 18** con componente, prueba y PA (RF-01…14, 17, 23, 24, 28).
 - RNF: **15 de 15** con prueba o verificación documental.
-- DIKE verifica RF-12/RNF-14 con copias sintéticas en 0.1; Puerta B exige además el ensayo operativo RNF-09 y RLS RNF-13. RB-05 y RB-12 se verifican también mediante revisión documental. Criterios de remediación por hallazgo en [ATHENA-REVIEW-RESOLUTION.md](ATHENA-REVIEW-RESOLUTION.md).
+- DIKE verifica RF-12/RNF-14 con copias sintéticas en 0.1; Puerta B exige además el ensayo operativo RNF-09 y RLS RNF-13.
+
+## 6. Trazabilidad candidata v0.8 (NO VIGENTE)
+
+Requisitos de la [ERS v0.8 candidata](THEMIS-ERS-v0.8-CANDIDATE.md), pendientes del [acta](ATHENA-ERS-v0.8-APPROVAL.md). Los ítems de backlog son **propuestos** ([planificación v0.8](ATHENA-v0.8-PLANNING.md)); no hay componentes, pruebas ni resultados. Las secciones 1 a 5 siguen basadas en v0.7.
+
+| Req. | Horizonte | Componente propuesto | PA | Backlog propuesto |
+|---|---|---|---|---|
+| RF-29, RF-30 | R0 | Instrumentos y diccionario | PA-16 | MNE-06, MNE-07, HER-06 |
+| RF-31 | R0 | Consentimiento separado | PA-17 | MNE-07 |
+| RF-32 | Prototipo R0 · canal R1 | Formulario propio | PA-24; CP-05, CP-17 | HER-06, MNE-14 |
+| RF-33, RF-34 | R0 | HERMES, importación de investigación | PA-18 | HER-05 |
+| RF-35 | R0 | Almacenamiento separado | PA-19 | HER-04 |
+| RF-36 | Sintético R0 · real R1 | Retiro | PA-22 | MNE-11 |
+| RF-37, RF-41 | R0 | Análisis, preregistro y manifiesto | PA-21 | MNE-05, MNE-09 |
+| RF-38 | R0 | Agregación con supresión | PA-20 | MNE-09 |
+| RF-39 | R0 experimental | APOLLO investigación | PA-25 (tras APO-07 y APO-08) | APO-08 |
+| RF-40 | R0, publicación OBS | Indicadores candidatos | PA-26 | MNE-15 |
+| RF-42 | R0 | Generador de respuestas sintéticas | PA-16 | MNE-08 |
+| RNF-16, RNF-17 | R0 | Diccionario y evaluación de reidentificación | PA-20, PA-23 | MNE-06, MNE-10 |
+| RNF-18 | Antes de R1 | Aislamiento del corpus | PA-19 | HER-04 |
+| RNF-19, RNF-23 | Antes de R1 | Conservación e incidentes | CP-08 | MNE-12 |
+| RNF-20 | R0 | Reproducibilidad del análisis | PA-21 | MNE-09 |
+| RNF-21 | Antes de R1 | Accesibilidad del instrumento | CP-15 | MNE-07, HER-06 |
+| RNF-22 | R0 | Sin rastreadores | PA-19, PA-24 | HER-06 |
+| RB-16 a RB-21 | Transversal | Dominio B | PA-16, PA-19 a PA-22 | MNE-05 a MNE-11 |
+| RF-43 **[024-A.5]** | Sintético R0 · R1 | Selector de organización | PA-27; CP-19 | MNE-07, HER-10 |
+| RF-44, RNF-25 **[024-A.5]** | Sintético R0 · fuentes reales tras D-40 | HERMES, directorio unificado | PA-28; CP-20 | HER-07 a HER-09 |
+| RF-45 **[024-A.5]** | R0 | Coincidencias | PA-29 | HER-09, HER-10 |
+| RF-46, RNF-24 **[024-A.5]** | Sintético R0 · R1 | Derivación en el dispositivo y búsqueda sujeta a RNF-24 (inactivos hasta sus decisiones) | PA-30; CP-21 | HER-10 |
+| RB-22, RB-23 **[024-A.5]** | Transversal | Modalidades; organización frente a establecimiento | PA-27 a PA-30; CP-22 | HER-07, MNE-06 |
+
+Cobertura candidata: los 18 RF nuevos (RF-29 a RF-46) tienen PA o criterio de la Puerta B-R. PA-25 no aplica hasta APO-07 y APO-08. RB-05 y RB-12 se verifican también mediante revisión documental. Criterios de remediación por hallazgo en [ATHENA-REVIEW-RESOLUTION.md](ATHENA-REVIEW-RESOLUTION.md).

@@ -62,6 +62,20 @@ Remoto, CI alojada y ganchos no forman parte de la salida local. `prob_sum` se a
 | 0.5 Observatory | RF-21 | Control de sesgo y suficiencia de datos |
 | 1.0 Pilot | RF-22 | **Puerta C:** autorización institucional formal |
 
+### 3.1 Líneas de investigación propuestas en v0.8 (CANDIDATAS, no aprobadas)
+
+Propuestas por la [ERS v0.8 candidata](THEMIS-ERS-v0.8-CANDIDATE.md) §1.2 y la [planificación v0.8](ATHENA-v0.8-PLANNING.md). **No forman parte de la hoja de ruta vigente** hasta que el responsable autorice el [acta](ATHENA-ERS-v0.8-APPROVAL.md) (D-14, D-16). Ninguna está implementada.
+
+| Línea | Contenido propuesto | Condición propuesta | Estado |
+|---|---|---|---|
+| R0 | Protocolo, diccionario, instrumento y validación con respuestas sintéticas | Aprobación de v0.8 y autorización de cada ítem; MNE-05 a MNE-07 son documentales | No iniciada |
+| R1 | Piloto real acotado (fase cognitiva y recopilación) | Puerta B-R completa (CP-01 a CP-18) y autorización expresa | Bloqueada |
+| OBS | Indicadores publicables (antes llamada «R2») | Condiciones de 0.5 Observatory | No se adelanta |
+
+La Línea A propuesta (incremento correctivo D-30, DIK-09, OBS-02, APOLLO) conserva la ruta crítica D2 de §2.
+
+**[024-A.5, candidato]** El [directorio unificado de organizaciones empleadoras](THEMIS-UNIFIED-EMPLOYER-DIRECTORY-CANDIDATE.md) y el selector del instrumento se añaden a la línea R0 como diseño y validación sintética (HER-07 a HER-10). Las fuentes reales dependen de D-40 y el uso en R1 de la Puerta B-R (CP-19 a CP-22). No implementado.
+
 ## 4. Lista de comprobación para cerrar ATHENA
 
 - [x] Huellas originales v0.4 y v0.5 verificadas en la consolidación.

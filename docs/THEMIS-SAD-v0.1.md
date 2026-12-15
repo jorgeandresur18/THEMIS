@@ -248,4 +248,12 @@ Versiones de entorno: se fijan en ATLAS tras verificar las ramas estables vigent
 | Q-03 | Algoritmo oficial del dígito verificador del RUC | Responsable (fuente oficial) | Fuentes reales (no bloquea 0.1) |
 | Q-04 | Remoto privado y CI alojada con autorización independiente | Responsable | Solo adopción remota |
 | Q-05 | Versiones estables a fijar | ATLAS | ATLAS |
-| Q-06 | Aprobación de ERS v0.6, paquete corregido y ADR-0005/0006 | Resuelta en PROMPT 005 | — |
+| Q-06 | Aprobación de ERS v0.6, paquete corregido y ADR-0005/0006 | Resuelta en PROMPT 005 | - |
+| Q-08 | **Candidata 024-A.5:** directorio unificado de organizaciones (modelo, tipos de contribuyente no naturales sin modificar ADR-0010, precedencia por atributo, instantánea para el dominio B) | Responsable (ADR HER-07, D-32, D-37) | Implementación del UED y del selector |
+| Q-07 | **Candidata v0.8:** ubicación física (base o esquema separados), roles, respaldos y paquete de código del dominio B de investigación | Responsable (ADR HER-04, D-18) | Implementación de la línea R0 (HER-04 a HER-06); no bloquea MNE-05 a MNE-07 |
+
+## 11. Ampliación candidata v0.8 (no vigente)
+
+**PROPUESTA**, pendiente del [acta](ATHENA-ERS-v0.8-APPROVAL.md). La [ERS v0.8 candidata](THEMIS-ERS-v0.8-CANDIDATE.md) añade un **dominio B de investigación** independiente del dominio A de expedientes: sin tablas, roles ni respaldos compartidos y sin enlaces por identificador (RF-35, RNF-18). Es compatible con el monolito modular (ADR-0001) si el corpus reside en un almacenamiento separado del mismo servicio PostgreSQL, decisión que corresponde a un ADR nuevo. El formulario propio para participantes reales exigiría infraestructura expuesta (D-29), en tensión con RNF-12 (CF-03). Nada de esta sección está implementado ni modifica las vistas aprobadas de este documento.
+
+**[024-A.5, PROPUESTA]** El [directorio unificado de organizaciones empleadoras](THEMIS-UNIFIED-EMPLOYER-DIRECTORY-CANDIDATE.md) es una evolución del directorio de HERMES y de la consulta de DIK-03 (§5.4), no un módulo nuevo. Importa solo archivos oficiales autorizados (sin dependencias externas en ejecución), usa búsqueda literal normalizada (ADR-0011) y publica para el dominio B una instantánea mínima y versionada, consultada sin acceso a tablas del dominio A. El selector del instrumento deriva categorías en el dispositivo del participante. Requiere el ADR HER-07.

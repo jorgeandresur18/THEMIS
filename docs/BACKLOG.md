@@ -147,6 +147,8 @@ Se verificaron **33 pruebas con PostgreSQL** y reversión de Alembic a `0001_atl
 | MNE-03 | Localización y verificación de la bibliografía (RESEARCH-METHODOLOGY §9) | P2 |
 | MNE-04 | Elicitación de tablas de calidad con especialistas | P3 |
 
+**Propuestos en v0.8 (CANDIDATOS, no incorporados):** MNE-05 a MNE-15, HER-04 a HER-06, HER-07 a HER-10 (directorio unificado de organizaciones y selector, PROMPT 024-A.5), HEP-05, DIK-09a/b, ATL-15 y DOC-01 figuran en la [planificación v0.8](ATHENA-v0.8-PLANNING.md#1-backlog-propuesto). No se incorporan a este backlog ni quedan autorizados hasta que el responsable apruebe el [acta](ATHENA-ERS-v0.8-APPROVAL.md) y autorice cada ítem. Las condiciones de cierre de MNE-05 a MNE-07 están en el [registro de observaciones vinculantes](MNEMOSYNE-R0-BINDING-OBSERVATIONS.md). Ningún ítem de investigación está implementado.
+
 ## Fase 09: ZEUS
 
 | ID | Ítem | Prior. |

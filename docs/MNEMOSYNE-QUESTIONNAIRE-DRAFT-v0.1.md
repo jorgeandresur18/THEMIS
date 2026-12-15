@@ -1,16 +1,16 @@
 # THEMIS — Propuesta preliminar del cuestionario laboral (borrador 0.1)
 
-**Estado: BORRADOR PARA REVISIÓN.** Derivado de la [propuesta MNEMOSYNE v0.8](MNEMOSYNE-RESEARCH-PROPOSAL-v0.8.md) y de la [ERS v0.8 candidata](THEMIS-ERS-v0.8-CANDIDATE.md), ambas pendientes de aprobación. No es un formulario: **no se publica, no se aplica a personas y no recopila datos**. La redacción definitiva requiere revisión experta laboral y jurídica; la terminología jurídica y el catálogo territorial están pendientes de verificación. **Revisión 024-A.2:** bloque geográfico con provincia y cantón dependientes y región derivada.
+**Estado: BORRADOR PARA REVISIÓN.** Derivado de la [propuesta MNEMOSYNE v0.8](MNEMOSYNE-RESEARCH-PROPOSAL-v0.8.md) y de la [ERS v0.8 candidata](THEMIS-ERS-v0.8-CANDIDATE.md), ambas pendientes de aprobación. No es un formulario: **no se publica, no se aplica a personas y no recopila datos**. La redacción definitiva requiere revisión experta laboral y jurídica; la terminología jurídica y el catálogo territorial están pendientes de verificación. **Revisión 024-A.2:** bloque geográfico con provincia y cantón dependientes y región derivada. **Revisión 024-A.4:** solo se sustituye la promesa de anonimato (IR-A2). Las demás observaciones de HEPHAESTUS sobre este borrador (empleo de referencia, pluriempleo, reglas de salto, opciones excluyentes, NS faltantes, consentimiento mínimo y otras) **no están corregidas aquí**: son condiciones vinculantes de MNE-07 en el [registro de observaciones](MNEMOSYNE-R0-BINDING-OBSERVATIONS.md), que prevalece sobre este borrador. **Revisión 024-A.5 (candidata):** se añade el ítem opcional del selector de organizaciones (Q4a), condicionado a D-35, D-38 y D-41; su ubicación definitiva y su redacción se decidirán en MNE-07.
 
 ## 1. Alcance mínimo
 
-**Objetivo general.** Describir, dentro de una muestra voluntaria y anónima, las condiciones de afiliación a la seguridad social, contratación, jornada y pago que declaran personas que trabajan o trabajaron en Ecuador en los últimos 12 meses, con su incertidumbre explícita y su distribución territorial agregada.
+**Objetivo general.** Describir, dentro de una muestra voluntaria y sin identificación directa, las condiciones de afiliación a la seguridad social, contratación, jornada y pago que declaran personas que trabajan o trabajaron en Ecuador en los últimos 12 meses, con su incertidumbre explícita y su distribución territorial agregada.
 
 **Preguntas de investigación.** PI-1 a PI-5 de la propuesta MNEMOSYNE §3: prevalencia declarada de no afiliación, inicio posterior e interrupciones; distribución según modalidad, sector, jornada y remuneración; coexistencia de indicios de dependencia con facturación; peso de NS/PNR; distribución territorial descriptiva.
 
 **Población objetivo.** Personas mayores de edad que trabajaron en Ecuador en los últimos 12 meses mediante relación laboral o prestación de servicios. Se describe la población alcanzada, no la objetivo (RB-17).
 
-**Variables mínimas.** V17, V02, V16 (geográficas, opcionales), V01 (derivada), V03 a V14 y M01–M02. V15 (tamaño), edad y género quedan fuera hasta que se resuelvan D-21 y D-22.
+**Variables mínimas.** V17, V02, V16 (geográficas, opcionales), V01 (derivada), V03 a V14 y M01–M02. V15 (tamaño), edad y género quedan fuera hasta que se resuelvan D-21 y D-22. **[024-A.5]** V18 y V19 (organización empleadora) son candidatas y opcionales; suman un ítem al tiempo estimado de §2, que debe recalcularse en MNE-07.
 
 **Dimensiones.** Territorio (V17, V02, V16, V01) · Afiliación (V05, V06, V13) · Contratación (V04, V10, V11) · Jornada y antigüedad (V07, V08) · Remuneración y pagos (V09, V12, V13) · Beneficios (V14) · Contexto sectorial (V03).
 
@@ -20,7 +20,7 @@ Cada pregunta es cerrada; NS = «No sé», NA = «No aplica», PNR = «Prefiero 
 
 | Bloque | Ítem | Variable | Pregunta (borrador) | Opciones |
 |---|---|---|---|---|
-| 0. Información y consentimiento | C1 | — | Hoja de información (finalidad, responsable, anonimato, conservación, retiro, voluntariedad) y «Acepto participar» | Acepto / No acepto (termina) |
+| 0. Información y consentimiento | C1 | — | Hoja de información (finalidad, responsable, ausencia de identificación directa y riesgo residual de reidentificación, sin prometer anonimato; conservación, retiro, voluntariedad) y «Acepto participar» | Acepto / No acepto (termina) |
 | 1. Filtro | F1 | — | ¿Tiene 18 años o más? | Sí / No (termina) |
 | | F2 | — | En los últimos 12 meses, ¿trabajó en Ecuador para alguien o prestó servicios? | Sí / No (termina) |
 | 2. Lugar de trabajo | Q1 | V17 | ¿Dónde realiza principalmente su trabajo? | En un lugar fijo, De forma remota o teletrabajo, En varios lugares o de forma itinerante, Sin un lugar fijo, PNR |
@@ -28,6 +28,7 @@ Cada pregunta es cerrada; NS = «No sé», NA = «No aplica», PNR = «Prefiero 
 | | Q3 | V16 | Solo si Q1 = lugar fijo y Q2 es una provincia: ¿En qué cantón está su lugar de trabajo? (la ciudad pertenece a un cantón; puede buscarla por nombre) | Cantones de esa provincia, NS, PNR |
 | | — | V01 | Región: derivada de Q2, no se pregunta | — |
 | 3. Contexto | Q4 | V03 | ¿A qué actividad se dedica principalmente el lugar donde trabaja? | 8–10 grupos amplios, NS, PNR |
+| | Q4a **[024-A.5; borrador pendiente de validación, 024-A.7]** | V18, actividad registrada derivada y procedencia de cada una | Opcional: ¿En qué empresa, institución u organización trabaja o trabajó? (selector; la respuesta solo lleva el tipo de organización y la actividad registrada derivados; el nombre no se envía con la respuesta ni se guarda, aunque la búsqueda puede revelar información parcial, RNF-24). **Redacción no definitiva:** debe distinguir empleador, entidad contratante y lugar efectivo de trabajo (OV-07-16) | Buscar (nombre, razón social, nombre comercial o RUC institucional) · Una persona particular · No sé quién es mi empleador · Prefiero no identificar a mi empleador · PNR. Si no se encuentra: tipo de organización y actividad en categorías cerradas |
 | 4. Contratación | Q5 | V04 | ¿Cómo describiría su forma de contratación? | Contrato con relación de dependencia, Servicios con factura, Acuerdo verbal, Otra, NS, PNR |
 | | Q6 | V10 | ¿Emite facturas por su trabajo a quien le contrata? | Sí, No, NS, PNR |
 | | Q7 | V11 | ¿Quien le contrata le fija un horario? | Sí, En parte, No, NS, PNR |
@@ -51,6 +52,7 @@ Cada pregunta es cerrada; NS = «No sé», NA = «No aplica», PNR = «Prefiero 
 - Filtro y consentimiento sin almacenamiento como variables; sin consentimiento no se guarda nada (RF-31).
 - Ubicación del lugar de trabajo y nunca del domicilio; sin cantón para trabajo remoto, itinerante o sin lugar fijo; provincia y cantón opcionales.
 - Rangos en lugar de importes; semana ISO en lugar de fecha y hora.
+- **[024-A.5; precisado en 024-A.7]** Selector de organización solo en Modalidad 1 o 3: la identidad se resuelve en el dispositivo y no se envía con la respuesta; la búsqueda puede revelar información parcial y se rige por RNF-24 (búsqueda directa en el servidor excluida); sin nombre ni RUC manual en R1 sin autorización específica. No se afirma privacidad demostrada.
 - Sin rastreadores ni recursos de terceros; sin IP ni huella de dispositivo en el corpus (RNF-22).
 - Publicación territorial según la propuesta MNEMOSYNE §2.2: región o provincia por defecto; cantón solo en tablas de una dimensión, sobre el umbral y sin reconstrucción por diferencia (RNF-17, PA-20).
 - Evaluación de combinaciones territoriales antes del piloto; si el cantón resulta excesivo, se reduce a provincia en una versión nueva (PA-23).
@@ -66,7 +68,9 @@ Generador `SYN` (RF-42, MNE-08) con lotes que cubran:
 - Retiro antes y después del congelamiento.
 - **Territorio:** cantón que no pertenece a la provincia (rechazo); cantón sin provincia (rechazo); cantón informado para trabajo remoto o itinerante (rechazo); «Varias provincias» con cantón (rechazo); provincia PNR (región desconocida); cantones sintéticos con 1 a 9 respuestas (supresión primaria y complementaria); provincia con un único cantón publicable y el resto suprimido (debe impedir la reconstrucción por diferencia); dos publicaciones sucesivas de la misma tabla con pocas respuestas nuevas (no deben revelar valores por diferencia); cambio de versión del catálogo con un cantón creado o fusionado (correspondencia sin reescribir respuestas).
 
-Criterios: PA-16 a PA-23.
+- **Organización [024-A.5]:** los 17 casos sintéticos de la [especificación del UED](THEMIS-UNIFIED-EMPLOYER-DIRECTORY-CANDIDATE.md#15-casos-de-aceptación-sintéticos).
+
+Criterios: PA-16 a PA-24 y PA-27 a PA-30 (PA-25 y PA-26 corresponden a RF-39 y RF-40, fuera del instrumento).
 
 ## 5. Criterios para detectar preguntas ambiguas
 
