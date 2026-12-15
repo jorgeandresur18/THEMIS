@@ -24,14 +24,14 @@
 | ID propuesto | Actividad | Requisitos | Línea | Condición de inicio |
 |---|---|---|---|---|
 | MNE-05 | Protocolo científico y preregistro borrador | RF-41, RB-17 | R0 | ERS v0.8 aprobada |
-| MNE-06 | Diccionario de variables v1 con justificación y riesgo | RF-30, RNF-16 | R0 | MNE-05 |
+| MNE-06 | Diccionario de variables v1 con justificación y riesgo, incluido el catálogo territorial oficial versionado (provincias, cantones, región derivada y correspondencias) | RF-30, RNF-16 | R0 | MNE-05; verificación del catálogo |
 | MNE-07 | Diseño del instrumento, hoja de información y consentimiento | RF-29, RF-31 | R0 | MNE-06 |
 | MNE-08 | Generador de respuestas sintéticas `SYN` con casos límite | RF-42 | R0 | MNE-06 |
 | HER-04 | ADR del almacenamiento separado del corpus (base o esquema, roles, respaldos) | RF-35, RNF-18 | R0 | D-18 |
 | HER-05 | Importación de archivo estructurado y CSV con manifiesto y rechazo de columnas identificativas | RF-33, RF-34 | R0 | HER-04, MNE-06 |
 | HER-06 | Modelo de instrumento y prototipo de formulario propio, solo local y sintético | RF-29, RF-32, RNF-21/22 | R0 | MNE-07 |
 | MNE-09 | Análisis descriptivo y agregación con supresión, reproducibles | RF-37, RF-38, RNF-17/20 | R0 | HER-05, MNE-08 |
-| MNE-10 | Evaluación de reidentificación | PA-23 | R0 | MNE-06, MNE-09 |
+| MNE-10 | Evaluación de reidentificación, incluidas combinaciones territoriales, cantones pequeños, reconstrucción por diferencia y decisión de mantener o reducir el cantón | PA-20, PA-23 | R0 | MNE-06, MNE-09 |
 | MNE-11 | Retiro con código y congelamiento | RF-36, RB-21 | R0 | HER-04 |
 | MNE-12 | Paquete de privacidad: conservación, incidentes, separación de identidades (B-07) | RNF-19, RNF-23 | R0 | Revisión jurídica |
 | MNE-13 | Autorización formal del piloto (Puerta B-R) | CP-01…CP-09 | R1 | Todo lo anterior |
@@ -92,7 +92,7 @@ La matriz completa (alternativas, justificación, riesgos, dependencias, consecu
 | D-17 | Canal de recopilación para R1 | A propio / B Google Forms / ambos | A principal (prototipo R0, R1 según D-29); B y C como importación autorizada |
 | D-18 | Separación física del corpus | Base de datos separada / esquema separado | Base separada con roles propios para R1 |
 | D-19 | Retiro de participación | Código de retiro / sin retiro tras envío anónimo | Código aleatorio hasta congelamiento |
-| D-20 | Provincia | Excluir / incluir con supresión | Excluir en R1; región por defecto |
+| D-20 | Resolución geográfica | Solo región / provincia / provincia y cantón | Provincia y cantón opcionales del lugar de trabajo, región derivada del catálogo oficial; publicación según MNEMOSYNE §2.2 (revisado en 024-A.2) |
 | D-21 | Tamaño del lugar de trabajo | Incluir / excluir | Excluir de la primera versión (revisado en 024-A.1) |
 | D-22 | Edad y género | Excluir / rangos amplios | Excluir en la primera versión |
 | D-23 | Umbral de celda y supresión | n<10 / otro | n<10 inicial con supresión complementaria |

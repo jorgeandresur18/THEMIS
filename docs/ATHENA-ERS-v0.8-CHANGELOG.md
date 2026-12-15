@@ -53,6 +53,11 @@ Sin cambios de texto: **RF-01 a RF-28** (18 obligatorios con sus prioridades), *
 | CF-06 | RB-12 prohíbe usar expedientes en investigación | Se refuerza con RF-35/RB-16; la separación es bidireccional |
 | CF-07 | Puerta B es genérica para personas | Puerta B-R añade criterios del dominio B sin sustituir la Puerta B |
 | CF-08 | ERS v0.5–v0.7 y SAD mencionan repositorio privado | v0.8 lo sustituye (B-03); SAD ya remite a la decisión |
+| CF-10 | Mayor resolución geográfica (cantón) frente a minimización (RNF-16) y control de divulgación (RNF-17) | Recopilación opcional del lugar de trabajo separada de la publicación; criterios territoriales y reducción antes del piloto si PA-23 lo exige (D-20) |
+
+## 4.1 Revisión 024-A.2: ámbito geográfico
+
+Sin identificadores nuevos de requisitos. Se amplían RF-30 (catálogo territorial oficial versionado, cantón dependiente de provincia, región derivada), RB-19 (sin establecimientos; comparaciones territoriales no poblacionales, sin rankings), RNF-16 (lugar de trabajo, no domicilio; sin parroquia, dirección ni coordenadas), RNF-17 (granularidad de publicación separada, tablas preregistradas, control de reconstrucción, acceso restringido), PA-20 (reconstrucción entre geografías y publicaciones) y PA-23 (combinaciones territoriales y remotos), además de §1.2, §5, §6 y el anexo D. En la propuesta MNEMOSYNE: variables V17 y V16 nuevas, V02 redefinida, V01 derivada, PI-5, §2.1 y §2.2, riesgos R-I13 a R-I15. La adenda temporal R2 no cambia.
 
 ## 5. Lo que no cambia
 

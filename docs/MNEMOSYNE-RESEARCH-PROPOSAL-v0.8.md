@@ -29,8 +29,10 @@ Todas las variables son **categóricas y cerradas**, con opciones codificadas **
 
 | ID | Variable | Categorías propuestas | Justificación de necesidad | RR | Tratamiento |
 |---|---|---|---|---|---|
-| V01 | Región | Costa, Sierra, Amazonía, Insular + PNR | Contraste territorial mínimo de THM-R06 sin ubicar personas | M | Insular se fusiona o suprime en salidas por tamaño |
-| V02 | Provincia | 24 provincias + PNR | Solo si una pregunta preregistrada lo exige | A | **Opcional (D-20).** Por defecto excluida en R1 |
+| V17 | Tipo de lugar de trabajo | Lugar fijo, remoto o teletrabajo, itinerante o varios lugares, sin lugar fijo + PNR | Define a qué se refiere la ubicación y evita registrar domicilios | B | Determina si se preguntan V02 y V16 (ver §2.1) |
+| V02 | Provincia del lugar de trabajo | Provincias del catálogo territorial oficial vigente + «Varias provincias», NS, PNR | Distribución territorial de afiliación, modalidad y condiciones (PI-5) | M | **Opcional (D-20).** Publicación según §2.2 |
+| V16 | Cantón del lugar de trabajo | Cantones de la provincia elegida (selección dependiente del catálogo) + NS, PNR | Comparaciones cantonales cuando la muestra lo permita (PI-5) | **A** | **Opcional (D-20)**, solo con lugar fijo. Se recopila; se publica únicamente si cumple §2.2; se reduce antes del piloto si PA-23 lo exige |
+| V01 | Región | Costa, Sierra, Amazonía, Insular | Nivel de publicación por defecto | B | **Derivada** de V02 mediante el catálogo; no se pregunta. Sin provincia, región desconocida |
 | V03 | Sector económico | 8–10 grupos amplios derivados de una clasificación oficial de actividades (codificación pendiente de verificación) + NS | Las condiciones de afiliación varían por actividad | M | Grupos amplios; nunca actividad detallada |
 | V04 | Modalidad contractual declarada | Contrato con relación de dependencia, servicios con factura, acuerdo verbal, otra + NS/PNR | Núcleo de THM-R06; coincide con la modalidad de RF-05 | B | — |
 | V05 | Afiliación declarada actual | Sí, No + NS/PNR | Variable principal del estudio | B | Declaración, nunca verificación (RB-16) |
@@ -47,9 +49,43 @@ Todas las variables son **categóricas y cerradas**, con opciones codificadas **
 | M01 | Versión de instrumento y consentimiento | Códigos internos | Reproducibilidad (RF-41) | B | Metadato |
 | M02 | Semana de respuesta | Año y semana ISO | Detectar cambios del instrumento y campañas | M | Nunca fecha y hora exactas |
 
-**Excluidas en la fase inicial:** nombres, cédulas, empleadores, RUC, direcciones, correos, teléfonos, ubicaciones precisas, documentos, IP o datos del dispositivo, texto libre, origen étnico, religión, salud, discapacidad, afiliación sindical, situación migratoria. **Edad y género** quedan excluidos salvo decisión expresa (D-22): son analíticamente útiles, pero elevan el riesgo combinado; si se aprueban, solo en rangos amplios y con mayoría de edad declarada.
+**Excluidas en la fase inicial:** nombres, cédulas, empleadores, establecimientos, RUC, domicilio, parroquia, direcciones, coordenadas GPS, correos, teléfonos, ubicaciones precisas, documentos, IP o datos del dispositivo, texto libre, origen étnico, religión, salud, discapacidad, afiliación sindical, situación migratoria. **Edad y género** quedan excluidos salvo decisión expresa (D-22): son analíticamente útiles, pero elevan el riesgo combinado; si se aprueban, solo en rangos amplios y con mayoría de edad declarada.
 
-**Riesgo de reidentificación.** Combinaciones de mayor riesgo: provincia × sector × tamaño × antigüedad × remuneración, especialmente en provincias o sectores pequeños. Mitigaciones: región por defecto, categorías amplias, sin marcas temporales exactas, sin microdatos exportables, umbral de celda (RNF-17) con supresión complementaria y verificación de que cada combinación de cuasi-identificadores publicada supera el umbral (PA-23). El umbral inicial n<10 no garantiza anonimato.
+**Riesgo de reidentificación.** Combinaciones de mayor riesgo: cantón (o provincia) × sector × remuneración × antigüedad, especialmente en cantones o sectores pequeños. Mitigaciones: granularidad de publicación separada de la de recopilación (§2.2), categorías amplias, sin marcas temporales exactas, sin microdatos exportables, umbral de celda (RNF-17) con supresión complementaria y verificación de que cada combinación de cuasi-identificadores publicada supera el umbral (PA-23). El umbral inicial n<10 no garantiza anonimato.
+
+### 2.1 Diccionario geográfico (D-20, revisado en PROMPT 024-A.2)
+
+- **País:** Ecuador, implícito por el filtro de elegibilidad; no se pregunta.
+- **Lugar de referencia:** donde la persona **desempeña su actividad laboral**, no su domicilio. Para trabajo remoto el lugar de trabajo suele coincidir con el domicilio; por eso no se pregunta el cantón en ese caso.
+- **Catálogo:** clasificador territorial oficial y completo de provincias y cantones (el clasificador geográfico del INEC es el candidato; denominación, versión y número de unidades pendientes de verificación). Se guarda con fuente, versión y fecha. Las respuestas conservan la versión usada; un cambio del catálogo (creación o fusión de cantones) produce una versión nueva y una tabla de correspondencia, sin reescribir respuestas. Las unidades especiales del catálogo, como zonas no delimitadas, se tratan según la regla que se apruebe, nunca asignándolas por defecto.
+- **Códigos:** provincia y cantón con los códigos del catálogo; el cantón solo es válido si pertenece a la provincia declarada en esa versión.
+- **Ciudad frente a cantón:** se pregunta por el **cantón**, la unidad oficial que contiene la ciudad. La ayuda del formulario aclara que una ciudad corresponde al cantón que la contiene y ofrece búsqueda por nombre dentro de la provincia; no se pide la ciudad como texto.
+- **Región:** se deriva de la provincia mediante una tabla versionada del catálogo; nunca se pregunta.
+
+| V17 (tipo de lugar) | Provincia (V02) | Cantón (V16) |
+|---|---|---|
+| Lugar fijo | Se pregunta (opcional) | Se pregunta (opcional, dependiente) |
+| Remoto o teletrabajo | Se pregunta, referida a donde trabaja físicamente la mayor parte del tiempo (opcional) | **No se pregunta** (evita registrar domicilios) |
+| Itinerante o varios lugares | Provincia principal o «Varias provincias» (opcional) | No se pregunta |
+| Sin lugar fijo | Provincia principal o «Varias provincias» (opcional) | No se pregunta |
+| PNR | No se pregunta | No se pregunta |
+
+### 2.2 Privacidad geográfica y criterios de publicación territorial
+
+**Recopilación frente a publicación.** Que una variable se recopile no implica que se publique en esa granularidad. El nivel por defecto es **región**; **provincia** si cada celda publicada supera el umbral; **cantón** solo excepcionalmente.
+
+Criterios para publicar un dato territorial (todos deben cumplirse):
+
+1. La tabla está preregistrada; no hay consultas libres sobre microdatos.
+2. Cada celda alcanza el umbral aprobado (inicial n≥10, D-23), con supresión primaria y complementaria; el umbral no es por sí solo garantía de anonimato.
+3. Un cantón solo se publica en tablas de una dimensión (por ejemplo, afiliación declarada por cantón), nunca cruzado con sector, remuneración o antigüedad.
+4. Ningún valor suprimido puede reconstruirse por diferencia entre cantón, provincia, región y total, ni entre publicaciones sucesivas o actualizaciones de la misma tabla; si no puede garantizarse, se publica en el nivel superior.
+5. Las provincias o cantones que no alcanzan el umbral se agregan en «otras provincias» o «resto de la provincia», sin que la agregación permita aislarlos.
+6. Los mapas solo sombrean unidades publicables; las demás aparecen como «sin datos suficientes».
+7. Toda salida declara que describe una muestra voluntaria y que las diferencias territoriales no son diferencias poblacionales demostradas (RB-17); no hay rankings ni perfiles (RB-19).
+8. Las respuestas individuales solo las consulta el investigador designado, en el almacenamiento separado, sin exportación (RNF-17, RNF-18).
+
+**Reducción antes del piloto.** Si la evaluación PA-23 muestra que el cantón es innecesario para las preguntas preregistradas o excesivamente identificativo (por ejemplo, demasiados cantones con pocas respuestas esperadas), se sustituye por provincia o se elimina antes de R1, mediante una versión nueva del instrumento.
 
 ## 3. Plan metodológico
 
@@ -60,6 +96,7 @@ Todas las variables son **categóricas y cerradas**, con opciones codificadas **
 - PI-2: ¿Cómo se distribuye la afiliación declarada según modalidad contractual, región, sector, jornada y rango de remuneración, dentro de la muestra?
 - PI-3: ¿Con qué frecuencia coexisten declaraciones que sugieren relación de dependencia (horario, jornada) con facturación por servicios?
 - PI-4: ¿Qué proporción de respuestas contiene NS/PNR por variable, y cómo condiciona las conclusiones?
+- PI-5 **[024-A.2]**: ¿Cómo se distribuyen territorialmente, dentro de la muestra, la afiliación declarada, las modalidades contractuales y las condiciones laborales, por región, provincia y, cuando la muestra lo permita, cantón, y por sector económico? Solo descripción y visualización agregada; las diferencias entre territorios no se interpretan como poblacionales.
 
 **Hipótesis exploratorias** (preregistradas como descriptivas, no confirmatorias): HE-1, la no afiliación declarada es más frecuente entre quienes declaran facturar que entre quienes declaran contrato de dependencia; HE-2, las interrupciones de afiliación declaradas se concentran en antigüedades bajas; HE-3, los retrasos de pago declarados coexisten con mayor no afiliación declarada. Las hipótesis experimentales sobre neutrosofía se formulan aparte (RB-20).
 
@@ -118,7 +155,10 @@ Criterios necesarios antes de autorizar un piloto real (ninguno se declara cumpl
 
 | ID | Riesgo | Prob. | Impacto | Mitigación |
 |---|---|---|---|---|
-| R-I1 | Reidentificación por combinación de variables | M | A | Categorías amplias, región por defecto, umbrales, sin microdatos (RNF-16/17) |
+| R-I1 | Reidentificación por combinación de variables, en particular cantón × sector × remuneración × antigüedad | M | A | Publicación separada de recopilación, cantón sin cruces, umbrales, sin microdatos (RNF-16/17, §2.2) |
+| R-I13 | Reconstrucción de valores suprimidos por diferencia entre geografías anidadas o publicaciones sucesivas | M | A | Criterio 4 de §2.2; tablas preregistradas; PA-20 |
+| R-I14 | Registrar indirectamente el domicilio de trabajadores remotos | M | A | Sin cantón para remotos e itinerantes (§2.1) |
+| R-I15 | Catálogo territorial desactualizado o mal versionado | M | M | Catálogo oficial versionado, correspondencias, respuestas con su versión |
 | R-I2 | Presentar la muestra voluntaria como representativa | A | A | RB-17, plantillas de salida con limitaciones obligatorias |
 | R-I3 | Uso de respuestas como acusación contra empleadores | M | A | Sin empleadores en el corpus (RB-19), sin salidas por empresa |
 | R-I4 | Contaminación entre dominios A y B | B | A | RF-35, RNF-18, PA-19 |
