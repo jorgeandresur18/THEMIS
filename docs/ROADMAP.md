@@ -19,7 +19,7 @@
 | 05 | ARTEMIS | Inteligencia documental | Versión 0.2 | 0.1 cerrada + autorización | — |
 | 06 | DIONYSUS | Explicaciones y contenido | Posterior, opcional | Decisión del responsable | — |
 | 07 | HEPHAESTUS | Ingeniería y calidad | Transversal; HEP-03 acredita RNF-04 en PROMPT 009, RNF-05 pendiente | Desde ATLAS | Continua |
-| 08 | MNEMOSYNE | Investigación científica | MNE-05 cerrado documentalmente para R0/S0 en 024-B.1.5; MNE-06 cerrado documentalmente para R0/S0 en 024-B.2.6; MNE-07 no iniciado, pendiente de autorización expresa | Autorización expresa de cada incremento | Continua |
+| 08 | MNEMOSYNE | Investigación científica | MNE-05, MNE-06 y MNE-07 cerrados documentalmente para R0/S0 en 024-B.1.5, 024-B.2.6 y 024-B.4; MNE-08 no iniciado | Autorización expresa de cada incremento | Continua |
 | 09 | ZEUS | Integración y lanzamiento | No autorizada | DIKE, HERMES y APOLLO cerrados | Puerta A evaluada |
 
 ## 2. Ruta crítica D2 y secuencia histórica
@@ -68,7 +68,7 @@ La [ERS v0.8](THEMIS-ERS-v0.8.md) §1.2 y el [acta](ATHENA-ERS-v0.8-APPROVAL.md)
 
 | Línea | Contenido | Condición | Estado |
 |---|---|---|---|
-| R0 | Protocolo, diccionario e instrumento documentales, con ejemplos sintéticos | Autorización expresa de cada incremento. La implementación y la validación sintética ejecutable requieren autorización aparte. | MNE-05 cerrado documentalmente solo para S0; MNE-06 cerrado documentalmente solo para S0 (024-B.2.6); MNE-07 no iniciado |
+| R0 | Protocolo, diccionario e instrumento documentales, con ejemplos sintéticos | Autorización expresa de cada incremento. La implementación y la validación sintética ejecutable requieren autorización aparte. | MNE-05, MNE-06 y MNE-07 cerrados documentalmente solo para S0. El [acta de MNE-07](MNEMOSYNE-MNE-07-CLOSURE.md) fija la armonización previa al congelamiento; MNE-08 no iniciado. |
 | R1 | Piloto real acotado (fase cognitiva y recopilación) | Puerta B-R completa (CP-01 a CP-18) y autorización expresa | Bloqueada |
 | OBS | Indicadores publicables (antes llamada «R2») | Condiciones de 0.5 Observatory | No se adelanta |
 

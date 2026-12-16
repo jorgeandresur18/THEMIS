@@ -121,7 +121,7 @@ Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito ac
 
 ## 6. Trazabilidad del dominio B en la ERS v0.8
 
-Las secciones 1 a 5 conservan la trazabilidad heredada. Esta sección traza los requisitos añadidos a los componentes previstos, a las [PA planificadas y no ejecutadas](TEST-PLAN.md#41-aceptación-planificada-del-dominio-b) o a los [criterios CP de la Puerta B-R](MNEMOSYNE-RESEARCH-PROPOSAL-v0.8.md#7-criterios-de-aceptación-de-la-recopilación-piloto). MNE-05 y MNE-06 están cerrados documentalmente para R0/S0; MNE-07 requiere autorización individual y los demás ítems siguen propuestos. C-02 condiciona RF-43 a RF-46, RNF-24 y RNF-25, RB-22 y RB-23, PA-27 a PA-30 y las precisiones de RB-19 y PA-23 sobre el selector. Ninguna funcionalidad de investigación está implementada.
+Las secciones 1 a 5 conservan la trazabilidad heredada. Esta sección traza los requisitos añadidos a los componentes previstos, a las [PA planificadas y no ejecutadas](TEST-PLAN.md#41-aceptación-planificada-del-dominio-b) o a los [criterios CP de la Puerta B-R](MNEMOSYNE-RESEARCH-PROPOSAL-v0.8.md#7-criterios-de-aceptación-de-la-recopilación-piloto). MNE-05, MNE-06 y MNE-07 están cerrados documentalmente para R0/S0. La [matriz ítem → variable → análisis de MNE-07](MNEMOSYNE-MNE-07-TRACEABILITY.md) corresponde al paquete verificado en 024-B.3.3-R. El [acta de cierre](MNEMOSYNE-MNE-07-CLOSURE.md) registra la armonización pendiente V12/Q13 y V14/Q15.01 antes del congelamiento. MNE-08 no iniciado. C-02 condiciona RF-43 a RF-46, RNF-24 y RNF-25, RB-22 y RB-23, PA-27 a PA-30 y las precisiones de RB-19 y PA-23 sobre el selector. Ninguna funcionalidad de investigación está implementada.
 
 | Req. | Horizonte | Componente propuesto | PA | Backlog propuesto |
 |---|---|---|---|---|
@@ -143,7 +143,7 @@ Las secciones 1 a 5 conservan la trazabilidad heredada. Esta sección traza los 
 | RNF-21 | Antes de R1 | Accesibilidad del instrumento | CP-15 | MNE-07, HER-06 |
 | RNF-22 | R0 | Sin rastreadores | PA-19, PA-24 | HER-06 |
 | RB-16 a RB-21 | Transversal | Dominio B | PA-16, PA-19 a PA-22 | MNE-05 a MNE-11 |
-| RF-43 **[024-A.5]** | Sintético R0 · R1 | Selector de organización | PA-27; CP-19 | MNE-07, HER-10 |
+| RF-43 **[024-A.5]** | Sintético R0 · R1 | Selector de organización (fuera de MNE-07 R0/S0) | PA-27; CP-19 | HER-10; diseño condicionado por C-02 |
 | RF-44, RNF-25 **[024-A.5]** | Sintético R0 · fuentes reales tras D-40 | HERMES, directorio unificado | PA-28; CP-20 | HER-07 a HER-09 |
 | RF-45 **[024-A.5]** | R0 | Coincidencias | PA-29 | HER-09, HER-10 |
 | RF-46, RNF-24 **[024-A.5]** | Sintético R0 · R1 | Derivación en el dispositivo y búsqueda sujeta a RNF-24 (inactivos hasta sus decisiones) | PA-30; CP-21 | HER-10 |
