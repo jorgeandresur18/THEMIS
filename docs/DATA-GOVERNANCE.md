@@ -1,7 +1,7 @@
 # THEMIS: Gobernanza de datos
 
 **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
-**Base:** [ERS v0.7](THEMIS-ERS-v0.7.md) §1, §5, §6, §14, RB-05, RB-07, RB-10, RB-12, RB-14; ADR-0010, ADR-0020.
+**Base:** [ERS v0.8](THEMIS-ERS-v0.8.md) §§1, 5, 6, 7, 10 y 14, RB-05, RB-07, RB-10, RB-12, RB-14; [acta de activación](ATHENA-ERS-v0.8-APPROVAL.md); ADR-0010, ADR-0020.
 
 **PROMPT 020:** la [siembra probatoria interna](DIKE-AFFILIATION-EVIDENCE.md) usa un catálogo cerrado v1.0.0, autorizaciones con huellas y dos identidades de base distintas. La huella acredita integridad respecto del manifiesto, sin certificar autenticidad ni veracidad. No se admiten archivos, adjuntos, baja individual protegida ni reconstrucción histórica general.
 
@@ -79,18 +79,17 @@ La implementación local de DIK-12 y las condiciones de reapertura se describen 
 | Audios de investigación (0.3) | Eliminación tras transcripción revisada, máximo 30 días (ERS §14.1), sujeta a aprobación de la política completa |
 
 ## 7. Datos de investigación (MNEMOSYNE)
-- En 0.1 solo datos sintéticos.
-- El corpus científico se almacena separado de la BD de la aplicación (`research/`), sin identificadores reales.
-- Consentimientos (0.3) separados del corpus; el dataset analítico usa códigos aleatorios y categorías amplias.
-- Publicación con supresión de celdas pequeñas (umbral inicial n < 10, que no garantiza el anonimato) y evaluación de combinaciones reidentificables.
-
-**Cambios candidatos v0.8 (no vigentes hasta aprobar el [acta](ATHENA-ERS-v0.8-APPROVAL.md)).** Si se aprueban:
-- Las encuestas voluntarias se adelantan a las líneas R0 (solo sintéticas) y R1 (reales, tras la Puerta B-R); los consentimientos de encuesta dejan de estar ligados a 0.3. Las entrevistas siguen en 0.3.
-- El almacenamiento separado del corpus (actualmente descrito como `research/`) se concreta en un almacenamiento con roles, respaldos y bitácora propios, cuya forma física decide el ADR HER-04 (D-18).
-- Las respuestas se recogen **sin identificación directa**; no se afirma anonimato, por el riesgo residual de reidentificación y la posible seudonimización del código de retiro (ERS v0.8 §1).
-- Notación del umbral: k = 10, publicar si n ≥ k, suprimir si n < k (equivale a la regla anterior); supresión complementaria y control de reconstrucción entre geografías anidadas (RNF-17).
+- R0 solo autoriza trabajo documental con ejemplos sintéticos y autorización individual por incremento. Las encuestas voluntarias con personas corresponden a R1, que requiere la Puerta B-R; las entrevistas siguen en 0.3. Las Puertas B y B-R están cerradas.
+- El corpus requiere almacenamiento, roles, respaldos y bitácora propios, separados del dominio A y sin enlaces con expedientes. La forma física queda pendiente del ADR HER-04 (D-18).
+- El diseño prevé respuestas **sin identificación directa** y consentimiento separado del corpus. El conjunto analítico usa códigos aleatorios y categorías amplias. Se mantiene el riesgo residual de reidentificación y la posible seudonimización si se autoriza un código de retiro (ERS v0.8 §1).
 - Conservación, incidentes y retiro del dominio B se definen antes de R1 (RNF-19, RNF-23, RF-36).
-- **[024-A.5]** Directorio unificado de organizaciones empleadoras ([especificación](THEMIS-UNIFIED-EMPLOYER-DIRECTORY-CANDIDATE.md)): solo organizaciones no naturales; sin representantes, teléfonos, correos ni domicilios; fuentes oficiales con condiciones de reutilización verificadas, sin scraping ni credenciales (RNF-25). En el dominio B, el selector deriva en el dispositivo la naturaleza jurídica y la actividad registrada; la identidad no se envía con la respuesta ni se conserva, la búsqueda puede revelar información parcial y se rige por RNF-24, que excluye la búsqueda directa en el servidor (propuesta condicionada, sin privacidad demostrada); la Modalidad 2 (vínculo conservado) no está habilitada (RB-22). Mientras tanto rige §4: solo `SYN-DIRECTORY`.
+- **Directorio y selector, condicionados por C-02:** RNF-25 rige el catálogo institucional, RNF-16 el corpus científico y RNF-24 la privacidad de la consulta. El [diseño](THEMIS-UNIFIED-EMPLOYER-DIRECTORY-CANDIDATE.md) prevé que la Modalidad 1 derive categorías en el dispositivo sin guardar la identidad con la respuesta. La búsqueda directa en el servidor queda excluida; los mecanismos alternativos requieren verificación de privacidad. La Modalidad 2 sigue deshabilitada y la 3 siempre disponible en el diseño (RB-22). No se autoriza implementación ni importación de catálogos reales; rige §4.
+
+### 7.1 Control de divulgación
+
+**Interpretación vinculante de OV-06-09 (024-A.12, PA-23 y RNF-17).** `k = 10` es el umbral inicial de divulgación: una celda con `n < k` se suprime y `n ≥ k` es condición necesaria, pero no suficiente, para publicar. Se aplica supresión complementaria y se documentan el riesgo residual de reidentificación, la reconstrucción por diferencias entre geografías anidadas, totales o publicaciones sucesivas, y el riesgo de represalias. Una categoría puede requerir supresión incluso si supera el umbral. Alcanzarlo no garantiza anonimización ni autoriza la publicación. Solo se consideran tablas preregistradas y se decide la granularidad de publicación por separado de la de recopilación.
+
+Esta precisión rige al aplicar OV-06-09. El [registro de observaciones original](MNEMOSYNE-R0-BINDING-OBSERVATIONS.md) conserva su texto y huella; la comprobación se planifica en [PA-20 y PA-23](TEST-PLAN.md#41-aceptación-planificada-del-dominio-b).
 
 ## 8. Prohibiciones operativas
 - Datos reales en Git, fixtures, logs, issues, capturas de pantalla o mensajes de commit.

@@ -2,7 +2,7 @@
 
 **Identificador:** THM-SAD-001 | **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026  
 **Fase de diseño:** 00 ATHENA | **Estado:** línea base documental aprobada al cierre
-**Base documental vigente:** [ERS v0.7](THEMIS-ERS-v0.7.md) y [aprobación PROMPT 019](ATHENA-ERS-v0.7-APPROVAL.md), decisiones de ATHENA e índice en `docs/adr/`. El diseño de detalle existente procede de v0.6; las decisiones de afiliación R2 quedan como referencia documental para una implementación posterior, con OBS-01 y OBS-02. No se adopta aquí un nuevo mecanismo de entrega ni se modifica un ADR.
+**Base documental vigente:** [ERS v0.8](THEMIS-ERS-v0.8.md) y [acta de activación](ATHENA-ERS-v0.8-APPROVAL.md), decisiones de ATHENA e índice en `docs/adr/`. El diseño de detalle existente procede de v0.6; las decisiones de afiliación R2 quedan como referencia documental para una implementación posterior, con OBS-01 y OBS-02 y la [adenda temporal](R2-TEMPORAL-ADDENDUM-CANDIDATE.md) como complemento normativo en su dominio temporal. No se adopta aquí un nuevo mecanismo de entrega ni se modifica un ADR.
 
 **Convención de estado de las decisiones:**
 
@@ -249,11 +249,11 @@ Versiones de entorno: se fijan en ATLAS tras verificar las ramas estables vigent
 | Q-04 | Remoto privado y CI alojada con autorización independiente | Responsable | Solo adopción remota |
 | Q-05 | Versiones estables a fijar | ATLAS | ATLAS |
 | Q-06 | Aprobación de ERS v0.6, paquete corregido y ADR-0005/0006 | Resuelta en PROMPT 005 | - |
-| Q-08 | **Candidata 024-A.5:** directorio unificado de organizaciones (modelo, tipos de contribuyente no naturales sin modificar ADR-0010, precedencia por atributo, instantánea para el dominio B) | Responsable (ADR HER-07, D-32, D-37) | Implementación del UED y del selector |
-| Q-07 | **Candidata v0.8:** ubicación física (base o esquema separados), roles, respaldos y paquete de código del dominio B de investigación | Responsable (ADR HER-04, D-18) | Implementación de la línea R0 (HER-04 a HER-06); no bloquea MNE-05 a MNE-07 |
+| Q-08 | **Decisión pendiente:** directorio unificado de organizaciones (modelo, tipos de contribuyente no naturales sin modificar ADR-0010, precedencia por atributo, instantánea para el dominio B y mecanismo de búsqueda) | Responsable (ADR de HER-07/D-41; D-32, D-37 y D-41) | Implementación del UED y del selector |
+| Q-07 | **Decisión pendiente:** ubicación física (base o esquema separados), roles, respaldos y paquete de código del dominio B de investigación | Responsable (ADR HER-04, D-18) | Implementación de la línea R0 (HER-04 a HER-06); no bloquea MNE-05 a MNE-07 |
 
-## 11. Ampliación candidata v0.8 (no vigente)
+## 11. Dominio de investigación de la ERS v0.8
 
-**PROPUESTA**, pendiente del [acta](ATHENA-ERS-v0.8-APPROVAL.md). La [ERS v0.8 candidata](THEMIS-ERS-v0.8-CANDIDATE.md) añade un **dominio B de investigación** independiente del dominio A de expedientes: sin tablas, roles ni respaldos compartidos y sin enlaces por identificador (RF-35, RNF-18). Es compatible con el monolito modular (ADR-0001) si el corpus reside en un almacenamiento separado del mismo servicio PostgreSQL, decisión que corresponde a un ADR nuevo. El formulario propio para participantes reales exigiría infraestructura expuesta (D-29), en tensión con RNF-12 (CF-03). Nada de esta sección está implementado ni modifica las vistas aprobadas de este documento.
+La [ERS v0.8](THEMIS-ERS-v0.8.md) exige un **dominio B de investigación** independiente del dominio A de expedientes: sin tablas, roles ni respaldos compartidos y sin enlaces por identificador (RF-35, RNF-18). El almacenamiento separado dentro del monolito modular (ADR-0001) se resolverá en el ADR HER-04. El formulario propio para participantes reales exigiría infraestructura expuesta (D-29), en tensión con RNF-12 (CF-03). La activación documental no acredita implementación ni modifica las vistas aprobadas de este documento.
 
-**[024-A.5, PROPUESTA]** El [directorio unificado de organizaciones empleadoras](THEMIS-UNIFIED-EMPLOYER-DIRECTORY-CANDIDATE.md) es una evolución del directorio de HERMES y de la consulta de DIK-03 (§5.4), no un módulo nuevo. Importa solo archivos oficiales autorizados (sin dependencias externas en ejecución), usa búsqueda literal normalizada (ADR-0011) y publica para el dominio B una instantánea mínima y versionada, consultada sin acceso a tablas del dominio A. El selector del instrumento deriva categorías en el dispositivo del participante. Requiere el ADR HER-07.
+El [diseño condicionado del directorio unificado de organizaciones empleadoras](THEMIS-UNIFIED-EMPLOYER-DIRECTORY-CANDIDATE.md) amplía el directorio de HERMES y la consulta de DIK-03 (§5.4) dentro del monolito. Prevé una copia mínima y versionada del catálogo para el selector sin acceso a tablas del dominio A, separada de la instantánea científica. La Modalidad 1 deriva categorías en el dispositivo y excluye la búsqueda directa en servidor; los controles de RNF-24 aún requieren validación. La Modalidad 2 permanece deshabilitada y la 3 siempre disponible en el diseño. C-02, las decisiones pendientes y los ADR aplicables condicionan la implementación y el uso.

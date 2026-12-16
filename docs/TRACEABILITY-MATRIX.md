@@ -1,7 +1,7 @@
 # THEMIS: Matriz de trazabilidad
 
 **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
-**Base:** [ERS v0.7](THEMIS-ERS-v0.7.md); TEST-PLAN; BACKLOG; ADR. Las filas indican pruebas planificadas, no resultados.
+**Base:** [ERS v0.8](THEMIS-ERS-v0.8.md); [acta vigente](ATHENA-ERS-v0.8-APPROVAL.md); [TEST-PLAN](TEST-PLAN.md); [BACKLOG](BACKLOG.md); ADR. Las filas indican pruebas planificadas, no resultados.
 
 | Condición de PROMPT 019 | Requisitos y actividad | Criterio y estado |
 |---|---|---|
@@ -119,9 +119,9 @@ Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito ac
 - RNF: **15 de 15** con prueba o verificación documental.
 - DIKE verifica RF-12/RNF-14 con copias sintéticas en 0.1; Puerta B exige además el ensayo operativo RNF-09 y RLS RNF-13.
 
-## 6. Trazabilidad candidata v0.8 (NO VIGENTE)
+## 6. Trazabilidad del dominio B en la ERS v0.8
 
-Requisitos de la [ERS v0.8 candidata](THEMIS-ERS-v0.8-CANDIDATE.md), pendientes del [acta](ATHENA-ERS-v0.8-APPROVAL.md). Los ítems de backlog son **propuestos** ([planificación v0.8](ATHENA-v0.8-PLANNING.md)); no hay componentes, pruebas ni resultados. Las secciones 1 a 5 siguen basadas en v0.7.
+Las secciones 1 a 5 conservan la trazabilidad heredada. Esta sección traza los requisitos añadidos a los componentes previstos, a las [PA planificadas y no ejecutadas](TEST-PLAN.md#41-aceptación-planificada-del-dominio-b) o a los [criterios CP de la Puerta B-R](MNEMOSYNE-RESEARCH-PROPOSAL-v0.8.md#7-criterios-de-aceptación-de-la-recopilación-piloto). MNE-05 a MNE-07 son documentales y están pendientes de autorización individual; los demás ítems siguen propuestos. C-02 condiciona RF-43 a RF-46, RNF-24 y RNF-25, RB-22 y RB-23, PA-27 a PA-30 y las precisiones de RB-19 y PA-23 sobre el selector. Ninguna funcionalidad de investigación está implementada.
 
 | Req. | Horizonte | Componente propuesto | PA | Backlog propuesto |
 |---|---|---|---|---|
@@ -149,4 +149,4 @@ Requisitos de la [ERS v0.8 candidata](THEMIS-ERS-v0.8-CANDIDATE.md), pendientes 
 | RF-46, RNF-24 **[024-A.5]** | Sintético R0 · R1 | Derivación en el dispositivo y búsqueda sujeta a RNF-24 (inactivos hasta sus decisiones) | PA-30; CP-21 | HER-10 |
 | RB-22, RB-23 **[024-A.5]** | Transversal | Modalidades; organización frente a establecimiento | PA-27 a PA-30; CP-22 | HER-07, MNE-06 |
 
-Cobertura candidata: los 18 RF nuevos (RF-29 a RF-46) tienen PA o criterio de la Puerta B-R. PA-25 no aplica hasta APO-07 y APO-08. RB-05 y RB-12 se verifican también mediante revisión documental. Criterios de remediación por hallazgo en [ATHENA-REVIEW-RESOLUTION.md](ATHENA-REVIEW-RESOLUTION.md).
+Cobertura planificada: los 18 RF nuevos (RF-29 a RF-46) tienen PA o criterio de la Puerta B-R. PA-25 no aplica hasta APO-07 y APO-08; PA-27 a PA-30 están inactivas para ejecución por C-02. PA-23 y RNF-17 se aplican junto con la [interpretación vinculante de OV-06-09](DATA-GOVERNANCE.md#71-control-de-divulgación). RB-05 y RB-12 se verifican también mediante revisión documental. Criterios de remediación por hallazgo en [ATHENA-REVIEW-RESOLUTION.md](ATHENA-REVIEW-RESOLUTION.md).

@@ -1,6 +1,6 @@
 # THEMIS — Acta de aprobación de la ERS v0.8
 
-**Estado: AUTORIZACIÓN EXPRESA DEL AUTOR REGISTRADA — PENDIENTE DE VERIFICACIÓN FINAL DE 024-A.9.** Redactada en PROMPT 024-A.4, ampliada en 024-A.5, consolidada en 024-A.7 y actualizada en 024-A.9 (fase ATHENA, entorno TRABAJO, base `a537d11`). El responsable, Ing. Jorge Andrés Urgilés, autorizó expresamente diez decisiones el 15 de diciembre de 2026, **condicionadas** a la verificación de las correcciones de 024-A.9 (§10). **La ERS v0.8 no está vigente**: hasta que se cumplan las condiciones de entrada en vigor (§11), la [ERS v0.7](THEMIS-ERS-v0.7.md) sigue siendo la línea base.
+**Estado: VIGENTE DESDE EL 16 DE DICIEMBRE DE 2026 — PROMPT 024-A.12 (CASA).** La [edición vigente de la ERS v0.8](THEMIS-ERS-v0.8.md) y la adenda temporal R2 entraron en vigor al cumplirse la §11. El Ing. Jorge Andrés Urgilés autorizó diez decisiones el 15 de diciembre de 2026, sujetas a verificación (§10), y autorizó expresamente la transición documental en 024-A.12. Quedan como antecedentes la [ERS v0.7](THEMIS-ERS-v0.7.md) y el acta anterior a la transición (redactada en 024-A.4 y actualizada en 024-A.5, 024-A.7 y 024-A.9, entorno TRABAJO).
 
 ## 1. Alcance exacto de la aprobación
 
@@ -8,15 +8,16 @@ La aprobación se escalona en cuatro niveles independientes. **Aprobar un nivel 
 
 | Nivel | Qué autoriza | Qué no autoriza | Estado |
 |---|---|---|---|
-| **1. Aprobación documental de la ERS v0.8** | v0.8 como línea base documental, con las cláusulas de la §6 y los requisitos del selector condicionados | Implementación, datos reales, formularios, contacto con personas, Puertas B y B-R | D-14, D-15 y D-16 autorizadas (condicionadas a §11) |
+| **1. Aprobación documental de la ERS v0.8** | v0.8 como línea base documental, con las cláusulas de la §6 y los requisitos del selector condicionados | Implementación, datos reales, formularios, contacto con personas, Puertas B y B-R | D-14, D-15 y D-16 formalizadas en 024-A.12 (§11) |
 | **2. Diseño documental de R0** | Preparar MNE-05, MNE-06 y MNE-07 como documentos, sin Docker ni datos reales | Código, prototipos, recopilación | D-16, D-20 a D-23, D-35 y D-36 autorizadas; cada incremento requiere además autorización expresa |
 | **3. Implementación sintética** | Prototipos y validación solo con datos sintéticos | Datos reales, exposición a internet | **No autorizada.** Requiere D-17, D-18 y autorización expresa; con selector, además D-32, D-37, D-41 y sus ADR |
 | **4. Habilitación de R1** | Fase cognitiva y piloto con personas | — | **No autorizada.** Puerta B-R completa (CP-01 a CP-18 y, con selector, CP-19 a CP-22) |
 
 | Documento | Papel |
 |---|---|
-| [ERS v0.8 candidata](THEMIS-ERS-v0.8-CANDIDATE.md) | Línea base propuesta |
-| [Adenda temporal al paquete probatorio R2](R2-TEMPORAL-ADDENDUM-CANDIDATE.md) | Complemento del paquete probatorio R2 (D-15) |
+| [ERS v0.8](THEMIS-ERS-v0.8.md) | Línea base vigente |
+| [ERS v0.8 candidata](THEMIS-ERS-v0.8-CANDIDATE.md) | Texto verificado, conservado íntegramente |
+| [Adenda temporal al paquete probatorio R2](R2-TEMPORAL-ADDENDUM-CANDIDATE.md) | Complemento normativo vigente (D-15): prevalece en caso de conflicto sobre el dominio temporal sintético de R2. N-02 permanece abierto. |
 | [Registro de cambios 0.7 → 0.8](ATHENA-ERS-v0.8-CHANGELOG.md) | Acompañante |
 | [Propuesta MNEMOSYNE/HERMES](MNEMOSYNE-RESEARCH-PROPOSAL-v0.8.md) | Acompañante: diseño y Puerta B-R |
 | [Planificación v0.8](ATHENA-v0.8-PLANNING.md) | Acompañante: backlog propuesto, no incorporado |
@@ -38,7 +39,7 @@ Verificado en 024-A.9 sobre el árbol de trabajo, sin Docker ni pruebas:
 
 ## 3. Huellas SHA-256
 
-Archivos con LF (sin CR); coinciden con los bytes que se versionarían en Git. La huella de esta acta no se incluye (no puede contenerse a sí misma). Cualquier cambio posterior de un documento listado invalida su huella y la autorización condicionada de la §10.
+Archivos con LF (sin CR). Las huellas de §§3.1–3.2 identifican los textos históricos y el paquete verificado en 024-A.11. La huella de esta acta vigente se registra externamente en el informe de 024-A.12.
 
 ### 3.1 Documentos históricos aprobados (sin cambios)
 
@@ -70,9 +71,16 @@ Archivos con LF (sin CR); coinciden con los bytes que se versionarían en Git. L
 
 Sustituyen a las de 024-A.7 (ERS `165086D0…1C92`, que verificó 024-A.8); la propuesta, la adenda, la revisión 024-A.1 y el cuestionario no cambiaron en 024-A.9.
 
+### 3.3 Edición vigente y acta anterior a la transición
+
+| Documento | SHA-256 |
+|---|---|
+| [THEMIS-ERS-v0.8.md](THEMIS-ERS-v0.8.md) | `07CB5C8BD6C19A605A3FBEFAF4A25B0BBB046BB74515C5DFCCD33CCB6DFAEA9C` |
+| Acta anterior a la transición, en `89755b1ba26a09935478457036ffffe2a0d9f794` | `DB4D2EB4E90FE8B8A28F9EA78D2688777C227CC53734B6A9355C4A31E3EE4D65` |
+
 ## 4. Matriz de decisiones D-14 a D-41
 
-Nivel: 1 aprobación de v0.8 · 2 diseño de R0 · 3 implementación sintética · 4 habilitación de R1 · D diferible. «AUTORIZADA» significa autorizada expresamente el 15 de diciembre de 2026 y **condicionada** a la verificación de 024-A.9 (§11). Las recomendaciones de las decisiones pendientes **no son aprobaciones**.
+Nivel: 1 aprobación de v0.8 · 2 diseño de R0 · 3 implementación sintética · 4 habilitación de R1 · D diferible. «AUTORIZADA» identifica las decisiones expresas del 15 de diciembre de 2026, formalizadas al cumplirse la §11 en 024-A.12. Las condiciones de alcance y de nivel siguen vigentes. Las recomendaciones de las decisiones pendientes **no son aprobaciones**.
 
 | ID | Decisión | Nivel | Estado | Alcance autorizado o resolución recomendada |
 |---|---|---|---|---|
@@ -119,10 +127,12 @@ Nivel: 1 aprobación de v0.8 · 2 diseño de R0 · 3 implementación sintética 
 
 | ID | Inconsistencia | Corrección en 024-A.9 | Estado |
 |---|---|---|---|
-| VA-01 | PA-23 usaba V03 (actividad declarada) para la actividad derivada del selector | PA-23 distingue V03 declarada, actividad registrada derivada (identificador a cargo de MNE-06), V18, V19, V02/V16 y demás variables autorizadas; k = 10 sin presentarlo como garantía ni como autorización de publicación. Armonizado en UED §12 y caso 17 | **Corregido; pendiente de verificación (§11)** |
-| VA-02 | PA-30 mezclaba catálogo institucional e instantánea científica y afirmaba que los registros técnicos solo contenían variables científicas | PA-30 separa (A) catálogo institucional del UED, (B) corpus e instantánea del dominio B y (C) registros técnicos, con verificación separada. Armonizado en UED caso 15 | **Corregido; pendiente de verificación (§11)** |
+| VA-01 | PA-23 usaba V03 (actividad declarada) para la actividad derivada del selector | PA-23 distingue V03 declarada, actividad registrada derivada (identificador a cargo de MNE-06), V18, V19, V02/V16 y demás variables autorizadas; k = 10 sin presentarlo como garantía ni como autorización de publicación. Armonizado en UED §12 y caso 17 | **Verificado documentalmente en 024-A.11: satisfactorio** |
+| VA-02 | PA-30 mezclaba catálogo institucional e instantánea científica y afirmaba que los registros técnicos solo contenían variables científicas | PA-30 separa (A) catálogo institucional del UED, (B) corpus e instantánea del dominio B y (C) registros técnicos, con verificación separada. Armonizado en UED caso 15 | **Verificado documentalmente en 024-A.11: satisfactorio** |
 
 Las correcciones son **documentales**: ninguna protección de privacidad está implementada ni verificada en software.
+
+**024-A.11 (HEPHAESTUS, CASA):** «APROBADO CON OBSERVACIONES — LISTO PARA ACTIVACIÓN CON CONDICIONES DOCUMENTADAS.» Dictamen de la revisión independiente de solo lectura, sin delegación, comunicado por el responsable en la solicitud de 024-A.12. Registra VA-01 y VA-02 satisfactorios, 18/18 huellas del acta y 9/9 históricas coincidentes, 124 identificadores únicos, las 84 filas literales de los 73 identificadores históricos y el cotejo del registro de decisiones. La observación sobre `n ≥ k` se formaliza en [DATA-GOVERNANCE §7.1](DATA-GOVERNANCE.md#71-control-de-divulgación) y en [TEST-PLAN §4.1](TEST-PLAN.md#41-aceptación-planificada-del-dominio-b).
 
 ## 6. Cláusulas vinculantes
 
@@ -137,23 +147,22 @@ Las correcciones son **documentales**: ninguna protección de privacidad está i
 
 ## 7. Documentación derivada
 
-Cambios rotulados como **candidatos / no vigentes**; ninguno declara implementada una funcionalidad de investigación.
+Documentos derivados actualizados en 024-A.12 con la ERS v0.8 como base. La activación documental conserva los requisitos condicionados y no acredita funcionalidad de investigación implementada.
 
 | Documento | Cambio | Naturaleza |
 |---|---|---|
 | AGENTS.md §2 | Estado actualizado (ATHENA v0.8; DIKE tras 023-C) | Corrección de estado |
-| AGENTS.md §6 | Dominio B pendiente del ADR HER-04; UED en HERMES pendiente del ADR HER-07 | Candidato |
-| ROADMAP.md §3.1 | Líneas R0, R1 y OBS; UED y selector | Candidato |
-| BACKLOG.md (MNEMOSYNE) | Ítems propuestos sin incorporar, incluidos HER-07 a HER-10 | Candidato |
-| TRACEABILITY-MATRIX.md §6 | Trazabilidad de RF-29 a RF-46 | Candidato |
-| DATA-GOVERNANCE.md §7 | Encuestas, almacenamiento, identificabilidad, umbral, conservación y UED | Candidato |
-| THEMIS-SAD-v0.1.md §10–§11 | Q-07, Q-08 y ampliación candidata | Candidato |
-
-**En la transición formal de línea base (§11, paso 3):** retirar los rótulos «candidato» de lo aprobado; actualizar a v0.8 las bases de ROADMAP, BACKLOG, TRACEABILITY-MATRIX y SAD; incorporar al BACKLOG solo los ítems autorizados; y actualizar TEST-PLAN con **PA-16 a PA-30** como pruebas planificadas, no ejecutadas, marcando PA-27 a PA-30 como inactivas mientras rija C-02.
+| AGENTS.md §6 | Dominio B pendiente del ADR HER-04; UED en HERMES pendiente del ADR HER-07 | Requisitos y decisiones condicionadas |
+| ROADMAP.md §3.1 | Líneas R0, R1 y OBS; UED y selector | Solo R0 documental autorizado, por incrementos separados |
+| BACKLOG.md (MNEMOSYNE) | MNE-05 a MNE-07 planificados, pendientes de autorización individual | Sin nuevos incrementos operativos |
+| TRACEABILITY-MATRIX.md §6 | Trazabilidad de RF-29 a RF-46 | Requisitos vigentes y condicionados |
+| TEST-PLAN.md §4.1 | PA-16 a PA-30 planificadas y no ejecutadas; PA-27 a PA-30 inactivas para ejecución por C-02 | Aceptación planificada |
+| DATA-GOVERNANCE.md §7 | Encuestas, almacenamiento, identificabilidad, precisión vinculante de OV-06-09, conservación y UED | Gobernanza documental |
+| THEMIS-SAD-v0.1.md §10–§11 | Q-07, Q-08 y separación de dominios | Diseño de detalle pendiente |
 
 ## 8. Condiciones pendientes por nivel
 
-- **Diseño de R0 (MNE-05 a MNE-07):** entrada en vigor (§11) y autorización expresa de cada incremento; catálogo territorial oficial aportado por el responsable; observaciones OV-\*, incluidas OV-05-11, OV-06-14 y OV-07-16 a OV-07-18. Contenido mínimo preparado en la §3.3 del registro vinculante. Trabajo documental, realizable sin Docker.
+- **Diseño de R0 (MNE-05 a MNE-07):** entrada en vigor cumplida (§11); sigue pendiente la autorización expresa de cada incremento. Catálogo territorial oficial aportado por el responsable; observaciones OV-\*, incluidas OV-05-11, OV-06-14 y OV-07-16 a OV-07-18. Contenido mínimo preparado en la §3.3 del registro vinculante. Trabajo documental, realizable sin Docker.
 - **Implementación sintética:** D-17, D-18, ADR HER-04 y autorización expresa; con selector, D-32, D-37, D-41, el ADR de HER-07/D-41 y las condiciones HR-A1, HR-M2 y HR-M4.
 - **Habilitación de R1:** CP-01 a CP-18; con selector, CP-19 a CP-22 y D-33, D-34, D-38 y D-40; designaciones de D-25 y D-26; fase cognitiva autorizada (CP-10). La Puerta B-R sigue **cerrada**.
 - **Línea A (fuera de este paquete):** D-30, N-01, N-02 y OBS-02 antes de DIK-09.
@@ -166,8 +175,9 @@ Cambios rotulados como **candidatos / no vigentes**; ninguno declara implementad
 | 024-A.6 | Misma sesión redactora | **Ninguna** (autorrevisión) |
 | 024-A.6-R | Sesión hija lanzada por la sesión redactora, mismo modelo | **Limitada** |
 | 024-A.8 | Sesión nueva, sin participación en la redacción ni delegación, de solo lectura (según el responsable) | **Independiente** (dictamen REPORTADO, informe no versionado) |
+| 024-A.11 | Sesión de CASA sin participación en la redacción de 024-A.4 a 024-A.9, sin delegación y de solo lectura (según 024-A.11, comunicado por el responsable en 024-A.12) | **Independiente**; verificación puntual de VA-01, VA-02, integridad y autorización |
 
-Las correcciones de 024-A.9 las redactó la misma sesión que redactó 024-A.4 a 024-A.7 y **no han sido verificadas**. Ninguna revisión ejecutó pruebas, consultó fuentes institucionales ni verificó aspectos jurídicos.
+Las correcciones de 024-A.9 las redactó la misma sesión que redactó 024-A.4 a 024-A.7 y fueron verificadas independientemente en 024-A.11. Ninguna de estas revisiones documentales ejecutó pruebas de software, consultó fuentes institucionales ni verificó aspectos jurídicos.
 
 ## 10. Registro de autorización del responsable
 
@@ -177,10 +187,10 @@ Las correcciones de 024-A.9 las redactó la misma sesión que redactó 024-A.4 a
 
 | Punto | Decisión del responsable | Fecha |
 |---|---|---|
-| D-14, D-15, D-16, D-20, D-21, D-22, D-23, D-31, D-35, D-36 | AUTORIZADAS, condicionadas a §11 | 15-12-2026 |
+| D-14, D-15, D-16, D-20, D-21, D-22, D-23, D-31, D-35, D-36 | AUTORIZADAS el 15-12-2026 bajo condición; formalizadas al cumplirse §11 | 16-12-2026 |
 | D-17, D-18, D-19, D-24 a D-30, D-32 a D-34, D-37 a D-41 | PENDIENTES | — |
 | Autorización de MNE-05, MNE-06 y MNE-07 | PENDIENTE (separada) | — |
-| Verificación final de 024-A.9 y entrada en vigor | PENDIENTE | — |
+| Verificación final de 024-A.9 y entrada en vigor | CUMPLIDAS (024-A.11 y 024-A.12) | 16-12-2026 |
 
 ## 11. Condiciones de entrada en vigor
 
@@ -190,4 +200,10 @@ La ERS v0.8 y la adenda temporal entran en vigor, y las decisiones de la §10 de
 2. **Ningún cambio posterior** en los documentos de la §3.2. Si la verificación exige correcciones, se aplican, se regeneran las huellas y se repite la verificación de los puntos afectados.
 3. **Transición formal**, en un cambio separado y autorizado: actualizar el estado de esta acta a vigente, aplicar la §7 y, si el responsable lo autoriza, versionarla en Git. Este documento no autoriza commits ni publicaciones.
 
-Hasta entonces, la ERS v0.7 es la línea base vigente y las Puertas B y B-R permanecen cerradas.
+**Cumplimiento al 16 de diciembre de 2026:**
+
+1. **Cumplido en 024-A.11:** verificación puntual independiente satisfactoria (§5).
+2. **Cumplido en 024-A.12:** cotejo previo de las 18 huellas del acta y conservación intacta de los documentos de §§3.1–3.2.
+3. **Cumplido en 024-A.12:** el responsable autorizó expresamente el paso 3 en la solicitud de este incremento. La edición separada de la ERS y la adenda por referencia son vigentes desde esa fecha; se aplica la §7. La transición es local y no autoriza commit ni push.
+
+Las Puertas B y B-R permanecen cerradas. N-01, N-02, D-30 y OBS-02 continúan pendientes en la Línea A; DIK-09 y AFF-001 ejecutable siguen sin autorizar. APO-07 sigue pendiente y APO-08 sigue como propuesta. La cooperación con IESS, SRI, Ministerio del Trabajo, INEC, Supercias y universidades queda fuera del alcance funcional vigente.

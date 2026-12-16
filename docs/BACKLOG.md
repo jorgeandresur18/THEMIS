@@ -1,7 +1,7 @@
 # THEMIS: Backlog priorizado
 
-**Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
-**Base:** [ERS v0.7](THEMIS-ERS-v0.7.md) §11; [ROADMAP](ROADMAP.md); [aprobación PROMPT 019](ATHENA-ERS-v0.7-APPROVAL.md).
+**Revisión:** 0.1 | **Fecha:** 16 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** alineado con la línea base vigente.
+**Base:** [ERS v0.8](THEMIS-ERS-v0.8.md) §11; [ROADMAP](ROADMAP.md); [acta de activación](ATHENA-ERS-v0.8-APPROVAL.md).
 
 **Estados:** `pendiente` · `en curso` · `en revisión` · `hecho` · `bloqueado`. La autorización de fase cubre únicamente los ítems explícitamente incluidos en su alcance; remoto y CI alojada quedan fuera de esa autorización. Prioridades P0–P3.
 
@@ -85,6 +85,8 @@
 
 **PROMPT 023-B — remediación previa a DIK-09 (HEPHAESTUS PROMPT 022):** `0011_temporal_attribution` y [registro de decisiones](DIKE-REMEDIATION-023B.md). DIK-06 adopta el dominio diario común con evidencias (A-03); el modelo probatorio de la extensión DIK-06/DIK-04 incorpora estados temporales, atribución por empleador histórico y adaptador al filtro de DIK-08 (A-01, M-02, M-03); DIK-08 incorpora el catálogo empaquetado verificable, el login `themis_rules` y filas del registro no borrables (A-02, M-01, B-05). DIK-02/12/13 cubren las tablas nuevas. DIK-09, AFF-001 ejecutable, PA-04 y PA-06 siguen pendientes; la aprobación para DIK-09 corresponde a la reauditoría de PROMPT 023-C.
 
+**Estado tras 024-A.12:** la [adenda temporal R2](R2-TEMPORAL-ADDENDUM-CANDIDATE.md) rige como complemento normativo. DIK-09 y AFF-001 ejecutable siguen sin autorizar; D-30, N-01 y N-02 siguen pendientes. OBS-02 sigue pendiente para habilitar la entrega probatoria.
+
 **PROMPT 021 — DIK-08:** [fundamento interno](DIKE-VERSIONED-RULES.md) implementado con `0010_versioned_rules`: catálogo, revisiones, activación experimental, política probatoria y selección por corte. AFF-001 queda como borrador sin lógica. PA-06 permanece parcial: sin activación normativa ni administración HTTP. DIK-09 y DIK-10 siguen pendientes de autorización.
 
 Se verificaron **33 pruebas con PostgreSQL** y reversión de Alembic a `0001_atlas`, así como **5 pruebas temporales** con `node --test apps/web/tests/coverage.test.mjs`: cobertura declarada completa, inicio posterior, interrupciones, solapes, límites inclusivos, ausencia de evidencia y fechas desconocidas. No hay casos aprobados de ausencia acreditada o contradicción probatoria con el contrato de captura vigente.
@@ -127,6 +129,8 @@ Se verificaron **33 pruebas con PostgreSQL** y reversión de Alembic a `0001_atl
 | APO-06 | Adaptador DIKE y endpoints de demo | P1 | RF-17, RB-15 | PA-09 |
 | APO-07 | Punto de paso científico de ADR-0019 antes de APO-01…06 | P0 para APOLLO | D-08 | Registro de decisión, rúbrica y vectores revisados |
 
+APO-07 sigue pendiente. APO-08 sigue como propuesta, fuera del backlog operativo.
+
 ## Fase 07: HEPHAESTUS (transversal)
 
 | ID | Ítem | Prior. | Requisitos |
@@ -147,7 +151,17 @@ Se verificaron **33 pruebas con PostgreSQL** y reversión de Alembic a `0001_atl
 | MNE-03 | Localización y verificación de la bibliografía (RESEARCH-METHODOLOGY §9) | P2 |
 | MNE-04 | Elicitación de tablas de calidad con especialistas | P3 |
 
-**Propuestos en v0.8 (CANDIDATOS, no incorporados):** MNE-05 a MNE-15, HER-04 a HER-06, HER-07 a HER-10 (directorio unificado de organizaciones y selector, PROMPT 024-A.5), HEP-05, DIK-09a/b, ATL-15 y DOC-01 figuran en la [planificación v0.8](ATHENA-v0.8-PLANNING.md#1-backlog-propuesto). No se incorporan a este backlog ni quedan autorizados hasta que el responsable apruebe el [acta](ATHENA-ERS-v0.8-APPROVAL.md) y autorice cada ítem. Las condiciones de cierre de MNE-05 a MNE-07 están en el [registro de observaciones vinculantes](MNEMOSYNE-R0-BINDING-OBSERVATIONS.md). Ningún ítem de investigación está implementado.
+### Planificación documental R0 (fuera del backlog operativo)
+
+| ID | Alcance documental | Estado |
+|---|---|---|
+| MNE-05 | Protocolo científico y borrador de preregistro (PROMPT 024-B.1) | Planificado; pendiente de autorización individual |
+| MNE-06 | Diccionario de variables y catálogo territorial verificado | Planificado; pendiente de autorización individual |
+| MNE-07 | Instrumento y consentimiento | Planificado; pendiente de autorización individual |
+
+**Siguiente incremento: PROMPT 024-B.1 — MNEMOSYNE MNE-05 (protocolo científico y preregistro).** Insumos: ERS v0.8 vigente, [propuesta de investigación](MNEMOSYNE-RESEARCH-PROPOSAL-v0.8.md), [decisiones autorizadas](ATHENA-ERS-v0.8-APPROVAL.md#4-matriz-de-decisiones-d-14-a-d-41) y [OV-05-01 a OV-05-11](MNEMOSYNE-R0-BINDING-OBSERVATIONS.md). Alcance exclusivamente documental, con ejemplos sintéticos, umbral inicial `k = 10` según [DATA-GOVERNANCE §7.1](DATA-GOVERNANCE.md#71-control-de-divulgación) y separación entre investigación y expedientes. MNE-05 no se inicia sin autorización expresa.
+
+Los demás ítems de la [planificación v0.8](ATHENA-v0.8-PLANNING.md#1-backlog-propuesto), incluidos HER-07 a HER-10, siguen propuestos. La activación no incorpora nuevos incrementos al backlog operativo. Puertas B y B-R cerradas.
 
 ## Fase 09: ZEUS
 

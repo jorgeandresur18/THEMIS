@@ -16,10 +16,10 @@ Este archivo es la **fuente única de instrucciones** para cualquier agente de p
 
 | Elemento | Estado |
 |---|---|
-| Fase en curso | **ATHENA, ampliación v0.8** (PROMPT 024-A a 024-A.5; 024-A.5 añade el diseño candidato del directorio unificado de organizaciones empleadoras y del selector del instrumento): paquete de requisitos de investigación preparado; el [acta](docs/ATHENA-ERS-v0.8-APPROVAL.md) registra la autorización expresa del responsable (15-12-2026) **condicionada a una verificación independiente pendiente** (acta §11). Relevo vigente: [docs/handover/2026-12-15-TRABAJO-CASA.md](docs/handover/2026-12-15-TRABAJO-CASA.md). **DIKE:** remediación 023-B (`0011_temporal_attribution`) reauditada en 023-C; `DIK-09`, AFF-001 ejecutable y la exposición probatoria siguen sin autorizar y dependen del incremento correctivo propuesto (D-30, N-01/N-02). Ninguna funcionalidad de investigación está implementada. |
-| Fases previas | ATHENA cerrada y ATLAS local verificada |
-| Fase siguiente | Las demás etapas y módulos requieren autorización expresa |
-| ERS | [v0.7 vigente](docs/THEMIS-ERS-v0.7.md), aprobada con observaciones en el [registro de PROMPT 019](docs/ATHENA-ERS-v0.7-APPROVAL.md). Preservar v0.4–v0.6 y los cinco documentos R2 revisados. [v0.8 candidata](docs/THEMIS-ERS-v0.8-CANDIDATE.md) y adenda temporal al paquete probatorio R2: autorizadas por el responsable con condición; **no rigen** hasta la verificación independiente y la activación formal (acta §11). |
+| Estado de ATHENA | **Cerrada para la línea base v0.8**, activada por autorización expresa del responsable en 024-A.12 (16-12-2026), tras la verificación independiente de 024-A.11. Véase el [acta vigente](docs/ATHENA-ERS-v0.8-APPROVAL.md). |
+| Estado de ATLAS y DIKE | ATLAS local verificada. Remediación DIKE 023-B (`0011_temporal_attribution`) reauditada en 023-C. `DIK-09` y AFF-001 ejecutable siguen sin autorizar; D-30, N-01 y N-02 siguen pendientes, y OBS-02 bloquea la exposición probatoria. |
+| Siguiente incremento planificado | 024-B.1 — MNEMOSYNE MNE-05, protocolo científico y preregistro documental con ejemplos sintéticos, pendiente de autorización expresa. No hay funcionalidad de investigación implementada. APO-07 sigue pendiente y APO-08 es una propuesta. Puertas B y B-R cerradas. |
+| ERS | [v0.8 vigente](docs/THEMIS-ERS-v0.8.md), con la [adenda temporal R2](docs/R2-TEMPORAL-ADDENDUM-CANDIDATE.md) como complemento normativo en su dominio temporal. Preservar las ERS v0.4–v0.7, los cinco documentos R2 revisados, la [candidata v0.8](docs/THEMIS-ERS-v0.8-CANDIDATE.md) y los demás documentos con huella del paquete verificado. |
 
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.
 
@@ -80,7 +80,7 @@ THEMIS es el sistema completo. Los nombres no implican microservicios.
 - El contrato OpenAPI generado se versiona en `packages/contracts/`; la web consume tipos generados (ADR-0012).
 - Las dimensiones D1 a D4 nunca se combinan en una puntuación (RB-13).
 - Los logs no contienen importes, nombres, correos ni cuerpos de petición.
-- **Candidato v0.8 (no vigente):** el dominio B de investigación tendría almacenamiento, roles y respaldos separados del dominio A, sin enlaces entre ambos. Su ubicación física y su paquete de código requieren el ADR HER-04 (D-18); hasta entonces no se crea ningún paquete ni tabla de investigación. El directorio unificado de organizaciones (candidato 024-A.5) pertenece a HERMES, requiere el ADR HER-07 y no autoriza importar catastros reales ni consultar portales.
+- **ERS v0.8:** el dominio B de investigación requiere almacenamiento, roles y respaldos separados del dominio A, sin enlaces entre ambos. Su ubicación física y su paquete de código requieren el ADR HER-04 (D-18). El UED se plantea en HERMES; su implementación y la del selector siguen condicionadas por C-02, los ADR aplicables y autorización expresa. D-35 y D-36 cubren únicamente diseño documental. No se autoriza cooperación institucional, importación de catastros reales ni consulta de portales.
 
 ## 7. Idiomas y estilo
 

@@ -1,7 +1,7 @@
 # THEMIS: Plan de pruebas (HEPHAESTUS)
 
 **Revisión:** 0.1 | **Fecha:** 13 de diciembre de 2026 | **Fase:** ATHENA | **Estado:** borrador para revisión  
-**Base:** [ERS v0.7](THEMIS-ERS-v0.7.md) §§7, 10; RNF-07; D-10. Pruebas planificadas; ninguna ejecución de producto en ATHENA.
+**Base:** [ERS v0.8](THEMIS-ERS-v0.8.md) §§7, 10; RNF-07; D-10; [acta de activación](ATHENA-ERS-v0.8-APPROVAL.md). Pruebas planificadas; ninguna ejecución de producto en ATHENA.
 
 **D2, por ejecutar bajo autorización posterior:** los [oráculos R2](AFFILIATION-EVIDENCE-ACCEPTANCE-v0.7-R2.md) se complementan con [OBS-01/CA-01 y OBS-02/CA-01](ATHENA-ERS-v0.7-APPROVAL.md#2-observaciones-obligatorias-para-el-contrato-ejecutable). El segundo criterio es una puerta funcional antes de habilitar la entrega protegida. Ninguno reemplaza PA-04, PA-13 o PA-15.
 
@@ -119,6 +119,30 @@
 | PA-14 | RNF-12 | Humo limpio local y ejecución de la demo sin dependencias externas; verificación local sin remoto ni CI alojada | Revisión documentada |
 | PA-15 | RNF-13 | RLS activo: 0 filas de otra cuenta | Integración (condición de la Puerta B) |
 | PA-10, PA-12 | Futuro | Fuera de 0.1 | — |
+
+### 4.1 Aceptación planificada del dominio B
+
+**PA-16 a PA-30 están planificadas y no ejecutadas.** La activación acepta la línea base documental. Las pruebas sintéticas requieren sus incrementos autorizados; la validación en el canal real corresponde a R1 conforme a la Puerta B-R y no se sustituye con los ensayos sintéticos.
+
+| PA | Requisitos | Comprobación planificada | Nivel o condición |
+|---|---|---|---|
+| PA-16 | RF-29, RF-30, RF-42, RB-18 | Versionado e inmutabilidad del instrumento aprobado, diccionario y distinción de NS, NA, PNR y omisión | Sintético |
+| PA-17 | RF-31, RNF-03 | Consentimiento de versión vigente como condición de guardado y separado del corpus | Sintético |
+| PA-18 | RF-33, RF-34 | Rechazo de columnas identificativas o ajenas al diccionario, idempotencia y trazas de exclusión | Sintético |
+| PA-19 | RF-35, RB-16, RNF-18, RNF-22 | Separación de accesos, ausencia de conversión de respuestas en evidencia y controles de minimización del instrumento | Sintético |
+| PA-20 | RF-38, RNF-17, RB-19 | Supresión primaria y complementaria; sin salidas por empleador ni reconstrucción entre geografías o publicaciones | Sintético |
+| PA-21 | RF-37, RF-41, RNF-20, RB-17, RB-20 | Reproducción byte a byte, trazabilidad del preregistro y separación de resultados empíricos y experimentales | Sintético y documental |
+| PA-22 | RF-36, RB-21 | Retiro con código sintético antes y después de congelar la instantánea | Sintético |
+| PA-23 | RNF-16, RNF-17 | Evaluación de divulgación sobre combinaciones de variables, precisión territorial y riesgo residual; ampliación al selector solo si se habilita | Evaluación documentada antes de R1 |
+| PA-24 | RF-32, RNF-22 | Prototipo local reproducible, minimización y controles antiabuso sin identificación ni servicios externos | Sintético; comprobación en canal real por CP-05 y CP-17 |
+| PA-25 | RF-39, RB-15, RB-20 | Salidas experimentales separadas, sin alterar estadísticas ni indicadores y sin presentarlas como probabilidades | Sintético, condicionada a APO-07 y APO-08 |
+| PA-26 | RF-40, RF-38, RB-17 | Indicadores reproducibles con denominador, versión, limitaciones y supresión; sin ruta de publicación en R0 o R1 | Sintético |
+| PA-27 | RF-43, RB-22 | Completar la encuesta sin identificar al empleador en todas las rutas del selector | Sintético; inactiva por C-02 |
+| PA-28 | RF-44, RNF-25, RB-23 | Importación UED con fuente, versión y huella; idempotencia, rechazo de campos no permitidos y conservación de homónimos y conflictos | Sintético; inactiva por C-02 |
+| PA-29 | RF-45, RB-23 | Selección explícita, sin similitud automática ni incorporación de declaraciones al catálogo oficial | Sintético; inactiva por C-02 |
+| PA-30 | RF-46, RB-19, RB-22, RNF-24, RNF-25, RF-35 | Comprobar por separado catálogo institucional, corpus e instantánea científica, y registros técnicos; sin vínculo identificable con respuestas en Modalidad 1, búsqueda directa excluida, Modalidad 2 deshabilitada y Modalidad 3 disponible | Sintético; inactiva por C-02. Verificación de la búsqueda en canal real por CP-21 |
+
+**Criterio de divulgación para PA-20 y PA-23:** aplicar la [interpretación vinculante de OV-06-09](DATA-GOVERNANCE.md#71-control-de-divulgación). `k = 10` es el umbral inicial. `n ≥ k` es necesario, pero insuficiente: aplicar supresión complementaria y evaluar reidentificación residual, reconstrucción por diferencias y represalias. Comprobar que se pueda suprimir una categoría incluso con `n > k`, como en el caso 17 del UED cuando corresponda a C-02. Cumplir el umbral no autoriza publicar ni demuestra anonimización.
 
 ## 5. Entornos y datos
 - Local y CI con PostgreSQL efímero; semilla sintética determinista.
