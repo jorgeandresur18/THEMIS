@@ -43,6 +43,16 @@ class ResearchArchitectureTest(unittest.TestCase):
                 for imported in imports(path):
                     self.assertTrue(
                         imported.partition(".")[0] in sys.stdlib_module_names
-                        or imported.startswith(f"themis.research.{package}."),
+                        or imported.startswith(f"themis.research.{package}.")
+                        or (package == "lifecycle" and imported.startswith("themis.research.domain.")),
                         f"{path.relative_to(SRC)}: {imported}",
                     )
+
+    def test_research_storage_does_not_import_application_domains(self) -> None:
+        for path in (RESEARCH / "storage").rglob("*.py"):
+            for imported in imports(path):
+                self.assertTrue(
+                    imported.partition(".")[0] in (sys.stdlib_module_names | {"sqlalchemy"})
+                    or imported.startswith("themis.research."),
+                    f"{path.relative_to(SRC)}: {imported}",
+                )

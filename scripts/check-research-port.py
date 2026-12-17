@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import replace
@@ -20,6 +19,7 @@ from mnemosyne_synth.generator import generate
 
 from themis.research.domain import catalog, instrument, rules
 from themis.research.lifecycle.anchors import StoredVersion, verify_anchors
+from themis.research.lifecycle.inventory_manifest import load_inventory_manifest
 
 
 def outcome(
@@ -67,25 +67,8 @@ def main() -> None:
         if expected is None or outcome(ported, mutated) != expected:
             raise ValueError("Una variante mutada no reproduce el veredicto del oráculo")
 
-    manifest = json.loads((ROOT / "docs/HERMES-RESEARCH-ANCHORS.json").read_text(encoding="utf-8"))
-    expected_anchors = {
-        version: (record["algorithm"], record["sha256"]) for version, record in manifest.items()
-    }
-    versions = {}
-    for version in expected_anchors:
-        entry = ported_registry[version]
-        items = instrument.ITEMS if not entry.retired else instrument.s0_v01_items()
-        dictionary = (
-            instrument.DICTIONARY_VERSION if entry.fingerprint_algorithm == instrument.FP_V2 else None
-        )
-        payload = instrument.canonical_instrument_payload(
-            items,
-            version=version,
-            catalog=entry.catalog_version,
-            dictionary=dictionary,
-            algorithm=entry.fingerprint_algorithm,
-        )
-        versions[version] = StoredVersion(entry.fingerprint_algorithm, entry.fingerprint, payload)
+    expected_anchors, artifacts = load_inventory_manifest(ROOT / "docs/HERMES-RESEARCH-ANCHORS.json")
+    versions = {a.key: StoredVersion(a.algorithm, a.digest, a.payload) for a in artifacts}
     verify_anchors(expected_anchors, versions)
 
     current = instrument.INSTRUMENT_VERSION

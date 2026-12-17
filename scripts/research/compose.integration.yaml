@@ -1,0 +1,75 @@
+x-runner: &runner
+  image: themis-api:test
+  pull_policy: never
+  environment:
+    PYTHONPATH: /research/src
+    RESEARCH_STARTUP_MODE: synthetic_test
+  volumes:
+    - ../../apps/api/src:/research/src:ro
+    - ../../docs/HERMES-RESEARCH-ANCHORS.json:/research/anchors.json:ro
+  networks: [research-backend]
+
+services:
+  research-migrate:
+    <<: *runner
+    profiles: [migration]
+    environment:
+      RESEARCH_MIGRATION_MODE: synthetic_test
+      RESEARCH_DB_MIGRATOR_PASSWORD: ${RESEARCH_DB_MIGRATOR_PASSWORD:?}
+    volumes:
+      - ../../apps/api/research-alembic.ini:/research/research-alembic.ini:ro
+      - ../../apps/api/research_migrations:/research/research_migrations:ro
+    command: ["alembic", "-c", "/research/research-alembic.ini", "upgrade", "head"]
+
+  research-provision:
+    <<: *runner
+    profiles: [provision]
+    environment:
+      PYTHONPATH: /research/src
+      RESEARCH_STARTUP_MODE: synthetic_test
+      RESEARCH_DB_MIGRATOR_PASSWORD: ${RESEARCH_DB_MIGRATOR_PASSWORD:?}
+      RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?}
+      RESEARCH_DB_APPROVER_PASSWORD: ${RESEARCH_DB_APPROVER_PASSWORD:?}
+    command: ["python", "-m", "themis.research.storage.startup", "provision"]
+
+  research-gate:
+    <<: *runner
+    profiles: [integration]
+    environment:
+      PYTHONPATH: /research/src
+      RESEARCH_STARTUP_MODE: synthetic_test
+      RESEARCH_DB_MIGRATOR_PASSWORD: ${RESEARCH_DB_MIGRATOR_PASSWORD:?}
+    depends_on:
+      research-db:
+        condition: service_healthy
+    command: ["python", "-m", "themis.research.storage.startup", "gate"]
+
+  research-storage-ready:
+    <<: *runner
+    profiles: [integration]
+    environment:
+      PYTHONPATH: /research/src
+      RESEARCH_STARTUP_MODE: synthetic_test
+      RESEARCH_DB_APP_PASSWORD: ${RESEARCH_DB_APP_PASSWORD:?}
+    depends_on:
+      research-gate:
+        condition: service_completed_successfully
+    command: ["python", "-m", "themis.research.storage.startup", "storage-ready"]
+
+  research-integration:
+    <<: *runner
+    profiles: [integration]
+    environment:
+      PYTHONPATH: /research/src
+      RESEARCH_INTEGRATION_MODE: synthetic_test
+      RESEARCH_DB_APP_PASSWORD: ${RESEARCH_DB_APP_PASSWORD:?}
+      RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?}
+      RESEARCH_DB_APPROVER_PASSWORD: ${RESEARCH_DB_APPROVER_PASSWORD:?}
+      RESEARCH_DB_BACKUP_PASSWORD: ${RESEARCH_DB_BACKUP_PASSWORD:?}
+    volumes:
+      - ../../apps/api/src:/research/src:ro
+      - ./check_postgres.py:/research/check_postgres.py:ro
+    depends_on:
+      research-storage-ready:
+        condition: service_completed_successfully
+    command: ["python", "/research/check_postgres.py"]

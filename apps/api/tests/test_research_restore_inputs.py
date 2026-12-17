@@ -5,12 +5,41 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from typing import BinaryIO
 
 from themis.research.lifecycle.journal import GENESIS, JournalEntry
-from themis.research.lifecycle.restore import BackupManifest, InvalidBackup, verify_restore_inputs
+from themis.research.lifecycle.restore import (
+    BackupManifest,
+    InvalidBackup,
+    restore_isolated,
+    verify_restore_inputs,
+)
 
 ENVIRONMENT = "SYN-her04-test"
 RESPONSE_DIGEST = hashlib.sha256(b"SYN-R0-response").hexdigest()
+
+
+class IsolatedFixture:
+    def __init__(self, *, replay_works: bool = True) -> None:
+        self.replay_works = replay_works
+        self.present = {RESPONSE_DIGEST}
+        self.replayed: list[str] = []
+        self.restored: bytes | None = None
+        self.verified: tuple[BackupManifest, str] | None = None
+
+    def restore_dump(self, source: BinaryIO) -> None:
+        self.restored = source.read()
+
+    def replay_withdrawal(self, response_digest: str) -> None:
+        self.replayed.append(response_digest)
+        if self.replay_works:
+            self.present.discard(response_digest)
+
+    def contains_response(self, response_digest: str) -> bool:
+        return response_digest in self.present
+
+    def record_verified(self, manifest: BackupManifest, journal_head: str) -> None:
+        self.verified = (manifest, journal_head)
 
 
 class RestoreInputsTest(unittest.TestCase):
@@ -73,3 +102,42 @@ class RestoreInputsTest(unittest.TestCase):
         self.journal.write_bytes(self.intent.encode() + b"\n" + self.applied.encode())
         with self.assertRaises(InvalidBackup):
             self.verify(self.manifest)
+
+    def test_restore_replays_intents_before_and_after_backup(self) -> None:
+        pending = replace(
+            self.intent, sequence=3, previous=self.applied.digest,
+            response_digest=hashlib.sha256(b"SYN-R0-pending").hexdigest()
+        )
+        with self.journal.open("ab") as output:
+            output.write(pending.encode() + b"\n")
+        target = IsolatedFixture()
+        target.present.add(pending.response_digest)
+        restore_isolated(target, self.dump, self.journal, self.manifest, environment=ENVIRONMENT)
+        self.assertEqual(target.restored, self.dump.read_bytes())
+        self.assertEqual(target.replayed, [RESPONSE_DIGEST, pending.response_digest])
+        self.assertEqual(target.present, set())
+        self.assertEqual(target.verified, (self.manifest, pending.digest))
+
+    def test_restore_does_not_record_success_if_replay_leaves_a_response(self) -> None:
+        target = IsolatedFixture(replay_works=False)
+        with self.assertRaises(InvalidBackup):
+            restore_isolated(target, self.dump, self.journal, self.manifest, environment=ENVIRONMENT)
+        self.assertIsNone(target.verified)
+
+    def test_restore_does_not_touch_target_when_inputs_are_invalid(self) -> None:
+        target = IsolatedFixture()
+        self.journal.unlink()
+        with self.assertRaises(InvalidBackup):
+            restore_isolated(target, self.dump, self.journal, self.manifest, environment=ENVIRONMENT)
+        self.assertIsNone(target.restored)
+        self.assertIsNone(target.verified)
+
+    def test_custody_head_rejects_truncation_after_backup_boundary(self) -> None:
+        target = IsolatedFixture()
+        self.journal.write_bytes(self.intent.encode() + b"\n")
+        with self.assertRaises(InvalidBackup):
+            restore_isolated(
+                target, self.dump, self.journal, self.manifest, environment=ENVIRONMENT,
+                expected_journal_head=self.applied.digest,
+            )
+        self.assertIsNone(target.restored)

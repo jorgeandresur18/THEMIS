@@ -1,4 +1,20 @@
 {
+  "SYN-CAT-v1": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "5963f3be1bd44149fde545c6bda7c33e8c93e2609e3165ec49736dde17c761af"
+  },
+  "SYN-CONSENT-S0-v0.1": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "0bd63fa2afbbc625a87b042b8b9c19ae90f77b69ed1f546481f689084a560d8b"
+  },
+  "SYN-DICT-v0.1": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "a6ab71f248c1424948d183e02699fe10627db8bcb6ca1f29ceec5bce59762a0c"
+  },
+  "SYN-DICT-v0.2": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "0d0ff5c21348056be1e9115a0698d98b64f91ac7bf0deaa52a6dd26c83e74484"
+  },
   "SYN-INSTR-S0-v0.1": {
     "algorithm": "SYN-FP-1",
     "sha256": "242b40ed0be312bfe16f8866a15a17634669d41eed5991be8880b13fc2f8377c"
@@ -6,5 +22,13 @@
   "SYN-INSTR-S0-v0.2": {
     "algorithm": "SYN-FP-2",
     "sha256": "c8c487dda7aca20478d190583dae2b0e1d1902ce46366870ebd90ff487eda6f8"
+  },
+  "algorithm:SYN-FP-1": {
+    "algorithm": "SYN-FP-1",
+    "sha256": "3bacde35dde3b2e951a6aa997225981ee4d87584d35e3b2a8e2ca2ebe4d86362"
+  },
+  "algorithm:SYN-FP-2": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "04da2e236b14ce3c63fab90404218e60515c2ef35b172b185b880c6f68dca15f"
   }
 }

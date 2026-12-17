@@ -1,0 +1,96 @@
+"""SQLAlchemy Core adapter; connects only as the scientific application role."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import cast, get_args
+
+from sqlalchemy import URL, Engine, LargeBinary, bindparam, create_engine, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.sql.elements import TextClause
+
+from .submissions import Submission, SubmissionResult, synthetic_code
+
+_ADMIT = text(
+    "SELECT admission.admit(:campaign, :digest, :affirmed, :consent, :instrument, :answers)"
+).bindparams(
+    bindparam("digest", type_=LargeBinary),
+    bindparam("answers", type_=JSONB(none_as_null=True)),
+)
+_REJECT_INVALID = text(
+    "SELECT admission.reject_invalid(:campaign, :digest, :affirmed, :consent, :instrument)"
+).bindparams(bindparam("digest", type_=LargeBinary))
+_RECORD_EVENT = text("SELECT admission.record_event(:campaign, :instrument, :code, :channel)")
+_RESULTS = frozenset(get_args(SubmissionResult))
+
+
+class ResearchStorageError(RuntimeError):
+    """A sanitized storage failure, without query parameters or server diagnostics."""
+
+
+class PostgresSubmissionStorage:
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def close(self) -> None:
+        self._engine.dispose()
+
+    @classmethod
+    def disposable(cls, password: str) -> PostgresSubmissionStorage:
+        url = URL.create(
+            "postgresql+psycopg",
+            username="research_app",
+            password=password,
+            host="research-db",
+            database="themis_research_test",
+        )
+        return cls(create_engine(url, hide_parameters=True, isolation_level="READ COMMITTED"))
+
+    @staticmethod
+    def _parameters(submission: Submission) -> dict[str, object]:
+        return {
+            "campaign": submission.campaign,
+            "digest": submission.digest,
+            "affirmed": submission.consent_affirmed,
+            "consent": submission.consent_version,
+            "instrument": submission.instrument_version,
+        }
+
+    def _execute(
+        self, statement: TextClause, parameters: Mapping[str, object], allowed: frozenset[str]
+    ) -> str:
+        try:
+            with self._engine.begin() as connection:
+                result = connection.execute(statement, dict(parameters)).scalar_one()
+                if not isinstance(result, str) or result not in allowed:
+                    raise ResearchStorageError("Resultado científico no reconocido")
+                return result
+        except SQLAlchemyError:
+            raise ResearchStorageError("Falló la operación de almacenamiento científico") from None
+
+    def admit(
+        self, submission: Submission, answers: Mapping[str, object] | None
+    ) -> SubmissionResult:
+        parameters = self._parameters(submission)
+        parameters["answers"] = dict(answers) if answers is not None else None
+        return cast(SubmissionResult, self._execute(_ADMIT, parameters, _RESULTS))
+
+    def reject_invalid(self, submission: Submission) -> SubmissionResult:
+        return cast(
+            SubmissionResult, self._execute(_REJECT_INVALID, self._parameters(submission), _RESULTS)
+        )
+
+    def record_event(
+        self, campaign: str, instrument: str, code: str, channel: str | None = None
+    ) -> str:
+        return self._execute(
+            _RECORD_EVENT,
+            {
+                "campaign": synthetic_code(campaign),
+                "instrument": synthetic_code(instrument),
+                "code": code,
+                "channel": channel,
+            },
+            frozenset({"recorded", "not_open", "invalid"}),
+        )
