@@ -13,7 +13,7 @@ Un ADR *Aceptado* no se edita: para cambiarlo se crea uno nuevo que lo sustituya
 
 | ADR | Título | Estado | Decisión origen |
 |---|---|---|---|
-| [0001](0001-monolito-modular.md) | Monolito modular | Aceptado | ERS §8, D-02 |
+| [0001](0001-monolito-modular.md) | Monolito modular | Aceptado; **sustituido parcialmente por ADR-0021 (número de bases de datos)**, 024-C.5 | ERS §8, D-02 |
 | [0002](0002-web-api-proxy-mismo-origen.md) | Separación web/API con proxy en el mismo origen | Aceptado | PROMPT 004 |
 | [0003](0003-postgresql-sin-supabase.md) | PostgreSQL local sin dependencia de Supabase | Aceptado | D-03 |
 | [0004](0004-autenticacion-propia-sesiones.md) | Autenticación propia, sesiones opacas y registro cerrado | Aceptado | D-04 |
@@ -33,6 +33,7 @@ Un ADR *Aceptado* no se edita: para cambiarlo se crea uno nuevo que lo sustituya
 | [0018](0018-versiones-atlas.md) | Versiones reproducibles de ATLAS | Adoptado localmente | PROMPT 005 |
 | [0019](0019-apollo-max-y-revision-cientifica.md) | APOLLO con máximo y revisión previa | Experimental | PROMPT 004 |
 | [0020](0020-restauracion-y-registro-de-eliminacion.md) | Restauración segura y registro de eliminación | Provisional, pendiente de validación jurídica | PROMPT 004, D-12 |
+| [0021](0021-almacenamiento-cientifico-independiente.md) | Almacenamiento científico independiente del dominio B (HER-04) | **Aceptado exclusivamente para R0/S0**; no autoriza la implementación ([acta](../HERMES-ADR-0021-ACCEPTANCE.md)) | D-18, PROMPT 024-C.1 a 024-C.5 |
 
 ## Plantilla
 

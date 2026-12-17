@@ -117,6 +117,27 @@ Se verificaron **33 pruebas con PostgreSQL** y reversión de Alembic a `0001_atl
 
 **HER-03 (PROMPT 009):** `SYN-PERFORMANCE` 1.0.0, 100.000 sociedades únicas y verificadas en un proyecto desechable; ambos perfiles habituales conservaron sus 36 sociedades. [Manifiesto y resultados](performance/PROMPT-009.md).
 
+**PROMPT 024-C.1 a 024-C.5 — Diseño del almacenamiento del dominio B (HER-04, ADR-0021).** Se redactó el [ADR-0021](adr/0021-almacenamiento-cientifico-independiente.md) (024-C.1). El dictamen independiente 024-C.2 lo declaró favorable con enmiendas previas (B-1 a B-4 y 16 observaciones), y la revisión 2 las atendió en 024-C.3. La verificación independiente 024-C.4 fue **favorable, con observaciones no bloqueantes V-01 a V-07**. En **024-C.5** el responsable aceptó el dictamen y autorizó:
+
+- ADR-0021, **exclusivamente para R0/S0** ([acta de aceptación](HERMES-ADR-0021-ACCEPTANCE.md)).
+- La sustitución parcial de ADR-0001 (número de bases de datos; anexo B). El texto de ADR-0001 no se modifica.
+- DH4-01 a DH4-07, con sus restricciones; DH4-08 queda pendiente de D-24.
+
+**La aceptación es arquitectónica y no autoriza la implementación.** Condiciones pendientes:
+
+| Elemento | Condición |
+|---|---|
+| HER-04 (implementación) | `pendiente de autorización expresa`; la autorización debe incluir o excluir A-1 y A-2 |
+| PROP-CNT-02 | Resolver antes de implementar HER-04 |
+| PROP-CNT-01 | Resolver antes del cierre técnico de HER-04 y, en todo caso, antes de HER-06 |
+| PROP-CNT-03 | Resolver antes de HER-05 |
+| V-01 a V-07 | Condiciones de implementación ([ADR-0021, anexo C.3](adr/0021-almacenamiento-cientifico-independiente.md#c3-condiciones-pendientes-de-implementación-v-01-a-v-07)) |
+| PP-03, DH4-08 | Decisiones pendientes |
+| AC-01 a AC-27 | No satisfechos |
+| HER-05, HER-06, MNE-11 | No autorizados |
+
+PA-16 sigue sin acreditar, RF-42 parcial y el instrumento sin congelar para R1. Puertas B y B-R cerradas.
+
 ## Fase 04: APOLLO
 
 | ID | Ítem | Prior. | Requisitos | PA |

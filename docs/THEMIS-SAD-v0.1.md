@@ -76,6 +76,7 @@ Este documento distingue el diseño de producto 0.1 y sus puntos de extensión d
 | Ingeniería de datos | `themis.hermes` | HERMES | Fuentes, importación, validación, normalización, procedencia |
 | Computación neutrosófica | `themis.apollo` | APOLLO | Métodos de evaluación de evidencia y líneas base; Python puro |
 | Adaptador APOLLO | `themis.dike.evaluation.apollo_adapter` | DIKE | Traduce hallazgos y escenarios a entradas de APOLLO y persiste resultados |
+| Investigación (dominio B) | `themis.research` | HERMES / MNEMOSYNE | **Diseño aceptado solo para R0/S0 en [ADR-0021](adr/0021-almacenamiento-cientifico-independiente.md) §3; no implementado.** Dominio, almacenamiento, admisión, importación, retiro y ciclo de vida del dominio B, con motor de conexión propio |
 
 ### 4.2 Reglas de dependencia (APROBADA por ADR-0001 y ADR-0008)
 
@@ -93,6 +94,7 @@ apollo ─► (solo biblioteca estándar)
 - `domain` no importa `sqlalchemy`, `fastapi` ni `core.db`.
 - Ningún módulo consulta tablas ajenas; HERMES escribe en el directorio mediante el servicio `DirectoryWriter` de `dike.directory`.
 - Verificación automatizada con pruebas de arquitectura (TEST-PLAN §3.9).
+- **[024-C.5] Dominio B (ADR-0021, diseño aceptado; no implementado):** `research.domain` solo importa la biblioteca estándar; `research.*` no importa `dike`, `hermes`, `apollo` ni el acceso a datos o la autenticación de `core`; ningún paquete del dominio A importa `themis.research`. Las pruebas de arquitectura correspondientes aún no existen y se crearán con la implementación autorizada.
 
 ### 4.3 Clean Architecture selectiva (PROPUESTA)
 Separar cálculo puro y persistencia donde existan consumidores (`casework`, `rules`, `evaluation`). APOLLO no tiene capa de infraestructura. En `directory`, `audit`, `identity` y `patronal` basta servicio y repositorio; no crear módulos vacíos ni esquemas de dominio en ATLAS.
@@ -201,6 +203,7 @@ restauración aislada → verificar registro → reconciliar eliminaciones e inv
 | Verificación | Ejecutable desde limpio en local. Remoto privado y GitHub Actions opcionales, con cuenta autorizada y permiso independiente. | Local requerido; remoto no autorizado por esta fase |
 | Demo (Puerta A) | Perfil local `demo` de Compose con BD separada, `THEMIS_MODE=demo`, semilla sintética, importación real desactivada | APROBADA (D-06) |
 | Producción / piloto | No definida; requiere Puerta B, presupuesto y HTTPS | Fuera de 0.1 |
+| Dominio B (ADR-0021) | Servicio `research-db` con clúster PostgreSQL 17 propio, volumen, superusuario, red interna (`research-backend`) y respaldos propios; diario de retiro en un volumen propio. En R0, solo en perfiles de prueba desechables | Diseño aceptado solo para R0/S0 (024-C.5); **no implementado**; DEV/DEMO requieren autorización expresa |
 
 Versiones de entorno: se fijan en ATLAS tras verificar las ramas estables vigentes (candidatas: Python 3.12/3.13, Node.js LTS activa, PostgreSQL 17). Bloqueo mediante `uv.lock` y `pnpm-lock.yaml` (PROPUESTA; gestor de paquetes a confirmar en ATLAS).
 
@@ -222,7 +225,7 @@ Versiones de entorno: se fijan en ATLAS tras verificar las ramas estables vigent
 
 | ADR | Título | Estado |
 |---|---|---|
-| 0001 | Monolito modular | APROBADA |
+| 0001 | Monolito modular | APROBADA; sustituida parcialmente por 0021 en el número de bases de datos (024-C.5) |
 | 0002 | Separación web/API con proxy en el mismo origen | APROBADA con verificación técnica |
 | 0003 | PostgreSQL local sin dependencia de Supabase | APROBADA (D-03) |
 | 0004 | Autenticación propia, sesiones opacas y registro cerrado | APROBADA (D-04); bibliotecas a verificar en ATLAS |
@@ -239,6 +242,7 @@ Versiones de entorno: se fijan en ATLAS tras verificar las ramas estables vigent
 | 0017 | RLS de PostgreSQL antes de datos reales | APROBADA (D-05) |
 | 0019 | APOLLO con máximo y revisión previa (sustituye 0015) | EXPERIMENTAL; APO-07 antes de implementar |
 | 0020 | Restauración y registro independiente (sustituye 0016) | PROVISIONAL; requiere validación jurídica |
+| 0021 | Almacenamiento científico independiente del dominio B (HER-04) | ACEPTADA exclusivamente para R0/S0 (024-C.5); no autoriza la implementación |
 
 ## 10. Cuestiones abiertas
 | ID | Cuestión | Responsable | Bloquea |
@@ -250,10 +254,10 @@ Versiones de entorno: se fijan en ATLAS tras verificar las ramas estables vigent
 | Q-05 | Versiones estables a fijar | ATLAS | ATLAS |
 | Q-06 | Aprobación de ERS v0.6, paquete corregido y ADR-0005/0006 | Resuelta en PROMPT 005 | - |
 | Q-08 | **Decisión pendiente:** directorio unificado de organizaciones (modelo, tipos de contribuyente no naturales sin modificar ADR-0010, precedencia por atributo, instantánea para el dominio B y mecanismo de búsqueda) | Responsable (ADR de HER-07/D-41; D-32, D-37 y D-41) | Implementación del UED y del selector |
-| Q-07 | **Decisión pendiente:** ubicación física (base o esquema separados), roles, respaldos y paquete de código del dominio B de investigación | Responsable (ADR HER-04, D-18) | Implementación de la línea R0 (HER-04 a HER-06); no bloquea MNE-05 a MNE-07 |
+| Q-07 | ~~Ubicación física, roles, respaldos y paquete de código del dominio B de investigación~~ **Resuelta para R0/S0** por el [ADR-0021](adr/0021-almacenamiento-cientifico-independiente.md) (024-C.5): clúster propio y `themis.research`. Siguen abiertos DH4-08, PROP-CNT-01 a PROP-CNT-03 y las decisiones previas a R1 (DH4-02, DH4-03) | Responsable (D-18) | Implementación de HER-04, que requiere autorización expresa |
 
 ## 11. Dominio de investigación de la ERS v0.8
 
-La [ERS v0.8](THEMIS-ERS-v0.8.md) exige un **dominio B de investigación** independiente del dominio A de expedientes: sin tablas, roles ni respaldos compartidos y sin enlaces por identificador (RF-35, RNF-18). El almacenamiento separado dentro del monolito modular (ADR-0001) se resolverá en el ADR HER-04. El formulario propio para participantes reales exigiría infraestructura expuesta (D-29), en tensión con RNF-12 (CF-03). La activación documental no acredita implementación ni modifica las vistas aprobadas de este documento.
+La [ERS v0.8](THEMIS-ERS-v0.8.md) exige un **dominio B de investigación** independiente del dominio A de expedientes: sin tablas, roles ni respaldos compartidos y sin enlaces por identificador (RF-35, RNF-18). El almacenamiento separado dentro del monolito modular lo resuelve el [ADR-0021](adr/0021-almacenamiento-cientifico-independiente.md), aceptado solo para R0/S0 en 024-C.5: un clúster PostgreSQL propio para el dominio B, con la API como proceso único (con la reserva DH4-02 antes de R1). Sustituye parcialmente ADR-0001 en el número de bases. No está implementado. El formulario propio para participantes reales exigiría infraestructura expuesta (D-29), en tensión con RNF-12 (CF-03). La activación documental no acredita implementación ni modifica las vistas aprobadas de este documento.
 
 El [diseño condicionado del directorio unificado de organizaciones empleadoras](THEMIS-UNIFIED-EMPLOYER-DIRECTORY-CANDIDATE.md) amplía el directorio de HERMES y la consulta de DIK-03 (§5.4) dentro del monolito. Prevé una copia mínima y versionada del catálogo para el selector sin acceso a tablas del dominio A, separada de la instantánea científica. La Modalidad 1 deriva categorías en el dispositivo y excluye la búsqueda directa en servidor; los controles de RNF-24 aún requieren validación. La Modalidad 2 permanece deshabilitada y la 3 siempre disponible en el diseño. C-02, las decisiones pendientes y los ADR aplicables condicionan la implementación y el uso.

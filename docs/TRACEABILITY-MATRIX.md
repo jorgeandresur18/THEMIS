@@ -99,7 +99,8 @@ Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito ac
 | D-10 | — (herramienta de pruebas) | TEST-PLAN §2 |
 | D-11 | 0010 | DATA-MODEL §4.2 |
 | D-12 | 0020 (antecedente 0016) | SECURITY §10, DATA-GOVERNANCE §6 |
-| D-13 | — | ERS v0.5 |
+| D-13 | - | ERS v0.5 |
+| D-18 | 0021 (aceptado solo para R0/S0, 024-C.5; sustituye parcialmente 0001 en el número de bases) | SAD §4.1, §7, §11; [acta de aceptación](HERMES-ADR-0021-ACCEPTANCE.md) |
 
 ## 5. Cobertura
 
@@ -121,7 +122,7 @@ Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito ac
 
 ## 6. Trazabilidad del dominio B en la ERS v0.8
 
-Las secciones 1 a 5 conservan la trazabilidad heredada. Esta sección traza los requisitos añadidos a los componentes previstos, a las [PA planificadas y no ejecutadas](TEST-PLAN.md#41-aceptación-planificada-del-dominio-b) o a los [criterios CP de la Puerta B-R](MNEMOSYNE-RESEARCH-PROPOSAL-v0.8.md#7-criterios-de-aceptación-de-la-recopilación-piloto). MNE-05, MNE-06 y MNE-07 están cerrados documentalmente para R0/S0. La [matriz ítem → variable → análisis de MNE-07](MNEMOSYNE-MNE-07-TRACEABILITY.md) corresponde al paquete verificado en 024-B.3.3-R. El [acta de cierre](MNEMOSYNE-MNE-07-CLOSURE.md) registra la armonización pendiente V12/Q13 y V14/Q15.01 antes del congelamiento. La armonización se aprobó en 024-B.6.1 ([complemento S0 v0.2](MNEMOSYNE-S0-v0.2-HARMONIZATION-ADDENDUM.md)), sin congelar el instrumento para R1. MNE-08 está cerrado técnicamente para R0/S0 desde 024-B.6.5 ([acta](MNEMOSYNE-MNE-08-CLOSURE.md)), solo con datos sintéticos: RF-42 parcial; PA-16 no acreditada ([registro](MNEMOSYNE-MNE-08-SYNTHETIC-VALIDATION.md#5-trazabilidad)). C-02 condiciona RF-43 a RF-46, RNF-24 y RNF-25, RB-22 y RB-23, PA-27 a PA-30 y las precisiones de RB-19 y PA-23 sobre el selector. Ninguna funcionalidad de investigación está implementada.
+Las secciones 1 a 5 conservan la trazabilidad heredada. Esta sección traza los requisitos añadidos a los componentes previstos, a las [PA planificadas y no ejecutadas](TEST-PLAN.md#41-aceptación-planificada-del-dominio-b) o a los [criterios CP de la Puerta B-R](MNEMOSYNE-RESEARCH-PROPOSAL-v0.8.md#7-criterios-de-aceptación-de-la-recopilación-piloto). MNE-05, MNE-06 y MNE-07 están cerrados documentalmente para R0/S0. La [matriz ítem → variable → análisis de MNE-07](MNEMOSYNE-MNE-07-TRACEABILITY.md) corresponde al paquete verificado en 024-B.3.3-R. El [acta de cierre](MNEMOSYNE-MNE-07-CLOSURE.md) registra la armonización pendiente V12/Q13 y V14/Q15.01 antes del congelamiento. La armonización se aprobó en 024-B.6.1 ([complemento S0 v0.2](MNEMOSYNE-S0-v0.2-HARMONIZATION-ADDENDUM.md)), sin congelar el instrumento para R1. MNE-08 está cerrado técnicamente para R0/S0 desde 024-B.6.5 ([acta](MNEMOSYNE-MNE-08-CLOSURE.md)), solo con datos sintéticos: RF-42 parcial; PA-16 no acreditada ([registro](MNEMOSYNE-MNE-08-SYNTHETIC-VALIDATION.md#5-trazabilidad)). C-02 condiciona RF-43 a RF-46, RNF-24 y RNF-25, RB-22 y RB-23, PA-27 a PA-30 y las precisiones de RB-19 y PA-23 sobre el selector. **[024-C.5]** El [ADR-0021](adr/0021-almacenamiento-cientifico-independiente.md), aceptado solo para R0/S0, traza RF-29, RF-30, RF-31, RF-34 a RF-36, RF-41, RNF-16 a RNF-19, RNF-22, RB-16, RB-18, RB-19, RB-21, PA-16, PA-17, PA-19, PA-22 y PA-24 a sus criterios AC-01 a AC-27 y a 30 pruebas negativas. Son criterios **planificados**: ninguno está satisfecho y ninguno acredita una PA. Ninguna funcionalidad de investigación está implementada.
 
 | Req. | Horizonte | Componente propuesto | PA | Backlog propuesto |
 |---|---|---|---|---|
@@ -129,15 +130,15 @@ Las secciones 1 a 5 conservan la trazabilidad heredada. Esta sección traza los 
 | RF-31 | R0 | Consentimiento separado | PA-17 | MNE-07 |
 | RF-32 | Prototipo R0 · canal R1 | Formulario propio | PA-24; CP-05, CP-17 | HER-06, MNE-14 |
 | RF-33, RF-34 | R0 | HERMES, importación de investigación | PA-18 | HER-05 |
-| RF-35 | R0 | Almacenamiento separado | PA-19 | HER-04 |
-| RF-36 | Sintético R0 · real R1 | Retiro | PA-22 | MNE-11 |
+| RF-35 | R0 | Almacenamiento separado (ADR-0021 §2 a §4, §9 y §10; AC-01 a AC-04, AC-10; aceptado R0/S0, no implementado) | PA-19 | HER-04 (implementación no autorizada) |
+| RF-36 | Sintético R0 · real R1 | Retiro (diseño del diario y de la restauración en ADR-0021 §8; AC-11, AC-26) | PA-22 | MNE-11 (no autorizado); infraestructura del diario en HER-04 sujeta a A-2 |
 | RF-37, RF-41 | R0 | Análisis, preregistro y manifiesto | PA-21 | MNE-05, MNE-09 |
 | RF-38 | R0 | Agregación con supresión | PA-20 | MNE-09 |
 | RF-39 | R0 experimental | APOLLO investigación | PA-25 (tras APO-07 y APO-08) | APO-08 |
 | RF-40 | R0, publicación OBS | Indicadores candidatos | PA-26 | MNE-15 |
 | RF-42 | R0 | Generador de respuestas sintéticas (`research/mnemosyne/`, 024-B.6 a 024-B.6.3; parcial: retiro, RL-09/RL-10, agregación y canal A trasladados) | PA-16 (evidencia sintética parcial, no satisfecha) | MNE-08 (cerrado R0/S0, 024-B.6.5); traslados autorizados a HER-04 a HER-06 y MNE-09 a MNE-11 (el retiro, MNE-11, requiere HER-04) |
 | RNF-16, RNF-17 | R0 | Diccionario y evaluación de reidentificación | PA-20, PA-23 | MNE-06, MNE-10 |
-| RNF-18 | Antes de R1 | Aislamiento del corpus | PA-19 | HER-04 |
+| RNF-18 | Antes de R1 | Aislamiento del corpus (ADR-0021: clúster propio como separación equivalente solo en R0, DH4-03; AC-01, AC-04, AC-11) | PA-19 | HER-04 (implementación no autorizada); RLS definitivo antes de R1 |
 | RNF-19, RNF-23 | Antes de R1 | Conservación e incidentes | CP-08 | MNE-12 |
 | RNF-20 | R0 | Reproducibilidad del análisis | PA-21 | MNE-09 |
 | RNF-21 | Antes de R1 | Accesibilidad del instrumento | CP-15 | MNE-07, HER-06 |
