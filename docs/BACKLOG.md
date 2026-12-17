@@ -158,6 +158,7 @@ APO-07 sigue pendiente. APO-08 sigue como propuesta, fuera del backlog operativo
 | MNE-05 | Protocolo científico y borrador de preregistro | `cerrado` en 024-B.1.5, exclusivamente para el diseño documental R0 en S0 |
 | MNE-06 | Diccionario de variables y catálogo territorial verificado | `cerrado` en 024-B.2.6, exclusivamente para el diseño documental R0 en S0 |
 | MNE-07 | Instrumento y consentimiento | `cerrado` documentalmente en 024-B.4, exclusivamente para R0/S0; condiciones previas al congelamiento en el acta |
+| MNE-08 | Generador y validación de respuestas sintéticas (RF-42, PA-16) | `cerrado` técnicamente en 024-B.6.5, exclusivamente para R0/S0 ([acta](MNEMOSYNE-MNE-08-CLOSURE.md)); RF-42 parcial, PA-16 sin acreditar, instrumento sin congelar para R1 |
 
 **PROMPT 024-B.1 — MNEMOSYNE MNE-05 (protocolo científico y preregistro).** Autorizado expresamente por el responsable el 16-12-2026, con alcance exclusivamente documental y ejemplos sintéticos. Entregables: [protocolo científico v0.1](MNEMOSYNE-RESEARCH-PROTOCOL-v0.1.md), [borrador de preregistro R0](MNEMOSYNE-PREREGISTRATION-DRAFT-v0.1.md) y [registro de cumplimiento OV-05-01 a OV-05-11](MNEMOSYNE-MNE-05-OBSERVATIONS-COMPLIANCE.md). Ninguna observación se declara cerrada: OV-05-02, OV-05-04, OV-05-07, OV-05-08 y OV-05-11 dependen además de MNE-06, MNE-09 o R1; IR-A1 y HR-A2 se resuelven de forma coordinada en MNE-07. MNE-06 y MNE-07 no se inician sin autorización expresa.
 
@@ -182,6 +183,58 @@ APO-07 sigue pendiente. APO-08 sigue como propuesta, fuera del backlog operativo
 Los demás ítems de la [planificación v0.8](ATHENA-v0.8-PLANNING.md#1-backlog-propuesto), incluidos HER-07 a HER-10, siguen propuestos. La activación no incorpora nuevos incrementos al backlog operativo. Puertas B y B-R cerradas.
 
 **PROMPT 024-B.3.3-R y 024-B.4 — Cierre documental de MNE-07.** El responsable aceptó el dictamen independiente **APROBADO CON OBSERVACIONES** y autorizó el cierre para R0/S0. Se verificaron H-01 a H-05, 43 casos de escritorio, las siete huellas y 28 documentos protegidos. PP-01 y PP-11 ratificadas para R0. El [acta de cierre](MNEMOSYNE-MNE-07-CLOSURE.md) registra OV-07-01 a OV-07-18 y la condición expresa de armonizar V12/Q13 y V14/Q15.01 mediante un cambio documental autorizado antes del congelamiento. Revisiones jurídica, ética, experta y cognitiva pendientes. MNE-08 no iniciado.
+
+**PROMPT 024-B.5 y 024-B.6 — Recuperación en CASA e inicio de MNE-08.** El responsable autorizó MNE-08 exclusivamente dentro de R0/S0, conforme a RF-42 y PA-16. Como el [acta §1](ATHENA-ERS-v0.8-APPROVAL.md#1-alcance-exacto-de-la-aprobación), nivel 3, exige D-17 y D-18, el responsable decidió el 16-12-2026:
+
+- **D-17:** canal A (formulario propio) como principal y canal C (importación de un archivo sintético) para la validación sintética. El canal de R1 se confirma antes de la Puerta B-R; B no se usa.
+- **D-18:** base de datos separada para el corpus, con roles y respaldos propios, que se concretará en el ADR HER-04, todavía sin redactar.
+- El código se ubica de forma provisional en `research/mnemosyne/`, aislado, solo con la biblioteca estándar y sin persistencia.
+
+El acta no se modifica. Entregables: [registro de validación](MNEMOSYNE-MNE-08-SYNTHETIC-VALIDATION.md) (140 pruebas aprobadas en 024-B.6) y [propuesta de armonización HARM-01/HARM-02](MNEMOSYNE-MNE-08-HARMONIZATION-PROPOSAL.md), pendiente de autorización. RF-42 queda **parcial** y **PA-16 no se declara satisfecha**.
+
+**PROMPT 024-B.6.1 — Armonización del instrumento sintético.** El responsable aprobó **HARM-01** (V12 alineado con Q13: incluye pagos únicos vencidos; NA solo cuando se sabe que no hubo vencimientos en la ventana) y **HARM-02 con la opción A** (V14_01 con `included` y `not_included`; `receives` y `not_receives` retirados y no reutilizables).
+
+- Las decisiones constan en el [complemento S0 v0.2](MNEMOSYNE-S0-v0.2-HARMONIZATION-ADDENDUM.md). MNE-05, MNE-06 y MNE-07 quedan intactos.
+- El instrumento sintético pasa a `SYN-INSTR-S0-v0.2`, con huella `c8c487dd…a6f8`; la v0.1 queda retirada. El generador pasa a `SYN-GEN-MNE08-v0.2.0`.
+- **No congelado para R1.** PP-14 sigue sin ratificar: solo se ejecuta en modo experimental y nunca se aplica por defecto.
+- 159 pruebas aprobadas, con casos positivos, negativos y límites de HARM-01 y HARM-02.
+- Huellas en [`MNEMOSYNE-MNE-08-SHA256.txt`](MNEMOSYNE-MNE-08-SHA256.txt).
+- RF-42 parcial y PA-16 no satisfecha. Las condiciones de cierre están en el [registro §7](MNEMOSYNE-MNE-08-SYNTHETIC-VALIDATION.md#7-condiciones-para-cerrar-el-alcance-de-mne-08). HER-04 no se ha iniciado.
+
+**PROMPT 024-B.6.2 y 024-B.6.3 — Remediación técnica final de MNE-08.** El dictamen independiente 024-B.6.2 (comunicado por el responsable; informe no versionado) identificó el bloqueante B-01 (Ruff y mypy estricto) y las observaciones O-01 a O-09. En 024-B.6.3:
+
+- Se corrigieron con una configuración propia y aislada en `research/mnemosyne/pyproject.toml`, sin dependencias ni exclusiones generales.
+- Las huellas históricas se conservan con algoritmos versionados (`SYN-FP-1` y `SYN-FP-2`).
+- Resultados: 167 pruebas aprobadas (unittest, pytest y `python -O`); Ruff, formato y mypy estricto sin errores en `themis-api:test` sin red; lote de referencia reproducible en Python 3.12 y 3.13.
+- Detalle en el [registro §3–§4](MNEMOSYNE-MNE-08-SYNTHETIC-VALIDATION.md#3-remediación-024-b63).
+
+**Traslados registrados, sin autorizar su implementación:**
+
+| Pendiente | Destino |
+|---|---|
+| Almacenamiento, contadores y regla de parada | HER-04, HER-05 y HER-06 |
+| RL-09 | HER-06 y MNE-09, condicionada a PP-10 |
+| RL-10 y retiro | MNE-11, que requiere HER-04 (D-19 condiciona la habilitación real) |
+| Agregación, supresión y privacidad | MNE-09 y MNE-10 |
+| Canal A y pruebas de comunicación | HER-06 |
+| OV-06-04 | Antes del congelamiento o de R1 |
+
+RF-42 continúa parcial y PA-16 sin acreditar. MNE-08 queda pendiente únicamente de verificación independiente focalizada y de autorización expresa de cierre. HER-04 no se ha iniciado.
+
+**PROMPT 024-B.6.4 y 024-B.6.5 — Cierre técnico de MNE-08.** El responsable aceptó el dictamen independiente 024-B.6.4 (comunicado por el responsable; informe no versionado) y autorizó el **cierre técnico exclusivamente para R0/S0**. Lo registra el [acta de cierre](MNEMOSYNE-MNE-08-CLOSURE.md):
+
+- Manifiesto de 20 archivos íntegro (`adaa3e9c…48d5`).
+- 167 pruebas satisfactorias; Ruff y mypy estricto sin errores.
+- Ocho mutaciones detectadas.
+- Traslados autorizados. La implementación de sus destinos no está autorizada.
+
+Observaciones finales:
+
+- El retiro sintético depende de HER-04.
+- Las versiones nuevas del instrumento conservan los ítems históricos, para que sus huellas sigan siendo reproducibles.
+- La prueba de aislamiento debe ampliarse si se incorporan subpaquetes.
+
+Sin cambios funcionales. RF-42 sigue parcial, PA-16 sin acreditar y el instrumento sin congelar para R1. **HER-04 sigue pendiente de autorización expresa.** Puertas B y B-R cerradas.
 
 ## Fase 09: ZEUS
 

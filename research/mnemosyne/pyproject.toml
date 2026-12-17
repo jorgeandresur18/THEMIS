@@ -1,0 +1,19 @@
+# Configuración aislada de calidad para el paquete sintético MNE-08.
+# Reproduce los criterios de apps/api/pyproject.toml (Ruff y mypy estricto) sin depender de
+# él. No declara dependencias: el paquete usa solo la biblioteca estándar (024-B.6.3, B-01).
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["mnemosyne_synth", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"

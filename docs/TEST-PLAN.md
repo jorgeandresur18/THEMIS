@@ -122,7 +122,7 @@
 
 ### 4.1 Aceptación planificada del dominio B
 
-**PA-16 a PA-30 están planificadas y no ejecutadas.** La activación acepta la línea base documental. Las pruebas sintéticas requieren sus incrementos autorizados; la validación en el canal real corresponde a R1 conforme a la Puerta B-R y no se sustituye con los ensayos sintéticos.
+**PA-16 a PA-30 están planificadas y no ejecutadas.** **[024-B.6 a 024-B.6.5]** MNE-08, cerrado técnicamente para R0/S0 ([acta](MNEMOSYNE-MNE-08-CLOSURE.md)), aporta evidencia sintética parcial para PA-16: 167 pruebas en `research/mnemosyne/`, instrumento S0 v0.2, Ruff y mypy estricto sin errores y ocho mutaciones detectadas. PA-16 no se declara satisfecha ([registro](MNEMOSYNE-MNE-08-SYNTHETIC-VALIDATION.md)). La activación acepta la línea base documental. Las pruebas sintéticas requieren sus incrementos autorizados; la validación en el canal real corresponde a R1 conforme a la Puerta B-R y no se sustituye con los ensayos sintéticos.
 
 | PA | Requisitos | Comprobación planificada | Nivel o condición |
 |---|---|---|---|

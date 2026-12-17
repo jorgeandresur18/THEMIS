@@ -1,0 +1,381 @@
+"""Validación (RL-01, RL-03, RL-04, RL-11) y derivaciones analíticas (E1-E4, CD-1 a CD-5).
+
+Fuentes: diccionario v0.1 §§4-6 y protocolo v0.1 §§6-7 y 12. Las derivaciones nunca
+modifican la fila ni imputan estados (PA-16).
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+
+from .catalog import Catalog, derive_region
+from .instrument import (
+    AB,
+    ITEM_BY_VAR,
+    MULTI_PROVINCE,
+    NA,
+    NONSUBSTANTIVE_APPLICABLE,
+    NS,
+    OM,
+    PNR,
+    RECORD_COLUMNS,
+    RETIRED_CODES,
+    SE,
+    STATE_CODES,
+    V13_EXCLUSIVE,
+    V13_NONEXCLUSIVE,
+    VersionEntry,
+)
+
+Record = Mapping[str, object]
+
+# Lógica de cuatro estados (protocolo §7.3)
+# Estados lógicos V, F, I y NAp (protocolo §7.3); `IND` es el nombre de la constante de I.
+V, F, IND, NAP = "V", "F", "I", "NAp"
+
+
+class Rejection(ValueError):
+    def __init__(self, rule: str, detail: str) -> None:
+        super().__init__(f"{rule}: {detail}")
+        self.rule = rule
+        self.detail = detail
+
+
+# --------------------------------------------------------------------------------------
+# Bandas (el generador conoce importes, horas y duraciones; solo se guarda la banda)
+# --------------------------------------------------------------------------------------
+
+
+def tenure_band(months: int, days: int = 0) -> str:
+    """Bandas B1-B5 (protocolo §6.1). La duración es (meses completos, días adicionales)."""
+    if months < 0 or days < 0:
+        raise ValueError("duración negativa")
+    exact = days == 0
+    if months < 6:
+        return "b1"
+    if months < 12 or (months == 12 and exact):
+        return "b2"
+    if months < 36 or (months == 36 and exact):
+        return "b3"
+    if months < 60 or (months == 60 and exact):
+        return "b4"
+    return "b5"
+
+
+def hours_band(hours: Decimal) -> str:
+    """Bandas de V08 con límites que admiten medias horas (cuestionario Q9)."""
+    if hours < 20:
+        return "h_lt20"
+    if hours < 40:
+        return "h20_39"
+    if hours == 40:
+        return "h40"
+    if hours <= 48:
+        return "h41_48"
+    return "h_gt48"
+
+
+def pay_band(gross_monthly_usd: Decimal, sbu: Decimal = Decimal("482")) -> str:
+    """Bandas de V09 por múltiplos exactos del SBU (D-28, diccionario §11.3)."""
+    if gross_monthly_usd < 0:
+        raise ValueError("importe negativo")
+    m = gross_monthly_usd / sbu
+    if m < 1:
+        return "p1"
+    if m < Decimal("1.5"):
+        return "p2"
+    if m < 2:
+        return "p3"
+    if m < 3:
+        return "p4"
+    return "p5"
+
+
+def delay_frequency(due: int, not_on_time: int) -> str:
+    """Q13 (HARM-01): sobre pagos con plazo vencido en la ventana. NA si no venció ninguno."""
+    if due < 0 or not_on_time < 0 or not_on_time > due:
+        raise ValueError("recuentos incoherentes")
+    if due == 0:
+        return NA
+    if not_on_time == 0:
+        return "never"
+    if not_on_time == due:
+        return "always"
+    if 2 * not_on_time < due:
+        return "occasional"
+    return "frequent"
+
+
+# --------------------------------------------------------------------------------------
+# Validación de una fila (RL-03, RL-04)
+# --------------------------------------------------------------------------------------
+
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}|\d{4}-W\d{2}")
+
+
+def presentation_condition(variable: str, rec: Record, cat: Catalog) -> bool:
+    """Condición de presentación (diccionario §4.1) evaluada con los valores guardados."""
+    if variable == "V02":
+        return rec.get("V17") != PNR  # exclusión: OM/AB cumplen
+    if variable == "V16":
+        return rec.get("V17") == "fixed_site" and cat.is_regular_province(rec.get("V02"))
+    if variable in ("V06b", "V06c"):
+        return rec.get("V06a") == "yes"
+    return True
+
+
+def _check_value(variable: str, value: object, cat: Catalog) -> None:
+    item = ITEM_BY_VAR[variable]
+    if item.multi:
+        if isinstance(value, str):
+            if value in STATE_CODES:
+                if value not in item.states:
+                    raise Rejection("RL-04 (a)", f"estado {value} no admitido en {variable}")
+                return
+            raise Rejection("RL-04 (a)", f"{variable} debe ser un conjunto de códigos")
+        if not isinstance(value, (tuple, list)) or not value:
+            raise Rejection("RL-04 (a)", f"{variable} vacío o con tipo no admitido")
+        codes = list(value)
+        if any(not isinstance(c, str) for c in codes):
+            raise Rejection("RL-04 (a)", f"{variable} con códigos no textuales")
+        if len(set(codes)) != len(codes):
+            raise Rejection("RL-04 (d)", f"{variable} con códigos repetidos")
+        exclusive = [c for c in codes if c == V13_EXCLUSIVE or c in STATE_CODES]
+        if exclusive and len(codes) > 1:
+            raise Rejection("RL-04 (d)", f"{variable} combina opciones excluyentes")
+        for c in codes:
+            if c not in V13_NONEXCLUSIVE and c != V13_EXCLUSIVE:
+                raise Rejection("RL-04 (a)", f"código {c!r} no listado en {variable}")
+        return
+    if not isinstance(value, str):
+        raise Rejection("RL-04 (a)", f"{variable} no es texto")
+    if value in STATE_CODES:
+        if value not in item.states:
+            raise Rejection("RL-04 (a)", f"estado {value} no admitido en {variable}")
+        return
+    if value in RETIRED_CODES.get(variable, ()):
+        raise Rejection("RL-04 (a)", f"código retirado en {variable}; no se reutiliza")
+    if item.territorial:
+        if cat.is_special(value):
+            raise Rejection("RL-04 (h)", f"unidad especial en {variable}")
+        if variable == "V02":
+            if value in item.codes or cat.is_regular_province(value):
+                return
+            raise Rejection("RL-04 (a)", f"provincia {value!r} no listada")
+        return  # V16: se valida con su provincia en validate_record
+    if value not in item.codes:
+        raise Rejection("RL-04 (a)", f"código {value!r} no listado en {variable}")
+
+
+def validate_record(
+    rec: Record,
+    cat: Catalog,
+    registry: Mapping[str, VersionEntry],
+    *,
+    current_consent: frozenset[str] | None = None,
+) -> None:
+    """Rechaza la fila con la primera regla incumplida. No corrige ni copia valores."""
+    extra = [c for c in rec if c not in RECORD_COLUMNS]
+    if "M02" in extra:
+        raise Rejection("RL-04 (g)", "M02 excluida (marca temporal por respuesta)")
+    if extra:
+        raise Rejection("RL-04 (b)", "columna no listada o identificativa")
+    missing = [c for c in RECORD_COLUMNS if c not in rec]
+    if missing:
+        raise Rejection("RL-04 (b)", "faltan columnas del diccionario")
+    for col, val in rec.items():
+        vals = val if isinstance(val, (tuple, list)) else [val]
+        if any(isinstance(v, str) and _DATE.search(v) for v in vals):
+            raise Rejection("RL-04 (g)", f"marca temporal en {col}")
+    entry = registry.get(str(rec["M01a"]))
+    if entry is None or entry.retired:
+        raise Rejection("RL-03", "versión de instrumento desconocida o retirada")
+    if rec["M01b"] not in entry.consent_versions:
+        raise Rejection("RL-01", "versión de consentimiento no vinculada al instrumento")
+    if current_consent is not None and rec["M01b"] not in current_consent:
+        raise Rejection("RL-01", "consentimiento no vigente al admitir")
+    if entry.catalog_version != cat.catalog_version:
+        raise Rejection("RL-03", "catálogo distinto del vinculado a la versión")
+    for col in ("K01", "K02"):
+        if not isinstance(rec[col], str) or not str(rec[col]).startswith("SYN"):
+            raise Rejection("RL-04 (a)", f"{col} no sintético")
+    for variable in ITEM_BY_VAR:
+        _check_value(variable, rec[variable], cat)
+    # Saltos (c), multi_province (f), pertenencia del cantón (e)
+    for variable in ("V02", "V16", "V06b", "V06c"):
+        applies = presentation_condition(variable, rec, cat)
+        if applies and rec[variable] == SE:
+            raise Rejection("RL-04 (c)", f"{variable} = SE con condición cumplida")
+        if not applies and rec[variable] != SE:
+            raise Rejection("RL-04 (c)", f"{variable} presente con condición no cumplida")
+    if rec["V02"] == MULTI_PROVINCE and rec["V17"] not in ("itinerant", "no_fixed_site"):
+        raise Rejection("RL-04 (f)", "multi_province sin lugar itinerante o sin lugar fijo")
+    v16 = rec["V16"]
+    if isinstance(v16, str) and v16 not in STATE_CODES:
+        if not cat.is_canton_of(v16, rec["V02"]):
+            raise Rejection("RL-04 (e)", "cantón fuera de su provincia o inexistente")
+
+
+def validate_snapshot_kind(records: Sequence[Record], kind: str) -> None:
+    """RL-11: un registro SYN en una instantánea real se rechaza."""
+    if kind == "real" and any(str(r.get("K01", "")).startswith("SYN") for r in records):
+        raise Rejection("RL-11", "registro SYN en una instantánea real")
+
+
+# --------------------------------------------------------------------------------------
+# Derivaciones (clase R; no se almacenan como respuesta)
+# --------------------------------------------------------------------------------------
+
+
+def _binary(value: object, true_code: str, false_codes: tuple[str, ...]) -> str:
+    if value == true_code:
+        return V
+    if value in false_codes:
+        return F
+    if value in (NA, SE):
+        return NAP
+    return IND
+
+
+def l_or(a: str, b: str) -> str:
+    if V in (a, b):
+        return V
+    if a == F and b == F:
+        return F
+    if NAP in (a, b):
+        return NAP
+    return IND
+
+
+def l_and(a: str, b: str) -> str:
+    for s in (F, NAP, IND):  # precedencia F > NAp > I > V
+        if s in (a, b):
+            return s
+    return V
+
+
+@dataclass(frozen=True)
+class Derived:
+    V01: str
+    E1: str
+    E2: str
+    E3: str
+    E4: str
+    CD1: str
+    CD2: str
+    JV: bool
+    CD3: str
+    CD4: str
+    P: str | None
+    CD5: str
+    D13: str
+    IL1: bool
+    G07: str | None
+    G12: str | None
+
+
+def derive(rec: Record, cat: Catalog) -> Derived:
+    e1 = _binary(rec["V05"], "no", ("yes",))
+    e2 = _binary(rec["V06a"], "no", ("yes",))
+    e3 = _binary(rec["V06b"], "after_start", ("from_start",))
+    e4 = _binary(rec["V06c"], "yes", ("no",))
+    a = _binary(rec["V04"], "invoiced_services", _others("V04", "invoiced_services"))
+    b = _binary(rec["V10"], "yes", ("no",))
+    c = _binary(rec["V11"], "yes", ("partial", "no"))
+    cd1 = l_and(l_or(a, b), c)
+    v08 = rec["V08"]
+    if v08 in ("h40", "h41_48", "h_gt48"):
+        j = V
+    elif v08 in ("h_lt20", "h20_39"):
+        j = F
+    elif v08 in (NA, SE):
+        j = NAP
+    else:
+        j = IND
+    cd2 = l_and(cd1, j)
+    jv = cd1 == V and v08 == "variable"
+    dep = _binary(rec["V04"], "dependent_contract", _others("V04", "dependent_contract"))
+    cd3 = l_and(dep, e1)
+    # CD-4 con la regla de aplicabilidad de §7.3.2
+    v06a = rec["V06a"]
+    p: str | None = None
+    if v06a == "no":
+        cd4 = NAP
+    elif v06a in NONSUBSTANTIVE_APPLICABLE:
+        cd4 = IND
+    else:
+        cd4 = l_or(e3, e4)
+        if cd4 == V:
+            p = {
+                (V, F): "P1",
+                (F, V): "P2",
+                (V, V): "P3",
+                (V, IND): "P4",
+                (IND, V): "P5",
+            }[(e3, e4)]
+    v13 = rec["V13"]
+    if isinstance(v13, (tuple, list)):
+        d13 = V if "ss_contribution" in v13 else F
+    else:
+        d13 = IND
+    cd5 = l_and(d13, e2)
+    il1 = rec["V05"] == "yes" and v06a == "no"
+    v07 = rec["V07"]
+    g07 = "low" if v07 in ("b1", "b2") else "not_low" if v07 in ("b3", "b4", "b5") else None
+    v12 = rec["V12"]
+    g12 = (
+        "high"
+        if v12 in ("frequent", "always")
+        else "low"
+        if v12 in ("never", "occasional")
+        else None
+    )
+    return Derived(
+        derive_region(cat, rec["V02"]),
+        e1,
+        e2,
+        e3,
+        e4,
+        cd1,
+        cd2,
+        jv,
+        cd3,
+        cd4,
+        p,
+        cd5,
+        d13,
+        il1,
+        g07,
+        g12,
+    )
+
+
+def _others(variable: str, true_code: str) -> tuple[str, ...]:
+    return tuple(c for c in ITEM_BY_VAR[variable].codes if c != true_code)
+
+
+__all__ = [
+    "AB",
+    "F",
+    "IND",
+    "NAP",
+    "OM",
+    "V",
+    "NS",
+    "PNR",
+    "Derived",
+    "Rejection",
+    "delay_frequency",
+    "derive",
+    "hours_band",
+    "l_and",
+    "l_or",
+    "pay_band",
+    "presentation_condition",
+    "tenure_band",
+    "validate_record",
+    "validate_snapshot_kind",
+]

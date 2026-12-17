@@ -121,11 +121,11 @@ Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito ac
 
 ## 6. Trazabilidad del dominio B en la ERS v0.8
 
-Las secciones 1 a 5 conservan la trazabilidad heredada. Esta sección traza los requisitos añadidos a los componentes previstos, a las [PA planificadas y no ejecutadas](TEST-PLAN.md#41-aceptación-planificada-del-dominio-b) o a los [criterios CP de la Puerta B-R](MNEMOSYNE-RESEARCH-PROPOSAL-v0.8.md#7-criterios-de-aceptación-de-la-recopilación-piloto). MNE-05, MNE-06 y MNE-07 están cerrados documentalmente para R0/S0. La [matriz ítem → variable → análisis de MNE-07](MNEMOSYNE-MNE-07-TRACEABILITY.md) corresponde al paquete verificado en 024-B.3.3-R. El [acta de cierre](MNEMOSYNE-MNE-07-CLOSURE.md) registra la armonización pendiente V12/Q13 y V14/Q15.01 antes del congelamiento. MNE-08 no iniciado. C-02 condiciona RF-43 a RF-46, RNF-24 y RNF-25, RB-22 y RB-23, PA-27 a PA-30 y las precisiones de RB-19 y PA-23 sobre el selector. Ninguna funcionalidad de investigación está implementada.
+Las secciones 1 a 5 conservan la trazabilidad heredada. Esta sección traza los requisitos añadidos a los componentes previstos, a las [PA planificadas y no ejecutadas](TEST-PLAN.md#41-aceptación-planificada-del-dominio-b) o a los [criterios CP de la Puerta B-R](MNEMOSYNE-RESEARCH-PROPOSAL-v0.8.md#7-criterios-de-aceptación-de-la-recopilación-piloto). MNE-05, MNE-06 y MNE-07 están cerrados documentalmente para R0/S0. La [matriz ítem → variable → análisis de MNE-07](MNEMOSYNE-MNE-07-TRACEABILITY.md) corresponde al paquete verificado en 024-B.3.3-R. El [acta de cierre](MNEMOSYNE-MNE-07-CLOSURE.md) registra la armonización pendiente V12/Q13 y V14/Q15.01 antes del congelamiento. La armonización se aprobó en 024-B.6.1 ([complemento S0 v0.2](MNEMOSYNE-S0-v0.2-HARMONIZATION-ADDENDUM.md)), sin congelar el instrumento para R1. MNE-08 está cerrado técnicamente para R0/S0 desde 024-B.6.5 ([acta](MNEMOSYNE-MNE-08-CLOSURE.md)), solo con datos sintéticos: RF-42 parcial; PA-16 no acreditada ([registro](MNEMOSYNE-MNE-08-SYNTHETIC-VALIDATION.md#5-trazabilidad)). C-02 condiciona RF-43 a RF-46, RNF-24 y RNF-25, RB-22 y RB-23, PA-27 a PA-30 y las precisiones de RB-19 y PA-23 sobre el selector. Ninguna funcionalidad de investigación está implementada.
 
 | Req. | Horizonte | Componente propuesto | PA | Backlog propuesto |
 |---|---|---|---|---|
-| RF-29, RF-30 | R0 | Instrumentos y diccionario | PA-16 | MNE-06, MNE-07, HER-06 |
+| RF-29, RF-30 | R0 | Instrumentos y diccionario (S0 v0.2 con el complemento HARM-01/HARM-02, 024-B.6.1) | PA-16 | MNE-06, MNE-07, MNE-08, HER-06 |
 | RF-31 | R0 | Consentimiento separado | PA-17 | MNE-07 |
 | RF-32 | Prototipo R0 · canal R1 | Formulario propio | PA-24; CP-05, CP-17 | HER-06, MNE-14 |
 | RF-33, RF-34 | R0 | HERMES, importación de investigación | PA-18 | HER-05 |
@@ -135,7 +135,7 @@ Las secciones 1 a 5 conservan la trazabilidad heredada. Esta sección traza los 
 | RF-38 | R0 | Agregación con supresión | PA-20 | MNE-09 |
 | RF-39 | R0 experimental | APOLLO investigación | PA-25 (tras APO-07 y APO-08) | APO-08 |
 | RF-40 | R0, publicación OBS | Indicadores candidatos | PA-26 | MNE-15 |
-| RF-42 | R0 | Generador de respuestas sintéticas | PA-16 | MNE-08 |
+| RF-42 | R0 | Generador de respuestas sintéticas (`research/mnemosyne/`, 024-B.6 a 024-B.6.3; parcial: retiro, RL-09/RL-10, agregación y canal A trasladados) | PA-16 (evidencia sintética parcial, no satisfecha) | MNE-08 (cerrado R0/S0, 024-B.6.5); traslados autorizados a HER-04 a HER-06 y MNE-09 a MNE-11 (el retiro, MNE-11, requiere HER-04) |
 | RNF-16, RNF-17 | R0 | Diccionario y evaluación de reidentificación | PA-20, PA-23 | MNE-06, MNE-10 |
 | RNF-18 | Antes de R1 | Aislamiento del corpus | PA-19 | HER-04 |
 | RNF-19, RNF-23 | Antes de R1 | Conservación e incidentes | CP-08 | MNE-12 |
