@@ -127,11 +127,11 @@ Se verificaron **33 pruebas con PostgreSQL** y reversión de Alembic a `0001_atl
 
 | Elemento | Condición |
 |---|---|
-| HER-04 (implementación) | `pendiente de autorización expresa`; la autorización debe incluir o excluir A-1 y A-2 |
-| PROP-CNT-02 | Resolver antes de implementar HER-04 |
-| PROP-CNT-01 | Resolver antes del cierre técnico de HER-04 y, en todo caso, antes de HER-06 |
+| HER-04 (implementación) | Autorizada para R0/S0 con A-1 y A-2 al verificar la publicación de la [aceptación 024-C.10](HERMES-ADR-0022-ACCEPTANCE.md); pendiente de implementación y verificación |
+| PROP-CNT-02 | Resuelto para R0/S0 por el complemento S0 v0.3 |
+| PROP-CNT-01 | Resuelto para R0/S0 por el complemento S0 v0.3 y ADR-0022 |
 | PROP-CNT-03 | Resolver antes de HER-05 |
-| V-01 a V-07 | Condiciones de implementación ([ADR-0021, anexo C.3](adr/0021-almacenamiento-cientifico-independiente.md#c3-condiciones-pendientes-de-implementación-v-01-a-v-07)) |
+| V-01 a V-07 | Condiciones de implementación según el [acta 024-C.10](HERMES-ADR-0022-ACCEPTANCE.md#autorización-de-implementación-separada) |
 | PP-03, DH4-08 | Decisiones pendientes |
 | AC-01 a AC-27 | No satisfechos |
 | HER-05, HER-06, MNE-11 | No autorizados |

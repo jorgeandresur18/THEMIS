@@ -101,6 +101,7 @@ Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito ac
 | D-12 | 0020 (antecedente 0016) | SECURITY §10, DATA-GOVERNANCE §6 |
 | D-13 | - | ERS v0.5 |
 | D-18 | 0021 (aceptado solo para R0/S0, 024-C.5; sustituye parcialmente 0001 en el número de bases) | SAD §4.1, §7, §11; [acta de aceptación](HERMES-ADR-0021-ACCEPTANCE.md) |
+| PROP-CNT-01, PROP-CNT-02, V-02 | 0022 y complemento S0 v0.3 (aceptados solo para R0/S0) | [Acta 024-C.10](HERMES-ADR-0022-ACCEPTANCE.md); PCA-01 a PCA-08, AC22-01 a AC22-09 y SYN-C3-01 a SYN-C3-26, verificación planificada |
 
 ## 5. Cobertura
 
@@ -130,15 +131,15 @@ Las secciones 1 a 5 conservan la trazabilidad heredada. Esta sección traza los 
 | RF-31 | R0 | Consentimiento separado | PA-17 | MNE-07 |
 | RF-32 | Prototipo R0 · canal R1 | Formulario propio | PA-24; CP-05, CP-17 | HER-06, MNE-14 |
 | RF-33, RF-34 | R0 | HERMES, importación de investigación | PA-18 | HER-05 |
-| RF-35 | R0 | Almacenamiento separado (ADR-0021 §2 a §4, §9 y §10; AC-01 a AC-04, AC-10; aceptado R0/S0, no implementado) | PA-19 | HER-04 (implementación no autorizada) |
-| RF-36 | Sintético R0 · real R1 | Retiro (diseño del diario y de la restauración en ADR-0021 §8; AC-11, AC-26) | PA-22 | MNE-11 (no autorizado); infraestructura del diario en HER-04 sujeta a A-2 |
+| RF-35 | R0 | Almacenamiento separado (ADR-0021 §2 a §4, §9 y §10; AC-01 a AC-04, AC-10; aceptado R0/S0, no implementado) | PA-19 | HER-04 ([024-C.10](HERMES-ADR-0022-ACCEPTANCE.md)) |
+| RF-36 | Sintético R0 · real R1 | Retiro (diseño del diario y de la restauración en ADR-0021 §8; AC-11, AC-26) | PA-22 | MNE-11 (no autorizado); infraestructura del diario y compuerta en HER-04 (A-2 incluida) |
 | RF-37, RF-41 | R0 | Análisis, preregistro y manifiesto | PA-21 | MNE-05, MNE-09 |
 | RF-38 | R0 | Agregación con supresión | PA-20 | MNE-09 |
 | RF-39 | R0 experimental | APOLLO investigación | PA-25 (tras APO-07 y APO-08) | APO-08 |
 | RF-40 | R0, publicación OBS | Indicadores candidatos | PA-26 | MNE-15 |
 | RF-42 | R0 | Generador de respuestas sintéticas (`research/mnemosyne/`, 024-B.6 a 024-B.6.3; parcial: retiro, RL-09/RL-10, agregación y canal A trasladados) | PA-16 (evidencia sintética parcial, no satisfecha) | MNE-08 (cerrado R0/S0, 024-B.6.5); traslados autorizados a HER-04 a HER-06 y MNE-09 a MNE-11 (el retiro, MNE-11, requiere HER-04) |
 | RNF-16, RNF-17 | R0 | Diccionario y evaluación de reidentificación | PA-20, PA-23 | MNE-06, MNE-10 |
-| RNF-18 | Antes de R1 | Aislamiento del corpus (ADR-0021: clúster propio como separación equivalente solo en R0, DH4-03; AC-01, AC-04, AC-11) | PA-19 | HER-04 (implementación no autorizada); RLS definitivo antes de R1 |
+| RNF-18 | Antes de R1 | Aislamiento del corpus (ADR-0021: clúster propio como separación equivalente solo en R0, DH4-03; AC-01, AC-04, AC-11) | PA-19 | HER-04 (R0/S0); RLS definitivo antes de R1 |
 | RNF-19, RNF-23 | Antes de R1 | Conservación e incidentes | CP-08 | MNE-12 |
 | RNF-20 | R0 | Reproducibilidad del análisis | PA-21 | MNE-09 |
 | RNF-21 | Antes de R1 | Accesibilidad del instrumento | CP-15 | MNE-07, HER-06 |

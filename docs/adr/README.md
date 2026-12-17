@@ -33,7 +33,8 @@ Un ADR *Aceptado* no se edita: para cambiarlo se crea uno nuevo que lo sustituya
 | [0018](0018-versiones-atlas.md) | Versiones reproducibles de ATLAS | Adoptado localmente | PROMPT 005 |
 | [0019](0019-apollo-max-y-revision-cientifica.md) | APOLLO con máximo y revisión previa | Experimental | PROMPT 004 |
 | [0020](0020-restauracion-y-registro-de-eliminacion.md) | Restauración segura y registro de eliminación | Provisional, pendiente de validación jurídica | PROMPT 004, D-12 |
-| [0021](0021-almacenamiento-cientifico-independiente.md) | Almacenamiento científico independiente del dominio B (HER-04) | **Aceptado exclusivamente para R0/S0**; no autoriza la implementación ([acta](../HERMES-ADR-0021-ACCEPTANCE.md)) | D-18, PROMPT 024-C.1 a 024-C.5 |
+| [0021](0021-almacenamiento-cientifico-independiente.md) | Almacenamiento científico independiente del dominio B (HER-04) | **Aceptado exclusivamente para R0/S0** ([acta](../HERMES-ADR-0021-ACCEPTANCE.md)); sustituido parcialmente por ADR-0022 (contadores y admisión) | D-18, PROMPT 024-C.1 a 024-C.5 |
+| [0022](0022-armonizacion-contadores-admision.md) | Armonización de los contadores y de la admisión del dominio B | **Aceptado exclusivamente para R0/S0** por [acta 024-C.10](../HERMES-ADR-0022-ACCEPTANCE.md) | PROP-CNT-01, PROP-CNT-02, V-02 |
 
 ## Plantilla
 
