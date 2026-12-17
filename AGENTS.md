@@ -82,6 +82,7 @@ THEMIS es el sistema completo. Los nombres no implican microservicios.
 - El contrato OpenAPI generado se versiona en `packages/contracts/`; la web consume tipos generados (ADR-0012).
 - Las dimensiones D1 a D4 nunca se combinan en una puntuación (RB-13).
 - Los logs no contienen importes, nombres, correos ni cuerpos de petición.
+- **HER-04 (024-C.10):** `themis.research` tiene un puerto sintético y componentes iniciales de ciclo de vida. Usar solo el perfil desechable de investigación, separado de DEV/DEMO. El diseño vigente de admisión y contadores es ADR-0021 con las sustituciones de [ADR-0022](docs/HERMES-ADR-0022-ACCEPTANCE.md); siguen pendientes el almacenamiento operativo y su verificación. El retiro extremo a extremo se reserva a MNE-11.
 - **ERS v0.8:** el dominio B de investigación requiere almacenamiento, roles y respaldos separados del dominio A, sin enlaces entre ambos. Su ubicación física y su paquete de código los fija el [ADR-0021](docs/adr/0021-almacenamiento-cientifico-independiente.md) (D-18), aceptado solo para R0/S0; su implementación (HER-04) requiere autorización expresa. El UED se plantea en HERMES; su implementación y la del selector siguen condicionadas por C-02, los ADR aplicables y autorización expresa. D-35 y D-36 cubren únicamente diseño documental. No se autoriza cooperación institucional, importación de catastros reales ni consulta de portales.
 
 ## 7. Idiomas y estilo

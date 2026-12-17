@@ -7,6 +7,8 @@
 
 **PROMPT 021:** el [registro interno](DIKE-VERSIONED-RULES.md) usa las sesiones y roles vigentes, sin conceder escritura directa de tablas al rol de aplicación ni privilegios adicionales sobre expedientes. Las transiciones administrativas fijan la huella del manifiesto y se auditan sin contenido probatorio.
 
+**024-C.10 · dominio B (R0/S0):** el perfil científico desechable no publica puertos ni comparte red o volumen con A. Queda por verificar en PostgreSQL la separación de roles y los controles de acceso y registros. [V-03](HERMES-ADR-0022-ACCEPTANCE.md#decisiones-y-precisiones-de-024-c9) incluye el inflado de CNT-01/01c, CNT-02 a CNT-05, CNT-07, CNT-09, CNT-11/12 según el cierre, CNT-16 y CNT-17. Puede sesgar tasas descriptivas y las señales de duplicación. Los rechazos no cambian directamente `C_g`, pero la garantía no cubre admisiones fabricadas por la vía normal o efectos de carga sobre el plazo.
+
 > Los valores concretos (parámetros de hash, duraciones, límites) son **propuestas** que se verificarán en ATLAS contra la documentación vigente de las bibliotecas elegidas y las guías de referencia. Este documento no afirma conformidad con ninguna norma.
 
 ---

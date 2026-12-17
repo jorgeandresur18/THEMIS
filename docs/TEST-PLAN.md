@@ -11,6 +11,8 @@
 
 **PROMPT 021:** `test_rule_registry.py` verifica permisos, auditoría, transiciones, concurrencia y cortes en PostgreSQL; `test_rule_temporal.py` verifica canonicalización, huellas, linaje y elegibilidad sobre vistas sintéticas. El alcance y la actualización controlada constan en [DIK-08](DIKE-VERSIONED-RULES.md). La prueba de administración completa PA-06 y AFF-001 quedan pendientes.
 
+**024-C.10 · HER-04 parcial:** pruebas de arquitectura y preverificación de restauración en `apps/api/tests/test_research_*.py`; equivalencia del puerto científico en `scripts/check-research-port.py`. Estas comprobaciones no equivalen a una restauración de PostgreSQL ni a una prueba de aislamiento de roles. Para la validación de integración quedan AC-01 a AC-27 aplicables, AC22-01 a AC22-06 y AC22-08, N22-01 a N22-04 y los casos de V-05 de la [aceptación](HERMES-ADR-0022-ACCEPTANCE.md). AC22-07, AC22-09 y la prueba 30 conservan sus condiciones de MNE-09, HER-05 y MNE-11.
+
 ---
 
 ## 1. Objetivos

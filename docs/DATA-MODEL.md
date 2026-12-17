@@ -6,6 +6,8 @@
 **PROMPT 020:** `0009_affiliation_evidence` añade la base probatoria privada descrita en [Base interna de afiliación](DIKE-AFFILIATION-EVIDENCE.md), conforme a la ERS v0.7 y al diseño R2. Las tablas de DIK-06 y el contrato HTTP conservan su estructura.
 **Motor:** PostgreSQL (versión a fijar en ATLAS). Extensiones solo con sus consumidores; ADR-0011 especifica normalización en aplicación.
 
+**024-C.10 · dominio B.** El esquema científico aprobado para R0/S0 se define en [ADR-0021 §4](adr/0021-almacenamiento-cientifico-independiente.md#4-estructura-del-almacenamiento), con las sustituciones de [ADR-0022](HERMES-ADR-0022-ACCEPTANCE.md). Todavía no hay migración científica. El formato de diario incluye secuencia, huella anterior, entorno, tipo, huella de K01 y estado; nunca K01 en claro ni fechas (adaptación de ADR-0020, pendiente de D-24/DH4-08). La preverificación contrasta el volcado, el entorno, la cadena y el anclaje del diario; no restaura ni reabre.
+
 ---
 
 ## 1. Convenciones

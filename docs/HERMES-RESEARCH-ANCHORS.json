@@ -1,0 +1,10 @@
+{
+  "SYN-INSTR-S0-v0.1": {
+    "algorithm": "SYN-FP-1",
+    "sha256": "242b40ed0be312bfe16f8866a15a17634669d41eed5991be8880b13fc2f8377c"
+  },
+  "SYN-INSTR-S0-v0.2": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "c8c487dda7aca20478d190583dae2b0e1d1902ce46366870ebd90ff487eda6f8"
+  }
+}

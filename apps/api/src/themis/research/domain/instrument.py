@@ -1,0 +1,282 @@
+"""Especificación ejecutable del instrumento S0 v0.2 (solo sintética, R0/S0; no congelado).
+
+Fuentes: MNEMOSYNE-QUESTIONNAIRE-S0-v0.1.md (§§3, 6), MNEMOSYNE-DATA-DICTIONARY-v0.1.md
+(§§2.1, 3, 4.2) y el complemento MNEMOSYNE-S0-v0.2-HARMONIZATION-ADDENDUM.md (HARM-01 y
+HARM-02, autorizados en 024-B.6.1). No contiene etiquetas visibles: solo códigos estables.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from types import MappingProxyType
+
+# --- Estados reservados (diccionario §1 y §4) ---
+NS = "NS"
+PNR = "PNR"
+OM = "OM"
+AB = "AB"
+NA = "NA"
+SE = "SE"
+STATE_CODES: frozenset[str] = frozenset({NS, PNR, OM, AB, NA, SE})
+NONSUBSTANTIVE_APPLICABLE: frozenset[str] = frozenset({NS, PNR, OM, AB})
+
+# --- Versiones sintéticas (M01a, M01b) ---
+INSTRUMENT_VERSION = "SYN-INSTR-S0-v0.2"
+DICTIONARY_VERSION = "SYN-DICT-v0.2"  # diccionario v0.1 + complemento HARM-01/HARM-02
+FROZEN_FOR_R1 = False  # el instrumento no está congelado (protocolo §20, paso 6)
+CONSENT_VERSION = "SYN-CONSENT-S0-v0.1"
+CATALOG_VERSION = "SYN-CAT-v1"
+SBU_REFERENCE_R0 = {"year": 2026, "usd": "482"}  # referencia de diseño (diccionario §11.3)
+
+MULTI_PROVINCE = "multi_province"
+SPECIAL_OR_UNDETERMINED = "special_or_undetermined"
+
+
+@dataclass(frozen=True)
+class Item:
+    item_id: str
+    variable: str
+    codes: tuple[str, ...]
+    states: frozenset[str]  # estados admitidos (matriz variable × estado, §4.2)
+    territorial: bool = False
+    multi: bool = False  # V13 (selección múltiple)
+
+
+def _item(
+    item_id: str,
+    variable: str,
+    codes: tuple[str, ...],
+    states: str,
+    *,
+    territorial: bool = False,
+    multi: bool = False,
+) -> Item:
+    return Item(item_id, variable, codes, frozenset(states.split()), territorial, multi)
+
+
+# Orden del instrumento (§6). Los códigos territoriales se validan contra el catálogo.
+ITEMS: tuple[Item, ...] = (
+    _item("Q1", "V17", ("fixed_site", "remote", "itinerant", "no_fixed_site"), "PNR OM AB"),
+    _item(
+        "Q2",
+        "V02",
+        (MULTI_PROVINCE, SPECIAL_OR_UNDETERMINED),
+        "NS PNR OM AB SE",
+        territorial=True,
+    ),
+    _item("Q3", "V16", (), "NS PNR OM AB SE", territorial=True),
+    _item("Q4", "V03", tuple(f"act_g{n:02d}" for n in range(1, 13)), "NS PNR OM AB"),
+    _item(
+        "Q5",
+        "V04",
+        ("paid_internship", "dependent_contract", "invoiced_services", "verbal_agreement", "other"),
+        "NS PNR OM AB",
+    ),
+    _item("Q6", "V10", ("yes", "no"), "NS PNR OM AB"),
+    _item("Q7", "V11", ("yes", "partial", "no"), "NS PNR OM AB"),
+    _item("Q8", "V07", ("b1", "b2", "b3", "b4", "b5"), "NS PNR OM AB"),
+    _item("Q9", "V08", ("h_lt20", "h20_39", "h40", "h41_48", "h_gt48", "variable"), "NS PNR OM AB"),
+    _item("Q10", "V05", ("yes", "no"), "NS PNR OM AB"),
+    _item("Q11a", "V06a", ("yes", "no"), "NS PNR OM AB"),
+    _item("Q11b", "V06b", ("from_start", "after_start"), "NS PNR OM AB SE"),
+    _item("Q11c", "V06c", ("yes", "no"), "NS PNR OM AB SE"),
+    _item("Q12", "V09", ("p1", "p2", "p3", "p4", "p5"), "NS PNR OM AB"),
+    _item("Q13", "V12", ("never", "occasional", "frequent", "always"), "NS PNR OM AB NA"),
+    _item(
+        "Q14",
+        "V13",
+        ("ss_contribution", "other_explained", "other_unexplained", "none"),
+        "NS PNR OM AB",
+        multi=True,
+    ),
+    _item("Q15.01", "V14_01", ("included", "not_included"), "NS PNR OM AB NA"),  # HARM-02
+)
+
+ITEM_BY_ID: Mapping[str, Item] = MappingProxyType({i.item_id: i for i in ITEMS})
+ITEM_BY_VAR: Mapping[str, Item] = MappingProxyType({i.variable: i for i in ITEMS})
+ITEM_ORDER: tuple[str, ...] = tuple(i.item_id for i in ITEMS)
+VARIABLES: tuple[str, ...] = tuple(i.variable for i in ITEMS)
+
+V13_NONEXCLUSIVE: tuple[str, ...] = ("ss_contribution", "other_explained", "other_unexplained")
+V13_EXCLUSIVE = "none"
+
+# Columnas admitidas de una fila (diccionario §2.1-2.2). K03 vive en el manifiesto.
+TECHNICAL_COLUMNS: tuple[str, ...] = ("K01", "K02", "M01a", "M01b")
+RECORD_COLUMNS: tuple[str, ...] = TECHNICAL_COLUMNS + VARIABLES
+
+# Tabla V03-G (diccionario §11.2): agrupación propia de THEMIS sobre las secciones CIIU 4.1 V2.
+V03_SECTIONS: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "act_g01": ("A",),
+        "act_g02": ("B", "C", "D", "E"),
+        "act_g03": ("F",),
+        "act_g04": ("G",),
+        "act_g05": ("H", "J"),
+        "act_g06": ("I",),
+        "act_g07": ("K", "L", "M", "N"),
+        "act_g08": ("O",),
+        "act_g09": ("P",),
+        "act_g10": ("Q",),
+        "act_g11": ("T",),
+        "act_g12": ("R", "S", "U"),
+    }
+)
+
+# Conjuntos de HE-4 (protocolo §6.2).
+HE4_LEGAL: tuple[str, ...] = ("V04", "V06a", "V06b", "V06c", "V14_01")
+HE4_FACTUAL: tuple[str, ...] = ("V07", "V08")
+
+
+# --------------------------------------------------------------------------------------
+# Huellas del contenido ejecutable (O-01). Cada algoritmo es estable y está versionado:
+#   SYN-FP-1 (S0 v0.1): SHA-256 del JSON canónico (claves ordenadas, separadores "," y ":",
+#                       UTF-8) de {"version", "catalog", "items"}.
+#   SYN-FP-2 (S0 v0.2): SYN-FP-1 + la clave "dictionary" (versión del diccionario).
+# "items" es la lista, en orden del instrumento, de
+#   [item_id, variable, codes (en orden), estados ordenados, territorial, multi].
+# Las huellas históricas se conservan y se reproducen con su algoritmo original.
+# --------------------------------------------------------------------------------------
+
+FP_V1 = "SYN-FP-1"
+FP_V2 = "SYN-FP-2"
+CURRENT_FP_ALGORITHM = FP_V2
+
+
+def canonical_instrument_payload(
+    items: Sequence[Item],
+    *,
+    version: str,
+    catalog: str,
+    dictionary: str | None,
+    algorithm: str,
+) -> bytes:
+    payload: dict[str, object] = {
+        "version": version,
+        "catalog": catalog,
+        "items": [
+            [i.item_id, i.variable, list(i.codes), sorted(i.states), i.territorial, i.multi]
+            for i in items
+        ],
+    }
+    if algorithm == FP_V2:
+        if dictionary is None:
+            raise ValueError("SYN-FP-2 requiere la versión del diccionario")
+        payload["dictionary"] = dictionary
+    elif algorithm != FP_V1:
+        raise ValueError(f"algoritmo de huella desconocido: {algorithm}")
+    return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def fingerprint_of(
+    items: Sequence[Item],
+    *,
+    version: str,
+    catalog: str,
+    dictionary: str | None,
+    algorithm: str,
+) -> str:
+    payload = canonical_instrument_payload(
+        items, version=version, catalog=catalog, dictionary=dictionary, algorithm=algorithm
+    )
+    return hashlib.sha256(payload).hexdigest()
+
+
+def spec_fingerprint() -> str:
+    """Huella SYN-FP-2 del instrumento vigente (PA-16: versión inmutable)."""
+    return fingerprint_of(
+        ITEMS,
+        version=INSTRUMENT_VERSION,
+        catalog=CATALOG_VERSION,
+        dictionary=DICTIONARY_VERSION,
+        algorithm=CURRENT_FP_ALGORITHM,
+    )
+
+
+# S0 v0.1 difería de v0.2 solo en los códigos de V14_01 (HARM-02).
+S0_V01_CODE_OVERRIDES: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {"V14_01": ("receives", "not_receives")}
+)
+
+
+def s0_v01_items() -> tuple[Item, ...]:
+    """Reconstrucción documental de los ítems de S0 v0.1 (para reproducir su huella)."""
+    return tuple(
+        Item(
+            i.item_id,
+            i.variable,
+            S0_V01_CODE_OVERRIDES.get(i.variable, i.codes),
+            i.states,
+            i.territorial,
+            i.multi,
+        )
+        for i in ITEMS
+    )
+
+
+@dataclass(frozen=True)
+class VersionEntry:
+    instrument_version: str
+    consent_versions: frozenset[str]
+    catalog_version: str
+    fingerprint: str
+    fingerprint_algorithm: str
+    retired: bool = False
+
+
+# Registro sintético de versiones (RL-03). La huella fija el contenido de cada versión.
+PINNED_FINGERPRINT = "c8c487dda7aca20478d190583dae2b0e1d1902ce46366870ebd90ff487eda6f8"
+# S0 v0.1 (024-B.6), algoritmo SYN-FP-1; retirada y sustituida por v0.2 (HARM-02).
+V01_FINGERPRINT = "242b40ed0be312bfe16f8866a15a17634669d41eed5991be8880b13fc2f8377c"
+
+# Códigos retirados: nunca se reutilizan (diccionario §1; HARM-02). Su presencia en una
+# fila se rechaza con RL-04 (a) «código retirado» (rules.validate_record).
+RETIRED_CODES: Mapping[str, tuple[str, ...]] = S0_V01_CODE_OVERRIDES
+
+
+class VersionIntegrityError(RuntimeError):
+    pass
+
+
+def check_version_integrity(registry: Mapping[str, VersionEntry]) -> None:
+    """PA-16: el contenido vigente coincide con la huella registrada de su versión y
+    ningún código retirado vuelve a usarse. Cualquier cambio exige una versión nueva."""
+    entry = registry.get(INSTRUMENT_VERSION)
+    if entry is None or entry.fingerprint_algorithm != CURRENT_FP_ALGORITHM:
+        raise VersionIntegrityError("versión vigente no registrada con el algoritmo actual")
+    if entry.fingerprint != spec_fingerprint():
+        raise VersionIntegrityError("el instrumento cambió sin una versión nueva")
+    current = {c for i in ITEMS for c in i.codes}
+    for variable, codes in RETIRED_CODES.items():
+        if set(codes) & current:
+            raise VersionIntegrityError(f"código retirado reutilizado en {variable}")
+
+
+def default_registry() -> dict[str, VersionEntry]:
+    return {
+        INSTRUMENT_VERSION: VersionEntry(
+            INSTRUMENT_VERSION,
+            frozenset({CONSENT_VERSION}),
+            CATALOG_VERSION,
+            PINNED_FINGERPRINT,
+            FP_V2,
+        ),
+        "SYN-INSTR-S0-v0.1": VersionEntry(
+            "SYN-INSTR-S0-v0.1",
+            frozenset({CONSENT_VERSION}),
+            CATALOG_VERSION,
+            V01_FINGERPRINT,
+            FP_V1,
+            retired=True,
+        ),
+        "SYN-INSTR-S0-v0.0": VersionEntry(
+            "SYN-INSTR-S0-v0.0",
+            frozenset({"SYN-CONSENT-S0-v0.0"}),
+            CATALOG_VERSION,
+            "0" * 64,
+            FP_V1,
+            retired=True,
+        ),
+    }

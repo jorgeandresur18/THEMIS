@@ -102,6 +102,7 @@ Regla de mantenimiento (AGENTS.md §8): todo cambio que afecte a un requisito ac
 | D-13 | - | ERS v0.5 |
 | D-18 | 0021 (aceptado solo para R0/S0, 024-C.5; sustituye parcialmente 0001 en el número de bases) | SAD §4.1, §7, §11; [acta de aceptación](HERMES-ADR-0021-ACCEPTANCE.md) |
 | PROP-CNT-01, PROP-CNT-02, V-02 | 0022 y complemento S0 v0.3 (aceptados solo para R0/S0) | [Acta 024-C.10](HERMES-ADR-0022-ACCEPTANCE.md); PCA-01 a PCA-08, AC22-01 a AC22-09 y SYN-C3-01 a SYN-C3-26, verificación planificada |
+| HER-04 parcial · RF-29/RB-18, RF-35/RNF-18 y RF-36/RB-21 | ADR-0021 §2, §3, §5 y §8 | Puerto y huellas del instrumento (`scripts/check-research-port.py`); separación de imports (`test_research_architecture.py`); preverificación de volcado/diario (`test_research_restore_inputs.py`). Evidencia parcial: no acredita AC-03, AC-05, AC-08, AC-11, AC-21, AC-26 ni las PA relacionadas. |
 
 ## 5. Cobertura
 

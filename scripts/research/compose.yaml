@@ -1,0 +1,50 @@
+name: themis-research-test
+
+services:
+  research-db:
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    pull_policy: never
+    environment:
+      POSTGRES_DB: themis_research_test
+      POSTGRES_USER: research_admin
+      POSTGRES_PASSWORD: ${RESEARCH_DB_ADMIN_PASSWORD:?Generate a disposable scientific secret}
+      RESEARCH_DB_MIGRATOR_PASSWORD: ${RESEARCH_DB_MIGRATOR_PASSWORD:?Generate a disposable scientific secret}
+      RESEARCH_DB_APP_PASSWORD: ${RESEARCH_DB_APP_PASSWORD:?Generate a disposable scientific secret}
+      RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?Generate a disposable scientific secret}
+      RESEARCH_DB_APPROVER_PASSWORD: ${RESEARCH_DB_APPROVER_PASSWORD:?Generate a disposable scientific secret}
+      RESEARCH_DB_ANALYST_PASSWORD: ${RESEARCH_DB_ANALYST_PASSWORD:?Generate a disposable scientific secret}
+      RESEARCH_DB_BACKUP_PASSWORD: ${RESEARCH_DB_BACKUP_PASSWORD:?Generate a disposable scientific secret}
+    command:
+      - postgres
+      - -c
+      - track_commit_timestamp=off
+      - -c
+      - log_statement=none
+      - -c
+      - log_min_duration_statement=-1
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_parameter_max_length=0
+      - -c
+      - log_parameter_max_length_on_error=0
+      - -c
+      - log_lock_waits=off
+      - -c
+      - archive_mode=off
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U research_admin -d themis_research_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - research-db-data:/var/lib/postgresql/data
+      - ../../infra/postgres/init-research.sh:/docker-entrypoint-initdb.d/10-research.sh:ro
+    networks: [research-backend]
+
+volumes:
+  research-db-data:
+
+networks:
+  research-backend:
+    internal: true

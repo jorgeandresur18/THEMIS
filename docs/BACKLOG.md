@@ -127,7 +127,7 @@ Se verificaron **33 pruebas con PostgreSQL** y reversión de Alembic a `0001_atl
 
 | Elemento | Condición |
 |---|---|
-| HER-04 (implementación) | Autorizada para R0/S0 con A-1 y A-2 al verificar la publicación de la [aceptación 024-C.10](HERMES-ADR-0022-ACCEPTANCE.md); pendiente de implementación y verificación |
+| HER-04 (implementación) | Parcial, sin commit de implementación: perfil y roles desechables, puerto del dominio, anclajes instrumentales y preverificación de respaldo/diario. Pendientes integración PostgreSQL, admisión/contadores y restauración efectiva. A-1 y A-2 autorizadas por la [aceptación 024-C.10](HERMES-ADR-0022-ACCEPTANCE.md) |
 | PROP-CNT-02 | Resuelto para R0/S0 por el complemento S0 v0.3 |
 | PROP-CNT-01 | Resuelto para R0/S0 por el complemento S0 v0.3 y ADR-0022 |
 | PROP-CNT-03 | Resolver antes de HER-05 |

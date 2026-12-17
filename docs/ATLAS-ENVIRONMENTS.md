@@ -2,6 +2,8 @@
 
 **PROMPT 023-A · corrige A-04 y B-01 de la auditoría HEPHAESTUS (PROMPT 022).** Rige la operación local de DEV, DEMO y TEST. No modifica la ERS ni los documentos aprobados.
 
+**024-C.10 · perfil científico en preparación.** `scripts/research/compose.yaml` declara el proyecto fijo `themis-research-test`, clúster PostgreSQL 17 con la imagen fijada y sin descarga automática, volumen y red interna propios y sin puertos publicados. `infra/postgres/init-research.sh` inicializa roles exclusivos del clúster y restringe `PUBLIC`. Las variables `RESEARCH_DB_*_PASSWORD` deben ser desechables, diferentes entre sí y de las del dominio A; ninguna se versiona. El perfil todavía no tiene migración ni proceso científico y no fue arrancado en este equipo. No forma parte de DEV, DEMO ni del procedimiento de migración del dominio A.
+
 ## 1. Estado de referencia
 
 | Elemento | Valor |
