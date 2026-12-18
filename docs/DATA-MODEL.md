@@ -8,6 +8,8 @@
 
 **024-C.10 · dominio B.** El esquema científico aprobado para R0/S0 se define en [ADR-0021 §4](adr/0021-almacenamiento-cientifico-independiente.md#4-estructura-del-almacenamiento), con las sustituciones de [ADR-0022](HERMES-ADR-0022-ACCEPTANCE.md). Todavía no hay migración científica. El formato de diario incluye secuencia, huella anterior, entorno, tipo, huella de K01 y estado; nunca K01 en claro ni fechas (adaptación de ADR-0020, pendiente de D-24/DH4-08). La preverificación contrasta el volcado, el entorno, la cadena y el anclaje del diario; no restaura ni reabre.
 
+**024-C.12 · migración científica aplicada en local:** `r0001_scientific_storage` crea los esquemas `instrument`, `admission`, `corpus`, `audit`, `ops`, `withdrawal`, `snapshot` y `aggregate`, propiedad de `research_owner`. La lista cerrada de columnas que verifica `check_postgres_extended.py` (AC-09) figura en el [registro de integración](HERMES-HER-04-CASA-INTEGRATION.md). Al restaurar, `ops.restore_verification` se crea únicamente en el destino aislado.
+
 ---
 
 ## 1. Convenciones

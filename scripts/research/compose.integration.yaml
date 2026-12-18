@@ -34,7 +34,7 @@ services:
 
   research-gate:
     <<: *runner
-    profiles: [integration]
+    profiles: [integration, integration-extended, integration-resumption]
     environment:
       PYTHONPATH: /research/src
       RESEARCH_STARTUP_MODE: synthetic_test
@@ -46,7 +46,7 @@ services:
 
   research-storage-ready:
     <<: *runner
-    profiles: [integration]
+    profiles: [integration, integration-extended, integration-resumption]
     environment:
       PYTHONPATH: /research/src
       RESEARCH_STARTUP_MODE: synthetic_test
@@ -69,7 +69,72 @@ services:
     volumes:
       - ../../apps/api/src:/research/src:ro
       - ./check_postgres.py:/research/check_postgres.py:ro
+      - ../../docs/HERMES-RESEARCH-ANCHORS.json:/research/anchors.json:ro
     depends_on:
       research-storage-ready:
         condition: service_completed_successfully
     command: ["python", "/research/check_postgres.py"]
+
+  # Complementary checks. The bootstrap secret is a fixture for deadline, lock and fault
+  # injection in this disposable cluster only; evaluated operations use operational roles.
+  research-integration-extended:
+    <<: *runner
+    profiles: [integration-extended]
+    environment:
+      PYTHONPATH: /research/src
+      RESEARCH_INTEGRATION_MODE: synthetic_test
+      RESEARCH_DB_ADMIN_PASSWORD: ${RESEARCH_DB_ADMIN_PASSWORD:?}
+      RESEARCH_DB_APP_PASSWORD: ${RESEARCH_DB_APP_PASSWORD:?}
+      RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?}
+      RESEARCH_DB_APPROVER_PASSWORD: ${RESEARCH_DB_APPROVER_PASSWORD:?}
+      RESEARCH_DB_ANALYST_PASSWORD: ${RESEARCH_DB_ANALYST_PASSWORD:?}
+      RESEARCH_DB_BACKUP_PASSWORD: ${RESEARCH_DB_BACKUP_PASSWORD:?}
+      RESEARCH_DB_MIGRATOR_PASSWORD: ${RESEARCH_DB_MIGRATOR_PASSWORD:?}
+    volumes:
+      - ../../apps/api/src:/research/src:ro
+      - ./check_postgres_extended.py:/research/check_postgres_extended.py:ro
+      - ../../docs/HERMES-RESEARCH-ANCHORS.json:/research/anchors.json:ro
+    depends_on:
+      research-storage-ready:
+        condition: service_completed_successfully
+    command: ["python", "/research/check_postgres_extended.py"]
+
+  # AC-19. Run only in a separate, freshly provisioned project (own project name), in two
+  # phases: `BeforeRestart` through the normal chain; then research-gate must refuse (the
+  # approved test instrument is not in the scientific anchors), research-gate-test-anchors
+  # must open and research-storage-ready must pass (both --no-deps); then `AfterRestart`
+  # with --no-deps. The test instrument and its anchors live in ./fixtures only.
+  research-gate-test-anchors:
+    <<: *runner
+    profiles: [integration-resumption]
+    environment:
+      PYTHONPATH: /research/src
+      RESEARCH_STARTUP_MODE: synthetic_test
+      RESEARCH_DB_MIGRATOR_PASSWORD: ${RESEARCH_DB_MIGRATOR_PASSWORD:?}
+    volumes:
+      - ../../apps/api/src:/research/src:ro
+      - ../../docs/HERMES-RESEARCH-ANCHORS.json:/research/anchors.json:ro
+      - ./fixtures:/research/fixtures:ro
+    command: ["python", "-m", "themis.research.storage.startup", "gate",
+              "--test-anchors", "/research/fixtures/syn-test-anchors.json",
+              "--test-inventory", "/research/fixtures/syn-test-instrument.json"]
+
+  research-integration-resumption:
+    <<: *runner
+    profiles: [integration-resumption]
+    environment:
+      PYTHONPATH: /research/src
+      RESEARCH_INTEGRATION_MODE: synthetic_test
+      RESEARCH_DB_APP_PASSWORD: ${RESEARCH_DB_APP_PASSWORD:?}
+      RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?}
+      RESEARCH_DB_APPROVER_PASSWORD: ${RESEARCH_DB_APPROVER_PASSWORD:?}
+      RESEARCH_DB_BACKUP_PASSWORD: ${RESEARCH_DB_BACKUP_PASSWORD:?}
+    volumes:
+      - ../../apps/api/src:/research/src:ro
+      - ./check_postgres_resumption.py:/research/check_postgres_resumption.py:ro
+      - ../../docs/HERMES-RESEARCH-ANCHORS.json:/research/anchors.json:ro
+      - ./fixtures:/research/fixtures:ro
+    depends_on:
+      research-storage-ready:
+        condition: service_completed_successfully
+    command: ["python", "/research/check_postgres_resumption.py", "BeforeRestart"]

@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql.elements import TextClause
 
 from .submissions import Submission, SubmissionResult, synthetic_code
+from .versions import AnchoredVersions
 
 _ADMIT = text(
     "SELECT admission.admit(:campaign, :digest, :affirmed, :consent, :instrument, :answers)"
@@ -35,6 +36,10 @@ class PostgresSubmissionStorage:
 
     def close(self) -> None:
         self._engine.dispose()
+
+    def anchored_versions(self, pinned: Mapping[str, tuple[str, str]]) -> AnchoredVersions:
+        """Resolver over the same research_app engine, bound to the anchors verified at startup."""
+        return AnchoredVersions(self._engine, pinned)
 
     @classmethod
     def disposable(cls, password: str) -> PostgresSubmissionStorage:

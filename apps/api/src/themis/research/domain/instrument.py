@@ -217,6 +217,70 @@ def s0_v01_items() -> tuple[Item, ...]:
 
 
 @dataclass(frozen=True)
+class ParsedInstrument:
+    version: str
+    catalog: str
+    dictionary: str | None
+    items: tuple[Item, ...]
+
+
+def instrument_from_payload(payload: bytes, *, algorithm: str) -> ParsedInstrument:
+    """Rebuild an instrument from its canonical payload; refuse any non-canonical form.
+
+    The payload must re-encode byte for byte with ``canonical_instrument_payload``, so the
+    validated items are exactly the ones whose fingerprint was approved and anchored.
+    """
+    try:
+        data = json.loads(payload.decode("utf-8"))
+    except (UnicodeError, ValueError, RecursionError):
+        raise ValueError("carga de instrumento ilegible") from None
+    expected_keys = {"version", "catalog", "items"} | (
+        {"dictionary"} if algorithm == FP_V2 else set()
+    )
+    if not isinstance(data, dict) or data.keys() != expected_keys:
+        raise ValueError("campos de instrumento no admitidos")
+    version, catalog, dictionary = data["version"], data["catalog"], data.get("dictionary")
+    raw_items = data["items"]
+    if (
+        not isinstance(version, str)
+        or not isinstance(catalog, str)
+        or not (dictionary is None or isinstance(dictionary, str))
+        or not isinstance(raw_items, list)
+        or not raw_items
+    ):
+        raise ValueError("metadatos de instrumento no admitidos")
+    items = []
+    for raw in raw_items:
+        if not isinstance(raw, list) or len(raw) != 6:
+            raise ValueError("ítem de instrumento no admitido")
+        item_id, variable, codes, states, territorial, multi = raw
+        if (
+            not isinstance(item_id, str)
+            or not isinstance(variable, str)
+            or not isinstance(codes, list)
+            or not all(isinstance(c, str) for c in codes)
+            or not isinstance(states, list)
+            or not all(isinstance(s, str) and s in STATE_CODES for s in states)
+            or type(territorial) is not bool
+            or type(multi) is not bool
+        ):
+            raise ValueError("ítem de instrumento no admitido")
+        items.append(Item(item_id, variable, tuple(codes), frozenset(states), territorial, multi))
+    parsed = ParsedInstrument(version, catalog, dictionary, tuple(items))
+    if len({i.variable for i in parsed.items}) != len(parsed.items) or payload != (
+        canonical_instrument_payload(
+            parsed.items,
+            version=version,
+            catalog=catalog,
+            dictionary=dictionary,
+            algorithm=algorithm,
+        )
+    ):
+        raise ValueError("carga de instrumento no canónica")
+    return parsed
+
+
+@dataclass(frozen=True)
 class VersionEntry:
     instrument_version: str
     consent_versions: frozenset[str]

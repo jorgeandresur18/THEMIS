@@ -4,6 +4,8 @@ import hashlib
 import unittest
 from collections.abc import Mapping
 
+from test_research_versions import TEST_CODE, full_inventory, resolver
+
 from themis.research.domain.instrument import CONSENT_VERSION, INSTRUMENT_VERSION, ITEM_BY_VAR
 from themis.research.storage.submissions import Submission, SubmissionResult, submit
 
@@ -28,6 +30,9 @@ class SubmitTest(unittest.TestCase):
         self.storage = RecordingStorage()
         self.answers = dict.fromkeys(ITEM_BY_VAR, "AB")
         self.answers.update(V16="SE", V06b="SE", V06c="SE")
+        self.pinned, artifacts = full_inventory()
+        self.rows = {a.code: a for a in artifacts if a.kind == "instrument" and not a.retired}
+        self.versions = resolver(self.rows, self.pinned)
 
     def send(
         self,
@@ -39,8 +44,14 @@ class SubmitTest(unittest.TestCase):
         key: object = "SYN-K02-test",
     ) -> SubmissionResult:
         return submit(
-            self.storage, campaign="SYN-CAMP-test", k02=key, consent_affirmed=affirmed,
-            consent_version=consent, instrument_version=version, answers=answers,
+            self.storage,
+            versions=self.versions,
+            campaign="SYN-CAMP-test",
+            k02=key,
+            consent_affirmed=affirmed,
+            consent_version=consent,
+            instrument_version=version,
+            answers=answers,
         )
 
     def test_forwards_coded_answers_and_digest_only(self) -> None:
@@ -75,3 +86,23 @@ class SubmitTest(unittest.TestCase):
         self.send(self.answers, version="SYN-INSTR-S0-v0.1")
         self.assertEqual(self.storage.calls[0][1].instrument_version, "SYN-INSTR-S0-v0.1")
         self.assertIsNone(self.storage.calls[0][2])
+
+    def test_values_are_validated_against_the_resolved_version(self) -> None:
+        hybrid = {**self.answers, "V17": "hybrid_site"}
+        self.assertEqual(self.send(hybrid, version=TEST_CODE), "admitted")
+        self.assertEqual(self.storage.calls[-1][::2], ("admit", hybrid))
+        self.assertEqual(self.send(hybrid), "invalid")  # S0 v0.2 does not list hybrid_site
+        self.assertEqual(self.storage.calls[-1][0], "reject_invalid")
+        self.assertEqual(self.send(self.answers, version=TEST_CODE), "admitted")
+
+    def test_unanchored_or_unapproved_versions_are_never_validated(self) -> None:
+        hybrid = {**self.answers, "V17": "hybrid_site"}
+        unanchored = {k: v for k, v in self.pinned.items() if k != TEST_CODE}
+        for versions in (resolver(self.rows, unanchored), resolver({}, self.pinned)):
+            self.versions = versions
+            for version in (TEST_CODE, "SYN-INSTR-S0-v0.1", "SYN-INSTR-x-z"):
+                self.send(hybrid, version=version)
+                self.assertEqual(self.storage.calls[-1][0], "admit")
+                self.assertIsNone(self.storage.calls[-1][2])
+        self.send(self.answers)  # S0 v0.2 is not approved in this database either
+        self.assertEqual(self.storage.calls[-1][::2], ("admit", None))

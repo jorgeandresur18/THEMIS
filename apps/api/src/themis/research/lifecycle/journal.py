@@ -11,9 +11,7 @@ from typing import Literal
 
 GENESIS = "0" * 64
 _DIGEST = re.compile(r"[0-9a-f]{64}")
-_FIELDS = frozenset(
-    {"sequence", "previous", "environment", "kind", "response_digest", "state"}
-)
+_FIELDS = frozenset({"sequence", "previous", "environment", "kind", "response_digest", "state"})
 
 
 class InvalidJournal(ValueError):
@@ -69,9 +67,7 @@ def _parse(line: bytes) -> JournalEntry:
     return entry
 
 
-def verify_journal(
-    lines: Iterable[bytes], *, environment: str
-) -> tuple[JournalEntry, ...]:
+def verify_journal(lines: Iterable[bytes], *, environment: str) -> tuple[JournalEntry, ...]:
     """Comprueba todas las entradas bajo el supuesto de restauración aislada."""
     if not environment:
         raise InvalidJournal("Falta la identidad del entorno")

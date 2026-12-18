@@ -1,5 +1,7 @@
 # HER-04 · continuación local del WIP para CASA
 
+> **024-C.12:** este procedimiento se ejecutó en CASA. Los resultados, los defectos corregidos (D-01 a D-05) y el estado de cada criterio están en el [registro de integración](HERMES-HER-04-CASA-INTEGRATION.md). Las tablas siguientes conservan el estado del relevo 024-C.11-C. **024-C.15:** los parámetros `--journal`, `--dump` y `--manifest` de la sección 3 ya no existen. El diario y los respaldos viven en los volúmenes de `compose.archive.yaml`; véase la reproducción del registro de integración.
+
 **Base:** `work/her-04-r0` en `d39244db423a6f4a8ffb9ebcc9eb4755aac4ac4c`. Continuación local 024-C.11-A y 024-C.11-B, R0/S0. El conjunto no está operativo, cerrado ni publicado. Las decisiones vigentes siguen en el [acta 024-C.10](HERMES-ADR-0022-ACCEPTANCE.md).
 
 | Área | Código incorporado | Verificación pendiente |

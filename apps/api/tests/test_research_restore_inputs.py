@@ -51,7 +51,9 @@ class RestoreInputsTest(unittest.TestCase):
         contents = b"SYN logical dump fixture"
         self.dump.write_bytes(contents)
         self.intent = JournalEntry(1, GENESIS, ENVIRONMENT, "withdrawal", RESPONSE_DIGEST, "intent")
-        self.applied = replace(self.intent, sequence=2, previous=self.intent.digest, state="applied")
+        self.applied = replace(
+            self.intent, sequence=2, previous=self.intent.digest, state="applied"
+        )
         self.journal.write_bytes(self.intent.encode() + b"\n" + self.applied.encode() + b"\n")
         self.manifest = BackupManifest(
             ENVIRONMENT, hashlib.sha256(contents).hexdigest(), 1, self.intent.digest
@@ -105,8 +107,10 @@ class RestoreInputsTest(unittest.TestCase):
 
     def test_restore_replays_intents_before_and_after_backup(self) -> None:
         pending = replace(
-            self.intent, sequence=3, previous=self.applied.digest,
-            response_digest=hashlib.sha256(b"SYN-R0-pending").hexdigest()
+            self.intent,
+            sequence=3,
+            previous=self.applied.digest,
+            response_digest=hashlib.sha256(b"SYN-R0-pending").hexdigest(),
         )
         with self.journal.open("ab") as output:
             output.write(pending.encode() + b"\n")
@@ -121,14 +125,18 @@ class RestoreInputsTest(unittest.TestCase):
     def test_restore_does_not_record_success_if_replay_leaves_a_response(self) -> None:
         target = IsolatedFixture(replay_works=False)
         with self.assertRaises(InvalidBackup):
-            restore_isolated(target, self.dump, self.journal, self.manifest, environment=ENVIRONMENT)
+            restore_isolated(
+                target, self.dump, self.journal, self.manifest, environment=ENVIRONMENT
+            )
         self.assertIsNone(target.verified)
 
     def test_restore_does_not_touch_target_when_inputs_are_invalid(self) -> None:
         target = IsolatedFixture()
         self.journal.unlink()
         with self.assertRaises(InvalidBackup):
-            restore_isolated(target, self.dump, self.journal, self.manifest, environment=ENVIRONMENT)
+            restore_isolated(
+                target, self.dump, self.journal, self.manifest, environment=ENVIRONMENT
+            )
         self.assertIsNone(target.restored)
         self.assertIsNone(target.verified)
 
@@ -137,7 +145,11 @@ class RestoreInputsTest(unittest.TestCase):
         self.journal.write_bytes(self.intent.encode() + b"\n")
         with self.assertRaises(InvalidBackup):
             restore_isolated(
-                target, self.dump, self.journal, self.manifest, environment=ENVIRONMENT,
+                target,
+                self.dump,
+                self.journal,
+                self.manifest,
+                environment=ENVIRONMENT,
                 expected_journal_head=self.applied.digest,
             )
         self.assertIsNone(target.restored)

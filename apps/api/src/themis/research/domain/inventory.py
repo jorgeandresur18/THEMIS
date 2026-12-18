@@ -60,16 +60,23 @@ def _dictionary(code: str, items: tuple[Item, ...]) -> Artifact:
         }
         for i in items
     }
-    return Artifact(code, "dictionary", FP_V2, _canonical({"version": code, "variables": variables}))
+    return Artifact(
+        code, "dictionary", FP_V2, _canonical({"version": code, "variables": variables})
+    )
 
 
 def _instrument(code: str, items: tuple[Item, ...], dictionary: str, algorithm: str) -> Artifact:
     return Artifact(
-        code, "instrument", algorithm,
+        code,
+        "instrument",
+        algorithm,
         canonical_instrument_payload(
             items, version=code, catalog=CATALOG_VERSION, dictionary=dictionary, algorithm=algorithm
         ),
-        dictionary, CATALOG_VERSION, (CONSENT_VERSION,), retired=code == HISTORICAL_INSTRUMENT,
+        dictionary,
+        CATALOG_VERSION,
+        (CONSENT_VERSION,),
+        retired=code == HISTORICAL_INSTRUMENT,
     )
 
 
@@ -89,12 +96,16 @@ def scientific_inventory() -> tuple[Artifact, ...]:
         _dictionary(DICTIONARY_VERSION, ITEMS),
         Artifact(CATALOG_VERSION, "catalog", FP_V2, _canonical(asdict(syn_cat_v1()))),
         Artifact(
-            CONSENT_VERSION, "consent", FP_V2,
-            _canonical({
-                "version": CONSENT_VERSION,
-                "scope": "synthetic_r0",
-                "affirmation": "Consentimiento SINTÉTICO afirmado para esta prueba.",
-            }),
+            CONSENT_VERSION,
+            "consent",
+            FP_V2,
+            _canonical(
+                {
+                    "version": CONSENT_VERSION,
+                    "scope": "synthetic_r0",
+                    "affirmation": "Consentimiento SINTÉTICO afirmado para esta prueba.",
+                }
+            ),
         ),
         _instrument(HISTORICAL_INSTRUMENT, old_items, HISTORICAL_DICTIONARY, FP_V1),
         _instrument(INSTRUMENT_VERSION, ITEMS, DICTIONARY_VERSION, FP_V2),

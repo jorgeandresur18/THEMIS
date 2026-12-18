@@ -3,7 +3,11 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-from themis.research.domain.instrument import INSTRUMENT_VERSION, PINNED_FINGERPRINT, V01_FINGERPRINT
+from themis.research.domain.instrument import (
+    INSTRUMENT_VERSION,
+    PINNED_FINGERPRINT,
+    V01_FINGERPRINT,
+)
 from themis.research.domain.inventory import HISTORICAL_INSTRUMENT, retired_scientific_codes
 from themis.research.lifecycle.inventory_manifest import load_inventory_manifest
 

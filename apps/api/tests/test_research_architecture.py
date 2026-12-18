@@ -44,7 +44,10 @@ class ResearchArchitectureTest(unittest.TestCase):
                     self.assertTrue(
                         imported.partition(".")[0] in sys.stdlib_module_names
                         or imported.startswith(f"themis.research.{package}.")
-                        or (package == "lifecycle" and imported.startswith("themis.research.domain.")),
+                        or (
+                            package == "lifecycle"
+                            and imported.startswith("themis.research.domain.")
+                        ),
                         f"{path.relative_to(SRC)}: {imported}",
                     )
 

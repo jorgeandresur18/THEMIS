@@ -30,6 +30,9 @@ services:
       - log_parameter_max_length_on_error=0
       - -c
       - log_lock_waits=off
+      # Constraint errors would otherwise log the failing row or key in DETAIL.
+      - -c
+      - log_error_verbosity=terse
       - -c
       - archive_mode=off
     healthcheck:

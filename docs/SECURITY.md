@@ -9,6 +9,19 @@
 
 **024-C.10 · dominio B (R0/S0):** el perfil científico desechable no publica puertos ni comparte red o volumen con A. Queda por verificar en PostgreSQL la separación de roles y los controles de acceso y registros. [V-03](HERMES-ADR-0022-ACCEPTANCE.md#decisiones-y-precisiones-de-024-c9) incluye el inflado de CNT-01/01c, CNT-02 a CNT-05, CNT-07, CNT-09, CNT-11/12 según el cierre, CNT-16 y CNT-17. Puede sesgar tasas descriptivas y las señales de duplicación. Los rechazos no cambian directamente `C_g`, pero la garantía no cubre admisiones fabricadas por la vía normal o efectos de carga sobre el plazo.
 
+**024-C.12 · dominio B (R0/S0), verificado en PostgreSQL local:** la matriz rol × función y los privilegios de tabla son exactos y `PUBLIC` no tiene EXECUTE. Ningún rol de conexión puede crear `dblink` o `postgres_fdw`. Los clústeres científicos registran con `log_error_verbosity=terse` para que una violación de restricción no escriba filas ni claves (`DETAIL`); `scan_logs.py` lo comprueba. Riesgo residual de AC-10: `research_owner` puede crear extensiones *trusted*; se propone una comprobación en la compuerta ([registro](HERMES-HER-04-CASA-INTEGRATION.md#ac-10-precisión-documental-propuesta-sobre-plpgsql)).
+
+**024-C.13:** la compuerta de arranque se niega a abrir si `pg_extension` difiere de `plpgsql` en `pg_catalog`. Limitaciones: solo comprueba en el arranque; no protege frente al superusuario de arranque; no cubre otras bases del clúster. Detalle en la [precisión AC-10](HERMES-AC-10-PLPGSQL-PRECISION.md). Las credenciales de cada dominio fallan la autenticación en el clúster del otro y cada clúster es inalcanzable desde la red del otro.
+
+**024-C.15 · dominio B, implementación efectiva (sustituye lo pendiente de las entradas anteriores):**
+
+- **Respaldos y diario.** El diario de retiro vive solo en el volumen externo `themis-research-lifecycle-data`; los volcados y sus manifiestos, solo en `themis-research-backup`.
+  - Ninguno se monta en `research-db`, en el destino de restauración ni en servicios del dominio A. Los usan únicamente servicios auxiliares de una sola ejecución: sin red (salvo el cliente de respaldo hacia `research-db`), con raíz de solo lectura, sin capacidades y con `no-new-privileges`.
+  - Compose nunca los crea ni los elimina (`archive.py init` se niega si ya existen) y sobreviven a `down -v` del perfil.
+  - Si falta un volumen, el diario, el volcado o el manifiesto, la restauración falla cerrada sin tocar el destino; lo mismo si alguno está alterado.
+- **Admisión.** El adaptador solo valida respuestas contra una versión que esté aprobada, figure en los anclajes con los que arrancó el proceso y cuya carga almacenada reproduzca la huella anclada. Cualquier otra versión llega a la base sin respuestas y se rechaza según la matriz.
+- **Instrumento de prueba.** Un instrumento sintético de prueba solo es admisible con su definición y sus anclajes propios (`scripts/research/fixtures`), en el espacio `SYN-INSTR-x-`. No puede reemplazar ni solaparse con el inventario científico.
+
 > Los valores concretos (parámetros de hash, duraciones, límites) son **propuestas** que se verificarán en ATLAS contra la documentación vigente de las bibliotecas elegidas y las guías de referencia. Este documento no afirma conformidad con ninguna norma.
 
 ---

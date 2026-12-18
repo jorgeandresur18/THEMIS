@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from ..domain.catalog import syn_cat_v1
-from ..domain.instrument import INSTRUMENT_VERSION, ITEM_BY_VAR, default_registry
 from ..domain.rules import Rejection, validate_record
+from .versions import AnchoredInstrument
 
 SubmissionResult = Literal[
     "closed_limit",
@@ -27,7 +27,6 @@ SubmissionResult = Literal[
 ]
 _SYNTHETIC_CODE = re.compile(r"SYN-[A-Za-z0-9][A-Za-z0-9._-]{0,126}", re.ASCII)
 _CATALOG = syn_cat_v1()
-_VERSIONS = default_registry()
 
 
 @dataclass(frozen=True)
@@ -47,6 +46,10 @@ class SubmissionStorage(Protocol):
     def reject_invalid(self, submission: Submission) -> SubmissionResult: ...
 
 
+class VersionResolver(Protocol):
+    def resolve(self, code: str | None) -> AnchoredInstrument | None: ...
+
+
 def synthetic_code(value: object) -> str | None:
     if isinstance(value, str) and _SYNTHETIC_CODE.fullmatch(value):
         return value
@@ -56,6 +59,7 @@ def synthetic_code(value: object) -> str | None:
 def submit(
     storage: SubmissionStorage,
     *,
+    versions: VersionResolver,
     campaign: object,
     k02: object,
     consent_affirmed: object,
@@ -72,24 +76,30 @@ def submit(
         synthetic_code(consent_version),
         synthetic_code(instrument_version),
     )
-    if not isinstance(answers, Mapping) or answers.keys() != ITEM_BY_VAR.keys():
+    # Only an approved version anchored at startup is validated; anything else reaches the
+    # database without answers, which applies the admission matrix (CNT-09 or precedence).
+    instrument = versions.resolve(submission.instrument_version)
+    if (
+        instrument is None
+        or key is None
+        or instrument.entry.catalog_version != (_CATALOG.catalog_version)
+    ):
         return storage.admit(submission, None)
-    if submission.instrument_version != INSTRUMENT_VERSION or key is None:
+    if not isinstance(answers, Mapping) or answers.keys() != instrument.items.keys():
         return storage.admit(submission, None)
 
     clean = dict(answers)
-    # Validate the values against the ported instrument; SQL evaluates the submitted
-    # consent and its campaign binding under the campaign lock.
-    version = _VERSIONS[INSTRUMENT_VERSION]
+    # Validate the values against that version; SQL evaluates the submitted consent and its
+    # campaign binding under the campaign lock.
     row = {
         **clean,
-        "M01a": INSTRUMENT_VERSION,
-        "M01b": next(iter(version.consent_versions)),
+        "M01a": instrument.code,
+        "M01b": instrument.consent_placeholder,
         "K01": "SYN-VALIDATION",
         "K02": key,
     }
     try:
-        validate_record(row, _CATALOG, _VERSIONS)
+        validate_record(row, _CATALOG, {instrument.code: instrument.entry}, items=instrument.items)
     except Rejection:
         return storage.reject_invalid(submission)
     return storage.admit(submission, clean)

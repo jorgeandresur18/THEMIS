@@ -25,8 +25,9 @@ from .instrument import (
     RETIRED_CODES,
     SE,
     STATE_CODES,
+    TECHNICAL_COLUMNS,
     V13_EXCLUSIVE,
-    V13_NONEXCLUSIVE,
+    Item,
     VersionEntry,
 )
 
@@ -127,8 +128,8 @@ def presentation_condition(variable: str, rec: Record, cat: Catalog) -> bool:
     return True
 
 
-def _check_value(variable: str, value: object, cat: Catalog) -> None:
-    item = ITEM_BY_VAR[variable]
+def _check_value(variable: str, value: object, cat: Catalog, item: Item | None = None) -> None:
+    item = item if item is not None else ITEM_BY_VAR[variable]
     if item.multi:
         if isinstance(value, str):
             if value in STATE_CODES:
@@ -143,11 +144,15 @@ def _check_value(variable: str, value: object, cat: Catalog) -> None:
             raise Rejection("RL-04 (a)", f"{variable} con códigos no textuales")
         if len(set(codes)) != len(codes):
             raise Rejection("RL-04 (d)", f"{variable} con códigos repetidos")
-        exclusive = [c for c in codes if c == V13_EXCLUSIVE or c in STATE_CODES]
+        # Codes and exclusivity come from the validated version (R-AC19-01): `none` is
+        # exclusive only if that version lists it; states are always exclusive.
+        exclusive = [
+            c for c in codes if c in STATE_CODES or (c == V13_EXCLUSIVE and c in item.codes)
+        ]
         if exclusive and len(codes) > 1:
             raise Rejection("RL-04 (d)", f"{variable} combina opciones excluyentes")
         for c in codes:
-            if c not in V13_NONEXCLUSIVE and c != V13_EXCLUSIVE:
+            if c not in item.codes:
                 raise Rejection("RL-04 (a)", f"código {c!r} no listado en {variable}")
         return
     if not isinstance(value, str):
@@ -170,20 +175,85 @@ def _check_value(variable: str, value: object, cat: Catalog) -> None:
         raise Rejection("RL-04 (a)", f"código {value!r} no listado en {variable}")
 
 
+# Rules of this validator that a canonical instrument payload cannot express (dictionary
+# §4.1 and protocol §6): presentation and skip conditions, territorial semantics and the
+# multiple-choice item. A version may change ordinary codes and states, but not these.
+_SKIP_TARGETS: frozenset[str] = frozenset({"V02", "V16", "V06b", "V06c"})
+_TERRITORIAL: frozenset[str] = frozenset({"V02", "V16"})
+_MULTIPLE: frozenset[str] = frozenset({"V13"})
+_STRUCTURAL: tuple[str, ...] = ("V17", "V02", "V16", "V06a", "V06b", "V06c", "V13")
+_REFERENCED_CODES: Mapping[str, frozenset[str]] = {
+    "V17": frozenset({"fixed_site", "itinerant", "no_fixed_site"}),  # V16 and RL-04 (f)
+    "V06a": frozenset({"yes"}),  # V06b and V06c
+}
+
+
+class UnsupportedInstrument(ValueError):
+    """The version needs rules this validator cannot represent; it is never validated."""
+
+
+def require_supported_items(items: Sequence[Item]) -> None:
+    """Refuse a version whose structure differs from the rules this validator implements.
+
+    No fallback: an unsupported version is rejected, never validated with S0 v0.2 rules.
+    """
+    by_variable = {item.variable: item for item in items}
+    if len(by_variable) != len(items):
+        raise UnsupportedInstrument("variables repetidas en la versión")
+    if any(variable not in by_variable for variable in _STRUCTURAL):
+        raise UnsupportedInstrument("faltan variables de presentación o de salto")
+    for item in items:
+        codes = set(item.codes)
+        if item.territorial != (item.variable in _TERRITORIAL):
+            raise UnsupportedInstrument(
+                f"semántica territorial no representable en {item.variable}"
+            )
+        if item.multi != (item.variable in _MULTIPLE):
+            raise UnsupportedInstrument(f"selección múltiple no representable en {item.variable}")
+        if (SE in item.states) != (item.variable in _SKIP_TARGETS):
+            raise UnsupportedInstrument(f"regla de salto no representable en {item.variable}")
+        if len(codes) != len(item.codes) or codes & STATE_CODES:
+            raise UnsupportedInstrument(f"códigos repetidos o reservados en {item.variable}")
+        if codes & set(RETIRED_CODES.get(item.variable, ())):
+            raise UnsupportedInstrument(f"código retirado reutilizado en {item.variable}")
+    for variable in _TERRITORIAL:
+        if by_variable[variable].codes != ITEM_BY_VAR[variable].codes:
+            raise UnsupportedInstrument(f"semántica territorial no representable en {variable}")
+    for variable, referenced in _REFERENCED_CODES.items():
+        if not referenced <= set(by_variable[variable].codes):
+            raise UnsupportedInstrument(f"condición de presentación no representable en {variable}")
+
+
 def validate_record(
     rec: Record,
     cat: Catalog,
     registry: Mapping[str, VersionEntry],
     *,
     current_consent: frozenset[str] | None = None,
+    items: Mapping[str, Item] | None = None,
 ) -> None:
-    """Rechaza la fila con la primera regla incumplida. No corrige ni copia valores."""
-    extra = [c for c in rec if c not in RECORD_COLUMNS]
+    """Rechaza la fila con la primera regla incumplida. No corrige ni copia valores.
+
+    ``items`` son los ítems de la versión aprobada y anclada que se valida (por variable);
+    por omisión, los del instrumento S0 v0.2 portado (oráculo histórico de MNE-08). Con
+    ``items``, los códigos, estados y la exclusividad de V13 salen de esa versión; su
+    estructura de saltos, territorio y selección múltiple debe ser la que este validador
+    representa (``require_supported_items``). Si no lo es, la fila se rechaza (RL-03), sin
+    recurrir a S0 v0.2.
+    """
+    if items is not None:
+        try:
+            require_supported_items(tuple(items.values()))
+        except UnsupportedInstrument as exc:
+            raise Rejection("RL-03", f"versión no representable por el validador: {exc}") from None
+    spec = items if items is not None else ITEM_BY_VAR
+    columns = RECORD_COLUMNS if items is None else (*TECHNICAL_COLUMNS, *spec)
+    extra = [c for c in rec if c not in columns]
     if "M02" in extra:
         raise Rejection("RL-04 (g)", "M02 excluida (marca temporal por respuesta)")
     if extra:
         raise Rejection("RL-04 (b)", "columna no listada o identificativa")
-    missing = [c for c in RECORD_COLUMNS if c not in rec]
+    missing = [c for c in columns if c not in rec]
     if missing:
         raise Rejection("RL-04 (b)", "faltan columnas del diccionario")
     for col, val in rec.items():
@@ -202,18 +272,22 @@ def validate_record(
     for col in ("K01", "K02"):
         if not isinstance(rec[col], str) or not str(rec[col]).startswith("SYN"):
             raise Rejection("RL-04 (a)", f"{col} no sintético")
-    for variable in ITEM_BY_VAR:
-        _check_value(variable, rec[variable], cat)
+    for variable, item in spec.items():
+        _check_value(variable, rec[variable], cat, item)
     # Saltos (c), multi_province (f), pertenencia del cantón (e)
     for variable in ("V02", "V16", "V06b", "V06c"):
+        if variable not in spec:
+            continue
         applies = presentation_condition(variable, rec, cat)
         if applies and rec[variable] == SE:
             raise Rejection("RL-04 (c)", f"{variable} = SE con condición cumplida")
         if not applies and rec[variable] != SE:
             raise Rejection("RL-04 (c)", f"{variable} presente con condición no cumplida")
+    if "V02" not in spec or "V17" not in spec:
+        return
     if rec["V02"] == MULTI_PROVINCE and rec["V17"] not in ("itinerant", "no_fixed_site"):
         raise Rejection("RL-04 (f)", "multi_province sin lugar itinerante o sin lugar fijo")
-    v16 = rec["V16"]
+    v16 = rec.get("V16") if "V16" in spec else None
     if isinstance(v16, str) and v16 not in STATE_CODES:
         if not cat.is_canton_of(v16, rec["V02"]):
             raise Rejection("RL-04 (e)", "cantón fuera de su provincia o inexistente")

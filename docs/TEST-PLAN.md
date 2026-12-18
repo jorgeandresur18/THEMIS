@@ -13,6 +13,20 @@
 
 **024-C.10 · HER-04 parcial:** pruebas de arquitectura y preverificación de restauración en `apps/api/tests/test_research_*.py`; equivalencia del puerto científico en `scripts/check-research-port.py`. Estas comprobaciones no equivalen a una restauración de PostgreSQL ni a una prueba de aislamiento de roles. Para la validación de integración quedan AC-01 a AC-27 aplicables, AC22-01 a AC22-06 y AC22-08, N22-01 a N22-04 y los casos de V-05 de la [aceptación](HERMES-ADR-0022-ACCEPTANCE.md). AC22-07, AC22-09 y la prueba 30 conservan sus condiciones de MNE-09, HER-05 y MNE-11.
 
+**024-C.12 · HER-04 integrado en CASA:** el perfil `integration` (`check_postgres.py`) y el perfil `integration-extended` (`check_postgres_extended.py`, que usa el superusuario de arranque solo como accesorio de plazo, bloqueo y fallo) se ejecutan sobre un clúster recién migrado y aprovisionado, tras `gate → storage-ready`. `scan_logs.py` debe terminar sin patrones prohibidos en los registros de origen y destino. Resultados, criterios y limitaciones en el [registro de integración](HERMES-HER-04-CASA-INTEGRATION.md).
+
+**024-C.13:** se añaden `check_gate.ps1` (alteraciones de la compuerta, incluidas extensiones), `check_domain_separation.ps1` (crea y elimina un proyecto desechable `themis-dike-test-*` del dominio A; nunca DEV ni DEMO) y el perfil `integration-resumption`. Este perfil se ejecuta solo en un proyecto desechable propio, cuya compuerta debe negarse a abrir después de la prueba.
+
+**024-C.15:**
+- `check_archive.ps1` verifica la disposición de los volúmenes de evidencia, el respaldo, la persistencia independiente (`down -v` del perfil), 14 casos de fallo cerrado y la restauración con no reaparición.
+- `integration-resumption` se ejecuta en dos fases (`BeforeRestart` y `AfterRestart`), separadas por la compuerta con y sin los anclajes de prueba independientes de `scripts/research/fixtures`.
+- Las comprobaciones de integración cargan los anclajes en `/research/anchors.json` para construir el resolvedor de versiones de `submit()`.
+
+**024-C.16.1 · R-AC19-01:**
+- `test_research_version_rules.py` verifica, con versiones sintéticas distintas, que V13 usa los códigos y la exclusividad de la versión aprobada y anclada. También verifica que las versiones con una estructura que el validador no representa se rechazan en el validador (RL-03), en el resolvedor y en el inventario de arranque, y que la ruta por versión con los ítems de S0 v0.2 reproduce la validación histórica.
+- `integration-resumption` añade una tercera fase, `VersionRules`, que se ejecuta después de `AfterRestart` en el mismo proyecto desechable y comprueba la misma conducta en PostgreSQL 17 a través de `submit()`.
+- `check-research-port.py` sigue siendo el contraste con el oráculo de MNE-08 (ruta por omisión).
+
 ---
 
 ## 1. Objetivos

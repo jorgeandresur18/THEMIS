@@ -7,6 +7,7 @@ import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from pathlib import Path
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -16,8 +17,12 @@ from themis.research.domain.instrument import (
     INSTRUMENT_VERSION,
     ITEMS,
 )
+from themis.research.lifecycle.inventory_manifest import load_inventory_manifest
 from themis.research.storage.postgres import PostgresSubmissionStorage
 from themis.research.storage.submissions import submit
+
+# Anchors verified by the startup gate that preceded these checks.
+PINNED = load_inventory_manifest(Path("/research/anchors.json"))[0]
 
 UNKNOWN_VERSION = "SYN-INSTR-unknown"
 ANSWER = dict.fromkeys((item.variable for item in ITEMS), "AB")
@@ -26,7 +31,9 @@ ANSWER.update(V16="SE", V06b="SE", V06c="SE")
 
 def sql(role: str, statement: str, *args: object) -> list[tuple[object, ...]]:
     with psycopg.connect(
-        host="research-db", dbname="themis_research_test", user=f"research_{role}",
+        host="research-db",
+        dbname="themis_research_test",
+        user=f"research_{role}",
         password=os.environ[f"RESEARCH_DB_{role.upper()}_PASSWORD"],
     ) as connection:
         with connection.cursor() as cursor:
@@ -35,8 +42,12 @@ def sql(role: str, statement: str, *args: object) -> list[tuple[object, ...]]:
 
 
 def send(
-    campaign: str, key: str, *, consent: bool = True,
-    version: str = INSTRUMENT_VERSION, value_invalid: bool = False
+    campaign: str,
+    key: str,
+    *,
+    consent: bool = True,
+    version: str = INSTRUMENT_VERSION,
+    value_invalid: bool = False,
 ) -> object:
     digest = hashlib.sha256(key.encode("ascii")).digest()
     fields = (campaign, digest, consent, CONSENT_VERSION, version)
@@ -58,8 +69,9 @@ class AdmissionIntegration(unittest.TestCase):
         if os.environ.get("RESEARCH_INTEGRATION_MODE") != "synthetic_test":
             raise RuntimeError("Se requiere un perfil científico desechable explícito")
         database, session, server = sql(
-            "backup", """SELECT current_database(), session_user,
-                current_setting('server_version_num')::integer / 10000"""
+            "backup",
+            """SELECT current_database(), session_user,
+                current_setting('server_version_num')::integer / 10000""",
         )[0]
         if (database, session, server) != ("themis_research_test", "research_backup", 17):
             raise RuntimeError("Identidad de PostgreSQL no autorizada")
@@ -68,23 +80,27 @@ class AdmissionIntegration(unittest.TestCase):
 
     def campaign(self, suffix: str) -> str:
         name = f"SYN-CAMP-{suffix}"
-        day = sql(
-            "backup", "SELECT (clock_timestamp() AT TIME ZONE 'America/Guayaquil')::date"
-        )[0][0]
+        day = sql("backup", "SELECT (clock_timestamp() AT TIME ZONE 'America/Guayaquil')::date")[0][
+            0
+        ]
         if not isinstance(day, date):
             self.fail("Fecha de campaña no disponible")
         sql(
             "operator",
             "SELECT admission.configure_campaign(%s,%s,%s::instrument.synthetic_code[])",
-            name, day, [INSTRUMENT_VERSION],
+            name,
+            day,
+            [INSTRUMENT_VERSION],
         )
         transition(name, "opening")
         return name
 
     def counters(self, campaign: str) -> dict[tuple[object, object], object]:
         rows = sql(
-            "backup", """SELECT code, instrument_version, value FROM admission.counters
-                          WHERE campaign = %s""", campaign
+            "backup",
+            """SELECT code, instrument_version, value FROM admission.counters
+                          WHERE campaign = %s""",
+            campaign,
         )
         return {(code, version): value for code, version, value in rows}
 
@@ -93,47 +109,76 @@ class AdmissionIntegration(unittest.TestCase):
         self.assertEqual(send(campaign, "SYN-K02-A"), "admitted")
         for invalid_values in (False, True):
             self.assertEqual(
-                send(campaign, "SYN-K02-A", consent=False,
-                     version=UNKNOWN_VERSION, value_invalid=invalid_values), "duplicate"
+                send(
+                    campaign,
+                    "SYN-K02-A",
+                    consent=False,
+                    version=UNKNOWN_VERSION,
+                    value_invalid=invalid_values,
+                ),
+                "duplicate",
             )
             self.assertEqual(
-                send(campaign, "SYN-K02-B", consent=False,
-                     version=UNKNOWN_VERSION, value_invalid=invalid_values), "consent_missing"
+                send(
+                    campaign,
+                    "SYN-K02-B",
+                    consent=False,
+                    version=UNKNOWN_VERSION,
+                    value_invalid=invalid_values,
+                ),
+                "consent_missing",
             )
         self.assertEqual(send(campaign, "SYN-K02-B"), "admitted")
         transition(campaign, "early_termination")
         self.assertEqual(
             send(campaign, "SYN-K02-A", version=UNKNOWN_VERSION, value_invalid=True), "closed_early"
         )
-        self.assertEqual(self.counters(campaign), {
-            ("CNT-06", INSTRUMENT_VERSION): 2, ("CNT-07", None): 2,
-            ("CNT-16", None): 2, ("CNT-17", None): 1,
-        })
+        self.assertEqual(
+            self.counters(campaign),
+            {
+                ("CNT-06", INSTRUMENT_VERSION): 2,
+                ("CNT-07", None): 2,
+                ("CNT-16", None): 2,
+                ("CNT-17", None): 1,
+            },
+        )
 
     def test_concurrency_does_not_admit_a_duplicate(self) -> None:
         campaign = self.campaign("concurrency")
         with ThreadPoolExecutor(max_workers=6) as pool:
             outcomes = list(pool.map(lambda _: send(campaign, "SYN-K02-concurrent"), range(6)))
         self.assertCountEqual(outcomes, ["admitted", *["duplicate"] * 5])
-        self.assertEqual(self.counters(campaign), {
-            ("CNT-06", INSTRUMENT_VERSION): 1, ("CNT-07", INSTRUMENT_VERSION): 5,
-        })
+        self.assertEqual(
+            self.counters(campaign),
+            {
+                ("CNT-06", INSTRUMENT_VERSION): 1,
+                ("CNT-07", INSTRUMENT_VERSION): 5,
+            },
+        )
 
     def test_only_one_concurrent_admission_when_one_slot_remains(self) -> None:
         campaign = self.campaign("one-slot")
         prefill = sql(
-            "app", """SELECT admission.admit(
+            "app",
+            """SELECT admission.admit(
                 %s, sha256(convert_to('SYN-K02-prefill-' || n, 'UTF8')), true, %s, %s, %s
             ) FROM generate_series(1, 499) AS series(n)""",
-            campaign, CONSENT_VERSION, INSTRUMENT_VERSION, Jsonb(ANSWER)
+            campaign,
+            CONSENT_VERSION,
+            INSTRUMENT_VERSION,
+            Jsonb(ANSWER),
         )
         self.assertEqual(prefill, [("admitted",)] * 499)
         with ThreadPoolExecutor(max_workers=6) as pool:
             outcomes = list(pool.map(lambda n: send(campaign, f"SYN-K02-last-{n}"), range(6)))
         self.assertCountEqual(outcomes, ["admitted", *["closed_limit"] * 5])
-        self.assertEqual(self.counters(campaign), {
-            ("CNT-06", INSTRUMENT_VERSION): 500, ("CNT-11", INSTRUMENT_VERSION): 5,
-        })
+        self.assertEqual(
+            self.counters(campaign),
+            {
+                ("CNT-06", INSTRUMENT_VERSION): 500,
+                ("CNT-11", INSTRUMENT_VERSION): 5,
+            },
+        )
 
     def test_app_cannot_read_corpus_or_execute_internal_counter_function(self) -> None:
         with self.assertRaises(psycopg.errors.InsufficientPrivilege):
@@ -145,10 +190,14 @@ class AdmissionIntegration(unittest.TestCase):
         campaign = self.campaign("storage-adapter")
         storage = PostgresSubmissionStorage.disposable(os.environ["RESEARCH_DB_APP_PASSWORD"])
         try:
-            for answers, expected in (({**ANSWER, "V08": "SYN-bad"}, "invalid"), (ANSWER, "admitted")):
+            for answers, expected in (
+                ({**ANSWER, "V08": "SYN-bad"}, "invalid"),
+                (ANSWER, "admitted"),
+            ):
                 self.assertEqual(
                     submit(
                         storage,
+                        versions=storage.anchored_versions(PINNED),
                         campaign=campaign,
                         k02="SYN-K02-adapter",
                         consent_affirmed=True,
@@ -160,9 +209,13 @@ class AdmissionIntegration(unittest.TestCase):
                 )
         finally:
             storage.close()
-        self.assertEqual(self.counters(campaign), {
-            ("CNT-06", INSTRUMENT_VERSION): 1, ("CNT-09", INSTRUMENT_VERSION): 1,
-        })
+        self.assertEqual(
+            self.counters(campaign),
+            {
+                ("CNT-06", INSTRUMENT_VERSION): 1,
+                ("CNT-09", INSTRUMENT_VERSION): 1,
+            },
+        )
 
 
 if __name__ == "__main__":

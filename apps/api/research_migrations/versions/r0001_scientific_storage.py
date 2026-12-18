@@ -14,7 +14,8 @@ def upgrade() -> None:
     directory = Path(__file__).with_suffix("")
     for name in ("01_versions.sql", "02_admission.sql", "03_campaign_operations.sql"):
         op.get_bind().exec_driver_sql(
-            (directory / name).read_text(encoding="utf-8"), execution_options={"no_parameters": True}
+            (directory / name).read_text(encoding="utf-8"),
+            execution_options={"no_parameters": True},
         )
 
 

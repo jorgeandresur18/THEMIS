@@ -1,0 +1,46 @@
+# Evidence storage of the disposable scientific profile (ADR-0021 §8.2, §8.4 and §9).
+# research-lifecycle-data holds the withdrawal journal; research-backup holds logical dumps and
+# their manifests. Both are external with fixed names: they are created once by
+# `archive.py init`, never by Compose, never removed by `down -v`, and their absence makes
+# every archive operation fail closed. Neither is mounted in research-db, research-restore-db
+# or any domain A service; the journal volume is only mounted in research-lifecycle.
+x-helper: &helper
+  image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+  pull_policy: never
+  profiles: [archive]
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+  entrypoint: ["sh", "-ec"]
+  labels:
+    themis.domain: research
+
+services:
+  research-lifecycle:
+    <<: *helper
+    network_mode: none
+    volumes:
+      - research-lifecycle-data:/var/lib/research-lifecycle
+
+  research-backup-store:
+    <<: *helper
+    network_mode: none
+    volumes:
+      - research-backup:/var/lib/research-backup
+
+  research-backup-client:
+    <<: *helper
+    environment:
+      PGPASSWORD: ${RESEARCH_DB_BACKUP_PASSWORD:?}
+    networks: [research-backend]
+    volumes:
+      - research-backup:/var/lib/research-backup
+
+volumes:
+  research-lifecycle-data:
+    external: true
+    name: themis-research-lifecycle-data
+  research-backup:
+    external: true
+    name: themis-research-backup

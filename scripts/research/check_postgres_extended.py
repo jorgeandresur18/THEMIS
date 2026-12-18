@@ -1,0 +1,1446 @@
+"""Complementary HER-04 integration checks for the disposable scientific database.
+
+Run after ``check_postgres.py`` on the same migrated and provisioned cluster. The bootstrap
+role ``research_admin`` is used only as a test fixture, to move a deadline forward, to hold
+a campaign lock or to inject a fault; every evaluated operation runs as an operational role.
+Synthetic data only.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import threading
+import time
+import unittest
+from datetime import date
+from pathlib import Path
+
+import psycopg
+from psycopg.types.json import Jsonb
+
+from themis.research.domain.instrument import CONSENT_VERSION, INSTRUMENT_VERSION, ITEMS
+from themis.research.lifecycle.inventory_manifest import load_inventory_manifest
+from themis.research.storage.postgres import PostgresSubmissionStorage, ResearchStorageError
+from themis.research.storage.submissions import submit
+
+# Anchors verified by the startup gate that preceded these checks.
+PINNED = load_inventory_manifest(Path("/research/anchors.json"))[0]
+
+HISTORICAL = "SYN-INSTR-S0-v0.1"
+ANSWER = dict.fromkeys((item.variable for item in ITEMS), "AB")
+ANSWER.update(V16="SE", V06b="SE", V06c="SE")
+ROLES = ("app", "operator", "approver", "analyst", "backup", "migrator")
+REASON = "SYN-REASON-extended"
+
+
+def connect(role: str) -> psycopg.Connection[tuple[object, ...]]:
+    return psycopg.connect(
+        host="research-db",
+        dbname="themis_research_test",
+        user=f"research_{role}",
+        password=os.environ[f"RESEARCH_DB_{role.upper()}_PASSWORD"],
+    )
+
+
+def sql(role: str, statement: str, *args: object) -> list[tuple[object, ...]]:
+    with connect(role) as connection, connection.cursor() as cursor:
+        cursor.execute(statement, args)
+        return cursor.fetchall() if cursor.description else []
+
+
+def digest(key: str) -> bytes:
+    return hashlib.sha256(key.encode("ascii")).digest()
+
+
+def send(
+    campaign: str, key: str, *, version: str = INSTRUMENT_VERSION, consent: bool = True
+) -> object:
+    return sql(
+        "app",
+        "SELECT admission.admit(%s,%s,%s,%s,%s,%s)",
+        campaign,
+        digest(key),
+        consent,
+        CONSENT_VERSION,
+        version,
+        Jsonb(ANSWER),
+    )[0][0]
+
+
+def transition(campaign: str, action: str) -> None:
+    sql("operator", "SELECT admission.request_transition(%s,%s,%s)", campaign, action, REASON)
+    sql("approver", "SELECT admission.approve_transition(%s,%s,%s)", campaign, action, REASON)
+    sql("operator", "SELECT admission.apply_transition(%s,%s,%s)", campaign, action, REASON)
+
+
+def today() -> date:
+    day = sql("backup", "SELECT (clock_timestamp() AT TIME ZONE 'America/Guayaquil')::date")[0][0]
+    assert isinstance(day, date)
+    return day
+
+
+def campaign(
+    suffix: str, versions: tuple[str, ...] = (INSTRUMENT_VERSION,), *, open_it: bool = True
+) -> str:
+    name = f"SYN-CAMP-x-{suffix}"
+    sql(
+        "operator",
+        "SELECT admission.configure_campaign(%s,%s,%s::instrument.synthetic_code[])",
+        name,
+        today(),
+        list(versions),
+    )
+    if open_it:
+        transition(name, "opening")
+    return name
+
+
+def counters(name: str) -> dict[tuple[object, object], object]:
+    rows = sql(
+        "backup",
+        "SELECT code, instrument_version, value FROM admission.counters WHERE campaign = %s",
+        name,
+    )
+    return {(code, version): value for code, version, value in rows}
+
+
+def state(name: str) -> tuple[object, ...]:
+    return sql(
+        "backup",
+        "SELECT status, pause_reason, close_reason FROM admission.campaigns WHERE code = %s",
+        name,
+    )[0]
+
+
+def stored(name: str) -> tuple[object, object]:
+    responses = sql("backup", "SELECT count(*) FROM corpus.responses WHERE campaign = %s", name)
+    keys = sql("backup", "SELECT count(*) FROM admission.submission_keys WHERE campaign = %s", name)
+    return responses[0][0], keys[0][0]
+
+
+def expire_in(name: str, seconds: float) -> None:
+    # Fixture only: shorten the deadline of a disposable campaign.
+    sql(
+        "admin",
+        "UPDATE admission.campaigns SET deadline = clock_timestamp() + "
+        "make_interval(secs => %s) WHERE code = %s",
+        seconds,
+        name,
+    )
+
+
+class ExtendedAdmission(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        if os.environ.get("RESEARCH_INTEGRATION_MODE") != "synthetic_test":
+            raise RuntimeError("Se requiere un perfil científico desechable explícito")
+        identity = sql(
+            "admin",
+            """SELECT current_database(), session_user,
+            current_setting('server_version_num')::integer / 10000""",
+        )[0]
+        if identity != ("themis_research_test", "research_admin", 17):
+            raise RuntimeError("Identidad de PostgreSQL no autorizada")
+        if sql(
+            "backup",
+            "SELECT EXISTS (SELECT FROM admission.campaigns WHERE code LIKE 'SYN-CAMP-x-%%')",
+        )[0][0]:
+            raise RuntimeError("Se requiere un perfil sin campañas complementarias previas")
+
+    # --- Deadline -----------------------------------------------------------------------
+
+    def test_deadline_expiry_closes_and_counts_without_storing(self) -> None:
+        name = campaign("deadline")
+        self.assertEqual(send(name, "SYN-K02-before"), "admitted")
+        expire_in(name, 0.5)
+        time.sleep(1.0)
+        self.assertEqual(send(name, "SYN-K02-after-1"), "deadline")
+        self.assertEqual(state(name), ("closed", None, "deadline"))
+        self.assertEqual(send(name, "SYN-K02-after-2"), "closed_deadline")
+        self.assertEqual(
+            sql("app", "SELECT admission.record_event(%s,%s,'CNT-02')", name, INSTRUMENT_VERSION)[
+                0
+            ][0],
+            "not_open",
+        )
+        self.assertEqual(
+            counters(name),
+            {
+                ("CNT-06", INSTRUMENT_VERSION): 1,
+                ("CNT-12", INSTRUMENT_VERSION): 2,
+            },
+        )
+        self.assertEqual(stored(name), (1, 1))
+        transitions = sql(
+            "backup",
+            "SELECT from_status, to_status, reason FROM "
+            "admission.campaign_transitions WHERE campaign = %s "
+            "ORDER BY occurred_at",
+            name,
+        )
+        self.assertEqual(transitions[-1], ("open", "closed", "deadline"))
+
+    def test_deadline_passing_while_waiting_for_the_campaign_lock(self) -> None:
+        name = campaign("lock-wait")
+        expire_in(name, 1.0)
+        outcome: list[object] = []
+        with connect("admin") as holder:
+            holder.execute("SELECT 1 FROM admission.campaigns WHERE code = %s FOR UPDATE", (name,))
+            worker = threading.Thread(target=lambda: outcome.append(send(name, "SYN-K02-waiting")))
+            worker.start()
+            time.sleep(2.0)
+            self.assertTrue(worker.is_alive(), "La admisión debía esperar el bloqueo")
+            holder.commit()
+        worker.join(30)
+        self.assertEqual(outcome, ["deadline"])
+        self.assertEqual(counters(name), {("CNT-12", INSTRUMENT_VERSION): 1})
+        self.assertEqual(stored(name), (0, 0))
+
+    def test_deadline_while_paused(self) -> None:
+        name = campaign("paused-deadline")
+        sql("operator", "SELECT admission.pause_campaign(%s,'pause')", name)
+        self.assertEqual(send(name, "SYN-K02-paused"), "paused")
+        expire_in(name, 0.5)
+        time.sleep(1.0)
+        self.assertEqual(send(name, "SYN-K02-paused-late"), "deadline")
+        self.assertEqual(state(name), ("closed", None, "deadline"))
+        self.assertEqual(counters(name), {("CNT-12", INSTRUMENT_VERSION): 1})
+
+    # --- Limit and states --------------------------------------------------------------
+
+    def test_limit_closes_campaign_and_later_submissions_are_counted(self) -> None:
+        name = campaign("limit")
+        result = sql(
+            "app",
+            """SELECT admission.admit(
+                %s, sha256(convert_to('SYN-K02-limit-' || n, 'UTF8')), true, %s, %s, %s
+            ) FROM generate_series(1, 500) AS series(n)""",
+            name,
+            CONSENT_VERSION,
+            INSTRUMENT_VERSION,
+            Jsonb(ANSWER),
+        )
+        self.assertEqual(result, [("admitted",)] * 500)
+        self.assertEqual(state(name), ("closed", None, "limit"))
+        self.assertEqual(send(name, "SYN-K02-limit-1"), "closed_limit")
+        self.assertEqual(send(name, "SYN-K02-limit-new"), "closed_limit")
+        self.assertEqual(
+            counters(name),
+            {
+                ("CNT-06", INSTRUMENT_VERSION): 500,
+                ("CNT-11", INSTRUMENT_VERSION): 2,
+            },
+        )
+        self.assertEqual(stored(name), (500, 500))
+
+    def test_draft_unknown_campaign_and_record_event(self) -> None:
+        draft = campaign("draft", open_it=False)
+        self.assertEqual(send(draft, "SYN-K02-draft"), "not_open")
+        self.assertEqual(send("SYN-CAMP-x-missing", "SYN-K02-missing"), "not_open")
+        self.assertEqual(counters(draft), {})
+        name = campaign("events")
+        record = "SELECT admission.record_event(%s,%s,%s,%s)"
+        self.assertEqual(
+            sql("app", record, name, INSTRUMENT_VERSION, "CNT-01c", "CH-01")[0][0], "recorded"
+        )
+        self.assertEqual(
+            sql("app", record, name, INSTRUMENT_VERSION, "CNT-02", None)[0][0], "recorded"
+        )
+        for version, code, channel in (
+            ("SYN-INSTR-unknown", "CNT-02", None),
+            (INSTRUMENT_VERSION, "CNT-06", None),
+            (INSTRUMENT_VERSION, "CNT-01c", None),
+            (INSTRUMENT_VERSION, "CNT-02", "CH-01"),
+        ):
+            self.assertEqual(sql("app", record, name, version, code, channel)[0][0], "invalid")
+        self.assertEqual(
+            counters(name),
+            {
+                ("CNT-01c", INSTRUMENT_VERSION): 1,
+                ("CNT-02", INSTRUMENT_VERSION): 1,
+            },
+        )
+
+    def test_retired_version_is_recognized_but_not_admitted(self) -> None:
+        name = campaign("retired", (INSTRUMENT_VERSION, HISTORICAL))
+        self.assertEqual(send(name, "SYN-K02-retired", version=HISTORICAL), "invalid")
+        self.assertEqual(send(name, "SYN-K02-unknown", version="SYN-INSTR-unknown"), "invalid")
+        self.assertEqual(
+            counters(name),
+            {
+                ("CNT-09", HISTORICAL): 1,
+                ("CNT-09", None): 1,
+            },
+        )
+        self.assertEqual(stored(name), (0, 0))
+
+    def test_campaign_with_only_retired_version_cannot_open(self) -> None:
+        name = campaign("only-retired", (HISTORICAL,), open_it=False)
+        sql("operator", "SELECT admission.request_transition(%s,'opening',%s)", name, REASON)
+        sql("approver", "SELECT admission.approve_transition(%s,'opening',%s)", name, REASON)
+        with self.assertRaises(psycopg.errors.RaiseException):
+            sql("operator", "SELECT admission.apply_transition(%s,'opening',%s)", name, REASON)
+        self.assertEqual(state(name), ("draft", None, None))
+
+    def test_quality_flags_and_key_storage_only_on_admission(self) -> None:
+        name = campaign("flags")
+        self.assertEqual(send(name, "SYN-K02-flags"), "admitted")
+        self.assertEqual(send(name, "SYN-K02-noconsent", consent=False), "consent_missing")
+        flags = sql(
+            "backup", "SELECT quality_flags FROM corpus.responses WHERE campaign = %s", name
+        )
+        self.assertEqual(flags, [({"Q01": False, "Q02": None},)])
+        keys = sql(
+            "backup", "SELECT digest FROM admission.submission_keys WHERE campaign = %s", name
+        )
+        self.assertEqual(keys, [(digest("SYN-K02-flags"),)])
+
+    # --- Transitions and segregation of duties ------------------------------------------
+
+    def test_transitions_require_independent_approval(self) -> None:
+        name = campaign("segregation", open_it=False)
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            sql("operator", "SELECT admission.approve_transition(%s,'opening',%s)", name, REASON)
+        with self.assertRaises(psycopg.errors.RaiseException):
+            sql("operator", "SELECT admission.apply_transition(%s,'opening',%s)", name, REASON)
+        sql("operator", "SELECT admission.request_transition(%s,'opening',%s)", name, REASON)
+        with self.assertRaises(psycopg.errors.RaiseException):
+            sql("operator", "SELECT admission.apply_transition(%s,'opening',%s)", name, REASON)
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            sql("approver", "SELECT admission.apply_transition(%s,'opening',%s)", name, REASON)
+        with self.assertRaises(psycopg.errors.RaiseException):
+            sql(
+                "approver",
+                "SELECT admission.approve_transition(%s,'opening',%s)",
+                name,
+                "SYN-REASON-other",
+            )
+        sql("approver", "SELECT admission.approve_transition(%s,'opening',%s)", name, REASON)
+        sql("operator", "SELECT admission.apply_transition(%s,'opening',%s)", name, REASON)
+        self.assertEqual(state(name), ("open", None, None))
+        row = sql(
+            "backup",
+            "SELECT actor, approved_by, recorded_reason FROM "
+            "admission.campaign_transitions WHERE campaign = %s",
+            name,
+        )
+        self.assertEqual(row, [("research_operator", "research_approver", REASON)])
+
+    def test_immediate_stop_requires_correction_before_resumption(self) -> None:
+        name = campaign("immediate-stop")
+        sql("operator", "SELECT admission.pause_campaign(%s,'immediate_stop')", name)
+        with self.assertRaises(psycopg.errors.RaiseException):
+            sql("operator", "SELECT admission.request_transition(%s,'resumption',%s)", name, REASON)
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            sql(
+                "operator",
+                "SELECT admission.correct_campaign(%s,%s,%s,%s)",
+                name,
+                INSTRUMENT_VERSION,
+                HISTORICAL,
+                "SYN-DEV-01",
+            )
+        with self.assertRaises(psycopg.errors.RaiseException):
+            # Replacement must be an approved instrument; the historical one is retired.
+            sql(
+                "approver",
+                "SELECT admission.correct_campaign(%s,%s,%s,%s)",
+                name,
+                INSTRUMENT_VERSION,
+                HISTORICAL,
+                "SYN-DEV-01",
+            )
+        self.assertEqual(state(name), ("paused", "immediate_stop", None))
+        self.assertEqual(send(name, "SYN-K02-stopped"), "paused")
+        self.assertEqual(counters(name), {})
+
+    def test_early_termination_is_final(self) -> None:
+        name = campaign("early")
+        transition(name, "early_termination")
+        self.assertEqual(state(name), ("closed", None, "early_termination"))
+        with self.assertRaises(psycopg.errors.RaiseException):
+            sql("operator", "SELECT admission.request_transition(%s,'resumption',%s)", name, REASON)
+        self.assertEqual(send(name, "SYN-K02-early"), "closed_early")
+        self.assertEqual(counters(name), {("CNT-17", INSTRUMENT_VERSION): 1})
+
+    def test_closed_is_terminal_for_every_close_reason(self) -> None:
+        # ADR-0021 test 21 and AC-19: closed -> paused and closed -> open are refused.
+        for status in ("limit", "deadline", "early"):
+            with self.subTest(close=status):
+                name = build(status)
+                before = (state(name), self.transitions(name), counters(name))
+                for statement, args in (
+                    ("SELECT admission.pause_campaign(%s,'pause')", ()),
+                    ("SELECT admission.pause_campaign(%s,'immediate_stop')", ()),
+                    ("SELECT admission.request_transition(%s,'resumption',%s)", (REASON,)),
+                    ("SELECT admission.request_transition(%s,'opening',%s)", (REASON,)),
+                    ("SELECT admission.request_transition(%s,'early_termination',%s)", (REASON,)),
+                ):
+                    with self.assertRaises(psycopg.errors.RaiseException):
+                        sql("operator", statement, name, *args)
+                with self.assertRaises(psycopg.errors.RaiseException):
+                    sql(
+                        "approver",
+                        "SELECT admission.correct_campaign(%s,%s,%s,%s)",
+                        name,
+                        INSTRUMENT_VERSION,
+                        INSTRUMENT_VERSION,
+                        "SYN-DEV-closed",
+                    )
+                with self.assertRaises(psycopg.errors.UniqueViolation):
+                    sql(
+                        "operator",
+                        "SELECT admission.configure_campaign("
+                        "%s,%s,%s::instrument.synthetic_code[])",
+                        name,
+                        today(),
+                        [INSTRUMENT_VERSION],
+                    )
+                self.assertEqual((state(name), self.transitions(name), counters(name)), before)
+
+    def test_plain_pause_resumes_with_independent_approval(self) -> None:
+        name = campaign("pause-resume")
+        self.assertEqual(send(name, "SYN-K02-pr-1"), "admitted")
+        sql("operator", "SELECT admission.pause_campaign(%s,'pause')", name)
+        self.assertEqual(send(name, "SYN-K02-pr-2"), "paused")
+        sql("operator", "SELECT admission.request_transition(%s,'resumption',%s)", name, REASON)
+        with self.assertRaises(psycopg.errors.RaiseException):
+            sql("operator", "SELECT admission.apply_transition(%s,'resumption',%s)", name, REASON)
+        sql("approver", "SELECT admission.approve_transition(%s,'resumption',%s)", name, REASON)
+        sql("operator", "SELECT admission.apply_transition(%s,'resumption',%s)", name, REASON)
+        self.assertEqual(state(name), ("open", None, None))
+        self.assertEqual(send(name, "SYN-K02-pr-2"), "admitted")
+        self.assertEqual(
+            self.transitions(name)[-2:],
+            [
+                ("open", "paused", "pause", "research_operator", None),
+                ("paused", "open", "resumption", "research_operator", "research_approver"),
+            ],
+        )
+
+    @staticmethod
+    def transitions(name: str) -> list[tuple[object, ...]]:
+        return sql(
+            "backup",
+            "SELECT from_status, to_status, reason, actor, approved_by FROM "
+            "admission.campaign_transitions WHERE campaign = %s "
+            "ORDER BY occurred_at",
+            name,
+        )
+
+    # --- Atomicity -----------------------------------------------------------------------
+
+    def test_failure_after_storing_rolls_back_the_whole_admission(self) -> None:
+        name = campaign("rollback")
+        self.assertEqual(send(name, "SYN-K02-ok"), "admitted")
+        before = (counters(name), stored(name), state(name))
+        # Fixture only: a fault in the counter step, after the response and key inserts.
+        sql(
+            "admin",
+            """
+            CREATE FUNCTION ops.syn_fault() RETURNS trigger LANGUAGE plpgsql
+                SET search_path = pg_catalog AS $$
+            BEGIN RAISE EXCEPTION 'SYN fault injection'; END $$;
+            CREATE TRIGGER syn_fault BEFORE INSERT OR UPDATE ON admission.counters
+                FOR EACH ROW EXECUTE FUNCTION ops.syn_fault();
+        """,
+        )
+        storage = PostgresSubmissionStorage.disposable(os.environ["RESEARCH_DB_APP_PASSWORD"])
+        try:
+            with self.assertRaises(psycopg.errors.RaiseException):
+                send(name, "SYN-K02-fault")
+            with self.assertRaises(ResearchStorageError) as caught:
+                submit(
+                    storage,
+                    versions=storage.anchored_versions(PINNED),
+                    campaign=name,
+                    k02="SYN-K02-fault-adapter",
+                    consent_affirmed=True,
+                    consent_version=CONSENT_VERSION,
+                    instrument_version=INSTRUMENT_VERSION,
+                    answers=ANSWER,
+                )
+            message = str(caught.exception)
+            self.assertNotIn("SYN-K02", message)
+            self.assertNotIn("SYN fault", message)
+            self.assertIsNone(caught.exception.__cause__)
+        finally:
+            storage.close()
+            sql(
+                "admin",
+                "DROP TRIGGER syn_fault ON admission.counters; DROP FUNCTION ops.syn_fault()",
+            )
+        self.assertEqual((counters(name), stored(name), state(name)), before)
+        self.assertEqual(send(name, "SYN-K02-fault"), "admitted")
+
+    def test_admission_requires_read_committed(self) -> None:
+        name = campaign("isolation")
+        with connect("app") as connection:
+            connection.isolation_level = psycopg.IsolationLevel.SERIALIZABLE
+            with self.assertRaises(psycopg.errors.RaiseException):
+                connection.execute(
+                    "SELECT admission.admit(%s,%s,true,%s,%s,%s)",
+                    (
+                        name,
+                        digest("SYN-K02-iso"),
+                        CONSENT_VERSION,
+                        INSTRUMENT_VERSION,
+                        Jsonb(ANSWER),
+                    ),
+                )
+        self.assertEqual(stored(name), (0, 0))
+
+
+class Privileges(unittest.TestCase):
+    """Least privilege of each login role, and immutability of versioned records."""
+
+    def test_login_roles_have_no_cluster_privileges(self) -> None:
+        rows = sql(
+            "admin",
+            """SELECT rolname FROM pg_roles WHERE rolname LIKE 'research_%%'
+            AND rolname <> 'research_admin'
+            AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)""",
+        )
+        self.assertEqual(rows, [])
+
+    def test_function_execute_matrix(self) -> None:
+        rows = sql(
+            "admin",
+            """
+            SELECT n.nspname || '.' || p.proname, r.rolname
+            FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            CROSS JOIN pg_roles r
+            WHERE n.nspname IN ('instrument', 'admission', 'ops')
+              AND r.rolname IN ('research_app', 'research_operator', 'research_approver',
+                                'research_analyst', 'research_backup')
+              AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
+            ORDER BY 1, 2""",
+        )
+        self.assertEqual(
+            set(rows),
+            {
+                ("admission.admit", "research_app"),
+                ("admission.reject_invalid", "research_app"),
+                ("admission.record_event", "research_app"),
+                ("admission.configure_campaign", "research_operator"),
+                ("admission.request_transition", "research_operator"),
+                ("admission.apply_transition", "research_operator"),
+                ("admission.pause_campaign", "research_operator"),
+                ("admission.approve_transition", "research_approver"),
+                ("admission.correct_campaign", "research_approver"),
+                ("instrument.register_algorithm", "research_operator"),
+                ("instrument.register_version", "research_operator"),
+                ("instrument.register_retired_code", "research_approver"),
+                ("instrument.approve_version", "research_approver"),
+                ("instrument.retire_version", "research_approver"),
+            },
+        )
+        public = sql(
+            "admin",
+            """SELECT count(*) FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname IN ('instrument', 'admission', 'ops')
+              AND has_function_privilege('public', p.oid, 'EXECUTE')""",
+        )
+        self.assertEqual(public, [(0,)])
+
+    def test_table_privileges_of_operational_roles(self) -> None:
+        rows = sql(
+            "admin",
+            """
+            SELECT c.oid::regclass::text, r.rolname, priv
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            CROSS JOIN pg_roles r
+            CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) AS priv
+            WHERE n.nspname IN ('instrument','admission','corpus','audit','ops','withdrawal',
+                                'snapshot','aggregate')
+              AND c.relkind IN ('r','v','p')
+              AND r.rolname IN ('research_app','research_operator','research_approver',
+                                'research_analyst')
+              AND has_table_privilege(r.oid, c.oid, priv)""",
+        )
+        self.assertEqual(rows, [("instrument.approved_versions", "research_app", "SELECT")])
+
+    def test_backup_is_read_only(self) -> None:
+        self.assertGreaterEqual(sql("backup", "SELECT count(*) FROM instrument.versions")[0][0], 6)
+        for statement in (
+            "INSERT INTO admission.submission_keys (campaign, digest) "
+            "VALUES ('SYN-CAMP-x', sha256('x'))",
+            "DELETE FROM corpus.responses",
+            "SELECT admission.admit('SYN-CAMP-x', sha256('x'), true, 'SYN-C', 'SYN-I', '{}')",
+            "CREATE TABLE ops.syn_backup_write (x int)",
+        ):
+            with (
+                self.subTest(statement=statement),
+                self.assertRaises(psycopg.errors.InsufficientPrivilege),
+            ):
+                sql("backup", statement)
+
+    def test_operational_roles_cannot_bypass_functions(self) -> None:
+        cases = (
+            (
+                "app",
+                "SELECT admission.configure_campaign('SYN-CAMP-x', current_date, "
+                "ARRAY['SYN-INSTR-S0-v0.2']::instrument.synthetic_code[])",
+            ),
+            ("app", "SELECT instrument.approve_version('SYN-INSTR-S0-v0.2')"),
+            ("app", "SELECT * FROM admission.counters"),
+            ("app", "SELECT * FROM admission.submission_keys"),
+            (
+                "operator",
+                "SELECT admission.admit('SYN-CAMP-x', sha256('x'), true, 'SYN-C', 'SYN-I', '{}')",
+            ),
+            ("operator", "SELECT * FROM corpus.responses"),
+            ("operator", "SELECT instrument.approve_version('SYN-INSTR-S0-v0.2')"),
+            (
+                "approver",
+                "SELECT instrument.register_version('SYN-DICT-x', 'dictionary', "
+                "'SYN-FP-2', '\\x7b7d', repeat('0', 64), NULL, NULL, NULL)",
+            ),
+            ("approver", "SELECT * FROM audit.events"),
+            ("analyst", "SELECT * FROM corpus.responses"),
+            ("analyst", "SELECT * FROM instrument.approved_versions"),
+        )
+        for role, statement in cases:
+            with (
+                self.subTest(role=role, statement=statement),
+                self.assertRaises(psycopg.errors.InsufficientPrivilege),
+            ):
+                sql(role, statement)
+
+    def test_owner_cannot_mutate_versioned_records(self) -> None:
+        for statement in (
+            "UPDATE instrument.versions SET canonical_payload = canonical_payload "
+            "WHERE code = 'SYN-CAT-v1'",
+            "DELETE FROM instrument.versions WHERE code = 'SYN-CAT-v1'",
+            "UPDATE ops.version_anchors SET fingerprint = fingerprint",
+            "DELETE FROM instrument.retired_codes",
+            "DELETE FROM instrument.version_consents",
+            "UPDATE instrument.fingerprint_algorithms SET code = code",
+            "UPDATE instrument.versions SET lifecycle = 'approved', retired_by = NULL, "
+            "retired_at = NULL WHERE code = 'SYN-INSTR-S0-v0.1'",
+        ):
+            with (
+                self.subTest(statement=statement),
+                self.assertRaises(psycopg.errors.RaiseException),
+            ):
+                with connect("migrator") as connection:
+                    connection.execute("SET ROLE research_owner")
+                    connection.execute(statement)
+
+    def test_new_version_requires_a_distinct_approver(self) -> None:
+        with connect("operator") as connection:
+            connection.execute(
+                "SELECT instrument.register_version(%s,'dictionary','SYN-FP-2',%s,%s,"
+                "NULL,NULL,NULL)",
+                ("SYN-DICT-x-draft", b"{}", hashlib.sha256(b"{}").hexdigest()),
+            )
+        with self.assertRaises(psycopg.errors.RaiseException):
+            with connect("migrator") as connection:
+                connection.execute("SET ROLE research_owner")
+                connection.execute(
+                    "UPDATE instrument.versions SET lifecycle = 'approved', "
+                    "approved_by = 'research_approver', approved_at = now() "
+                    "WHERE code = 'SYN-DICT-x-draft'"
+                )
+        sql("approver", "SELECT instrument.retire_version('SYN-DICT-x-draft')")
+        self.assertEqual(
+            sql(
+                "backup",
+                "SELECT lifecycle, approved_by FROM instrument.versions "
+                "WHERE code = 'SYN-DICT-x-draft'",
+            ),
+            [("retired", None)],
+        )
+        self.assertEqual(
+            sql(
+                "backup",
+                "SELECT count(*) FROM ops.version_anchors WHERE version_code = 'SYN-DICT-x-draft'",
+            ),
+            [(0,)],
+        )
+
+    def test_retired_code_cannot_be_reused_by_a_new_instrument(self) -> None:
+        payload = (
+            b'{"catalog":"SYN-CAT-v1","dictionary":"SYN-DICT-v0.2","items":'
+            b'[[1,"V14_01",["receives"]]],"version":"SYN-INSTR-x-reuse"}'
+        )
+        sql(
+            "operator",
+            "SELECT instrument.register_version(%s,'instrument','SYN-FP-2',%s,%s,%s,%s,"
+            "%s::instrument.synthetic_code[])",
+            "SYN-INSTR-x-reuse",
+            payload,
+            hashlib.sha256(payload).hexdigest(),
+            "SYN-DICT-v0.2",
+            "SYN-CAT-v1",
+            [CONSENT_VERSION],
+        )
+        with self.assertRaises(psycopg.errors.RaiseException):
+            sql("approver", "SELECT instrument.approve_version('SYN-INSTR-x-reuse')")
+        sql("approver", "SELECT instrument.retire_version('SYN-INSTR-x-reuse')")
+
+    def test_no_extension_beyond_builtin_plpgsql(self) -> None:
+        self.assertEqual(
+            sql("backup", "SELECT extname FROM pg_extension ORDER BY 1"), [("plpgsql",)]
+        )
+
+
+UNKNOWN = "SYN-INSTR-zz-unknown"
+FOREIGN_CONSENT = "SYN-CONS-Z"
+SERIAL = iter(range(1, 10_000))
+
+
+def call(
+    path: str,
+    name: str,
+    key: str,
+    *,
+    affirmed: bool = True,
+    consent: str = CONSENT_VERSION,
+    version: str = INSTRUMENT_VERSION,
+    answers: dict[str, object] | None = None,
+) -> object:
+    if path == "admit":
+        return sql(
+            "app",
+            "SELECT admission.admit(%s,%s,%s,%s,%s,%s)",
+            name,
+            digest(key),
+            affirmed,
+            consent,
+            version,
+            Jsonb(answers if answers is not None else ANSWER),
+        )[0][0]
+    return sql(
+        "app",
+        "SELECT admission.reject_invalid(%s,%s,%s,%s,%s)",
+        name,
+        digest(key),
+        affirmed,
+        consent,
+        version,
+    )[0][0]
+
+
+def build(state: str, versions: tuple[str, ...] = (INSTRUMENT_VERSION,)) -> str:
+    """A fresh campaign in the requested state (fixtures marked where used)."""
+    name = campaign(f"c3-{state}-{next(SERIAL)}", versions, open_it=state != "draft")
+    if state in ("paused", "paused_expired"):
+        sql("operator", "SELECT admission.pause_campaign(%s,'pause')", name)
+    if state == "stopped":
+        sql("operator", "SELECT admission.pause_campaign(%s,'immediate_stop')", name)
+    if state == "paused_expired":
+        expire_in(name, 0.3)
+        time.sleep(0.6)
+    if state == "early":
+        transition(name, "early_termination")
+    if state == "admitted_key":
+        assert send(name, "SYN-K02-c3-admitted") == "admitted"
+    if state == "limit":
+        sql(
+            "app",
+            """SELECT admission.admit(
+                %s, sha256(convert_to('SYN-K02-c3-fill-' || n, 'UTF8')), true, %s, %s, %s
+            ) FROM generate_series(1, 500) AS series(n)""",
+            name,
+            CONSENT_VERSION,
+            INSTRUMENT_VERSION,
+            Jsonb(ANSWER),
+        )
+    if state == "deadline":
+        expire_in(name, 0.3)
+        time.sleep(0.6)
+        assert send(name, "SYN-K02-c3-closing") == "deadline"
+    if state == "cg500_open":
+        # Fixture only: reach the defensive row 5 (open with C_g >= 500).
+        sql(
+            "admin",
+            "INSERT INTO admission.counters (campaign, instrument_version, code, value) "
+            "VALUES (%s, %s, 'CNT-06', 500)",
+            name,
+            INSTRUMENT_VERSION,
+        )
+    return name
+
+
+def delta(
+    before: dict[tuple[object, object], object], after: dict[tuple[object, object], object]
+) -> dict[tuple[object, object], int]:
+    keys = before.keys() | after.keys()
+    out = {k: int(after.get(k, 0)) - int(before.get(k, 0)) for k in keys}  # type: ignore[call-overload]
+    return {k: v for k, v in out.items() if v}
+
+
+class HarmonizedMatrix(unittest.TestCase):
+    """ADR-0022 §3/§4 through SYN-C3-01..24, by both paths where the addendum requires."""
+
+    V = INSTRUMENT_VERSION
+
+    def check(
+        self,
+        case: str,
+        state: str,
+        paths: tuple[str, ...],
+        expected: str,
+        counter: tuple[str, str | None] | None,
+        *,
+        final_state: tuple[object, ...] | None = None,
+        versions: tuple[str, ...] = (INSTRUMENT_VERSION,),
+        key: str = "SYN-K02-c3-probe",
+        **kwargs: object,
+    ) -> None:
+        results = []
+        for path in paths:
+            with self.subTest(case=case, path=path):
+                name = build(state, versions)
+                before, rows_before = counters(name), stored(name)
+                result = call(path, name, key, **kwargs)  # type: ignore[arg-type]
+                change = delta(before, counters(name))
+                results.append((result, change))
+                self.assertEqual(result, expected)
+                self.assertEqual(change, {counter: 1} if counter else {})
+                stored_change = (
+                    int(stored(name)[0]) - int(rows_before[0]),  # type: ignore[call-overload]
+                    int(stored(name)[1]) - int(rows_before[1]),
+                )  # type: ignore[call-overload]
+                self.assertEqual(stored_change, (1, 1) if expected == "admitted" else (0, 0))
+                if final_state is not None:
+                    self.assertEqual(state_of(name), final_state)
+        if len(results) == 2:  # I-02 / AC22-04
+            self.assertEqual(results[0], results[1], case)
+
+    def test_c3_01_admitted(self) -> None:
+        self.check("C3-01", "open", ("admit",), "admitted", ("CNT-06", self.V))
+
+    def test_c3_02_no_affirmation(self) -> None:
+        self.check(
+            "C3-02",
+            "open",
+            ("admit", "reject"),
+            "consent_missing",
+            ("CNT-16", self.V),
+            affirmed=False,
+        )
+
+    def test_c3_03_consent_not_admitted(self) -> None:
+        self.check(
+            "C3-03",
+            "open",
+            ("admit", "reject"),
+            "consent_missing",
+            ("CNT-16", self.V),
+            consent=FOREIGN_CONSENT,
+        )
+
+    def test_c3_04_no_consent_and_unknown_version(self) -> None:
+        self.check(
+            "C3-04",
+            "open",
+            ("admit", "reject"),
+            "consent_missing",
+            ("CNT-16", None),
+            affirmed=False,
+            version=UNKNOWN,
+        )
+
+    def test_c3_05_unknown_version(self) -> None:
+        self.check(
+            "C3-05", "open", ("admit", "reject"), "invalid", ("CNT-09", None), version=UNKNOWN
+        )
+
+    def test_c3_06_retired_version(self) -> None:
+        self.check(
+            "C3-06",
+            "open",
+            ("admit",),
+            "invalid",
+            ("CNT-09", HISTORICAL),
+            versions=(INSTRUMENT_VERSION, HISTORICAL),
+            version=HISTORICAL,
+        )
+
+    def test_c3_07_empty_malformed_or_long_version(self) -> None:
+        for version in ("", "not a code", "SYN-" + "x" * 300):
+            self.check(
+                f"C3-07 {version[:12]!r}",
+                "open",
+                ("admit",),
+                "invalid",
+                ("CNT-09", None),
+                version=version,
+            )
+
+    def test_c3_08_version_of_another_campaign(self) -> None:
+        other = build("open", (INSTRUMENT_VERSION, HISTORICAL))
+        other_before = counters(other)
+        self.check("C3-08", "open", ("admit",), "invalid", ("CNT-09", None), version=HISTORICAL)
+        self.assertEqual(counters(other), other_before)  # AV-08
+
+    def test_c3_09_10_11_resubmitted_admitted_key(self) -> None:
+        key = "SYN-K02-c3-admitted"
+        self.check("C3-09", "admitted_key", ("admit",), "duplicate", ("CNT-07", self.V), key=key)
+        self.check(
+            "C3-10",
+            "admitted_key",
+            ("admit", "reject"),
+            "duplicate",
+            ("CNT-07", self.V),
+            key=key,
+            affirmed=False,
+        )
+        self.check("C3-11", "admitted_key", ("reject",), "duplicate", ("CNT-07", self.V), key=key)
+
+    def test_c3_12_no_consent_and_invalid_value(self) -> None:
+        self.check(
+            "C3-12", "open", ("reject",), "consent_missing", ("CNT-16", self.V), affirmed=False
+        )
+
+    def test_c3_13_to_16_early_termination(self) -> None:
+        self.check("C3-13", "early", ("admit",), "closed_early", ("CNT-17", self.V))
+        self.check(
+            "C3-14",
+            "early",
+            ("admit", "reject"),
+            "closed_early",
+            ("CNT-17", self.V),
+            affirmed=False,
+        )
+        self.check(
+            "C3-15", "early", ("admit", "reject"), "closed_early", ("CNT-17", None), version=UNKNOWN
+        )
+        self.check("C3-16", "early", ("reject",), "closed_early", ("CNT-17", self.V))
+
+    def test_c3_17_limit_with_unknown_version(self) -> None:
+        self.check(
+            "C3-17", "limit", ("admit", "reject"), "closed_limit", ("CNT-11", None), version=UNKNOWN
+        )
+
+    def test_c3_18_19_paused_stopped_and_draft(self) -> None:
+        for state in ("paused", "stopped"):
+            self.check(f"C3-18 {state}", state, ("admit", "reject"), "paused", None)
+        self.check("C3-19", "draft", ("admit", "reject"), "not_open", None)
+
+    def test_c3_20_paused_with_expired_deadline(self) -> None:
+        self.check(
+            "C3-20",
+            "paused_expired",
+            ("admit", "reject"),
+            "deadline",
+            ("CNT-12", self.V),
+            final_state=("closed", None, "deadline"),
+        )
+
+    def test_row_5_defensive_limit(self) -> None:
+        self.check(
+            "row 5",
+            "cg500_open",
+            ("admit", "reject"),
+            "limit",
+            ("CNT-11", self.V),
+            final_state=("closed", None, "limit"),
+        )
+
+    def test_n22_01_reject_invalid_on_each_closed_campaign(self) -> None:
+        self.check("N22-01 limit", "limit", ("reject",), "closed_limit", ("CNT-11", self.V))
+        self.check(
+            "N22-01 deadline", "deadline", ("reject",), "closed_deadline", ("CNT-12", self.V)
+        )
+        self.check("N22-01 early", "early", ("reject",), "closed_early", ("CNT-17", self.V))
+
+    def test_n22_02_record_event_outside_open(self) -> None:
+        for state in ("draft", "paused", "early"):
+            with self.subTest(state=state):
+                name = build(state)
+                before = counters(name)
+                self.assertEqual(
+                    sql(
+                        "app",
+                        "SELECT admission.record_event(%s,%s,'CNT-02',NULL)",
+                        name,
+                        INSTRUMENT_VERSION,
+                    )[0][0],
+                    "not_open",
+                )
+                self.assertEqual(counters(name), before)
+
+    def test_c3_21_internal_error_by_reject_invalid(self) -> None:
+        name = build("open")
+        before = (counters(name), stored(name), state_of(name))
+        sql(
+            "admin",
+            """
+            CREATE FUNCTION ops.syn_fault() RETURNS trigger LANGUAGE plpgsql
+                SET search_path = pg_catalog AS $$
+            BEGIN RAISE EXCEPTION 'SYN fault injection'; END $$;
+            CREATE TRIGGER syn_fault BEFORE INSERT OR UPDATE ON admission.counters
+                FOR EACH ROW EXECUTE FUNCTION ops.syn_fault();
+        """,
+        )
+        try:
+            with self.assertRaises(psycopg.errors.RaiseException):
+                call("reject", name, "SYN-K02-c3-fault")
+        finally:
+            sql(
+                "admin",
+                "DROP TRIGGER syn_fault ON admission.counters; DROP FUNCTION ops.syn_fault()",
+            )
+        self.assertEqual((counters(name), stored(name), state_of(name)), before)
+
+    def test_c3_23_and_25_prime_counter_domain(self) -> None:
+        name = build("open")
+        for statement in (
+            "INSERT INTO admission.counters (campaign, instrument_version, code, value) "
+            "VALUES (%s, NULL, 'CNT-06', 1)",
+            "INSERT INTO admission.counters (campaign, instrument_version, code, value) "
+            "VALUES (%s, 'SYN-INSTR-S0-v0.2', 'CNT-18', 1)",
+            "INSERT INTO admission.counters (campaign, instrument_version, code, value) "
+            "VALUES (%s, 'SYN-INSTR-S0-v0.2', 'CNT-14', 1)",
+        ):
+            with (
+                self.subTest(statement=statement),
+                self.assertRaises(psycopg.errors.CheckViolation),
+            ):
+                with connect("migrator") as connection:
+                    connection.execute("SET ROLE research_owner")
+                    connection.execute(statement, (name,))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            sql("app", "UPDATE admission.counters SET value = 0 WHERE campaign = %s", name)
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            with connect("migrator") as connection:
+                connection.execute("SET ROLE research_owner")
+                connection.execute(
+                    "INSERT INTO admission.counters (campaign, instrument_version,"
+                    " code, value) VALUES (%s, %s, 'CNT-06', -1)",
+                    (name, INSTRUMENT_VERSION),
+                )
+
+    def test_c3_24_n22_04_mixed_concurrency_near_limit(self) -> None:
+        name = build("open")
+        sql(
+            "app",
+            """SELECT admission.admit(
+                %s, sha256(convert_to('SYN-K02-c3-mix-fill-' || n, 'UTF8')), true, %s, %s, %s
+            ) FROM generate_series(1, 495) AS series(n)""",
+            name,
+            CONSENT_VERSION,
+            INSTRUMENT_VERSION,
+            Jsonb(ANSWER),
+        )
+        before = counters(name)
+        jobs: list[tuple[str, str, dict[str, object]]] = (
+            [("admit", f"SYN-K02-c3-mix-ok-{n}", {}) for n in range(12)]
+            + [("reject", f"SYN-K02-c3-mix-bad-{n}", {}) for n in range(6)]
+            + [("admit", f"SYN-K02-c3-mix-nc-{n}", {"affirmed": False}) for n in range(6)]
+            + [("admit", "SYN-K02-c3-mix-fill-1", {})] * 4
+        )
+        results: list[object] = []
+        lock = threading.Lock()
+
+        def worker(job: tuple[str, str, dict[str, object]]) -> None:
+            outcome = call(job[0], name, job[1], **job[2])  # type: ignore[arg-type]
+            with lock:
+                results.append(outcome)
+
+        threads = [threading.Thread(target=worker, args=(job,)) for job in jobs]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(60)
+        self.assertEqual(len(results), len(jobs))
+        change = delta(before, counters(name))
+        self.assertEqual(sum(change.values()), len(jobs))  # I-01: one counter per call
+        self.assertEqual(results.count("admitted"), 5)
+        self.assertEqual(counters(name)[("CNT-06", INSTRUMENT_VERSION)], 500)
+        self.assertEqual(stored(name), (500, 500))  # I-03, I-05 (no CNT-10 here)
+        self.assertEqual(state_of(name), ("closed", None, "limit"))
+
+    def test_ac22_06_rejections_do_not_alter_the_admitted_batch(self) -> None:
+        plain, mixed = build("open"), build("open")
+        for n in range(10):
+            self.assertEqual(send(plain, f"SYN-K02-c3-batch-{n}"), "admitted")
+            call("reject", mixed, f"SYN-K02-c3-batch-x{n}")
+            call("admit", mixed, f"SYN-K02-c3-batch-y{n}", affirmed=False)
+            self.assertEqual(send(mixed, f"SYN-K02-c3-batch-{n}"), "admitted")
+            call("admit", mixed, f"SYN-K02-c3-batch-{n}")
+            call("admit", mixed, f"SYN-K02-c3-batch-z{n}", version=UNKNOWN)
+        answers = (
+            "SELECT answers, quality_flags, instrument_version, consent_text_version "
+            "FROM corpus.responses WHERE campaign = %s ORDER BY answers::text"
+        )
+        self.assertEqual(sql("backup", answers, plain), sql("backup", answers, mixed))
+        for name in (plain, mixed):
+            self.assertEqual(counters(name)[("CNT-06", INSTRUMENT_VERSION)], 10)
+            self.assertEqual(stored(name), (10, 10))
+
+    def test_n22_03_declared_values_never_persisted(self) -> None:
+        name = build("open")
+        rejected = "SYN-K02-c3-n22-03"
+        for path in ("admit", "reject"):
+            call(path, name, rejected, consent=FOREIGN_CONSENT, version=UNKNOWN)
+            call(path, name, rejected, consent=FOREIGN_CONSENT)
+        tables = sql(
+            "admin",
+            """SELECT format('%%I.%%I', table_schema, table_name)
+            FROM information_schema.tables WHERE table_schema IN
+            ('instrument','admission','corpus','audit','ops','withdrawal','snapshot','aggregate')
+            AND table_type = 'BASE TABLE'""",
+        )
+        hex_digest = digest(rejected).hex()
+        for (table,) in tables:
+            found = sql(
+                "admin",
+                f"SELECT count(*) FROM {table} AS t WHERE t::text LIKE %s "  # noqa: S608
+                "OR t::text LIKE %s OR t::text LIKE %s",
+                f"%{FOREIGN_CONSENT}%",
+                f"%{UNKNOWN}%",
+                f"%{hex_digest}%",
+            )
+            self.assertEqual(found, [(0,)], table)
+
+
+def state_of(name: str) -> tuple[object, ...]:
+    return state(name)
+
+
+class SchemaAndIsolation(unittest.TestCase):
+    """ADR-0021 negative tests 1, 2, 7, 13, 14, 16, 27 and AC-09/AC-16."""
+
+    def test_domain_a_roles_cannot_authenticate(self) -> None:
+        for user in ("themis_app", "themis_migrator", "postgres"):
+            with self.subTest(user=user), self.assertRaises(psycopg.OperationalError):
+                psycopg.connect(
+                    host="research-db",
+                    dbname="themis_research_test",
+                    user=user,
+                    password="SYN-not-a-secret",
+                    connect_timeout=5,
+                )
+        roles = sql("admin", "SELECT rolname FROM pg_roles WHERE rolname !~ '^(pg_|research_)'")
+        self.assertEqual(roles, [])
+
+    def test_no_remote_servers_publications_or_subscriptions(self) -> None:
+        self.assertEqual(
+            sql(
+                "admin",
+                """SELECT (SELECT count(*) FROM pg_foreign_server)
+            + (SELECT count(*) FROM pg_foreign_data_wrapper)
+            + (SELECT count(*) FROM pg_publication)
+            + (SELECT count(*) FROM pg_subscription)""",
+            ),
+            [(0,)],
+        )
+
+    def test_link_extensions_are_refused_to_every_login_role(self) -> None:
+        for role in ROLES:
+            for extension in ("dblink", "postgres_fdw"):
+                with self.subTest(role=role, extension=extension):
+                    with connect(role) as connection:
+                        if role == "migrator":
+                            connection.execute("SET ROLE research_owner")
+                        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                            connection.execute(f"CREATE EXTENSION {extension} SCHEMA instrument")
+                        connection.rollback()
+        self.assertEqual(sql("backup", "SELECT extname FROM pg_extension"), [("plpgsql",)])
+
+    def test_security_definer_functions_pin_search_path(self) -> None:
+        rows = sql(
+            "admin",
+            """SELECT p.oid::regprocedure::text, p.proconfig FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname IN ('instrument','admission','ops')""",
+        )
+        self.assertTrue(rows)
+        for signature, config in rows:
+            self.assertEqual(config, ["search_path=pg_catalog"], signature)
+
+    def test_login_roles_cannot_create_shadowing_objects(self) -> None:
+        for role in ("app", "operator", "approver", "analyst", "backup"):
+            for schema in ("public", "admission", "instrument", "pg_temp"):
+                with self.subTest(role=role, schema=schema):
+                    with connect(role) as connection:
+                        try:
+                            connection.execute(
+                                f"CREATE FUNCTION {schema}.clock_timestamp() RETURNS timestamptz "
+                                "LANGUAGE sql AS 'SELECT ''2000-01-01''::timestamptz'"
+                            )
+                        except psycopg.errors.InsufficientPrivilege:
+                            continue
+                        # pg_temp is always writable; it must not affect definer functions.
+                        self.assertEqual(schema, "pg_temp")
+                        if role == "app":
+                            probe = "SELECT admission.record_event('SYN-C','SYN-I','CNT-02')"
+                            self.assertEqual(connection.execute(probe).fetchone(), ("not_open",))
+
+    def test_fingerprint_algorithm_and_references(self) -> None:
+        payload = b'{"version":"SYN-DICT-x-bad"}'
+        good = hashlib.sha256(payload).hexdigest()
+        register = (
+            "SELECT instrument.register_version(%s,%s,%s,%s,%s,%s,%s,"
+            "%s::instrument.synthetic_code[])"
+        )
+        for args, error in (
+            (
+                ("SYN-DICT-x-bad", "dictionary", "SYN-FP-2", payload, "0" * 64, None, None, None),
+                psycopg.errors.CheckViolation,
+            ),
+            (
+                ("SYN-DICT-x-bad", "dictionary", "SYN-FP-9", payload, good, None, None, None),
+                psycopg.errors.ForeignKeyViolation,
+            ),
+            (
+                ("X-DICT-no-prefix", "dictionary", "SYN-FP-2", payload, good, None, None, None),
+                psycopg.errors.CheckViolation,
+            ),
+        ):
+            with self.subTest(args=args[:3]), self.assertRaises(error):
+                sql("operator", register, *args)
+        for statement in (
+            "INSERT INTO instrument.versions (code, kind, algorithm, canonical_payload, "
+            "fingerprint, approval_scope) VALUES ('SYN-DICT-x-r1', 'dictionary', 'SYN-FP-2', "
+            "'\\x7b7d', encode(sha256('\\x7b7d'::bytea), 'hex'), 'r1')",
+            "INSERT INTO instrument.versions (code, kind, algorithm, canonical_payload, "
+            "fingerprint, dataset_kind) VALUES ('SYN-DICT-x-real', 'dictionary', 'SYN-FP-2', "
+            "'\\x7b7d', encode(sha256('\\x7b7d'::bytea), 'hex'), 'real')",
+        ):
+            with (
+                self.subTest(statement=statement[-40:]),
+                self.assertRaises(psycopg.errors.CheckViolation),
+            ):
+                with connect("migrator") as connection:
+                    connection.execute("SET ROLE research_owner")
+                    connection.execute(statement)
+
+    def test_instrument_with_draft_reference_is_not_approved(self) -> None:
+        dictionary = b'{"version":"SYN-DICT-x-d2","variables":{}}'
+        sql(
+            "operator",
+            "SELECT instrument.register_version(%s,'dictionary','SYN-FP-2',%s,%s,NULL,NULL,NULL)",
+            "SYN-DICT-x-d2",
+            dictionary,
+            hashlib.sha256(dictionary).hexdigest(),
+        )
+        payload = (
+            b'{"catalog":"SYN-CAT-v1","dictionary":"SYN-DICT-x-d2","items":'
+            b'[[1,"V01",["a"]]],"version":"SYN-INSTR-x-d2"}'
+        )
+        sql(
+            "operator",
+            "SELECT instrument.register_version(%s,'instrument','SYN-FP-2',%s,%s,%s,%s,"
+            "%s::instrument.synthetic_code[])",
+            "SYN-INSTR-x-d2",
+            payload,
+            hashlib.sha256(payload).hexdigest(),
+            "SYN-DICT-x-d2",
+            "SYN-CAT-v1",
+            [CONSENT_VERSION],
+        )
+        with self.assertRaises(psycopg.errors.RaiseException):
+            sql("approver", "SELECT instrument.approve_version('SYN-INSTR-x-d2')")
+        for code in ("SYN-INSTR-x-d2", "SYN-DICT-x-d2"):
+            sql("approver", "SELECT instrument.retire_version(%s)", code)
+
+    def test_draft_instrument_in_campaign_and_foreign_answer_keys(self) -> None:
+        payload = (
+            b'{"catalog":"SYN-CAT-v1","dictionary":"SYN-DICT-v0.2","items":'
+            b'[[1,"V01",["a"]]],"version":"SYN-INSTR-x-draft-c"}'
+        )
+        sql(
+            "operator",
+            "SELECT instrument.register_version(%s,'instrument','SYN-FP-2',%s,%s,%s,%s,"
+            "%s::instrument.synthetic_code[])",
+            "SYN-INSTR-x-draft-c",
+            payload,
+            hashlib.sha256(payload).hexdigest(),
+            "SYN-DICT-v0.2",
+            "SYN-CAT-v1",
+            [CONSENT_VERSION],
+        )
+        name = build("open", (INSTRUMENT_VERSION, "SYN-INSTR-x-draft-c"))
+        self.assertEqual(
+            call("admit", name, "SYN-K02-draft-c", version="SYN-INSTR-x-draft-c"), "invalid"
+        )
+        self.assertEqual(
+            call("admit", name, "SYN-K02-foreign", answers={**ANSWER, "V99_foreign": "AB"}),
+            "invalid",
+        )
+        self.assertEqual(
+            counters(name),
+            {
+                ("CNT-09", "SYN-INSTR-x-draft-c"): 1,
+                ("CNT-09", INSTRUMENT_VERSION): 1,
+            },
+        )
+        self.assertEqual(stored(name), (0, 0))
+        sql("approver", "SELECT instrument.retire_version('SYN-INSTR-x-draft-c')")
+
+    def test_ac09_closed_column_list(self) -> None:
+        columns = {
+            f"{schema}.{table}.{column}"
+            for schema, table, column in sql(
+                "admin",
+                """
+                SELECT table_schema, table_name, column_name FROM information_schema.columns
+                WHERE table_schema IN ('instrument','admission','corpus','audit','ops',
+                                       'withdrawal','snapshot','aggregate')
+                  AND table_name <> 'restore_verification'""",
+            )
+        }
+        allowed = {
+            *(
+                f"corpus.responses.{c}"
+                for c in (
+                    "response_id",
+                    "campaign",
+                    "instrument_version",
+                    "consent_text_version",
+                    "answers",
+                    "quality_flags",
+                    "dataset_kind",
+                )
+            ),
+            *(f"admission.submission_keys.{c}" for c in ("campaign", "digest", "dataset_kind")),
+            *(
+                f"admission.counters.{c}"
+                for c in (
+                    "campaign",
+                    "instrument_version",
+                    "code",
+                    "channel",
+                    "value",
+                    "dataset_kind",
+                )
+            ),
+            *(
+                f"admission.campaigns.{c}"
+                for c in (
+                    "code",
+                    "opens_at",
+                    "deadline",
+                    "status",
+                    "pause_reason",
+                    "close_reason",
+                    "correction_recorded",
+                    "dataset_kind",
+                )
+            ),
+            *(
+                f"admission.campaign_versions.{c}"
+                for c in ("campaign", "instrument_version", "eligible", "dataset_kind")
+            ),
+            *(
+                f"admission.campaign_transitions.{c}"
+                for c in (
+                    "campaign",
+                    "from_status",
+                    "to_status",
+                    "reason",
+                    "actor",
+                    "approved_by",
+                    "recorded_reason",
+                    "occurred_at",
+                    "dataset_kind",
+                )
+            ),
+            *(
+                f"admission.transition_requests.{c}"
+                for c in (
+                    "campaign",
+                    "action",
+                    "reason_code",
+                    "requested_by",
+                    "approved_by",
+                    "dataset_kind",
+                )
+            ),
+            *(
+                f"admission.campaign_corrections.{c}"
+                for c in (
+                    "campaign",
+                    "previous_version",
+                    "new_version",
+                    "deviation_code",
+                    "approved_by",
+                    "dataset_kind",
+                )
+            ),
+            *(
+                f"audit.events.{c}"
+                for c in (
+                    "action",
+                    "object_code",
+                    "artifact_fingerprint",
+                    "actor",
+                    "occurred_at",
+                    "dataset_kind",
+                )
+            ),
+            *(
+                f"instrument.fingerprint_algorithms.{c}"
+                for c in ("code", "canonical_payload", "fingerprint", "dataset_kind")
+            ),
+            *(
+                f"instrument.versions.{c}"
+                for c in (
+                    "code",
+                    "kind",
+                    "algorithm",
+                    "canonical_payload",
+                    "fingerprint",
+                    "dictionary_code",
+                    "catalog_code",
+                    "lifecycle",
+                    "approval_scope",
+                    "proposed_by",
+                    "approved_by",
+                    "approved_at",
+                    "retired_by",
+                    "retired_at",
+                    "dataset_kind",
+                )
+            ),
+            *(
+                f"instrument.approved_versions.{c}"
+                for c in (
+                    "code",
+                    "kind",
+                    "algorithm",
+                    "canonical_payload",
+                    "fingerprint",
+                    "dictionary_code",
+                    "catalog_code",
+                )
+            ),
+            *(
+                f"instrument.version_consents.{c}"
+                for c in ("version_code", "consent_code", "dataset_kind")
+            ),
+            *(
+                f"instrument.retired_codes.{c}"
+                for c in ("variable", "code", "retired_in_version", "dataset_kind")
+            ),
+            *(
+                f"ops.version_anchors.{c}"
+                for c in ("version_code", "algorithm", "fingerprint", "dataset_kind")
+            ),
+            "ops.alembic_version.version_num",
+        }
+        self.assertEqual(columns, allowed)
+        time_columns = sql(
+            "admin",
+            """SELECT column_name FROM information_schema.columns
+            WHERE table_schema = 'corpus' AND data_type LIKE 'time%%'""",
+        )
+        self.assertEqual(time_columns, [])
+        self.assertEqual(
+            sql(
+                "admin",
+                "SELECT current_setting('track_commit_timestamp'), current_setting('archive_mode')",
+            ),
+            [("off", "off")],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -4,6 +4,14 @@
 
 **024-C.10 · perfil científico en preparación.** `scripts/research/compose.yaml` declara el proyecto fijo `themis-research-test`, clúster PostgreSQL 17 con la imagen fijada y sin descarga automática, volumen y red interna propios y sin puertos publicados. `infra/postgres/init-research.sh` inicializa roles exclusivos del clúster y restringe `PUBLIC`. Las variables `RESEARCH_DB_*_PASSWORD` deben ser desechables, diferentes entre sí y de las del dominio A; ninguna se versiona. El perfil todavía no tiene migración ni proceso científico y no fue arrancado en este equipo. No forma parte de DEV, DEMO ni del procedimiento de migración del dominio A.
 
+**024-C.12 · perfil científico ejecutado en CASA:** se arrancaron `themis-research-test` y destinos de restauración `themis-research-restore-*`, con `COMPOSE_PROJECT_NAME` propio, `network_mode: none`, sin acceso de aplicación y detenidos al terminar. Su único proceso de migración es `research-migrate` (Alembic independiente, revisión `r0001_scientific_storage`). DEV y DEMO no se arrancaron ni modificaron. El volumen del perfil de prueba es desechable y puede eliminarse con `docker compose -f scripts/research/compose.yaml down -v`; esta excepción no se aplica a DEV ni a DEMO.
+
+**024-C.15 · evidencia científica:**
+- El diario y los respaldos del dominio B viven en los volúmenes externos `themis-research-lifecycle-data` y `themis-research-backup`. Los crea solo `scripts/research/archive.py init` (con etiqueta `themis.domain=research`), sobreviven a `down -v` del perfil y se eliminan solo de forma explícita con `docker volume rm`, una operación propia del perfil desechable.
+- La restauración se ejecuta en proyectos `themis-research-restore-*` sin red.
+- `check_archive.ps1` termina con `down -v` del proyecto `themis-research-test`.
+- La prueba de reanudación usa el proyecto `themis-research-resume`.
+
 ## 1. Estado de referencia
 
 | Elemento | Valor |

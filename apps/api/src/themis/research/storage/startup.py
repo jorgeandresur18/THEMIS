@@ -36,6 +36,9 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("operation", choices=("provision", "gate", "storage-ready"))
     parser.add_argument("--anchors", type=Path, default=Path("/research/anchors.json"))
+    # Test-only second instrument: definition and independent anchors (both required).
+    parser.add_argument("--test-anchors", type=Path)
+    parser.add_argument("--test-inventory", type=Path)
     args = parser.parse_args()
     if os.environ.get("RESEARCH_STARTUP_MODE") != "synthetic_test":
         parser.exit(1, "Perfil científico desechable no autorizado\n")
@@ -50,10 +53,14 @@ def main() -> None:
                 if storage.record_event("SYN-NO-CAMPAIGN-readiness", "", "CNT-02") != "not_open":
                     raise ValueError("El almacenamiento científico no respondió como se esperaba")
                 return
-            expected, artifacts = load_inventory_manifest(args.anchors)
+            expected, artifacts = load_inventory_manifest(
+                args.anchors, test_anchors=args.test_anchors, test_inventory=args.test_inventory
+            )
             reader = _engine("migrator")
             stack.callback(reader.dispose)
             if args.operation == "provision":
+                if args.test_anchors is not None:
+                    raise ValueError("El aprovisionamiento solo registra el inventario científico")
                 with reader.begin() as connection:
                     verify_database_identity(connection, "research_migrator")
                     verify_schema_revision(connection)
