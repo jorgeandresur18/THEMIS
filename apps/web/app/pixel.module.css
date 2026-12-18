@@ -1,0 +1,26 @@
+.text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: calc(var(--px, 2px) * 3) calc(var(--px, 2px) * var(--space));
+  line-height: 0;
+  vertical-align: middle;
+}
+.text svg {
+  display: block;
+  height: calc(var(--px, 2px) * var(--rows));
+  width: calc(var(--px, 2px) * var(--cols));
+}
+.icon { display: inline-block; height: 1em; width: auto; flex: none; vertical-align: -.1em; }
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .text svg path, .icon path { fill: CanvasText; }
+}

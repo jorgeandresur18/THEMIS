@@ -1,70 +1,80 @@
 .page { display: flex; flex-direction: column; }
-.main, .footer {
+.main { flex: 1; }
+.heroInner, .access, .footer {
   width: min(100%, 76rem);
   margin-inline: auto;
   padding-inline: var(--gutter);
 }
 
-.main { flex: 1; padding-block: clamp(3rem, 9vw, 7rem) 3rem; }
-.hero { margin-bottom: clamp(2.5rem, 7vw, 5rem); }
-.title {
-  margin: 0;
-  font-size: clamp(3.5rem, 11vw, 9rem);
-  font-weight: 600;
-  letter-spacing: -.07em;
-  line-height: .9;
+/* Retícula de 24 px solo en la cabecera de la página: estructura, no decoración de color. */
+.hero {
+  border-bottom: 1px solid var(--line);
+  background-color: var(--canvas);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M24 .5H.5V24' fill='none' stroke='%231f1f1f'/%3E%3C/svg%3E");
 }
+.heroInner { padding-block: clamp(3rem, 10vw, 7rem) clamp(2.5rem, 7vw, 4.5rem); }
+.title { margin: 0; font-weight: 400; }
+.logo { display: block; width: min(100%, 40rem); height: auto; }
 .subtitle {
   display: block;
-  margin-top: 1.25rem;
-  font-size: clamp(1.25rem, 3vw, 2.25rem);
+  margin-top: clamp(1.25rem, 3vw, 2rem);
+  font-size: clamp(1.25rem, 3vw, 2rem);
+  font-weight: 600;
   line-height: 1.15;
-  letter-spacing: -.025em;
+  letter-spacing: -.02em;
 }
-.lead { max-width: 54ch; margin: 1rem 0 0; color: var(--muted); font-size: 1.0625rem; }
+.lead { max-width: 54ch; margin: .75rem 0 0; color: var(--muted); font-size: 1.0625rem; }
 
-.access { display: grid; gap: 1.75rem; align-items: start; }
+.access {
+  display: grid;
+  gap: calc(var(--u) * 4);
+  align-items: start;
+  padding-block: clamp(2rem, 6vw, 4rem);
+}
 .research {
   padding: clamp(1.25rem, 4vw, 2.5rem);
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-top: 2px solid var(--accent);
-  background: var(--panel);
+  border-left: calc(var(--u)) solid var(--accent);
 }
 .research h2 {
   max-width: 23ch;
   margin: 0;
-  font-size: clamp(1.5rem, 3vw, 2.25rem);
+  font-size: clamp(1.5rem, 3vw, 2.125rem);
   font-weight: 600;
-  letter-spacing: -.025em;
+  letter-spacing: -.02em;
   line-height: 1.15;
 }
-.research p { max-width: 45ch; margin: .75rem 0 1.25rem; color: var(--muted); }
+.research p { max-width: 45ch; margin: .75rem 0 1.5rem; color: var(--muted); }
 a.primary {
   display: inline-flex;
   align-items: center;
-  min-height: 2.875rem;
-  padding: .6rem 1rem;
+  min-height: 3rem;
+  padding: .625rem 1.25rem;
   background: var(--accent);
-  color: var(--canvas);
+  color: var(--on-accent);
   font-weight: 600;
-  border: 1px solid transparent;
-  border-radius: .25rem;
   text-decoration: none;
+  border: 2px solid var(--accent);
 }
-.primary:hover { text-decoration: underline; }
-.entries { border-top: 1px solid var(--line); }
+a.primary:hover { background: var(--canvas); color: var(--accent); }
+
+.entriesTitle { --px: 2px; margin: 0 0 calc(var(--u) * 1.5); color: var(--muted); }
 .entry {
   display: block;
-  padding-block: .9rem;
-  border-bottom: 1px solid var(--line);
+  padding: calc(var(--u) * 1.75) calc(var(--u) * 2);
+  border: 1px solid var(--line);
+  background: var(--surface);
   text-decoration: none;
 }
+.entry + .entry { border-top: 0; }
+.entry:hover { background: var(--raised); }
 .entryTitle { display: block; font-size: 1.125rem; font-weight: 600; }
 .entry:hover .entryTitle { text-decoration: underline; }
-.entryText { display: block; margin-top: .15rem; color: var(--muted); }
-.health { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: .9rem; }
+.entryText { display: block; margin-top: .125rem; color: var(--muted); }
+.health { display: inline-flex; align-items: center; min-height: 2.75rem; margin-top: var(--u); font-size: .9rem; }
 .footer { padding-block: 1.25rem 2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
 
 @media (min-width: 48rem) {
-  .access { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 3rem; }
+  .access { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: calc(var(--u) * 6); }
 }

@@ -14,17 +14,22 @@
   font-display: swap;
 }
 
-:global(html):has(> :global(body) > .surface) { color-scheme: dark; }
-:global(body):has(> .surface) { margin: 0; background: #151515; }
+:global(html):has(> :global(body) > .surface) { color-scheme: dark; background: #141414; }
+:global(body):has(> .surface) { margin: 0; background: #141414; }
 
+/* Identidad 8-bit: grafito, superficies gris oscuro, un único azul (el de la balanza del logotipo),
+   esquinas rectas y una retícula de 8 px como unidad de composición. */
 .surface {
-  --canvas: #151515;
-  --panel: #1e1e1e;
-  --line: #393939;
-  --control: #777777;
-  --text: #f3f3f3;
-  --muted: #b8b8b8;
-  --accent: #a9bdff;
+  --canvas: #141414;
+  --surface: #1d1d1d;
+  --raised: #262626;
+  --line: #353535;
+  --control: #747474;
+  --text: #f2f2f2;
+  --muted: #b5b5b5;
+  --accent: #679cfc;
+  --on-accent: #101010;
+  --u: .5rem;
   --gutter: clamp(1rem, 4vw, 2.5rem);
 
   min-height: 100vh;
@@ -38,32 +43,22 @@
 
 .surface *,
 .surface *::before,
-.surface *::after { box-sizing: border-box; }
-.surface :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.surface *::after { box-sizing: border-box; border-radius: 0; }
+.surface :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .surface a { color: inherit; text-underline-offset: .2em; }
 
-.header { border-bottom: 1px solid var(--line); }
+.header { border-bottom: 1px solid var(--line); background: var(--canvas); }
 .headerInner {
   max-width: 76rem;
-  min-height: 3.75rem;
+  min-height: 3.5rem;
   margin-inline: auto;
-  padding: .5rem var(--gutter);
+  padding: var(--u) var(--gutter);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: calc(var(--u) * 2);
 }
 
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: .65rem;
-  min-height: 2.75rem;
-  font-size: 1.125rem;
-  font-weight: 600;
-  letter-spacing: .12em;
-  text-decoration: none;
-}
-
-.mark { width: 1.75rem; height: 1.75rem; color: var(--accent); }
+.brand { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.logo { display: block; width: auto; height: 1.375rem; }
 .context { color: var(--muted); font-size: .875rem; text-align: end; }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
+import { PixelIcon } from "../pixel";
 import { filterOptions, type SearchOption } from "./search";
 import styles from "./prototype.module.css";
 
@@ -92,7 +93,7 @@ export function Combobox({ labelledBy, options, value, onSelect, placeholder }: 
       </label>
       <div className={styles.comboAnchor}>
       <div className={styles.comboField} data-open={(open && count > 0) || undefined}>
-        <span aria-hidden="true" className={styles.comboIcon}>⌕</span>
+        <span aria-hidden="true" className={styles.comboIcon}><PixelIcon name="search" /></span>
         <input
           id={inputId}
           type="text"
@@ -120,7 +121,7 @@ export function Combobox({ labelledBy, options, value, onSelect, placeholder }: 
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => (open ? close() : show())}
         >
-          ▾
+          <PixelIcon name="caret" />
         </button>
       </div>
       <ul id={listId} role="listbox" aria-labelledby={labelledBy} className={styles.listbox} hidden={!open || !count}>
@@ -136,7 +137,7 @@ export function Combobox({ labelledBy, options, value, onSelect, placeholder }: 
             onMouseMove={() => setActive(i)}
             onClick={() => choose(o)}
           >
-            <span className={styles.listCheck} aria-hidden="true">{o.code === value ? "✓" : ""}</span>
+            <span className={styles.listCheck} aria-hidden="true">{o.code === value && <PixelIcon name="check" />}</span>
             {o.label}
           </li>
         ))}

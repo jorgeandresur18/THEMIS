@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { unitName } from "./catalog";
+import { PixelIcon, PixelText } from "../pixel";
 import { Combobox } from "./combobox";
 import {
   advance, answerConsent, answerF1, answerF2, answerItem, back, buildRecord, enabledItems, exit,
@@ -62,21 +63,29 @@ function Rich({ text, leadIns = [] }: { text: string; leadIns?: readonly string[
   );
 }
 
+/** Barra segmentada: un bloque por pregunta habilitada (o por etapa antes de las preguntas). */
 function Progress({ stage, question }: {
   stage: number;
   question?: { position: number; total: number; topic: string };
 }) {
+  const total = question?.total ?? STAGES.length;
+  const value = question?.position ?? stage + 1;
   const label = question
     ? `Pregunta ${question.position} de ${question.total}. El total depende de sus respuestas.`
     : `Etapa ${stage + 1} de ${STAGES.length}: ${STAGES[stage]}`;
+  const pad = (n: number) => String(n).padStart(String(total).length, "0");
   return (
     <div className={styles.progress}>
       <div className={styles.progressMeta}>
         <span>{question?.topic ?? STAGES[stage]}</span>
-        {!question && <span>Etapa {stage + 1} de {STAGES.length}</span>}
+        <span aria-hidden="true" className={styles.counter}><PixelText text={`${pad(value)}/${pad(total)}`} /></span>
       </div>
-      <progress aria-label={label} max={question?.total ?? STAGES.length}
-        value={question?.position ?? stage + 1} />
+      <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={value}
+        className={styles.segments} style={{ gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))` }}>
+        {Array.from({ length: total }, (_, i) => (
+          <span key={i} data-state={i + 1 < value ? "done" : i + 1 === value ? "current" : undefined} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -90,10 +99,13 @@ function Choice({ type, name, option, checked, onChange, describedBy }: {
   describedBy?: string;
 }) {
   return (
-    <label className={styles.choice}>
-      <input type={type} name={name} value={option.code} checked={checked}
+    <label className={styles.choice} data-kind={type}>
+      <input type={type} name={name} value={option.code} checked={checked} className={styles.choiceInput}
         onChange={(e) => onChange(e.target.checked)} aria-describedby={describedBy} />
-      <span>{option.label}</span>
+      <span className={styles.choiceMark} aria-hidden="true">
+        {type === "checkbox" && <PixelIcon name="check" />}
+      </span>
+      <span className={styles.choiceText}>{option.label}</span>
     </label>
   );
 }
@@ -197,7 +209,7 @@ export function PrototypeForm() {
     </details>
   );
 
-  function frame(title: string, body: ReactNode, question?: { position: number; total: number; topic: string }) {
+  function frame(title: string, body: ReactNode, question?: { position: number; total: number; topic: string }, pixel = false) {
     return (
       <div className={styles.layout}>
         {!flow.ending && phase === "answering" && !askExit && (
@@ -205,7 +217,9 @@ export function PrototypeForm() {
         )}
         <section aria-labelledby="step-title">
           <h2 id="step-title" ref={heading} tabIndex={-1}
-            className={question ? styles.questionCount : styles.stepTitle}>{title}</h2>
+            className={question ? styles.questionCount : pixel ? styles.pixelTitle : styles.stepTitle}>
+            {pixel ? <PixelText text={title} /> : title}
+          </h2>
           {body}
         </section>
         {demoPanel}
@@ -214,23 +228,23 @@ export function PrototypeForm() {
   }
 
   // ---- terminaciones y resultados ----
-  if (flow.ending === "declined") return frame("Gracias", <p className={styles.lead}>{MESSAGES.declined}</p>);
-  if (flow.ending === "filtered") return frame("Gracias", <p className={styles.lead}>{MESSAGES.filtered}</p>);
-  if (flow.ending === "exited") return frame("Salida sin envío", <p className={styles.lead}>{MESSAGES.exited}</p>);
+  if (flow.ending === "declined") return frame("Gracias", <p className={styles.lead}>{MESSAGES.declined}</p>, undefined, true);
+  if (flow.ending === "filtered") return frame("Gracias", <p className={styles.lead}>{MESSAGES.filtered}</p>, undefined, true);
+  if (flow.ending === "exited") return frame("Salida sin envío", <p className={styles.lead}>{MESSAGES.exited}</p>, undefined, true);
   if (phase === "sending") {
     return frame("Enviando…", <p role="status" className={styles.lead}>
-      <span className={styles.spinner} aria-hidden="true" /> Enviando sus respuestas.
-    </p>);
+      <span className={styles.loader} aria-hidden="true"><span /><span /><span /></span>Enviando sus respuestas.
+    </p>, undefined, true);
   }
   if (phase === "admitted") {
     return frame("Envío recibido", <>
       <p role="status" className={styles.lead}><Rich text={MESSAGES.admitted} /></p>
       {duplicate && <p className={styles.callout}>Demostración: el reintento usó la misma clave de
         envío y el servicio simulado lo reconoció como el mismo envío, sin duplicarlo.</p>}
-    </>);
+    </>, undefined, true);
   }
   if (phase === "rejected") {
-    return frame("Envío no guardado", <p role="status" className={styles.lead}><Rich text={MESSAGES.rejected} /></p>);
+    return frame("Envío no guardado", <p role="status" className={styles.lead}><Rich text={MESSAGES.rejected} /></p>, undefined, true);
   }
   if (phase === "uncertain") {
     return frame("Resultado sin confirmar", <>
@@ -240,7 +254,7 @@ export function PrototypeForm() {
           Reintentar el mismo envío
         </button>
       </div>
-    </>);
+    </>, undefined, true);
   }
 
   if (askExit) {
@@ -252,11 +266,11 @@ export function PrototypeForm() {
         </button>
         <button type="button" className={styles.btnSecondary} onClick={() => setAskExit(false)}>Volver</button>
       </div>
-    </>);
+    </>, undefined, true);
   }
 
   const errorBox = error && <p id="step-error" role="alert" className={styles.error}>
-    <span aria-hidden="true">⚠ </span>Error: {error}
+    <PixelIcon name="alert" className={styles.errorIcon} />Error: {error}
   </p>;
   const exitButton = (
     <button type="button" className={styles.btnGhost} onClick={() => setAskExit(true)}>Salir sin enviar</button>
