@@ -49,6 +49,22 @@
 
 **No ejecutado en TRABAJO.** `npm run lint`, `npm run typecheck` y `npm run build` no se ejecutaron: la copia no tiene `node_modules`, e instalar las dependencias fijadas requiere red externa (AGENTS §10). Tampoco hay Docker. Deben ejecutarse en CASA.
 
+### 3.1 Verificación completada (PROMPT 024-D.8.1, TRABAJO, 18-12-2026)
+
+Autorizada expresamente por el responsable. Python 3.13.17 del entorno local `%LOCALAPPDATA%\THEMIS\venv-py313`, Node 24.24.0, npm 11.21.3.
+
+| Comprobación | Resultado |
+|---|---|
+| `node --test tests/coverage.test.mjs tests/research-prototype.test.mjs` con `THEMIS_PYTHON` | **24 aprobadas, 0 fallidas, 0 omitidas.** El oráculo valida los 400 recorridos con `validate_record`: `{"checked": 400, "rejected": 0}` |
+| Control negativo del oráculo | Una fila manipulada a mano, con el código retirado `receives` en V14_01, se rechaza con `RL-04 (a)` (primera regla incumplida) y salida 1. El oráculo no aprueba en vacío. |
+| `npm ci --no-audit --no-fund` | 168 paquetes del archivo de bloqueo; sin dependencias nuevas y sin cambios en `package.json` ni `package-lock.json` |
+| `npm run lint` | Sin errores ni advertencias |
+| `npm run typecheck` (`next typegen` y `tsc --noEmit`) | Sin errores; `allowImportingTsExtensions` es aceptado |
+| `npm run build` (Next.js 16.5.1, Turbopack) | Correcto. `/research-prototype` se genera como página estática |
+| Humo con `next start` en `127.0.0.1` | HTTP 200 con `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `Permissions-Policy` restrictiva, `X-Frame-Options: DENY` y `Referrer-Policy: no-referrer`. Aviso de demostración presente y ninguna URL externa en el HTML |
+
+Las verificaciones no encontraron defectos, así que no hubo correcciones de código. **Sigue pendiente** la verificación manual del paso 6 del §4 (teclado, lector de pantalla, 320 px y panel de red del navegador). No se ejecutó la imagen Docker (`test-dike.ps1 -Build`) porque TRABAJO no tiene Docker.
+
 ## 4. Instrucciones de integración para CASA
 
 1. Obtener la rama. Si se publicó en el remoto: `git fetch origin` y `git switch work/her-06-form-prototype`. Si se trasladó como paquete: `git fetch <ruta>\her-06-form-prototype.bundle work/her-06-form-prototype:work/her-06-form-prototype` y luego `git switch work/her-06-form-prototype`. No mezclar con `work/her-05-r0`.
