@@ -6,13 +6,15 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import re
 import subprocess
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import BinaryIO
 from uuid import uuid4
 
+from ..domain.schema import SCHEMA_REVISION
 from .journal import GENESIS, InvalidJournal, JournalEntry, verify_journal
 from .restore import BackupManifest, InvalidBackup, restore_from_evidence
 
@@ -83,8 +85,39 @@ def _client(
 # The journal lives only in research-lifecycle-data and dumps/manifests only in
 # research-backup. Both are reached through one-shot helpers without network (the backup
 # client only reaches research-db); a missing volume, journal or file fails closed.
+# O-1 (HER-05 stage E1): the external volume names are parameters. The defaults are the
+# HER-04 names, so existing evidence keeps working; a reproduction uses its own names and
+# never touches evidence it did not create.
 LIFECYCLE_VOLUME = "themis-research-lifecycle-data"
 BACKUP_VOLUME = "themis-research-backup"
+_VOLUME_NAME = re.compile(r"themis-research-[a-z0-9-]{1,60}", re.ASCII)
+_RUN_LABEL = re.compile(r"[a-z0-9][a-z0-9-]{0,39}", re.ASCII)
+
+
+@dataclass(frozen=True)
+class EvidenceVolumes:
+    """Names of the two external evidence volumes, passed to Compose as variables."""
+
+    lifecycle: str = LIFECYCLE_VOLUME
+    backup: str = BACKUP_VOLUME
+
+    def __post_init__(self) -> None:
+        if (
+            not _VOLUME_NAME.fullmatch(self.lifecycle)
+            or not _VOLUME_NAME.fullmatch(self.backup)
+            or self.lifecycle == self.backup
+        ):
+            raise InvalidBackup("Nombres de evidencia científica no válidos")
+
+    def environment(self) -> dict[str, str]:
+        return {
+            **os.environ,
+            "RESEARCH_LIFECYCLE_VOLUME": self.lifecycle,
+            "RESEARCH_BACKUP_VOLUME": self.backup,
+        }
+
+
+DEFAULT_EVIDENCE = EvidenceVolumes()
 BACKUP_NAME = re.compile(r"SYN-BACKUP-[0-9a-f]{32}")
 _JOURNAL = "/var/lib/research-lifecycle/journal.jsonl"
 _BACKUPS = "/var/lib/research-backup"
@@ -94,10 +127,10 @@ _APPEND_JOURNAL = f'[ "$(wc -c < {_JOURNAL})" -eq "$1" ]; printf "%s\\n" "$2" >>
 _READ_FILE = f'test -f "{_BACKUPS}/$1"; cat "{_BACKUPS}/$1"'
 _WRITE_FILE = f'set -C; cat > "{_BACKUPS}/$1"; sync'
 _REMOVE_FILE = f'rm -f "{_BACKUPS}/$1"'
-_IDENTITY = """SELECT current_database() = 'themis_research_test'
+_IDENTITY = f"""SELECT current_database() = 'themis_research_test'
     AND session_user = 'research_backup'
     AND current_setting('server_version_num')::int / 10000 = 17
-    AND EXISTS (SELECT FROM ops.alembic_version WHERE version_num = 'r0001_scientific_storage')"""
+    AND EXISTS (SELECT FROM ops.alembic_version WHERE version_num = '{SCHEMA_REVISION}')"""
 _DUMP = (
     f'f="{_BACKUPS}/$1.dump"; '
     'psql_args="-XAtq -v ON_ERROR_STOP=1 -h research-db -U research_backup '
@@ -110,7 +143,12 @@ _DUMP = (
 
 
 def _helper(
-    compose: Sequence[str], service: str, script: str, *args: str, data: bytes | None = None
+    compose: Sequence[str],
+    service: str,
+    script: str,
+    *args: str,
+    data: bytes | None = None,
+    volumes: EvidenceVolumes = DEFAULT_EVIDENCE,
 ) -> bytes:
     command = [
         *compose,
@@ -132,6 +170,7 @@ def _helper(
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             check=True,
+            env=volumes.environment(),
         )
     except (OSError, subprocess.CalledProcessError):
         raise OSError("Evidencia científica ausente o inaccesible") from None
@@ -150,20 +189,29 @@ class VolumeEvidence:
 
     compose: tuple[str, ...]
     name: str
+    volumes: EvidenceVolumes = field(default=DEFAULT_EVIDENCE)
 
     def read_dump(self) -> bytes:
-        dump = _helper(self.compose, "research-backup-store", _READ_FILE, f"{self.name}.dump")
+        dump = _helper(
+            self.compose,
+            "research-backup-store",
+            _READ_FILE,
+            f"{self.name}.dump",
+            volumes=self.volumes,
+        )
         if not dump:
             raise OSError("Volcado vacío")
         return dump
 
     def read_journal(self) -> bytes:
-        return _helper(self.compose, "research-lifecycle", _READ_JOURNAL)
+        return _helper(self.compose, "research-lifecycle", _READ_JOURNAL, volumes=self.volumes)
 
 
-def _journal(compose: Sequence[str], environment: str) -> tuple[bytes, tuple[JournalEntry, ...]]:
+def _journal(
+    compose: Sequence[str], environment: str, volumes: EvidenceVolumes
+) -> tuple[bytes, tuple[JournalEntry, ...]]:
     try:
-        raw = _helper(compose, "research-lifecycle", _READ_JOURNAL)
+        raw = _helper(compose, "research-lifecycle", _READ_JOURNAL, volumes=volumes)
         return raw, verify_journal(io.BytesIO(raw), environment=environment)
     except (OSError, InvalidJournal):
         raise InvalidBackup("Diario científico no verificable") from None
@@ -173,9 +221,20 @@ def _head(entries: tuple[JournalEntry, ...]) -> tuple[int, str]:
     return len(entries), entries[-1].digest if entries else GENESIS
 
 
-def initialize_evidence(compose: Sequence[str]) -> None:
-    """Create both evidence volumes and an empty journal; refuse if either already exists."""
-    for volume in (LIFECYCLE_VOLUME, BACKUP_VOLUME):
+def initialize_evidence(
+    compose: Sequence[str],
+    *,
+    volumes: EvidenceVolumes = DEFAULT_EVIDENCE,
+    run_label: str | None = None,
+) -> None:
+    """Create both evidence volumes and an empty journal; refuse if either already exists.
+
+    ``run_label`` tags the volumes of one reproduction, so that its own cleanup can prove it
+    only removes what that run created (O-1).
+    """
+    if run_label is not None and not _RUN_LABEL.fullmatch(run_label):
+        raise InvalidBackup("Etiqueta de ejecución no válida")
+    for volume in (volumes.lifecycle, volumes.backup):
         if (
             subprocess.run(
                 ["docker", "volume", "inspect", volume],
@@ -186,15 +245,17 @@ def initialize_evidence(compose: Sequence[str]) -> None:
             == 0
         ):
             raise InvalidBackup("La evidencia científica ya existe; no se reinicializa")
+    labels = ["--label", "themis.domain=research"]
+    if run_label is not None:
+        labels += ["--label", f"themis.evidence.run={run_label}"]
     try:
-        for volume, purpose in ((LIFECYCLE_VOLUME, "journal"), (BACKUP_VOLUME, "backup")):
+        for volume, purpose in ((volumes.lifecycle, "journal"), (volumes.backup, "backup")):
             subprocess.run(
                 [
                     "docker",
                     "volume",
                     "create",
-                    "--label",
-                    "themis.domain=research",
+                    *labels,
                     "--label",
                     f"themis.purpose={purpose}",
                     volume,
@@ -203,38 +264,49 @@ def initialize_evidence(compose: Sequence[str]) -> None:
                 stderr=subprocess.DEVNULL,
                 check=True,
             )
-        _helper(compose, "research-lifecycle", _INIT_JOURNAL)
+        _helper(compose, "research-lifecycle", _INIT_JOURNAL, volumes=volumes)
     except (OSError, subprocess.CalledProcessError):
         raise InvalidBackup("No se pudo inicializar la evidencia científica") from None
 
 
 def append_test_intent(
-    compose: Sequence[str], *, environment: str, response_digest: str
+    compose: Sequence[str],
+    *,
+    environment: str,
+    response_digest: str,
+    volumes: EvidenceVolumes = DEFAULT_EVIDENCE,
 ) -> tuple[int, str]:
     """Test-only injection of a synthetic intent (ADR-0021 §8.4); withdrawal is MNE-11."""
-    raw, entries = _journal(compose, environment)
+    raw, entries = _journal(compose, environment, volumes)
     sequence, previous = _head(entries)
     entry = JournalEntry(
         sequence + 1, previous, environment, "withdrawal", _hex(response_digest), "intent"
     )
     try:
         _helper(
-            compose, "research-lifecycle", _APPEND_JOURNAL, str(len(raw)), entry.encode().decode()
+            compose,
+            "research-lifecycle",
+            _APPEND_JOURNAL,
+            str(len(raw)),
+            entry.encode().decode(),
+            volumes=volumes,
         )
     except OSError:
         raise InvalidBackup("No se pudo registrar la intención sintética") from None
     return entry.sequence, entry.digest
 
 
-def write_logical_backup(compose: Sequence[str], *, environment: str) -> tuple[str, BackupManifest]:
+def write_logical_backup(
+    compose: Sequence[str], *, environment: str, volumes: EvidenceVolumes = DEFAULT_EVIDENCE
+) -> tuple[str, BackupManifest]:
     """Dump into research-backup; publish the manifest only if the journal stayed stable."""
-    _, entries = _journal(compose, environment)
+    _, entries = _journal(compose, environment, volumes)
     boundary = _head(entries)
     name = f"SYN-BACKUP-{uuid4().hex}"
     try:
-        _helper(compose, "research-backup-client", _DUMP, name, _IDENTITY)
-        dump = VolumeEvidence(tuple(compose), name).read_dump()
-        if _head(_journal(compose, environment)[1]) != boundary:
+        _helper(compose, "research-backup-client", _DUMP, name, _IDENTITY, volumes=volumes)
+        dump = VolumeEvidence(tuple(compose), name, volumes).read_dump()
+        if _head(_journal(compose, environment, volumes)[1]) != boundary:
             raise InvalidBackup("Diario modificado durante el respaldo")
         manifest = BackupManifest(
             environment, hashlib.sha256(dump).hexdigest(), boundary[0], boundary[1]
@@ -245,19 +317,26 @@ def write_logical_backup(compose: Sequence[str], *, environment: str) -> tuple[s
             _WRITE_FILE,
             f"{name}.manifest.json",
             data=json.dumps(asdict(manifest), sort_keys=True).encode("ascii") + b"\n",
+            volumes=volumes,
         )
     except BaseException:
         with contextlib.suppress(OSError):
-            _helper(compose, "research-backup-store", _REMOVE_FILE, f"{name}.dump")
+            _helper(compose, "research-backup-store", _REMOVE_FILE, f"{name}.dump", volumes=volumes)
         raise
     return name, manifest
 
 
-def read_backup_manifest(compose: Sequence[str], name: str) -> BackupManifest:
+def read_backup_manifest(
+    compose: Sequence[str], name: str, *, volumes: EvidenceVolumes = DEFAULT_EVIDENCE
+) -> BackupManifest:
     try:
         data = json.loads(
             _helper(
-                compose, "research-backup-store", _READ_FILE, f"{_backup_name(name)}.manifest.json"
+                compose,
+                "research-backup-store",
+                _READ_FILE,
+                f"{_backup_name(name)}.manifest.json",
+                volumes=volumes,
             )
         )
         if not isinstance(data, dict) or data.keys() != {
@@ -345,7 +424,7 @@ class PostgresRestoreTarget:
         except (OSError, subprocess.CalledProcessError):
             raise InvalidBackup("Falló una operación del cliente PostgreSQL científico") from None
         self._require_closed()
-        if self._sql("SELECT version_num FROM ops.alembic_version") != "r0001_scientific_storage":
+        if self._sql("SELECT version_num FROM ops.alembic_version") != SCHEMA_REVISION:
             raise InvalidBackup("El volcado restaurado no corresponde a la revisión científica")
         # The provisioned default privileges must still withhold EXECUTE from PUBLIC.
         if (
@@ -410,16 +489,17 @@ def restore_logical_backup(
     *,
     environment: str,
     expected_journal_head: str,
+    volumes: EvidenceVolumes = DEFAULT_EVIDENCE,
 ) -> None:
     """Restore a backup from research-backup, replaying research-lifecycle-data; stay offline.
 
     The expected current head comes from independent custody, never from the journal itself.
     """
     head = _hex(expected_journal_head)
-    manifest = read_backup_manifest(source, name)
+    manifest = read_backup_manifest(source, name, volumes=volumes)
     restore_from_evidence(
         PostgresRestoreTarget(target),
-        VolumeEvidence(tuple(source), _backup_name(name)),
+        VolumeEvidence(tuple(source), _backup_name(name), volumes),
         manifest,
         environment=environment,
         expected_journal_head=head,

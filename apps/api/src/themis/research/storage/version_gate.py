@@ -8,9 +8,17 @@ from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from ..domain.inventory import Artifact, retired_scientific_codes
+from ..domain.schema import SCHEMA_REVISION
 from ..lifecycle.anchors import StoredVersion, verify_anchors
 
-SCHEMA_REVISION = "r0001_scientific_storage"
+__all__ = [
+    "AUTHORIZED_EXTENSIONS",
+    "SCHEMA_REVISION",
+    "verify_database_identity",
+    "verify_extensions",
+    "verify_schema_revision",
+    "verify_version_gate",
+]
 _INVENTORY = text("""
     SELECT v.code AS key, v.algorithm, v.fingerprint, v.canonical_payload,
            a.algorithm = v.algorithm AND a.fingerprint = v.fingerprint

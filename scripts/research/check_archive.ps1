@@ -2,11 +2,22 @@
 # Requires the disposable profile `themis-research-test` running, migrated, provisioned and
 # exercised by check_postgres_extended.py (it withdraws one response of SYN-CAMP-x-flags),
 # with the RESEARCH_DB_* and RESEARCH_RESTORE_* variables of that profile in the environment.
-# DESTRUCTIVE FOR THE DISPOSABLE PROFILE ONLY: it removes the research-test project with its
+# DESTRUCTIVE FOR THE DISPOSABLE SOURCE PROFILE ONLY: it removes the source project with its
 # volumes (`down -v`) to prove that the journal and the backups survive the loss of the
-# PostgreSQL storage. With -ResetEvidence it first removes the two evidence volumes.
-# Never touches DEV, DEMO or any domain A volume. Synthetic data only.
-param([switch]$ResetEvidence)
+# PostgreSQL storage. Never touches DEV, DEMO or any domain A volume. Synthetic data only.
+# O-1 (HER-05 stage E1): every resource name is a parameter whose default is the HER-04 name.
+# Before acting, the script aborts if any evidence volume, hold volume or restore project it
+# would create already exists, so it never reinitializes, starts, stops or removes evidence
+# of another run. -ResetEvidence no longer exists. The volumes it creates carry the label
+# themis.evidence.run=<RunLabel>.
+param(
+    [string]$Environment = 'SYN-CASA-HER04',
+    [string]$Source = 'themis-research-test',
+    [string]$LifecycleVolume = 'themis-research-lifecycle-data',
+    [string]$BackupVolume = 'themis-research-backup',
+    [string]$TargetPrefix = 'themis-research-restore',
+    [string]$RunLabel = ('run-' + [guid]::NewGuid().ToString('N').Substring(0, 12))
+)
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $root
@@ -14,21 +25,40 @@ $env:PYTHONPATH = 'apps/api/src'
 $env:RESEARCH_ARCHIVE_MODE = 'synthetic_test'
 $py = if (Test-Path 'apps/api/.venv/Scripts/python.exe') { 'apps/api/.venv/Scripts/python.exe' } else { 'python' }
 $pg = 'postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67'
-$envName = 'SYN-CASA-HER04'
-$lifecycle = 'themis-research-lifecycle-data'
-$backupVolume = 'themis-research-backup'
-$source = 'themis-research-test'
+$envName = $Environment
+$otherEnv = "$Environment-X"
+$lifecycle = $LifecycleVolume
+$backupVolume = $BackupVolume
+$hold = "$LifecycleVolume-hold"
+$source = $Source
 $sourceDb = "$source-research-db-1"
+$targetNeg = "$TargetPrefix-a2-neg"
+$targetOk = "$TargetPrefix-a2"
 $restoreFiles = @('-f', 'scripts/research/compose.yaml', '-f', 'scripts/research/compose.restore.yaml')
-$sourceFiles = @('-f', 'scripts/research/compose.yaml', '-f', 'scripts/research/compose.integration.yaml')
+$sourceFiles = @('-p', $source, '-f', 'scripts/research/compose.yaml', '-f', 'scripts/research/compose.integration.yaml')
 $script:failures = 0
+
+# --- Preflight: names are valid and nothing this run would create already exists -------
+$names = @($lifecycle, $backupVolume, $hold, $source, $targetNeg, $targetOk)
+if ($names | Where-Object { $_ -notmatch '^themis-research-[a-z0-9-]{1,60}$' }) { 'PREFLIGHT: invalid resource name'; exit 1 }
+if ($RunLabel -notmatch '^[a-z0-9][a-z0-9-]{0,39}$' -or $Environment -notmatch '^SYN-[A-Za-z0-9-]{1,40}$') { 'PREFLIGHT: invalid label or environment'; exit 1 }
+$taken = @()
+foreach ($v in $lifecycle, $backupVolume, $hold) { docker volume inspect $v 2>&1 | Out-Null; if ($LASTEXITCODE -eq 0) { $taken += $v } }
+foreach ($p in $targetNeg, $targetOk) {
+    if (docker ps -a -q --filter "label=com.docker.compose.project=$p") { $taken += $p }
+    if (docker volume ls -q --filter "label=com.docker.compose.project=$p") { $taken += "$p (volumes)" }
+}
+if ($taken.Count) { "PREFLIGHT: refusing to touch existing resources: $($taken -join ', ')"; exit 1 }
+if (-not (docker ps -q --filter "name=^$sourceDb$")) { "PREFLIGHT: source $sourceDb is not running"; exit 1 }
+"PREFLIGHT: OK run=$RunLabel environment=$envName source=$source"
 
 function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
     if (-not $Ok) { $script:failures++ }
     '{0}: {1} {2}' -f $Name, $(if ($Ok) { 'OK' } else { 'FAIL' }), $Detail
 }
 function Archive([string[]]$Arguments) {
-    $out = & $py -B scripts/research/archive.py --environment $script:envOverride @Arguments 2>&1 | ForEach-Object { "$_" }
+    $out = & $py -B scripts/research/archive.py --environment $script:envOverride --source-project $source `
+        --lifecycle-volume $lifecycle --backup-volume $backupVolume @Arguments 2>&1 | ForEach-Object { "$_" }
     return @{ code = $LASTEXITCODE; out = $out }
 }
 $script:envOverride = $envName
@@ -37,16 +67,16 @@ function Vol([string]$Volume, [string]$Script) {
     docker run --rm --network none -v "${Volume}:/v" --entrypoint sh $pg -c $Script 2>$null
 }
 function Target([string]$Name) {
-    $env:COMPOSE_PROJECT_NAME = "themis-research-restore-$Name"
+    $env:COMPOSE_PROJECT_NAME = "$TargetPrefix-$Name"
     docker compose @restoreFiles --profile restore up -d --wait research-restore-db 2>&1 | Out-Null
     Remove-Item Env:COMPOSE_PROJECT_NAME
-    return "themis-research-restore-$Name-research-restore-db-1"
+    return "$TargetPrefix-$Name-research-restore-db-1"
 }
 function TargetSql([string]$Container, [string]$Sql) {
     $Sql | docker exec -i $Container psql -XAtq -U research_admin -d themis_research_restore
 }
 function Restore([string]$Name, [string]$Backup, [string]$Head) {
-    return Archive @('restore', '--backup', $Backup, '--journal-head', $Head, '--target-project', "themis-research-restore-$Name")
+    return Archive @('restore', '--backup', $Backup, '--journal-head', $Head, '--target-project', "$TargetPrefix-$Name")
 }
 $parity = @'
 SELECT 'responses', count(*)::text FROM corpus.responses
@@ -61,12 +91,9 @@ UNION ALL SELECT 'audit', count(*)::text FROM audit.events;
 
 try {
     # --- Initialization ---------------------------------------------------------------
-    if ($ResetEvidence) {
-        foreach ($v in $lifecycle, $backupVolume) { docker volume rm $v 2>&1 | Out-Null }
-    }
-    $r = Archive @('init')
+    $r = Archive @('init', '--run-label', $RunLabel)
     Check 'E01 evidence volumes and empty journal created' ($r.code -eq 0)
-    $r = Archive @('init')
+    $r = Archive @('init', '--run-label', $RunLabel)
     Check 'E01 existing evidence is never reinitialized' ($r.code -ne 0)
     $labels = (docker volume inspect $lifecycle $backupVolume --format '{{.Name}}={{json .Labels}}') -join ' '
     Check 'E02 labelled external volumes' ($labels -match "$lifecycle=\{[^}]*themis.purpose.:.journal" -and $labels -match "$backupVolume=\{[^}]*themis.purpose.:.backup") $labels
@@ -119,7 +146,7 @@ try {
         @{ n = 'F05 corrupted dump'; v = $backupVolume; t = "cp /v/$backup.dump /v/hold && printf X | dd of=/v/$backup.dump bs=1 seek=4096 conv=notrunc"; u = "mv /v/hold /v/$backup.dump" },
         @{ n = 'F06 dump lost'; v = $backupVolume; t = "mv /v/$backup.dump /v/hold"; u = "mv /v/hold /v/$backup.dump" },
         @{ n = 'F07 manifest lost'; v = $backupVolume; t = "mv /v/$backup.manifest.json /v/hold"; u = "mv /v/hold /v/$backup.manifest.json" },
-        @{ n = 'F08 manifest altered'; v = $backupVolume; t = "cp /v/$backup.manifest.json /v/hold && sed -i s/SYN-CASA-HER04/SYN-CASA-HER05/ /v/$backup.manifest.json"; u = "mv /v/hold /v/$backup.manifest.json" },
+        @{ n = 'F08 manifest altered'; v = $backupVolume; t = "cp /v/$backup.manifest.json /v/hold && sed -i s/$envName/$otherEnv/ /v/$backup.manifest.json"; u = "mv /v/hold /v/$backup.manifest.json" },
         @{ n = 'F09 journal lost'; v = $lifecycle; t = 'mv /v/journal.jsonl /v/hold'; u = 'mv /v/hold /v/journal.jsonl' },
         @{ n = 'F10 journal truncated'; v = $lifecycle; t = "cp /v/journal.jsonl /v/hold && dd if=/v/hold of=/v/journal.jsonl bs=1 count=$($size - 1)"; u = 'mv /v/hold /v/journal.jsonl' },
         @{ n = 'F11 journal altered'; v = $lifecycle; t = 'cp /v/journal.jsonl /v/hold && sed -i s/intent/applied/ /v/journal.jsonl'; u = 'mv /v/hold /v/journal.jsonl' },
@@ -137,14 +164,17 @@ try {
         Check $c.n ($r.code -ne 0 -and $empty) "exit=$($r.code) target_empty=$empty"
     }
     # F13: loss of the whole journal volume (compose refuses the missing external volume).
-    docker volume create themis-research-evidence-hold 2>&1 | Out-Null
-    docker run --rm --network none -v "${lifecycle}:/l" -v themis-research-evidence-hold:/h --entrypoint sh $pg -c 'cp -a /l/. /h/' 2>$null
+    # Only volumes labelled with this run are removed or recreated.
+    docker volume create --label "themis.evidence.run=$RunLabel" $hold 2>&1 | Out-Null
+    docker run --rm --network none -v "${lifecycle}:/l" -v "${hold}:/h" --entrypoint sh $pg -c 'cp -a /l/. /h/' 2>$null
+    $owned = docker volume inspect $lifecycle --format '{{index .Labels "themis.evidence.run"}}'
+    if ($owned -ne $RunLabel) { throw "journal volume not owned by run $RunLabel" }
     docker volume rm $lifecycle 2>&1 | Out-Null
     $r = Restore 'a2-neg' $backup $head
     $empty = Empty
-    docker volume create --label themis.domain=research --label themis.purpose=journal $lifecycle 2>&1 | Out-Null
-    docker run --rm --network none -v "${lifecycle}:/l" -v themis-research-evidence-hold:/h --entrypoint sh $pg -c 'cp -a /h/. /l/' 2>$null
-    docker volume rm themis-research-evidence-hold 2>&1 | Out-Null
+    docker volume create --label themis.domain=research --label themis.purpose=journal --label "themis.evidence.run=$RunLabel" $lifecycle 2>&1 | Out-Null
+    docker run --rm --network none -v "${lifecycle}:/l" -v "${hold}:/h" --entrypoint sh $pg -c 'cp -a /h/. /l/' 2>$null
+    docker volume rm $hold 2>&1 | Out-Null
     Check 'F13 journal volume lost' ($r.code -ne 0 -and $empty) "exit=$($r.code) target_empty=$empty"
     Check 'F14 intact evidence after the fault cases' ($after -eq ((Vol $lifecycle 'sha256sum /v/journal.jsonl') + ' ' + (Vol $backupVolume 'cat /v/*.manifest.json /v/*.dump | sha256sum')))
     docker stop $neg | Out-Null
@@ -165,7 +195,7 @@ try {
     Check 'E08 verification bound to dump and custody head' ($ver -eq "$($manifest.dump_digest) $head") $ver
     $closed = TargetSql $tgt "SELECT count(*) FROM pg_roles r WHERE rolname IN ('research_app','research_operator','research_approver','research_analyst') AND has_database_privilege(r.rolname, current_database(), 'CONNECT')"
     $tMounts = docker inspect $tgt --format '{{.HostConfig.NetworkMode}} {{range .Mounts}}{{.Name}} {{end}}'
-    Check 'E09 target offline, closed to the application, no evidence mounted' ($closed -eq '0' -and $tMounts -match '^none ' -and $tMounts -notmatch 'research-lifecycle|research-backup') $tMounts
+    Check 'E09 target offline, closed to the application, no evidence mounted' ($closed -eq '0' -and $tMounts -match '^none ' -and $tMounts -notmatch [regex]::Escape($lifecycle) -and $tMounts -notmatch [regex]::Escape($backupVolume)) $tMounts
     $r = Restore 'a2' $backup $head
     Check 'E09 a restored target is never restored again' ($r.code -ne 0 -and (TargetSql $tgt 'SELECT count(*) FROM ops.restore_verification') -eq '1')
     $scan = docker logs $tgt 2>&1 | ForEach-Object { "$_" } | & $py -B scripts/research/scan_logs.py

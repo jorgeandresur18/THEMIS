@@ -1,7 +1,8 @@
 """Operator CLI for test-only logical backup and isolated restoration (ADR-0021 §8.4).
 
 Evidence lives only in the external volumes of scripts/research/compose.archive.yaml:
-the journal in research-lifecycle-data and dumps/manifests in research-backup.
+the journal in research-lifecycle-data and dumps/manifests in research-backup. Their names
+are parameters (O-1); the defaults are the HER-04 names.
 """
 
 from __future__ import annotations
@@ -11,6 +12,9 @@ import os
 import re
 
 from themis.research.lifecycle.pg_archive import (
+    BACKUP_VOLUME,
+    LIFECYCLE_VOLUME,
+    EvidenceVolumes,
     append_test_intent,
     initialize_evidence,
     restore_logical_backup,
@@ -41,8 +45,11 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--environment", required=True)
     parser.add_argument("--source-project", default="themis-research-test")
+    parser.add_argument("--lifecycle-volume", default=LIFECYCLE_VOLUME)
+    parser.add_argument("--backup-volume", default=BACKUP_VOLUME)
     subcommands = parser.add_subparsers(dest="action", required=True)
-    subcommands.add_parser("init")
+    init = subcommands.add_parser("init")
+    init.add_argument("--run-label")
     subcommands.add_parser("backup")
     restore = subcommands.add_parser("restore")
     restore.add_argument("--backup", required=True)
@@ -54,16 +61,20 @@ def main() -> None:
     if os.environ.get("RESEARCH_ARCHIVE_MODE") != "synthetic_test":
         parser.exit(1, "Operación de archivo no autorizada para el perfil científico\n")
     try:
+        volumes = EvidenceVolumes(args.lifecycle_volume, args.backup_volume)
         source = _compose(args.source_project, "compose.archive.yaml")
         if args.action == "init":
-            initialize_evidence(source)
+            initialize_evidence(source, volumes=volumes, run_label=args.run_label)
         elif args.action == "backup":
-            name, _ = write_logical_backup(source, environment=args.environment)
+            name, _ = write_logical_backup(source, environment=args.environment, volumes=volumes)
             print(name)
         elif args.action == "inject-test-intent":
             # The printed head is the custody record; keep it outside the evidence volumes.
             sequence, head = append_test_intent(
-                source, environment=args.environment, response_digest=args.response_digest
+                source,
+                environment=args.environment,
+                response_digest=args.response_digest,
+                volumes=volumes,
             )
             print(sequence, head)
         else:
@@ -75,6 +86,7 @@ def main() -> None:
                 args.backup,
                 environment=args.environment,
                 expected_journal_head=args.journal_head,
+                volumes=volumes,
             )
     except (TypeError, OSError, ValueError):
         parser.exit(1, "Operación de archivo detenida: no se habilita la restauración\n")

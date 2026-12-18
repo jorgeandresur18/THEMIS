@@ -5,8 +5,11 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
+from themis.research.domain.schema import SCHEMA_REVISION
 from themis.research.lifecycle.journal import GENESIS, JournalEntry
 from themis.research.lifecycle.pg_archive import (
+    DEFAULT_EVIDENCE,
+    EvidenceVolumes,
     PostgresRestoreTarget,
     VolumeEvidence,
     initialize_evidence,
@@ -50,7 +53,8 @@ class ArchiveClientTest(unittest.TestCase):
     def test_restore_skips_only_default_acl_entries(self, run: unittest.mock.Mock) -> None:
         from io import BytesIO
 
-        run.side_effect = self._outputs(b"t\n", b"", b"t\n", b"r0001_scientific_storage\n", b"t\n")
+        revision = SCHEMA_REVISION.encode() + b"\n"
+        run.side_effect = self._outputs(b"t\n", b"", b"t\n", revision, b"t\n")
         PostgresRestoreTarget(_COMPOSE).restore_dump(BytesIO(b"SYN"))
         restore = run.call_args_list[1].args[0]
         self.assertIn("research-restore-db", restore)
@@ -72,7 +76,8 @@ class ArchiveClientTest(unittest.TestCase):
     ) -> None:
         from io import BytesIO
 
-        run.side_effect = self._outputs(b"t\n", b"", b"t\n", b"r0001_scientific_storage\n", b"f\n")
+        revision = SCHEMA_REVISION.encode() + b"\n"
+        run.side_effect = self._outputs(b"t\n", b"", b"t\n", revision, b"f\n")
         with self.assertRaises(InvalidBackup):
             PostgresRestoreTarget(_COMPOSE).restore_dump(BytesIO(b"SYN"))
 
@@ -144,6 +149,53 @@ class ArchiveClientTest(unittest.TestCase):
         with self.assertRaises(InvalidBackup):
             initialize_evidence(_COMPOSE)
         self.assertEqual(run.call_count, 1)
+
+    def test_evidence_names_are_validated(self) -> None:
+        for lifecycle, backup in (
+            ("themis-research-x", "themis-research-x"),
+            ("../escape", "themis-research-b"),
+            ("themis-research-a", "THEMIS-RESEARCH-B"),
+            ("themis-dev_db-data", "themis-research-b"),
+        ):
+            with self.assertRaises(InvalidBackup):
+                EvidenceVolumes(lifecycle, backup)
+        self.assertEqual(
+            (DEFAULT_EVIDENCE.lifecycle, DEFAULT_EVIDENCE.backup),
+            ("themis-research-lifecycle-data", "themis-research-backup"),
+        )
+
+    @patch("themis.research.lifecycle.pg_archive.subprocess.run")
+    def test_helpers_receive_the_selected_evidence_names(self, run: unittest.mock.Mock) -> None:
+        volumes = EvidenceVolumes("themis-research-h05-journal", "themis-research-h05-backup")
+        run.return_value.stdout = b"PGDMP"
+        VolumeEvidence(_COMPOSE, "SYN-BACKUP-" + "a" * 32, volumes).read_dump()
+        env = run.call_args.kwargs["env"]
+        self.assertEqual(env["RESEARCH_LIFECYCLE_VOLUME"], "themis-research-h05-journal")
+        self.assertEqual(env["RESEARCH_BACKUP_VOLUME"], "themis-research-h05-backup")
+        VolumeEvidence(_COMPOSE, "SYN-BACKUP-" + "a" * 32).read_journal()
+        self.assertEqual(
+            run.call_args.kwargs["env"]["RESEARCH_LIFECYCLE_VOLUME"],
+            "themis-research-lifecycle-data",
+        )
+
+    @patch("themis.research.lifecycle.pg_archive.subprocess.run")
+    def test_initialization_uses_own_names_and_run_label(self, run: unittest.mock.Mock) -> None:
+        volumes = EvidenceVolumes("themis-research-h05-journal", "themis-research-h05-backup")
+        run.side_effect = [
+            unittest.mock.Mock(returncode=1),
+            unittest.mock.Mock(returncode=1),
+            unittest.mock.Mock(returncode=0),
+            unittest.mock.Mock(returncode=0),
+            unittest.mock.Mock(stdout=b""),
+        ]
+        initialize_evidence(_COMPOSE, volumes=volumes, run_label="run-abc123")
+        inspected = [call.args[0][-1] for call in run.call_args_list[:2]]
+        self.assertEqual(inspected, ["themis-research-h05-journal", "themis-research-h05-backup"])
+        created = run.call_args_list[2].args[0]
+        self.assertIn("themis.evidence.run=run-abc123", created)
+        self.assertEqual(created[-1], "themis-research-h05-journal")
+        with self.assertRaises(InvalidBackup):
+            initialize_evidence(_COMPOSE, volumes=volumes, run_label="Bad Label")
 
     @patch("themis.research.lifecycle.pg_archive.subprocess.run")
     def test_open_target_is_refused_before_consuming_dump(self, run: unittest.mock.Mock) -> None:

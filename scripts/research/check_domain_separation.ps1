@@ -3,12 +3,14 @@
 # provisioned, with the RESEARCH_DB_*_PASSWORD variables of that profile in the environment.
 # Creates its own disposable domain A project (themis-dike-test-<hex>, as scripts/test-dike.ps1)
 # and removes it with its volumes at the end. Never touches DEV or DEMO. Synthetic data only.
-param([string]$ImageTag = 'test')
+# O-1: -ResearchProject selects the disposable scientific project (default: the HER-04 name).
+param([string]$ImageTag = 'test', [string]$ResearchProject = 'themis-research-test')
 $ErrorActionPreference = 'Continue'
+if ($ResearchProject -notmatch '^themis-research-[a-z0-9-]{1,40}$') { 'invalid project name'; exit 1 }
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $project = 'themis-dike-test-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
 $envFile = ".verify/$project.env"
-$research = 'themis-research-test'
+$research = $ResearchProject
 $researchDb = "$research-research-db-1"
 $researchNet = "${research}_research-backend"
 $pg = 'postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67'

@@ -3,11 +3,14 @@
 # the RESEARCH_DB_*_PASSWORD variables of that profile in the environment. Each alteration is made
 # by the bootstrap superuser as a test fixture (triggers disabled), checked against the gate and
 # reverted; the gate must refuse while altered and open again once reverted. Synthetic data only.
+# O-1: -Project selects the disposable scientific project (default: the HER-04 name).
+param([string]$Project = 'themis-research-test')
 $ErrorActionPreference = 'Continue'
+if ($Project -notmatch '^themis-research-[a-z0-9-]{1,40}$') { 'invalid project name'; exit 1 }
 $Repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $Repo
-$files = @('-f', 'scripts/research/compose.yaml', '-f', 'scripts/research/compose.integration.yaml')
-$db = 'themis-research-test-research-db-1'
+$files = @('-p', $Project, '-f', 'scripts/research/compose.yaml', '-f', 'scripts/research/compose.integration.yaml')
+$db = "$Project-research-db-1"
 
 function Invoke-Admin([string]$sql) {
     $full = "BEGIN; SET LOCAL session_replication_role = replica; $sql COMMIT;"

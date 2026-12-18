@@ -44,7 +44,8 @@ class IsolatedFixture:
 
 class RestoreInputsTest(unittest.TestCase):
     def setUp(self) -> None:
-        temporary = tempfile.TemporaryDirectory(dir=Path(__file__).parent)
+        # O-D: system temporary directory, so the suite also runs on a read-only tree.
+        temporary = tempfile.TemporaryDirectory(prefix="themis-research-")
         self.addCleanup(temporary.cleanup)
         self.dump = Path(temporary.name, "SYN-dump")
         self.journal = Path(temporary.name, "SYN-journal")
