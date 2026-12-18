@@ -1,0 +1,130 @@
+.main {
+  max-width: 46rem;
+  margin: 1.5rem auto;
+  padding: 0 1rem;
+  color: #162b39;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+.banner {
+  border: 3px dashed #7a4b00;
+  background: #fff6e0;
+  color: #3d2600;
+  border-radius: .5rem;
+  padding: .75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.banner p { margin: .25rem 0; }
+.versions { font-size: .9rem; }
+
+.card {
+  border: 1px solid #c7d4dd;
+  border-radius: .65rem;
+  padding: 1rem 1.25rem;
+  background: #fff;
+}
+
+.card h2:focus { outline: 3px solid #1d5fa8; outline-offset: 4px; }
+
+.card fieldset {
+  border: 0;
+  margin: 1rem 0;
+  padding: 0;
+  display: grid;
+  gap: .5rem;
+}
+
+.card legend { font-weight: 650; font-size: 1.1rem; margin-bottom: .5rem; }
+
+.reminder { display: block; font-weight: 500; font-size: .95rem; color: #3b5566; }
+
+.option {
+  display: flex;
+  gap: .6rem;
+  align-items: flex-start;
+  padding: .55rem .75rem;
+  border: 1px solid #c7d4dd;
+  border-radius: .5rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.option input { margin-top: .3rem; width: 1.15rem; height: 1.15rem; flex: none; }
+.option:focus-within { outline: 3px solid #1d5fa8; outline-offset: 2px; }
+
+.help { color: #2e4756; background: #f2f6f8; padding: .5rem .75rem; border-radius: .4rem; }
+.note { border-left: 4px solid #154e50; padding-left: .75rem; }
+.state { font-size: .95rem; }
+
+.error {
+  border: 2px solid #9b1c1c;
+  color: #7a1010;
+  background: #fdecec;
+  padding: .5rem .75rem;
+  border-radius: .4rem;
+  font-weight: 600;
+}
+
+.actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+
+.actions button, .demo button, .search input {
+  font: inherit;
+  min-height: 2.75rem;
+  padding: .5rem 1rem;
+  border-radius: .45rem;
+  border: 2px solid #154e50;
+}
+
+.actions button { background: #154e50; color: #fff; }
+.actions button.secondary, .secondary { background: #fff; color: #154e50; }
+.actions button:disabled { opacity: .55; cursor: not-allowed; }
+.actions button:focus-visible, .demo button:focus-visible, .link:focus-visible {
+  outline: 3px solid #1d5fa8;
+  outline-offset: 2px;
+}
+
+.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #1d5fa8;
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+}
+
+.search { display: grid; gap: .4rem; }
+.search label { display: grid; gap: .3rem; }
+
+.review { display: grid; gap: .75rem; }
+.review dt { font-weight: 600; }
+.review dd { margin: .2rem 0 0; }
+
+.demo {
+  margin-top: 1.5rem;
+  border: 2px dashed #6b6b6b;
+  background: #f5f5f5;
+  border-radius: .5rem;
+  padding: .75rem 1rem;
+  font-size: .95rem;
+}
+
+.demo fieldset { border: 0; padding: 0; margin: .5rem 0; display: grid; gap: .4rem; }
+
+.code { white-space: pre-wrap; word-break: break-all; font-size: .8rem; background: #fff; padding: .5rem; }
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 30rem) {
+  .actions { flex-direction: column; }
+  .actions button { width: 100%; }
+}

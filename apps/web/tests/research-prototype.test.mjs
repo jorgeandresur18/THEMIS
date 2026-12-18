@@ -1,0 +1,321 @@
+// Pruebas del prototipo aislado del formulario científico S0 (PROMPT 024-D.8). Solo datos
+// sintéticos. Ejecutar desde apps/web: node --test tests/research-prototype.test.mjs
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { searchCantons } from "../app/research-prototype/catalog.ts";
+import {
+  FlowError, advance, answerConsent, answerF1, answerF2, answerItem, back, buildRecord, enabledItems,
+  exit, initialState, requestSubmit, revisit, toggleMulti, visibleOptions,
+} from "../app/research-prototype/flow.ts";
+import {
+  CATALOG_VERSION, CONSENT_VERSION, DICTIONARY_VERSION, INSTRUMENT_VERSION, ITEMS, ITEM_BY_ID,
+  PINNED_FINGERPRINT,
+} from "../app/research-prototype/instrument.ts";
+import { createMockService, newSubmissionKey } from "../app/research-prototype/mock-service.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repoRoot = resolve(here, "..", "..", "..");
+const VARIABLES = ITEMS.map((i) => i.variable);
+
+// ---- utilidades ----
+
+function eligible() {
+  let s = answerConsent(initialState, "accept");
+  s = answerF1(s, "yes");
+  s = answerF2(s, "yes");
+  return s;
+}
+
+/** Recorre en orden respondiendo según `plan` (id → valor; null = en blanco). */
+function walk(plan, { stopAfter } = {}) {
+  let s = advance(eligible());
+  while (s.step !== "review") {
+    const id = s.step;
+    if (Object.hasOwn(plan, id)) s = answerItem(s, id, plan[id]);
+    if (id === stopAfter) return s;
+    s = advance(s);
+  }
+  return s;
+}
+
+const submitNow = (s, k02 = "SYN-K02-test") => buildRecord(requestSubmit(s), k02);
+
+// ---- identidad del instrumento ----
+
+test("el instrumento del cliente reproduce la huella SYN-FP-2 anclada del backend", () => {
+  const payload = {
+    catalog: CATALOG_VERSION,
+    dictionary: DICTIONARY_VERSION,
+    items: ITEMS.map((i) => [i.id, i.variable, [...i.codes], [...i.states].sort(), i.territorial, i.multi]),
+    version: INSTRUMENT_VERSION,
+  };
+  const digest = createHash("sha256").update(JSON.stringify(payload), "utf8").digest("hex");
+  assert.equal(digest, PINNED_FINGERPRINT);
+});
+
+test("el cliente usa la versión del backend y no reutiliza códigos retirados (HARM-02)", () => {
+  const backend = readFileSync(join(repoRoot, "apps/api/src/themis/research/domain/instrument.py"), "utf8");
+  for (const version of [INSTRUMENT_VERSION, DICTIONARY_VERSION, CONSENT_VERSION, CATALOG_VERSION, PINNED_FINGERPRINT]) {
+    assert.ok(backend.includes(`"${version}"`), version);
+  }
+  const codes = ITEMS.flatMap((i) => i.codes);
+  assert.ok(!codes.includes("receives") && !codes.includes("not_receives"));
+  for (const item of ITEMS) for (const code of item.codes) assert.ok(item.labels[code], `${item.id}:${code}`);
+});
+
+// ---- entrada y filtros ----
+
+test("C1 sin elección no avanza; rechazo explícito termina sin respuesta", () => {
+  assert.throws(() => answerConsent(initialState, null), FlowError);
+  const declined = answerConsent(initialState, "decline");
+  assert.equal(declined.ending, "declined");
+  assert.throws(() => answerF1(declined, "yes"), FlowError);
+  assert.throws(() => answerF1(initialState, "yes"), FlowError);
+});
+
+test("F1 y F2: solo Sí abre el paso siguiente; No, NS y PNR terminan", () => {
+  const consented = answerConsent(initialState, "accept");
+  assert.throws(() => answerF1(consented, null), FlowError);
+  for (const v of ["no", "PNR"]) assert.equal(answerF1(consented, v).ending, "filtered");
+  const f1 = answerF1(consented, "yes");
+  assert.throws(() => answerF2(f1, null), FlowError);
+  for (const v of ["no", "NS", "PNR"]) assert.equal(answerF2(f1, v).ending, "filtered");
+  assert.equal(answerF2(f1, "yes").step, "guide");
+});
+
+test("salir antes de confirmar no permite construir una fila", () => {
+  const exited = exit(advance(eligible()));
+  assert.equal(exited.ending, "exited");
+  assert.throws(() => buildRecord(exited, "SYN-K02-x"), FlowError);
+  assert.throws(() => requestSubmit(exited), FlowError);
+});
+
+test("sin confirmación explícita no hay fila (PP-11)", () => {
+  assert.throws(() => buildRecord(walk({}), "SYN-K02-x"), FlowError);
+});
+
+// ---- saltos y clasificación ----
+
+test("envío anticipado desde la guía: AB en lo aplicable y SE en lo excluido", () => {
+  const rec = buildRecord(requestSubmit(eligible()), "SYN-K02-a");
+  assert.deepEqual(Object.keys(rec), ["K02", "M01a", "M01b", ...VARIABLES]);
+  assert.equal(rec.V17, "AB");
+  assert.equal(rec.V02, "AB");
+  assert.equal(rec.V16, "SE");
+  assert.equal(rec.V06b, "SE");
+  assert.equal(rec.V06c, "SE");
+  assert.equal(rec.V14_01, "AB");
+});
+
+test("Q1 = PNR salta a Q4 y deja Q2 y Q3 como SE", () => {
+  let s = answerItem(advance(eligible()), "Q1", "PNR");
+  s = advance(s);
+  assert.equal(s.step, "Q4");
+  const rec = submitNow(s);
+  assert.equal(rec.V02, "SE");
+  assert.equal(rec.V16, "SE");
+});
+
+test("lugar fijo y provincia regular abren Q3; remoto o zona especial lo excluyen", () => {
+  const fixed = walk({ Q1: "fixed_site", Q2: "SYN-P01" }, { stopAfter: "Q2" });
+  assert.equal(advance(fixed).step, "Q3");
+  const remote = walk({ Q1: "remote", Q2: "SYN-P01" }, { stopAfter: "Q2" });
+  assert.equal(advance(remote).step, "Q4");
+  const special = walk({ Q1: "fixed_site", Q2: "special_or_undetermined" }, { stopAfter: "Q2" });
+  assert.equal(advance(special).step, "Q4");
+  assert.equal(submitNow(special).V16, "SE");
+});
+
+test("ítem presentado y dejado en blanco produce OM; no alcanzado, AB", () => {
+  const s = walk({ Q1: null }, { stopAfter: "Q1" });
+  const early = submitNow(s); // envío anticipado desde Q1
+  assert.equal(early.V17, "OM");
+  assert.equal(early.V02, "AB");
+  const rec = submitNow(advance(s)); // Q2 se presentó al avanzar
+  assert.equal(rec.V02, "OM");
+  assert.equal(rec.V03, "AB");
+});
+
+test("Q11a = Sí abre Q11b y Q11c; cambiarla borra sus respuestas", () => {
+  let s = walk({ Q11a: "yes", Q11b: "after_start", Q11c: "yes" });
+  let rec = submitNow(s);
+  assert.equal(rec.V06b, "after_start");
+  assert.equal(rec.V06c, "yes");
+  s = revisit(s, "Q11a");
+  s = answerItem(s, "Q11a", "NS");
+  assert.equal(s.answers.Q11b, undefined);
+  assert.ok(!enabledItems(s).includes("Q11b"));
+  rec = submitNow(s);
+  assert.equal(rec.V06b, "SE");
+  assert.equal(rec.V06c, "SE");
+  // Si vuelve a ser Sí, quedan sin selección y, sin presentarse otra vez, son AB.
+  s = answerItem(s, "Q11a", "yes");
+  rec = submitNow(s);
+  assert.equal(rec.V06b, "AB");
+  assert.equal(rec.V06c, "AB");
+});
+
+test("cambiar Q1 invalida multi_province y Q3; cambiar Q2 borra Q3", () => {
+  let s = walk({ Q1: "itinerant", Q2: "multi_province" }, { stopAfter: "Q2" });
+  assert.ok(visibleOptions(ITEM_BY_ID.Q2, s).some((o) => o.code === "multi_province"));
+  s = back(s);
+  assert.equal(s.step, "Q1");
+  s = answerItem(s, "Q1", "fixed_site");
+  assert.equal(s.answers.Q2, undefined);
+  assert.ok(!visibleOptions(ITEM_BY_ID.Q2, s).some((o) => o.code === "multi_province"));
+  assert.equal(submitNow(s).V02, "OM"); // presentada antes y ahora en blanco
+
+  let t = walk({ Q1: "fixed_site", Q2: "SYN-P01", Q3: "SYN-P01-C02" }, { stopAfter: "Q3" });
+  t = back(t);
+  t = answerItem(t, "Q2", "SYN-P02");
+  assert.equal(t.answers.Q3, undefined);
+  assert.ok(!t.presented.includes("Q3"));
+  assert.deepEqual(visibleOptions(ITEM_BY_ID.Q3, t).map((o) => o.code).slice(0, 1), ["SYN-P02-C01"]);
+
+  let u = walk({ Q1: "fixed_site", Q2: "SYN-P01", Q3: "SYN-P01-C01" }, { stopAfter: "Q3" });
+  u = back(back(u));
+  u = answerItem(u, "Q1", "remote");
+  assert.equal(u.answers.Q3, undefined);
+  assert.equal(submitNow(u).V16, "SE");
+});
+
+test("Q14: las opciones excluyentes sustituyen a las demás", () => {
+  const q14 = ITEM_BY_ID.Q14;
+  let v = toggleMulti(q14, undefined, "other_explained", true);
+  v = toggleMulti(q14, v, "ss_contribution", true);
+  assert.deepEqual(v, ["ss_contribution", "other_explained"]);
+  assert.deepEqual(toggleMulti(q14, v, "none", true), ["none"]);
+  assert.equal(toggleMulti(q14, v, "NS", true), "NS");
+  assert.deepEqual(toggleMulti(q14, ["none"], "ss_contribution", true), ["ss_contribution"]);
+  assert.deepEqual(toggleMulti(q14, "PNR", "other_unexplained", true), ["other_unexplained"]);
+  assert.equal(toggleMulti(q14, ["ss_contribution"], "ss_contribution", false), null);
+  const rec = submitNow(walk({ Q14: v }));
+  assert.deepEqual(rec.V13, ["ss_contribution", "other_explained"]);
+});
+
+test("Q13 y Q15.01 ofrecen NA; Q1 no ofrece NS", () => {
+  const codes = (id) => visibleOptions(ITEM_BY_ID[id], initialState).map((o) => o.code);
+  assert.ok(codes("Q13").includes("NA"));
+  assert.ok(codes("Q15.01").includes("NA"));
+  assert.ok(!codes("Q1").includes("NS") && codes("Q1").includes("PNR"));
+  assert.ok(!codes("Q10").includes("NA"));
+});
+
+test("la búsqueda de cantón solo conduce a cantones de la provincia elegida", () => {
+  assert.deepEqual(searchCantons("SYN-P01", "localidad sintetica a1"), ["SYN-P01-C01"]);
+  assert.deepEqual(searchCantons("SYN-P02", "A1"), []);
+  assert.deepEqual(searchCantons("SYN-ZND-01", "zona"), []);
+});
+
+// ---- servicio simulado ----
+
+test("servicio simulado: reintento con la misma K02 no duplica; rechazo no guarda", () => {
+  const service = createMockService();
+  const k02 = newSubmissionKey();
+  assert.match(k02, /^SYN-K02-[0-9a-f]{32}$/);
+  const record = submitNow(walk({ Q1: "remote" }), k02);
+  assert.equal(service.submit(record, "rejected").status, "rejected");
+  assert.equal(service.count(), 0);
+  assert.equal(service.submit(record, "uncertain").status, "uncertain");
+  const retry = service.submit(record, "uncertain");
+  assert.equal(retry.status, "admitted");
+  assert.equal(retry.duplicate, true);
+  assert.equal(service.count(), 1);
+  assert.match(retry.record.K01, /^SYN-K01-/);
+});
+
+// ---- sin rastreadores ni persistencia (RNF-22, PA-24 en lo que el prototipo controla) ----
+
+test("el prototipo no usa red, almacenamiento del navegador ni recursos externos", () => {
+  const dir = join(here, "..", "app", "research-prototype");
+  for (const file of readdirSync(dir)) {
+    const source = readFileSync(join(dir, file), "utf8");
+    for (const forbidden of [/\bfetch\(/, /localStorage/, /sessionStorage/, /indexedDB/, /document\.cookie/,
+      /navigator\.(userAgent|sendBeacon)/, /https?:\/\//, /<script/i, /XMLHttpRequest/, /WebSocket/]) {
+      assert.ok(!forbidden.test(source), `${file}: ${forbidden}`);
+    }
+  }
+});
+
+// ---- recorridos aleatorios con semilla y oráculo del backend ----
+
+function mulberry32(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function randomRecords(count, seed) {
+  const rnd = mulberry32(seed);
+  const pick = (list) => list[Math.floor(rnd() * list.length)];
+  const records = [];
+  for (let n = 0; n < count; n++) {
+    let s = eligible();
+    for (let steps = 0; steps < 80 && s.step !== "confirm"; steps++) {
+      const r = rnd();
+      if (s.step === "guide") s = r < 0.05 ? requestSubmit(s) : advance(s);
+      else if (s.step === "review") {
+        if (r < 0.3) s = revisit(s, pick(s.presented.filter((id) => enabledItems(s).includes(id))));
+        else s = requestSubmit(s);
+      } else {
+        const item = ITEM_BY_ID[s.step];
+        if (r < 0.7) {
+          const options = visibleOptions(item, s);
+          if (item.multi) {
+            let v;
+            for (const o of options) if (rnd() < 0.35) v = toggleMulti(item, v, o.code, true);
+            s = answerItem(s, s.step, v ?? null);
+          } else if (options.length) s = answerItem(s, s.step, pick(options).code);
+        } else if (r < 0.75) s = answerItem(s, s.step, null);
+        if (r < 0.03) s = requestSubmit(s);
+        else if (r < 0.15) s = back(s);
+        else s = advance(s);
+      }
+    }
+    if (s.step !== "confirm") s = requestSubmit(s);
+    const hex = n.toString(16).padStart(32, "0");
+    records.push({ K01: `SYN-K01-${hex}`, ...buildRecord(s, `SYN-K02-${hex}`) });
+  }
+  return records;
+}
+
+test("recorridos aleatorios: columnas exactas y solo códigos o estados del instrumento", () => {
+  for (const rec of randomRecords(400, 20261218)) {
+    assert.deepEqual(Object.keys(rec), ["K01", "K02", "M01a", "M01b", ...VARIABLES]);
+    for (const item of ITEMS) {
+      const value = rec[item.variable];
+      const values = Array.isArray(value) ? value : [value];
+      for (const v of values) {
+        const territorial = item.territorial && v.startsWith("SYN-");
+        assert.ok(territorial || item.codes.includes(v) || item.states.includes(v), `${item.variable}=${v}`);
+      }
+    }
+  }
+});
+
+function findPython() {
+  const candidates = process.env.THEMIS_PYTHON ? [process.env.THEMIS_PYTHON] : ["python3", "python"];
+  for (const cmd of candidates) {
+    const probe = spawnSync(cmd, ["-c", "import sys; print(sys.version_info >= (3, 12))"], { encoding: "utf8" });
+    if (probe.status === 0 && probe.stdout.trim() === "True") return cmd;
+  }
+  return null;
+}
+
+const python = findPython();
+
+test("oráculo: el validador del backend admite todas las filas del prototipo", { skip: python ? false : "Python 3.12+ no disponible; ejecutar en CASA" }, () => {
+  const records = randomRecords(400, 20261218);
+  const script = join(repoRoot, "scripts", "research", "check_form_prototype.py");
+  const run = spawnSync(python, ["-B", script], { input: JSON.stringify(records), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout), { checked: 400, rejected: 0 });
+});

@@ -1,0 +1,272 @@
+// Recorrido del instrumento S0 en el cliente (cuestionario §6): consentimiento, filtros, saltos,
+// invalidaciones al volver atrás, envío explícito (PP-11) y clasificación OM/AB/SE de la rama
+// vigente. Reproduce el modelo de referencia de research/mnemosyne (flow.py).
+//
+// No es un validador: no aplica RL-01, RL-03 ni RL-04. La admisión corresponde exclusivamente
+// al backend (themis.research.domain.rules.validate_record), que en este prototipo se simula.
+
+import { cantonsOf, isRegularProvince, provinces } from "./catalog.ts";
+import {
+  AB, CONSENT_VERSION, INSTRUMENT_VERSION, ITEM_BY_ID, ITEM_ORDER, MULTI_PROVINCE, NA, NS, OM, PNR,
+  SE, SPECIAL_OR_UNDETERMINED, STATE_LABELS, V13_EXCLUSIVE, type Item, type ItemId, type Option,
+} from "./instrument.ts";
+
+export type Answer = string | readonly string[];
+export type Step = "consent" | "f1" | "f2" | "guide" | ItemId | "review" | "confirm";
+export type Ending = "declined" | "filtered" | "exited";
+
+export interface FlowState {
+  readonly step: Step;
+  /** Paso al que vuelve «Volver» desde la confirmación. */
+  readonly returnTo: Step | null;
+  readonly consent: boolean;
+  readonly f1: string | null;
+  readonly f2: string | null;
+  readonly answers: Readonly<Partial<Record<ItemId, Answer>>>;
+  readonly presented: readonly ItemId[];
+  readonly ending: Ending | null;
+}
+
+export type SubmissionRecord = Readonly<Record<string, Answer>>;
+
+export const initialState: FlowState = {
+  step: "consent",
+  returnTo: null,
+  consent: false,
+  f1: null,
+  f2: null,
+  answers: {},
+  presented: [],
+  ending: null,
+};
+
+export class FlowError extends Error {}
+
+const isItem = (step: Step): step is ItemId => (ITEM_ORDER as readonly string[]).includes(step);
+
+function sameAnswer(a: Answer | undefined, b: Answer | undefined): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => v === b[i]);
+  return a === b;
+}
+
+/** Condición de presentación (diccionario §4.1) sobre valores por variable. */
+export function presentationCondition(variable: string, values: Readonly<Record<string, Answer>>): boolean {
+  if (variable === "V02") return values.V17 !== PNR;
+  if (variable === "V16") return values.V17 === "fixed_site" && isRegularProvince(values.V02);
+  if (variable === "V06b" || variable === "V06c") return values.V06a === "yes";
+  return true;
+}
+
+/** Habilitación con las respuestas actuales; un ítem anterior no presentado cuenta como AB. */
+export function isEnabled(state: FlowState, id: ItemId): boolean {
+  const values: Record<string, Answer> = {};
+  for (const prev of ITEM_ORDER) {
+    if (prev === id) break;
+    const answer = state.answers[prev];
+    values[ITEM_BY_ID[prev].variable] = answer ?? (state.presented.includes(prev) ? OM : AB);
+  }
+  return presentationCondition(ITEM_BY_ID[id].variable, values);
+}
+
+export function enabledItems(state: FlowState): ItemId[] {
+  return ITEM_ORDER.filter((id) => isEnabled(state, id));
+}
+
+function ensureActive(state: FlowState): void {
+  if (state.ending) throw new FlowError("la sesión terminó");
+}
+
+function goTo(state: FlowState, step: Step): FlowState {
+  if (isItem(step)) {
+    if (state.f2 !== "yes") throw new FlowError("el bloque sustantivo requiere F2 = Sí");
+    if (!isEnabled(state, step)) throw new FlowError(`${step} no está habilitado`);
+    const presented = state.presented.includes(step) ? state.presented : [...state.presented, step];
+    return { ...state, step, presented };
+  }
+  return { ...state, step };
+}
+
+// ---- entrada ----
+
+export function answerConsent(state: FlowState, choice: "accept" | "decline" | null): FlowState {
+  ensureActive(state);
+  if (state.step !== "consent") throw new FlowError("C1 ya se respondió");
+  if (choice === null) throw new FlowError("elija una opción o salga");
+  if (choice === "decline") return { ...state, ending: "declined" };
+  return { ...state, consent: true, step: "f1" };
+}
+
+export function answerF1(state: FlowState, value: string | null): FlowState {
+  ensureActive(state);
+  if (!state.consent || state.step !== "f1") throw new FlowError("F1 requiere C1 aceptado");
+  if (value === null) throw new FlowError("elija una opción para continuar");
+  if (value !== "yes") return { ...state, f1: value, ending: "filtered" };
+  return { ...state, f1: value, step: "f2" };
+}
+
+export function answerF2(state: FlowState, value: string | null): FlowState {
+  ensureActive(state);
+  if (state.f1 !== "yes" || state.step !== "f2") throw new FlowError("F2 requiere F1 = Sí");
+  if (value === null) throw new FlowError("elija una opción para continuar");
+  if (value !== "yes") return { ...state, f2: value, ending: "filtered" };
+  return { ...state, f2: value, step: "guide" };
+}
+
+// ---- bloque sustantivo ----
+
+function forget(state: FlowState, id: ItemId): FlowState {
+  const answers = { ...state.answers };
+  delete answers[id];
+  return { ...state, answers, presented: state.presented.filter((p) => p !== id) };
+}
+
+function dropAnswer(state: FlowState, id: ItemId): FlowState {
+  const answers = { ...state.answers };
+  delete answers[id];
+  return { ...state, answers };
+}
+
+/** Invalidaciones del cuestionario §6 al cambiar una respuesta anterior. */
+function invalidate(state: FlowState, changed: ItemId): FlowState {
+  let next = state;
+  if (changed === "Q2") next = forget(next, "Q3");
+  if (changed === "Q1") {
+    const q1 = next.answers.Q1;
+    if (q1 === PNR) next = forget(next, "Q2");
+    else if (next.answers.Q2 === MULTI_PROVINCE && q1 !== "itinerant" && q1 !== "no_fixed_site") {
+      next = dropAnswer(next, "Q2");
+    }
+    if (!isEnabled(next, "Q3")) next = forget(next, "Q3");
+  }
+  if (changed === "Q11a" && next.answers.Q11a !== "yes") {
+    next = forget(forget(next, "Q11b"), "Q11c");
+  }
+  return next;
+}
+
+/** Responde el ítem actual. ``null`` lo deja en blanco (OM al enviar). */
+export function answerItem(state: FlowState, id: ItemId, value: Answer | null): FlowState {
+  ensureActive(state);
+  if (state.step !== id) throw new FlowError(`${id} no es el ítem presentado`);
+  const old = state.answers[id];
+  const answers = { ...state.answers };
+  if (value === null || (Array.isArray(value) && value.length === 0)) delete answers[id];
+  else answers[id] = Array.isArray(value) ? [...value] : value;
+  const next = { ...state, answers };
+  return sameAnswer(old, answers[id]) ? next : invalidate(next, id);
+}
+
+export function start(state: FlowState): FlowState {
+  ensureActive(state);
+  if (state.step !== "guide") throw new FlowError("solo desde la guía");
+  return goTo(state, ITEM_ORDER[0]);
+}
+
+/** Siguiente ítem habilitado en orden; tras el último, la revisión. */
+export function advance(state: FlowState): FlowState {
+  ensureActive(state);
+  if (state.step === "guide") return start(state);
+  if (!isItem(state.step)) throw new FlowError("no hay un ítem activo");
+  const after = ITEM_ORDER.slice(ITEM_ORDER.indexOf(state.step) + 1);
+  const next = after.find((id) => isEnabled(state, id));
+  return next ? goTo(state, next) : goTo(state, "review");
+}
+
+/** Ítem habilitado anterior; desde el primero, la guía. No vuelve a los filtros. */
+export function back(state: FlowState): FlowState {
+  ensureActive(state);
+  if (state.step === "confirm") return goTo({ ...state, returnTo: null }, state.returnTo ?? "review");
+  if (state.step === "review") {
+    const items = enabledItems(state);
+    return goTo(state, items[items.length - 1]);
+  }
+  if (!isItem(state.step)) throw new FlowError("no se puede volver desde aquí");
+  const before = ITEM_ORDER.slice(0, ITEM_ORDER.indexOf(state.step)).reverse();
+  const prev = before.find((id) => isEnabled(state, id));
+  return prev ? goTo(state, prev) : goTo(state, "guide");
+}
+
+/** Revisar un ítem desde el resumen: lo presenta de nuevo. */
+export function revisit(state: FlowState, id: ItemId): FlowState {
+  ensureActive(state);
+  if (state.step !== "review") throw new FlowError("solo desde la revisión");
+  return goTo(state, id);
+}
+
+/** «Terminar y enviar lo respondido» o «Enviar respuestas» desde la revisión. */
+export function requestSubmit(state: FlowState): FlowState {
+  ensureActive(state);
+  if (state.step !== "guide" && state.step !== "review" && !isItem(state.step)) {
+    throw new FlowError("el envío solo se solicita tras los filtros");
+  }
+  return { ...state, returnTo: state.step, step: "confirm" };
+}
+
+export function exit(state: FlowState): FlowState {
+  ensureActive(state);
+  return { ...state, ending: "exited" };
+}
+
+// ---- opciones visibles ----
+
+/** Opciones visibles de un ítem en el orden del cuestionario (territorio resuelto por catálogo). */
+export function visibleOptions(item: Item, state: FlowState): Option[] {
+  const options: Option[] = [];
+  if (item.id === "Q2") {
+    for (const p of provinces()) options.push({ code: p.code, label: p.name });
+    const q1 = state.answers.Q1;
+    if (q1 === "itinerant" || q1 === "no_fixed_site") {
+      options.push({ code: MULTI_PROVINCE, label: item.labels[MULTI_PROVINCE] });
+    }
+    options.push({ code: SPECIAL_OR_UNDETERMINED, label: item.labels[SPECIAL_OR_UNDETERMINED] });
+  } else if (item.id === "Q3") {
+    const province = state.answers.Q2;
+    if (typeof province === "string") {
+      for (const c of cantonsOf(province)) options.push({ code: c.code, label: c.name });
+    }
+  } else {
+    for (const code of item.codes) options.push({ code, label: item.labels[code] });
+  }
+  if (item.states.includes(NA) && item.naLabel) options.push({ code: NA, label: item.naLabel });
+  for (const s of [NS, PNR]) if (item.states.includes(s)) options.push({ code: s, label: STATE_LABELS[s] });
+  return options;
+}
+
+/**
+ * Selección múltiple de Q14: «Ningún descuento», «No sé» y «Prefiero no responder» son
+ * excluyentes; marcar una de ellas sustituye lo anterior y marcar un descuento las quita.
+ * Es un comportamiento de entrada, no una validación de RL-04 (d).
+ */
+export function toggleMulti(item: Item, current: Answer | undefined, code: string, checked: boolean): Answer | null {
+  const exclusive = code === V13_EXCLUSIVE || code === NS || code === PNR;
+  if (exclusive) return checked ? (code === V13_EXCLUSIVE ? [code] : code) : null;
+  const previous = Array.isArray(current) && !current.includes(V13_EXCLUSIVE) ? current : [];
+  const chosen = new Set<string>(previous);
+  if (checked) chosen.add(code);
+  else chosen.delete(code);
+  const ordered = item.codes.filter((c) => chosen.has(c));
+  return ordered.length ? ordered : null;
+}
+
+/**
+ * Fila sintética que se solicita guardar al confirmar (PP-11). Clasifica con la rama vigente:
+ * SE si el filtro excluye, OM si se presentó en blanco y AB si no se alcanzó. K01 lo asigna el
+ * servicio; K02 es la clave del envío y se conserva en cada reintento (RL-07).
+ */
+export function buildRecord(state: FlowState, k02: string): SubmissionRecord {
+  if (state.step !== "confirm" || state.ending) throw new FlowError("falta la confirmación explícita");
+  const record: Record<string, Answer> = {
+    K02: k02,
+    M01a: INSTRUMENT_VERSION,
+    M01b: CONSENT_VERSION,
+  };
+  for (const id of ITEM_ORDER) {
+    const { variable } = ITEM_BY_ID[id];
+    const answer = state.answers[id];
+    if (!presentationCondition(variable, record)) record[variable] = SE;
+    else if (answer !== undefined) record[variable] = answer;
+    else if (state.presented.includes(id)) record[variable] = OM;
+    else record[variable] = AB;
+  }
+  return record;
+}
