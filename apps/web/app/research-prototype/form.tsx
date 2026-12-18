@@ -62,26 +62,26 @@ function Rich({ text, leadIns = [] }: { text: string; leadIns?: readonly string[
   );
 }
 
-function Stepper({ stage }: { stage: number }) {
+function Progress({ stage, question }: {
+  stage: number;
+  question?: { position: number; total: number; topic: string };
+}) {
+  const label = question
+    ? `Pregunta ${question.position} de ${question.total}. El total depende de sus respuestas.`
+    : `Etapa ${stage + 1} de ${STAGES.length}: ${STAGES[stage]}`;
   return (
-    <nav aria-label="Etapas del cuestionario" className={styles.stepper}>
-      <p className={styles.stepperCompact}>Etapa {stage + 1} de {STAGES.length}: {STAGES[stage]}</p>
-      <ol>
-        {STAGES.map((name, i) => (
-          <li key={name} data-state={i < stage ? "done" : i === stage ? "current" : "todo"}
-            aria-current={i === stage ? "step" : undefined}>
-            <span className={styles.stepDot} aria-hidden="true">{i < stage ? "✓" : i + 1}</span>
-            <span className={styles.stepName}>
-              {name}<span className={styles.sr}>{i < stage ? " (completada)" : i === stage ? " (actual)" : ""}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
-    </nav>
+    <div className={styles.progress}>
+      <div className={styles.progressMeta}>
+        <span>{question?.topic ?? STAGES[stage]}</span>
+        {!question && <span>Etapa {stage + 1} de {STAGES.length}</span>}
+      </div>
+      <progress aria-label={label} max={question?.total ?? STAGES.length}
+        value={question?.position ?? stage + 1} />
+    </div>
   );
 }
 
-function ChoiceCard({ type, name, option, checked, onChange, describedBy }: {
+function Choice({ type, name, option, checked, onChange, describedBy }: {
   type: "radio" | "checkbox";
   name: string;
   option: Option;
@@ -90,11 +90,10 @@ function ChoiceCard({ type, name, option, checked, onChange, describedBy }: {
   describedBy?: string;
 }) {
   return (
-    <label className={styles.choice} data-kind={type}>
+    <label className={styles.choice}>
       <input type={type} name={name} value={option.code} checked={checked}
         onChange={(e) => onChange(e.target.checked)} aria-describedby={describedBy} />
-      <span className={styles.choiceMark} aria-hidden="true" />
-      <span className={styles.choiceText}>{option.label}</span>
+      <span>{option.label}</span>
     </label>
   );
 }
@@ -113,8 +112,12 @@ export function PrototypeForm() {
   const heading = useRef<HTMLHeadingElement>(null);
 
   const view = `${flow.step}|${flow.ending ?? ""}|${phase}|${askExit}`;
+  const previousView = useRef(view);
   useEffect(() => {
-    heading.current?.focus();
+    if (previousView.current !== view) {
+      previousView.current = view;
+      heading.current?.focus();
+    }
   }, [view]);
 
   function apply(next: FlowState) {
@@ -166,8 +169,8 @@ export function PrototypeForm() {
   }
 
   const demoPanel = (
-    <aside className={styles.demo} aria-labelledby="demo-title">
-      <h2 id="demo-title" className={styles.demoTitle}>Controles de la demostración</h2>
+    <details className={styles.demo}>
+      <summary>Controles de la demostración</summary>
       <p className={styles.demoNote}>No forman parte del instrumento ni se mostrarían a participantes.</p>
       <fieldset disabled={phase === "sending"} className={styles.demoGroup}>
         <legend>Resultado que devolverá el servicio simulado</legend>
@@ -191,29 +194,29 @@ export function PrototypeForm() {
             validación real (RL-01, RL-03, RL-04) corresponde al backend.</p>
         </details>
       )}
-    </aside>
+    </details>
   );
 
-  function frame(title: string, body: ReactNode, options: { eyebrow?: string; tone?: "end" | "ok" | "warn" } = {}) {
+  function frame(title: string, body: ReactNode, question?: { position: number; total: number; topic: string }) {
     return (
       <div className={styles.layout}>
-        <div className={styles.flowColumn}>
-          {!flow.ending && phase === "answering" && !askExit && <Stepper stage={stageOf(flow.step)} />}
-          <section className={styles.card} data-tone={options.tone} aria-labelledby="step-title">
-            {options.eyebrow && <p className={styles.eyebrow}>{options.eyebrow}</p>}
-            <h2 id="step-title" ref={heading} tabIndex={-1} className={styles.stepTitle}>{title}</h2>
-            {body}
-          </section>
-        </div>
+        {!flow.ending && phase === "answering" && !askExit && (
+          <Progress stage={stageOf(flow.step)} question={question} />
+        )}
+        <section aria-labelledby="step-title">
+          <h2 id="step-title" ref={heading} tabIndex={-1}
+            className={question ? styles.questionCount : styles.stepTitle}>{title}</h2>
+          {body}
+        </section>
         {demoPanel}
       </div>
     );
   }
 
   // ---- terminaciones y resultados ----
-  if (flow.ending === "declined") return frame("Gracias", <p className={styles.lead}>{MESSAGES.declined}</p>, { tone: "end" });
-  if (flow.ending === "filtered") return frame("Gracias", <p className={styles.lead}>{MESSAGES.filtered}</p>, { tone: "end" });
-  if (flow.ending === "exited") return frame("Salida sin envío", <p className={styles.lead}>{MESSAGES.exited}</p>, { tone: "end" });
+  if (flow.ending === "declined") return frame("Gracias", <p className={styles.lead}>{MESSAGES.declined}</p>);
+  if (flow.ending === "filtered") return frame("Gracias", <p className={styles.lead}>{MESSAGES.filtered}</p>);
+  if (flow.ending === "exited") return frame("Salida sin envío", <p className={styles.lead}>{MESSAGES.exited}</p>);
   if (phase === "sending") {
     return frame("Enviando…", <p role="status" className={styles.lead}>
       <span className={styles.spinner} aria-hidden="true" /> Enviando sus respuestas.
@@ -224,10 +227,10 @@ export function PrototypeForm() {
       <p role="status" className={styles.lead}><Rich text={MESSAGES.admitted} /></p>
       {duplicate && <p className={styles.callout}>Demostración: el reintento usó la misma clave de
         envío y el servicio simulado lo reconoció como el mismo envío, sin duplicarlo.</p>}
-    </>, { tone: "ok" });
+    </>);
   }
   if (phase === "rejected") {
-    return frame("Envío no guardado", <p role="status" className={styles.lead}><Rich text={MESSAGES.rejected} /></p>, { tone: "warn" });
+    return frame("Envío no guardado", <p role="status" className={styles.lead}><Rich text={MESSAGES.rejected} /></p>);
   }
   if (phase === "uncertain") {
     return frame("Resultado sin confirmar", <>
@@ -237,19 +240,19 @@ export function PrototypeForm() {
           Reintentar el mismo envío
         </button>
       </div>
-    </>, { tone: "warn" });
+    </>);
   }
 
   if (askExit) {
     return frame("Salir sin enviar", <>
       <p className={styles.lead}>{MESSAGES.exitQuestion}</p>
       <div className={styles.actions}>
-        <button type="button" className={styles.btnDanger} onClick={() => { setAskExit(false); apply(exit(flow)); }}>
+        <button type="button" className={styles.btnPrimary} onClick={() => { setAskExit(false); apply(exit(flow)); }}>
           Salir sin enviar
         </button>
         <button type="button" className={styles.btnSecondary} onClick={() => setAskExit(false)}>Volver</button>
       </div>
-    </>, { tone: "warn" });
+    </>);
   }
 
   const errorBox = error && <p id="step-error" role="alert" className={styles.error}>
@@ -263,7 +266,7 @@ export function PrototypeForm() {
     return (
       <div className={styles.choices}>
         {options.map((o) => (
-          <ChoiceCard key={o.code} type="radio" name={name} option={o} checked={choice === o.code}
+          <Choice key={o.code} type="radio" name={name} option={o} checked={choice === o.code}
             onChange={() => { setChoice(o.code); setError(""); }} describedBy={error ? "step-error" : undefined} />
         ))}
       </div>
@@ -298,7 +301,7 @@ export function PrototypeForm() {
         <button type="submit" className={styles.btnPrimary}>Continuar</button>
         {exitButton}
       </div>
-    </form>, { eyebrow: "Hoja de información" });
+    </form>);
   }
   if (flow.step === "f1" || flow.step === "f2") {
     const step = flow.step;
@@ -313,7 +316,7 @@ export function PrototypeForm() {
         <button type="submit" className={styles.btnPrimary}>Continuar</button>
         {exitButton}
       </div>
-    </form>, { eyebrow: "Antes de empezar" });
+    </form>);
   }
 
   const submitEarly = (
@@ -329,11 +332,9 @@ export function PrototypeForm() {
       </div>
       <div className={styles.actions}>
         <button type="button" className={styles.btnPrimary} onClick={() => apply(advance(flow))}>Empezar las preguntas</button>
-        <span className={styles.actionsSpacer} />
-        {submitEarly}
-        {exitButton}
+        <div className={styles.secondaryActions}>{submitEarly}{exitButton}</div>
       </div>
-    </>, { eyebrow: "Guía" });
+    </>);
   }
 
   if (flow.step === "confirm") {
@@ -343,7 +344,7 @@ export function PrototypeForm() {
         <button type="button" className={styles.btnPrimary} onClick={confirmSubmit}>Enviar respuestas</button>
         <button type="button" className={styles.btnSecondary} onClick={() => apply(back(flow))}>Volver</button>
       </div>
-    </>, { eyebrow: "Último paso" });
+    </>);
   }
 
   const enabled = enabledItems(flow);
@@ -379,10 +380,9 @@ export function PrototypeForm() {
       <div className={styles.actions}>
         <button type="button" className={styles.btnPrimary} onClick={() => apply(requestSubmit(flow))}>Enviar respuestas</button>
         <button type="button" className={styles.btnSecondary} onClick={() => apply(back(flow))}>Volver</button>
-        <span className={styles.actionsSpacer} />
         {exitButton}
       </div>
-    </>, { eyebrow: "Antes de enviar" });
+    </>);
   }
 
   // ---- ítem sustantivo ----
@@ -396,18 +396,12 @@ export function PrototypeForm() {
 
   return frame(`Pregunta ${position} de ${enabled.length}`, <form
     onSubmit={(e) => { e.preventDefault(); apply(advance(flow)); }} noValidate>
-    <div className={styles.progress}>
-      <progress max={enabled.length} value={position} aria-labelledby="progress-label" />
-      <p id="progress-label" className={styles.progressLabel}>
-        Avance: pregunta {position} de {enabled.length}. El total depende de sus respuestas.
-      </p>
-    </div>
-    <p className={styles.persistent}><span aria-hidden="true" className={styles.infoIcon}>i</span>{PERSISTENT_HELP}</p>
     <fieldset className={styles.question}>
       <legend id={legendId} className={styles.prompt}>
         <span className={styles.reminder}>{PERIOD_REMINDERS[item.period]}</span>
         {item.prompt}
       </legend>
+      <p className={styles.persistent}>{PERSISTENT_HELP}</p>
       {item.help && <p className={styles.help}>{item.help}</p>}
       {id === "Q2" && flow.answers.Q1 === "remote" && <p className={styles.help}>{REMOTE_NOTE}</p>}
       {list.length > 0 && (
@@ -418,7 +412,7 @@ export function PrototypeForm() {
       {list.length > 0 && cards.length > 0 && <p className={styles.otherLabel} aria-hidden="true">O bien:</p>}
       <div className={styles.choices}>
         {cards.map((o) => (
-          <ChoiceCard key={o.code} type={item.multi ? "checkbox" : "radio"} name={id} option={o}
+          <Choice key={o.code} type={item.multi ? "checkbox" : "radio"} name={id} option={o}
             checked={isChecked(current, o.code)}
             onChange={(checked) => set(item.multi ? toggleMulti(item, current, o.code, checked) : o.code)} />
         ))}
@@ -433,9 +427,7 @@ export function PrototypeForm() {
       <button type="button" className={styles.btnSecondary} disabled={current === undefined} onClick={() => set(null)}>
         Dejar en blanco
       </button>
-      <span className={styles.actionsSpacer} />
-      {submitEarly}
-      {exitButton}
+      <div className={styles.secondaryActions}>{submitEarly}{exitButton}</div>
     </div>
-  </form>, { eyebrow: blockOf(id) });
+  </form>, { position, total: enabled.length, topic: blockOf(id) });
 }
