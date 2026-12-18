@@ -109,7 +109,8 @@ THEMIS es el sistema completo. Los nombres no implican microservicios.
 3. Trabaja en incrementos pequeños y verificables.
 4. Si tomas una decisión arquitectónica, redacta un ADR con estado *Propuesto* y solicita aprobación.
 5. Actualiza en el mismo cambio: pruebas, `DATA-MODEL.md` (si cambia el esquema), `API-SPEC.md` (si cambia el contrato), `TRACEABILITY-MATRIX.md` y el estado en `BACKLOG.md`.
-6. Al terminar, informa con fidelidad: qué cambió, qué pruebas se ejecutaron y su resultado, y qué quedó pendiente.
+6. **Identidad de autoría antes de cada commit.** Comprueba con `git config --show-origin --show-scope user.name` y `git config --show-origin --show-scope user.email` que la identidad procede de la configuración **local** del repositorio y coincide con la identidad personal del responsable, la misma de `54473a3` (Jorge Andrés Urgilés y su correo personal asociado). Si falta, procede de la configuración global o no coincide, no hagas el commit: detente e informa. No modifiques la configuración global del equipo ni reescribas commits publicados sin autorización expresa.
+7. Al terminar, informa con fidelidad: qué cambió, qué pruebas se ejecutaron y su resultado, y qué quedó pendiente.
 
 **Definición de terminado:** código revisado; pruebas aprobadas; cobertura según `TEST-PLAN.md`; documentación actualizada; requisitos trazados; sin defectos críticos; sin datos reales; sin secretos.
 
