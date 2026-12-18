@@ -400,6 +400,61 @@ class BatchIntake(unittest.TestCase):
         self.assertOutcome(run(name, manifest, data + b"\n"), "manifest_rejected")
         self.assertEqual(counters(name), {})
 
+    def test_t06_structural_variants_campaign_and_same_file(self) -> None:
+        # Nonexistent campaign: not_open, nothing counted or written.
+        ghost = "SYN-CAMP-b-ghost"
+        manifest, data = lot(ghost, rows("ghost", 2))
+        self.assertOutcome(run(ghost, manifest, data), "not_open")
+        self.assertEqual(
+            sql("backup", "SELECT count(*) FROM audit.events WHERE object_code = %s", ghost), [(0,)]
+        )
+        # Structural variants with a well-formed manifest: one CNT-20 each, nothing stored.
+        name = campaign("t06")
+        base = lot(name, rows("t06", 2))[1]
+        repeated = [*COLUMNS[:-1], COLUMNS[1]]
+        swapped = [COLUMNS[1], COLUMNS[0], *COLUMNS[2:]]
+        variants = {
+            "repeated": lot(name, rows("t06", 2), columns=repeated)[1],
+            "swapped": lot(name, rows("t06", 2), columns=swapped)[1],
+            "bom": b"\xef\xbb\xbf" + base,
+            "utf8": base.replace(b"AB", b"\xff", 1),
+            "rfc4180": base.replace(b"SYN-K02-t06-0", b'"SYN-K02-t06-0"x', 1),
+            "non-ascii key": base.replace(b"SYN-K02-t06-0", "SYN-K02-ñ".encode(), 1),
+        }
+        for index, (label, data) in enumerate(variants.items()):
+            with self.subTest(label):
+                body = {
+                    "format": "SYN-BATCH-MANIFEST-v1",
+                    "campaign": name,
+                    "batch_code": f"SYN-BATCH-t06-{index}",
+                    "instrument_version": V,
+                    "file_sha256": hashlib.sha256(data).hexdigest(),
+                    "file_bytes": len(data),
+                    "rows": 2,
+                    "columns": COLUMNS,
+                    "dataset_kind": "synthetic",
+                }
+                self.assertOutcome(run(name, json.dumps(body).encode(), data), "invalid")
+        self.assertEqual(counters(name), {("CNT-20", V): len(variants)})
+        self.assertEqual(stored(name), (0, 0))
+        # The same file under another batch code is the same lot (L1 precedes E-04).
+        same = campaign("t06-same")
+        lot_rows = rows("t06s", 2)
+        manifest, data = lot(same, lot_rows)
+        self.assertOutcome(run(same, manifest, data), "admitted")
+        other = lot(same, lot_rows, batch="SYN-BATCH-t06-other")[0]
+        self.assertOutcome(run(same, other, data), "already_admitted")
+        self.assertEqual(counters(same), {("CNT-06", V): 2})
+
+    def test_t07_increment_by_refuses_non_positive_amounts(self) -> None:
+        name = campaign("t07")
+        call = "SELECT admission.increment_by(%s, %s, 'CNT-20', %s)"
+        for amount in (-1, None):
+            with self.subTest(amount=amount), self.assertRaises(psycopg.errors.RaiseException):
+                sql("admin", call, name, V, amount)
+        sql("admin", call, name, V, 0)
+        self.assertEqual(counters(name), {})  # zero writes nothing
+
     # --- Capacity ------------------------------------------------------------------------
     def test_capacity_cases(self) -> None:
         name = campaign("c22")

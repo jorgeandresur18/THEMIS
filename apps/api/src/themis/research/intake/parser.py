@@ -38,6 +38,15 @@ def expected_columns(variables: Sequence[str]) -> tuple[str, ...]:
     return (*TECHNICAL_COLUMNS, *variables)
 
 
+def k02_digest(key: str) -> bytes:
+    """SHA-256 of the ASCII bytes of K02: the same function as storage/submissions.py (T-04).
+
+    One function for both channels keeps cross-channel deduplication exact (PL-CH1). A key
+    that is not ASCII has no digest; the caller treats it as E-08.
+    """
+    return hashlib.sha256(key.encode("ascii")).digest()
+
+
 @dataclass(frozen=True)
 class ParsedBatch:
     header: tuple[str, ...]
@@ -52,7 +61,15 @@ class ParsedBatch:
         return tuple(row[index] for row in self._rows)
 
     def k02_digests(self) -> tuple[bytes, ...]:
-        return tuple(hashlib.sha256(value.encode("utf-8")).digest() for value in self.k02_values())
+        """N2 digests. A non-ASCII K02 is E-08 found at N2, decided as a structural L7 refusal."""
+        column = self.header.index("K02") + 1
+        digests = []
+        for position, value in enumerate(self.k02_values(), start=1):
+            try:
+                digests.append(k02_digest(value))
+            except UnicodeEncodeError:
+                raise StructureRejected(RowError("E-08", position, column)) from None
+        return tuple(digests)
 
     def records(self) -> Iterator[tuple[int, dict[str, str]]]:
         """N3 access: every column of every row, with its 1-based position."""

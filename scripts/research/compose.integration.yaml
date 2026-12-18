@@ -34,7 +34,7 @@ services:
 
   research-gate:
     <<: *runner
-    profiles: [integration, integration-extended, integration-resumption, integration-batches]
+    profiles: [integration, integration-extended, integration-resumption, integration-batches, intake]
     environment:
       PYTHONPATH: /research/src
       RESEARCH_STARTUP_MODE: synthetic_test
@@ -46,7 +46,7 @@ services:
 
   research-storage-ready:
     <<: *runner
-    profiles: [integration, integration-extended, integration-resumption, integration-batches]
+    profiles: [integration, integration-extended, integration-resumption, integration-batches, intake]
     environment:
       PYTHONPATH: /research/src
       RESEARCH_STARTUP_MODE: synthetic_test
@@ -140,12 +140,16 @@ services:
     command: ["python", "/research/check_postgres_resumption.py", "BeforeRestart"]
 
   # HER-05 (ADR-0023 §8): local batch import command, as research_importer only. Batch files
-  # are read from RESEARCH_BATCH_DIR, mounted read-only. Example:
-  #   docker compose ... --profile intake run --rm --no-deps research-import \
+  # are read from RESEARCH_BATCH_DIR, mounted read-only. T-05: run it WITHOUT --no-deps, so the
+  # startup gate first verifies the database against the pinned anchors. Example:
+  #   docker compose ... --profile intake run --rm research-import \
   #     --campaign SYN-CAMP-x --manifest /research/batches/lot.json --file /research/batches/lot.csv
   research-import:
     <<: *runner
     profiles: [intake]
+    depends_on:
+      research-gate:
+        condition: service_completed_successfully
     environment:
       PYTHONPATH: /research/src
       RESEARCH_IMPORT_MODE: synthetic_test

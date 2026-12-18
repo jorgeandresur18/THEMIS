@@ -114,13 +114,23 @@ CREATE TRIGGER batches_immutable BEFORE UPDATE OR DELETE ON admission.batches
     FOR EACH ROW EXECUTE FUNCTION instrument.no_mutation();
 
 -- 4. Internal functions (no EXECUTE for any login role).
+-- T-07: a non-positive amount is refused (NULL or negative raise; zero writes nothing), so a
+-- lot with zero new rows never creates or touches a counter row.
 CREATE FUNCTION admission.increment_by(
     p_campaign text, p_version text, p_code text, p_amount bigint
-) RETURNS void LANGUAGE sql SET search_path = pg_catalog AS $$
+) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+    IF p_amount IS NULL OR p_amount < 0 THEN
+        RAISE EXCEPTION 'Incremento de contador no permitido';
+    END IF;
+    IF p_amount = 0 THEN
+        RETURN;
+    END IF;
     INSERT INTO admission.counters AS existing (campaign, instrument_version, code, channel, value)
-    SELECT p_campaign, p_version, p_code, NULL, p_amount WHERE p_amount > 0
+    VALUES (p_campaign, p_version, p_code, NULL, p_amount)
     ON CONFLICT (campaign, instrument_version, code, channel) DO UPDATE
     SET value = existing.value + excluded.value;
+END
 $$;
 
 -- Rows L1 to L6 and the N0 causes of L7 (E-01, E-04), without any effect but the lock.

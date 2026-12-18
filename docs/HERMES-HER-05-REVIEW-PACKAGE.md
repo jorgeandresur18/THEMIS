@@ -1,6 +1,6 @@
 # THEMIS — Paquete de revisión de HER-05: PROP-CNT-03, ADR-0023 y migración `r0002`
 
-- **Estado:** **BORRADOR, revisión 3.** Ajustado en 024-D.6 por R-01 y R-02 del dictamen 024-D.5, con las desviaciones menores de la implementación (IMP-01 a IMP-06 del [registro](HERMES-HER-05-IMPLEMENTATION.md)). Preparado en PROMPT 024-D.2 y remediado en 024-D.4 (TRABAJO, 18-12-2026) tras el dictamen independiente 024-D.3 (comunicado por el responsable; no versionado). **No autoriza HER-05**, no acepta documentos, no ejecuta migraciones ni usa datos reales. Puertas B y B-R cerradas.
+- **Estado:** **BORRADOR, revisión 4** (T-01 a T-11 de 024-D.5 atendidos en 024-D.6.1). Ajustado en 024-D.6 por R-01 y R-02 del dictamen 024-D.5, con las desviaciones menores de la implementación (IMP-01 a IMP-06 del [registro](HERMES-HER-05-IMPLEMENTATION.md)). Preparado en PROMPT 024-D.2 y remediado en 024-D.4 (TRABAJO, 18-12-2026) tras el dictamen independiente 024-D.3 (comunicado por el responsable; no versionado). **No autoriza HER-05**, no acepta documentos, no ejecuta migraciones ni usa datos reales. Puertas B y B-R cerradas.
 - **Base:** `main` en `54473a3fc85bc873e400ace7e224c9984ec421bc`; manifiestos de HER-04 61/61 en `2a83dac` y 8/8 en `54473a3`.
 - **Protegidos sin cambios:** HER-04 (código, `r0001`, anclajes, fixtures, actas), MNE-05 a MNE-08, complementos S0 v0.2 y v0.3, ADR-0021, ADR-0022 y todas las ERS.
 
@@ -57,8 +57,11 @@ El dictamen no está versionado y no estuvo disponible en la sesión de remediac
 ### 2.2 Comprobaciones previas (falla cerrada, en la misma transacción)
 
 1. `ops.alembic_version` = `r0001_scientific_storage`.
-2. Existe `research_importer` con `LOGIN`, `NOINHERIT`, sin `BYPASSRLS`, `CREATEROLE` ni `CREATEDB`, sin pertenencias y sin `CONNECT` en `themis_research_restore`.
-3. Las restricciones que se sustituyen se localizan por **definición** en `pg_constraint` y deben coincidir con las de `r0001`, una sola vez cada una:
+2. Existe `research_importer` con `LOGIN`, `NOINHERIT`, sin `SUPERUSER`, `BYPASSRLS`, `CREATEROLE`, `CREATEDB` ni `REPLICATION`, sin ser miembro de otro rol y sin que otro rol sea miembro suyo.
+   - **T-03 (resuelto):** `r0002` **no** comprueba `CONNECT` sobre `themis_research_restore`, porque esa base no existe en el clúster de prueba.
+   - Que el importador no puede conectarse al destino de restauración se verifica donde esa base existe: en `pg_archive.py` (`PostgresRestoreTarget._require_closed`) y en `check_archive.ps1` (E09).
+   - Antes de ejecutar `r0002` en CASA se confirma con el paso 2 del [procedimiento](HERMES-HER-05-CASA-PROCEDURE.md).
+3. Las restricciones que se sustituyen se localizan por el **conjunto exacto de columnas** que cubren (sus nombres los generó `r0001`) y por un fragmento de su definición en `pg_constraint`. Debe haber exactamente una por cada una (`STRICT`):
    - el dominio de códigos y la casilla residual de `admission.counters`;
    - el dominio de `audit.events.action`.
 4. Ningún contador tiene códigos fuera de la lista de `r0001`.
@@ -106,7 +109,7 @@ CREATE TRIGGER batches_immutable BEFORE UPDATE OR DELETE ON admission.batches
     FOR EACH ROW EXECUTE FUNCTION instrument.no_mutation();
 
 -- (d) Funciones internas (sin EXECUTE para roles de conexión).
-CREATE FUNCTION admission.increment_by(p_campaign text, p_version text, p_code text, p_amount bigint) ...;
+CREATE FUNCTION admission.increment_by(p_campaign text, p_version text, p_code text, p_amount bigint) ...;  -- T-07: NULL o negativo, excepción; cero, sin escritura
 CREATE FUNCTION admission.batch_precheck(p_campaign text, p_file_digest bytea, p_batch_code text, p_instrument text, OUT result text, OUT recognized text, OUT saved bigint, OUT status text) ...;  -- L1–L6, E-01 y E-04 sin efectos (R-01)
 CREATE FUNCTION admission.batch_unique_rows(p_campaign text, p_digests bytea[]) ...;  -- filas únicas
 CREATE FUNCTION admission.batch_reject(p_campaign text, p_version text, p_counter text, p_action text, p_result text) ...;  -- un contador, un evento
@@ -225,7 +228,7 @@ Las rutas son relativas a la raíz del repositorio. «HER-04» indica un artefac
 | H5-10 | DA-04 | AC23-10 | TRABAJO + CASA |
 | H5-11 | DA-09 | AC23-12; AC-01 a AC-03 y AC-10 siguen satisfechos | TRABAJO + CASA |
 | H5-12 | Preservación | SYN-C4-39; regresión completa de HER-04 (51 pruebas `-k research` y comprobaciones de integración) en 3.12 y 3.13 | TRABAJO + CASA |
-| H5-13 | B-06 | SYN-C4-REF: transformación T y equivalencia por fila salvo DV-01 a DV-13; huella de oro idéntica en 3.12 y 3.13 | TRABAJO |
+| H5-13 | B-06 | SYN-C4-REF: transformación T y equivalencia por fila salvo DV-01 a DV-13; huella de oro idéntica en 3.12 y 3.13. **T-09:** acreditado en Python 3.13.17 (TRABAJO) mediante `build_reference_batch.py` (huella `9bffd291…b8b9`); falta reproducirlo en 3.12 (CASA) | TRABAJO + CASA (3.12) |
 | H5-14 | Calidad | Ruff, formato y mypy estricto sin errores en `apps/api` y en los scripts tocados; MNE-08 167/167 | TRABAJO |
 | H5-15 | Registros | `scan_logs.py` y N23-06 sin hallazgos | CASA |
 | H5-16 | Cierre | Verificación independiente final y acta con las declaraciones de AC-22 | — |
@@ -276,7 +279,7 @@ Todo con nombres propios `themis-research-prh-*` y entorno `SYN-CASA-PRH`, solo 
 | PRH-4 | E2 | Guion `add_importer_role.sql` como superusuario de arranque; migrar el origen a `r0002`; importar SYN-C4-01; respaldo **B1** | Migración correcta; §7.7 |
 | PRH-5 | E2 | Restaurar B1 en un destino nuevo | Paridad, incluidos `admission.batches` y los eventos |
 | PRH-6 | E1 | Restaurar B0 de nuevo (reversión) | Estado anterior a la migración: sin lotes, contadores y respuestas de PRH-1 |
-| PRH-7 | E1 | Verificación de solo lectura de los respaldos de HER-04: huella del volcado igual a la de su manifiesto, sin restaurarlos | Coincidencia; ningún recurso de HER-04 modificado |
+| PRH-7 | E1 | Verificación de solo lectura de los respaldos de HER-04: huella del volcado igual a la de su manifiesto, sin restaurarlos | Coincidencia; ningún recurso de HER-04 modificado. **T-11:** acredita su integridad, no su recuperación; esta solo se infiere (ADR-0023 §11) |
 
 ## 6. Trazabilidad
 
@@ -307,13 +310,15 @@ Todo con nombres propios `themis-research-prh-*` y entorno `SYN-CASA-PRH`, solo 
 
 | ID | Condición |
 |---|---|
-| ACC | Verificación focalizada de la revisión 2 (complemento, ADR-0023 y este paquete), con cotejo de O-01 a O-14 (§1.2), y aceptación expresa |
-| AUT | Autorización de HER-05 que enumere los artefactos de §3, las etapas E1 y E2 y los recursos de CASA de §3.4 |
+| ACC | Cotejo independiente de R-01 y R-02; después, aceptación ya autorizada (024-D.6) |
+| AUT | **Concedida en 024-D.6** (artefactos de §3, etapas E1 y E2) |
+| ENV-T | **Autorizada y ejecutada (T-09):** el responsable autorizó instalar Python 3.13 junto con el prompt 024-D.3, y lo instaló la sesión de redacción, no la verificación 024-D.3. Python 3.13.17 está en `%LOCALAPPDATA%\THEMIS\venv-py313`, con las 40 dependencias de `uv.lock` verificadas por huella. El registro se conserva |
+| PG | Verificaciones de PostgreSQL según el [procedimiento de CASA](HERMES-HER-05-CASA-PROCEDURE.md); T-03 queda confirmado en su paso 2 antes de ejecutar `r0002` |
 
 Lo provisional no impide implementar, pero se declara: PP-03 y LIM-01, la guarda de una decisión por transacción (que se verifica en CASA, ADR-0023 §5.4), CP-17 y PP-10, CNT-18 y NC-03′, D-24, y la correlación transaccional antes de R1.
 
 ## 8. Integridad
 
 - El [manifiesto](HERMES-HER-05-REVIEW-SHA256.txt) contiene las huellas SHA-256 de los tres documentos de la revisión 2, en LF y sin BOM. No se incluye a sí mismo.
-- Revisión 1 (024-D.2): manifiesto `9ef43091…4aa0`; revisión 2 (024-D.4): `8749b1cf…ea5f`; ambos sustituidos por el de la revisión 3.
+- Revisión 1 (024-D.2): manifiesto `9ef43091…4aa0`; revisión 2 (024-D.4): `8749b1cf…ea5f`; `32ccf063…a4d0` (revisión 3, 024-D.6); todos sustituidos por el de la revisión 4.
 - En 024-D.6 el paquete se versiona en la rama de trabajo `work/her-05-r0`, junto con la implementación, sin integrarse en `main`.

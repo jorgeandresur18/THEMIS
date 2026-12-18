@@ -1,7 +1,7 @@
 # THEMIS — Complemento S0 v0.4: lotes del canal C y contadores de importación (PROP-CNT-03)
 
 - **Identificador:** `MNE-S0-ADD-v0.4`.
-- **Estado:** **BORRADOR, revisión 3, para cotejo independiente de R-01 y R-02.** Redactado en PROMPT 024-D.2, remediado en 024-D.4 y ajustado en 024-D.6 (R-01, R-02 del dictamen 024-D.5). Cuando una sesión independiente coteje R-01 y R-02, queda autorizada su aceptación (024-D.6). Remediado en 024-D.4 (TRABAJO, 18-12-2026) por autorización expresa del Ing. Jorge Andrés Urgilés, tras el dictamen independiente 024-D.3 (comunicado por el responsable; no versionado). Forma parte del [paquete de revisión de HER-05](HERMES-HER-05-REVIEW-PACKAGE.md), junto con el [ADR-0023 propuesto](adr/0023-importacion-atomica-lotes-canal-c.md). **No rige** hasta que el responsable acepte su verificación.
+- **Estado:** **BORRADOR, revisión 4** (T-01 a T-11 de 024-D.5 atendidos en 024-D.6.1), **para cotejo independiente de R-01 y R-02.** Redactado en PROMPT 024-D.2, remediado en 024-D.4 y ajustado en 024-D.6 (R-01, R-02 del dictamen 024-D.5). Cuando una sesión independiente coteje R-01 y R-02, queda autorizada su aceptación (024-D.6). Remediado en 024-D.4 (TRABAJO, 18-12-2026) por autorización expresa del Ing. Jorge Andrés Urgilés, tras el dictamen independiente 024-D.3 (comunicado por el responsable; no versionado). Forma parte del [paquete de revisión de HER-05](HERMES-HER-05-REVIEW-PACKAGE.md), junto con el [ADR-0023 propuesto](adr/0023-importacion-atomica-lotes-canal-c.md). **No rige** hasta que el responsable acepte su verificación.
 - **Ámbito:** exclusivamente R0/S0 y datos sintéticos (`SYN`). **No congela el instrumento para R1**, no autoriza HER-05 y no acredita PA-16, PA-18 ni RF-33. Puertas B y B-R cerradas.
 - **Naturaleza:** revisión metodológica de MNE-06 §8 exigida por ADR-0021 (anexo C.4). Al aceptarse, el **diccionario v0.4** (`SYN-DICT-v0.4`) estará formado por el diccionario v0.1, los apartados §1 y §2 del complemento S0 v0.2, los apartados §3 a §9 del complemento S0 v0.3 y los apartados §3 a §10 de este complemento.
   - **No es una versión nueva del instrumento ejecutable.** Ítems, códigos, saltos, textos visibles y huellas de `SYN-INSTR-S0-v0.2` no cambian.
@@ -44,6 +44,8 @@
 
 **Propuestas consideradas favorablemente por el responsable (024-D.3), pendientes de aceptación formal:** CNT-20, importación atómica, reimportación idempotente antes del cierre, orden estructura → capacidad → contenido, consentimiento explícito, prohibición de K01, traslado de CNT-08 y límite de 2 MiB. Se mantienen con la marca **[propuesta]**.
 
+**Otras propuestas identificadas expresamente (T-02, 024-D.6.1):** PL-05 (una sola versión por lote), PL-10 (K03 reducida a la huella del archivo), E-08 (conflicto de K02 y K02 no ASCII), NC-03′ (lotes con la campaña sin abrir o en pausa, sin contador), NC-07 (manifiesto rechazado, sin contador), NC-08 (reimportación sin contador) y el literal exacto `yes` de `consent_affirmed` (PL-C3). Ninguna procede de un documento cerrado; todas llevan la marca **[propuesta]** y se aceptan o rechazan con P-C4-02.
+
 ## 2. Fundamento en los documentos cerrados
 
 - **PA′-3 y PA′-4:** tras el cierre, todo envío se rechaza sin almacenamiento sustantivo y «solo se cuenta el evento agregado» (LAG-02).
@@ -64,7 +66,7 @@
 | PL-02 **[propuesta]** | **Una fila de un lote es un envío exportado** del canal C, con su propia K02. Solo por eso CNT-06 y CNT-07 aumentan **por fila** cuando el lote se **admite**. Ningún contador de rechazo de lotes aumenta por fila. |
 | PL-03 **[propuesta]** | **CNT-20 `batches_rejected_invalid`:** lote rechazado completo por errores de validación (§5.3). Unidad: lote. |
 | PL-04 **[propuesta]** | CNT-09 y CNT-16 **no aumentan por filas de lotes**. La rama «fila» de CNT-09 no se activa en S0 porque la importación es atómica. CNT-16 sigue siendo exclusivo de envíos individuales. |
-| PL-05 | **Un lote tiene una sola versión del instrumento**, declarada en su manifiesto. Una fila con otra M01a invalida el lote. |
+| PL-05 **[propuesta]** | **Un lote tiene una sola versión del instrumento**, declarada en su manifiesto. Una fila con otra M01a invalida el lote. |
 | PL-06 | **Versión de CNT-13, CNT-19 y CNT-20:** AV-01 a AV-04 y AV-08 (S0 v0.3) aplicados a la versión declarada en el manifiesto; no reconocida → casilla residual. El valor no reconocido no se almacena, no se registra ni se devuelve. |
 | PL-07 | CNT-06 nunca usa la casilla residual. CNT-07 de un lote admitido se registra en la versión del lote, siempre reconocida y admitida. |
 
@@ -146,7 +148,7 @@ Cualquier incumplimiento → `manifest_rejected`, **sin contador** (NC-07), ante
 |---|---|
 | PL-C1 | Lista de permitidas, en orden exacto: `K02`, `M01a`, `M01b`, `consent_affirmed` y las variables de la versión anclada. Cualquier otra columna rechaza el lote (L7). |
 | PL-C2 **[propuesta]** | **K01 no se admite**: el almacenamiento genera sus propios K01 (ADR-0021 §10). |
-| PL-C3 (DA-04) | Por fila: `consent_affirmed` exactamente `yes` (sin normalizar mayúsculas, espacios ni sinónimos) y `M01b` admitida para la versión del lote en la campaña. **Sin imputación** por omisión, manifiesto o lote. `consent_affirmed` se verifica y no se almacena. |
+| PL-C3 (DA-04; literal `yes` **[propuesta]**) | Por fila: `consent_affirmed` exactamente `yes` (sin normalizar mayúsculas, espacios ni sinónimos) y `M01b` admitida para la versión del lote en la campaña. **Sin imputación** por omisión, manifiesto o lote. `consent_affirmed` se verifica y no se almacena. |
 
 ### 5.3 Causas de lote inválido (CNT-20)
 
@@ -160,15 +162,15 @@ Cualquier incumplimiento → `manifest_rejected`, **sin contador** (NC-07), ante
 | E-05 | Fila con M01a distinta de la del manifiesto | L9 | N3 |
 | E-06 | Fila sin consentimiento explícito o con consentimiento no admitido | L9 | N3 |
 | E-07 | Fila que incumple RL-04 según la versión anclada | L9 | N3 |
-| E-08 | K02 mal formada, o la misma K02 repetida con contenido distinto | L9 | N3 |
+| E-08 **[propuesta]** | K02 mal formada, o la misma K02 repetida con contenido distinto (L9, N3). Una K02 **no ASCII** no tiene huella: se detecta al calcular las huellas (N2) y se decide como rechazo estructural (L7), antes de la capacidad (T-04) | L9 (L7 si no es ASCII) | N3 (N2) |
 
 ### 5.4 Duplicados técnicos y reimportación (RL-07)
 
 | ID | Regla |
 |---|---|
-| PL-08 **[propuesta]** | **Reimportación idempotente:** si la huella del archivo es la de un lote **admitido** en la campaña, el resultado es `already_admitted`: nada se guarda, ningún contador cambia y no hay transición, **sea cual sea el estado de la campaña** (L1 antes de L2). Contarlo en CNT-19 lo declararía a la vez admitido y rechazado. Diferencia deliberada con V-02 de los envíos individuales. |
-| PL-09 | **Filas únicas:** K02 distintas del lote cuya huella no figura entre las K02 ya admitidas en la campaña por cualquier canal. Al admitirse, una fila repetida con contenido idéntico o con K02 ya admitida se descarta, se conserva una copia y se cuenta en CNT-07 (PL-02, PL-CH1). |
-| PL-10 | **K03 se reduce a la huella del archivo:** la posición de fila no se conserva. Huella y código de lote se conservan **solo para lotes admitidos**. |
+| PL-08 **[propuesta]** | **Reimportación idempotente:** si la huella del archivo es la de un lote **admitido** en la campaña, el resultado es `already_admitted`: nada se guarda, ningún contador cambia y no hay transición, **sea cual sea el estado de la campaña** (L1 antes de L2). **Fundamento (T-01):** la ERS exige en RF-33 que «reimportar el mismo archivo es idempotente», y PA-18 lo verifica. Una operación idempotente no puede tener efectos la segunda vez, y contar la reimportación en CNT-19 sería un efecto. Además, ese conteo declararía el lote a la vez admitido y rechazado. Es una diferencia deliberada con V-02 de los envíos individuales, a los que RF-33 no se aplica. |
+| PL-09 | **Filas únicas:** K02 distintas del lote cuya huella no figura entre las K02 ya admitidas en la campaña por cualquier canal. Al admitirse, una fila repetida con contenido idéntico o con K02 ya admitida se descarta, se conserva una copia y se cuenta en CNT-07 (PL-02, PL-CH1). **Huella de K02 (T-04):** SHA-256 de los bytes ASCII de K02, la misma función que usa `storage/submissions.py` en la vía individual. Así la deduplicación entre canales es exacta. |
+| PL-10 **[propuesta]** | **K03 se reduce a la huella del archivo:** la posición de fila no se conserva. Huella y código de lote se conservan **solo para lotes admitidos**. |
 
 ### 5.5 Límites
 
@@ -217,10 +219,10 @@ La simulación (RF-33) ejecuta L0, la comprobación previa, la comprobación de 
 | ID | Escenario | Tratamiento |
 |---|---|---|
 | NC-03 | **Sustituido:** lote rechazado por cierre → CNT-19 | — |
-| NC-03′ | Lote con la campaña sin abrir o en pausa | Sin contador; se revisa con P-C3-05 antes de R1 |
+| NC-03′ **[propuesta]** | Lote con la campaña sin abrir o en pausa, o dirigido a una campaña inexistente | Sin contador; se revisa con P-C3-05 antes de R1 |
 | NC-04 | Error interno, incluido el agotamiento de los límites de tiempo | Se revierte todo |
-| NC-07 | Manifiesto rechazado (L0) | Sin contador |
-| NC-08 | Reimportación de un lote admitido | Sin contador |
+| NC-07 **[propuesta]** | Manifiesto rechazado (L0) | Sin contador |
+| NC-08 **[propuesta]** | Reimportación de un lote admitido, también con otro código de lote (misma huella) | Sin contador |
 | NC-09 | Decisión sin filas cuando la campaña ya no rechaza (`retry_required`) | Sin contador; se revierte |
 | NC-10 | Simulación previa | Sin contador |
 
@@ -231,7 +233,11 @@ La simulación (RF-33) ejecuta L0, la comprobación previa, la comprobación de 
 - **Sin cambios (DC4-08):** `C_g`, `N_val`, `U(Y)`, los denominadores de §12.2, T-01 a T-13 y T-15, la tasa `CNT-03 / (CNT-02 + CNT-03)` y la nota de interpretación de CNT-02 − CNT-06.
 - **Invariante de ADR-0021 §7.7 sin cambios:** `Σ CNT-06 = filas almacenadas + CNT-10`.
 - **T-14:** bloque «Lotes del canal C» con CNT-13, CNT-19 y CNT-20, por versión, casilla residual y total, sin sumarse a los contadores de envíos. Si MNE-09 desglosa CNT-06 o CNT-07 por canal (PL-CH2), aplica la supresión primaria y complementaria de S0 v0.3 §9.
-- **Correlación por metadatos transaccionales:** las filas admitidas en un lote comparten metadatos de transacción con el registro del lote y su evento de bitácora (ADR-0023 §9). Por eso, quien tenga acceso directo a las tablas puede saber qué respuestas llegaron juntas y cuándo. No afecta a los resultados agregados; se declara como riesgo residual y se revisa antes de R1.
+- **Correlación por metadatos transaccionales y físicos (T-08):**
+  - En el origen, las filas admitidas en un lote comparten `xmin` con el registro del lote y con su evento de bitácora (ADR-0023 §9), y quedan físicamente contiguas. Quien tenga acceso directo a las tablas puede saber qué respuestas llegaron juntas y cuándo.
+  - **La proximidad física puede sobrevivir al respaldo y a la restauración.** El volcado lógico y su restauración conservan en la práctica el orden de las filas, de modo que las de un mismo lote pueden seguir siendo contiguas en el destino restaurado.
+  - La restauración asigna identificadores de transacción nuevos, pero eso **no es una garantía de anonimato** ni elimina la correlación por orden.
+  - No afecta a los resultados agregados. Se declara como riesgo residual y se revisa antes de R1.
 - **Preregistro:** debe incorporar CNT-19, CNT-20, la atomicidad, PL-CH3 y §7 antes de cualquier congelamiento para R1.
 
 ## 9. Relación con el oráculo de MNE-08
@@ -244,7 +250,7 @@ La simulación (RF-33) ejecuta L0, la comprobación previa, la comprobación de 
 | DV-02 | K01 | Columna obligatoria | Prohibida | La transformación T la elimina |
 | DV-03 | Consentimiento | Implícito en el registro generado | `consent_affirmed = yes` por fila | T añade `yes`: todo registro del generador procede de un envío con consentimiento vigente |
 | DV-04 | Reimportación | Libro `(huella, posición)`: filas duplicadas, nada admitido | `already_admitted` sin contadores | Mismo efecto sobre los datos: ninguna fila nueva |
-| DV-05 | K02 repetida en el lote | Primera válida admitida; las demás, duplicadas sea cual sea su contenido | Idéntica → duplicada; distinta → lote inválido (E-08) | Igual para repeticiones idénticas, que son las únicas que produce el generador |
+| DV-05 | K02 repetida en el lote | Por el orden de validación del oráculo (`(huella, posición)` → validación → K02), **solo una repetición que supera la validación** se marca como duplicada; una repetición inválida se rechaza por su regla. Entre las repeticiones válidas, la primera se admite y las demás se marcan duplicadas, sea cual sea su contenido (T-10) | Idéntica → duplicada; distinta → lote inválido (E-08) | Igual para **repeticiones válidas idénticas**, que son las únicas que produce el generador (comprobado: ninguna K02 repetida difiere al eliminar K01). Las repeticiones inválidas siguen DV-01 |
 | DV-06 | Orden por fila | `(huella, posición)` → validación → K02 | Estructura → capacidad → contenido por lote | Comparación de veredictos de validación independiente del orden |
 | DV-07 | Huella | SHA-256 de la cadena del CSV del oráculo codificada en UTF-8 | SHA-256 de los bytes del archivo HER-05 | Las huellas no son comparables, porque los contenidos difieren (DV-02, DV-03, DV-10). La huella de oro de HER-05 es propia (§9.2, punto 5) |
 | DV-08 | Cabecera no admitida | Lote rechazado sin contador | L7, CNT-20 | Mismo rechazo |
@@ -296,7 +302,7 @@ La simulación (RF-33) ejecuta L0, la comprobación previa, la comprobación de 
 | SYN-C4-12 | Columna de fecha o semana | `invalid` (E-02); CNT-20 +1 |
 | SYN-C4-13 | Una fila con `consent_affirmed` vacío | `invalid` (E-06); CNT-20 +1; CNT-16 sin cambio |
 | SYN-C4-14 | Una fila con `M01b = SYN-CONS-Z` | `invalid` (E-06); CNT-20 +1; `SYN-CONS-Z` no aparece |
-| SYN-C4-15 | Versión del manifiesto v0.1 (retirada) | `invalid` (E-01); CNT-20 +1 (v0.1); no pasa de N0 |
+| SYN-C4-15 | Versión del manifiesto v0.1 (retirada), **que figura en `campaign_versions` de la campaña** (configurada con v0.2 y v0.1), y por tanto es reconocida (AV-01) | `invalid` (E-01); CNT-20 +1 en la casilla de v0.1, no en la residual; no pasa de N0 |
 | SYN-C4-16 | Fila con M01a distinta | `invalid` (E-05); CNT-20 +1 |
 | SYN-C4-17 | Código no listado en V03 | `invalid` (E-07); CNT-20 +1; CNT-09 sin cambio |
 | SYN-C4-18 | Misma K02 con contenido distinto | `invalid` (E-08); CNT-20 +1 |
@@ -354,7 +360,21 @@ La simulación (RF-33) ejecuta L0, la comprobación previa, la comprobación de 
 | SYN-C4-REF | Lote de referencia T (§9.2) | Resultados de §9.2, punto 6 |
 | SYN-C4-55 (R-01) | Versión del manifiesto no admitida o código de lote ya admitido, con columna identificativa en el CSV | `invalid`; CNT-20 +1; **no pasa de N0** (el CSV no se abre) |
 | SYN-C4-56 (R-01) | `columns` del manifiesto distinto de la cabecera | `invalid` (E-02, L7); CNT-20 +1; no es `manifest_rejected` |
-| SYN-C4-57 (R-02, DV-13) | Lote con una fila cuya M01a es otra versión registrada y admitida en la campaña | `invalid` (E-05); CNT-20 +1 en la versión del manifiesto; el oráculo admitiría esa fila |
+| SYN-C4-57 (R-02, DV-13) | Lote con una fila cuya M01a es otra versión registrada en la campaña (en el arnés de CASA, v0.1, la única otra versión disponible en el perfil) | `invalid` (E-05); CNT-20 +1 en la versión del manifiesto; el oráculo admitiría esa fila |
+
+### 10.6 Casos añadidos en 024-D.6.1 (T-06, T-07)
+
+| ID | Escenario | Resultado esperado |
+|---|---|---|
+| SYN-C4-58 | Cabecera con una columna repetida, manifiesto con `columns` correcta | `invalid` (E-02, ordinal de la repetición); CNT-20 +1 |
+| SYN-C4-59 | `columns` del manifiesto con una columna repetida | `manifest_rejected` (L0); ningún contador |
+| SYN-C4-60 | Cabecera con dos columnas en orden cambiado | `invalid` (E-02, ordinal 1); CNT-20 +1 |
+| SYN-C4-61 | Archivo con BOM, con UTF-8 inválido o no conforme a RFC 4180 (texto tras una comilla de cierre), con manifiesto coherente con sus bytes | `invalid` (E-03) en cada variante; CNT-20 +1 cada una |
+| SYN-C4-62 | Una K02 con caracteres no ASCII | `invalid` (E-08 en N2, decidido en L7); CNT-20 +1; la capacidad no se consulta |
+| SYN-C4-63 | Campaña inexistente (manifiesto y comando coherentes) | `not_open`; ningún contador ni evento (NC-03′) |
+| SYN-C4-64 | Mismo archivo de un lote admitido con otro código de lote | `already_admitted` (L1 precede a E-04); nada cambia (NC-08) |
+| SYN-C4-65 | CNT-13 en la casilla residual | No alcanzable por la vía normal, porque una versión no reconocida se rechaza antes en L7 (E-01). Se verifica que el esquema lo admite mediante inserción de accesorio (AC23-02) |
+| SYN-C4-66 | `increment_by` con cantidad negativa o nula / con cero | Excepción / ninguna escritura (T-07). Un lote admitido con cero filas nuevas no crea ni modifica la fila de CNT-06 |
 
 SYN-C3-26 queda **sustituido** por SYN-C4-05 a SYN-C4-07. Estos casos son especificación documental: no se ejecutan en este incremento.
 
@@ -404,4 +424,5 @@ SYN-C3-26 queda **sustituido** por SYN-C4-05 a SYN-C4-07. Estos casos son especi
 |---|---|---|
 | 1 | PROMPT 024-D.2 | Redacción inicial; manifiesto del paquete `9ef43091…4aa0` |
 | 2 | PROMPT 024-D.4 | Remediación de 024-D.3: DC4-09 a DC4-12; niveles N0 a N3 y LIM-01 armonizados; comprobación previa de capacidad; canales (PL-CH1 a PL-CH3); restricciones del manifiesto y límites; simulación sin contadores; correlación transaccional; DV-01 a DV-12 y transformación T; casos C4-40 a C4-54 y C4-REF; manifiesto `8749b1cf…ea5f` |
-| 3 | PROMPT 024-D.6 | R-01 (columnas del manifiesto evaluadas en L7; E-01 y E-04 decididos en N0 mediante la comprobación previa), R-02 (DV-13) y casos C4-55 a C4-57. Su huella consta en el [manifiesto del paquete](HERMES-HER-05-REVIEW-SHA256.txt) |
+| 3 | PROMPT 024-D.6 | R-01 (columnas del manifiesto evaluadas en L7; E-01 y E-04 decididos en N0 mediante la comprobación previa), R-02 (DV-13) y casos C4-55 a C4-57; manifiesto `32ccf063…a4d0` |
+| 4 | PROMPT 024-D.6.1 | Observaciones T-01, T-02, T-04, T-06, T-08 y T-10 del dictamen 024-D.5: fundamento de PL-08 en RF-33; propuestas identificadas expresamente; huella de K02 en ASCII y K02 no ASCII en N2; casos C4-58 a C4-66 y precisión de C4-15 y C4-57; proximidad física tras la restauración; DV-05 limitado a repeticiones válidas. Su huella consta en el [manifiesto del paquete](HERMES-HER-05-REVIEW-SHA256.txt) |

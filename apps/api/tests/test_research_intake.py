@@ -27,6 +27,7 @@ from themis.research.intake.parser import (
     RowError,
     StructureRejected,
     expected_columns,
+    k02_digest,
     parse_structure,
 )
 from themis.research.intake.report import ImportReport, render
@@ -164,6 +165,64 @@ class StructureTest(unittest.TestCase):
         with self.assertRaises(StructureRejected) as raised:
             parse_structure(data, replace(manifest, rows=1), VARIABLES)
         self.assertEqual(raised.exception.error.rule, "E-03")
+
+    def test_repeated_reordered_and_non_rfc4180_inputs(self) -> None:
+        # T-06: a repeated or swapped column is E-02 at its first differing ordinal.
+        repeated = [*COLUMNS[:-1], COLUMNS[1]]
+        swapped = [COLUMNS[1], COLUMNS[0], *COLUMNS[2:]]
+        with self.assertRaises(ManifestRejected):  # repeated in the manifest: L0
+            read_manifest(lot([answer_row("SYN-K02-1")], columns=repeated)[0], campaign=CAMPAIGN)
+        for columns, ordinal in ((repeated, len(COLUMNS)), (swapped, 1)):
+            # Repeated or swapped in the file header only, with a well-formed manifest: E-02.
+            data = csv_bytes([answer_row("SYN-K02-1")], columns)
+            raw = build_manifest(
+                data,
+                campaign=CAMPAIGN,
+                batch_code="SYN-BATCH-01",
+                instrument_version=INSTRUMENT_VERSION,
+                columns=COLUMNS,
+            )
+            with self.assertRaises(StructureRejected) as raised:
+                self.parse(raw, data)
+            self.assertEqual(raised.exception.error, RowError("E-02", column=ordinal))
+        raw, data = lot([answer_row("SYN-K02-1")])
+        bad = data.replace(b"SYN-K02-1", b'"SYN-K02-1"x', 1)  # text after a closing quote
+        manifest = replace(
+            read_manifest(raw, campaign=CAMPAIGN),
+            file_sha256=hashlib.sha256(bad).hexdigest(),
+            file_bytes=len(bad),
+        )
+        with self.assertRaises(StructureRejected) as raised:
+            parse_structure(bad, manifest, VARIABLES)
+        self.assertEqual(raised.exception.error.rule, "E-03")
+
+    def test_k02_digest_is_the_individual_channel_function(self) -> None:
+        # T-04: SHA-256 of the ASCII bytes, as storage/submissions.py, for both channels.
+        from test_research_submissions import RecordingStorage
+
+        from themis.research.storage.submissions import submit
+
+        storage = RecordingStorage()
+        submit(
+            storage,
+            versions=versions(),
+            campaign=CAMPAIGN,
+            k02="SYN-K02-shared",
+            consent_affirmed=True,
+            consent_version=CONSENT_VERSION,
+            instrument_version=INSTRUMENT_VERSION,
+            answers={},
+        )
+        self.assertEqual(storage.calls[0][1].digest, k02_digest("SYN-K02-shared"))
+        raw, data = lot([answer_row("SYN-K02-shared")])
+        parsed = self.parse(raw, data)
+        self.assertEqual(parsed.k02_digests(), (k02_digest("SYN-K02-shared"),))
+
+    def test_non_ascii_key_is_e08_at_n2(self) -> None:
+        raw, data = lot([answer_row("SYN-K02-1"), answer_row("SYN-K02-ñ")])
+        with self.assertRaises(StructureRejected) as raised:
+            self.parse(raw, data).k02_digests()
+        self.assertEqual(raised.exception.error, RowError("E-08", 2, 1))
 
     def test_n2_reads_only_the_key_column(self) -> None:
         raw, data = lot([answer_row("SYN-K02-1"), answer_row("SYN-K02-1")])
@@ -363,6 +422,15 @@ class SequenceTest(unittest.TestCase):
         report, _, _, _ = self.run_import(decision=Decision("retry_required"))
         self.assertEqual(report.result, "retry_required")
         self.assertFalse(report.accepted)
+
+    def test_non_ascii_key_is_decided_as_structure(self) -> None:
+        report, tx, _, spies = self.run_import(
+            decision=Decision("invalid"), rows=[answer_row("SYN-K02-ñ")]
+        )
+        self.assertEqual(spies, ["N1"])
+        self.assertEqual(tx.calls[-1], ("decide", (None, False, None)))
+        self.assertNotIn("capacity", [c[0] for c in tx.calls])
+        self.assertEqual(report.errors[0].rule, "E-08")
 
     def test_unanchored_version_is_a_structural_rejection(self) -> None:
         raw, data = lot([answer_row("SYN-K02-1")], version="SYN-INSTR-unanchored")

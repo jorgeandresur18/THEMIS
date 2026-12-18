@@ -1,6 +1,6 @@
 # ADR-0023: Importación atómica de lotes del canal C en el dominio B (HER-05)
 
-- **Estado:** **Propuesto, revisión 3.** Ajustado en 024-D.6 por R-01 y R-02 del dictamen 024-D.5. Su aceptación queda autorizada (024-D.6) en cuanto una sesión independiente coteje R-01 y R-02. Redactado en PROMPT 024-D.2 y remediado en 024-D.4 (TRABAJO, 2026-12-18) tras el dictamen independiente 024-D.3 (no versionado), por autorización expresa del responsable. **No está aceptado:** requiere verificación focalizada y aceptación expresa. No autoriza HER-05, migraciones, servicios, dependencias ni datos.
+- **Estado:** **Propuesto, revisión 4** (T-01 a T-11 de 024-D.5 atendidos en 024-D.6.1). Ajustado en 024-D.6 por R-01 y R-02 del dictamen 024-D.5. Su aceptación queda autorizada (024-D.6) en cuanto una sesión independiente coteje R-01 y R-02. Redactado en PROMPT 024-D.2 y remediado en 024-D.4 (TRABAJO, 2026-12-18) tras el dictamen independiente 024-D.3 (no versionado), por autorización expresa del responsable. **No está aceptado:** requiere verificación focalizada y aceptación expresa. No autoriza HER-05, migraciones, servicios, dependencias ni datos.
 - **Ámbito:** exclusivamente R0/S0 y datos sintéticos. Puertas B y B-R cerradas.
 - **Fecha:** 2026-12-18.
 - **Decisores:** Ing. Jorge Andrés Urgilés (responsable). Redactado con asistencia de IA.
@@ -189,6 +189,12 @@ Ejecuta los pasos 1 a 6 **sin llamar a `admit_batch`**, calcula el resultado pre
 ### 6. `intake`
 
 - **Manifiesto (DA-06):** restricciones del complemento S0 v0.4 §5.1. Se lee con un analizador JSON que rechaza claves duplicadas y valores no finitos.
+- **Anclajes autorizados (T-05).** `intake` solo valida con una versión que supere estas cuatro comprobaciones:
+  1. **Archivo de anclajes del repositorio.** `scripts/research/import_batch.py` lee solo `docs/HERMES-RESEARCH-ANCHORS.json`, montado de solo lectura en `/research/anchors.json`, mediante `load_inventory_manifest`. Esa función rechaza claves duplicadas y exige que cada anclaje coincida con la carga reproducida por el inventario fijado en el código. El comando no acepta anclajes ni instrumentos de prueba.
+  2. **Compuerta previa.** El servicio `research-import` depende de `research-gate`, que verifica la base frente a esos anclajes, la revisión `r0002_batch_intake` y las extensiones antes de cualquier importación. Debe ejecutarse **sin** `--no-deps`.
+  3. **Resolución en la base.** `AnchoredVersions` lee `instrument.approved_versions` como `research_importer`. Solo acepta una versión aprobada, de tipo instrumento y anclada, cuya huella recalculada coincida con el anclaje, cuya carga sea canónica y cuyas reglas sean representables.
+  4. **Sin vuelta atrás.** Cualquier otro caso deja la versión sin resolver y el lote se rechaza por E-01, sin recurrir a S0 v0.2.
+- **Huella de K02 (T-04):** `intake.parser.k02_digest` es SHA-256 de los bytes ASCII de K02, la misma función que `storage/submissions.py`. Una prueba unitaria lo comprueba frente a la vía individual.
 - **Columnas (DA-07):** lista de permitidas de PL-C1. No se usa una lista de denegación heurística.
 - **Consentimiento (DA-04):** PL-C3, sin normalización ni imputación.
 - **Errores (DA-08):** el informe contiene solo resultado, regla, posición de fila y ordinal de columna. Nunca contiene valores, nombres de columnas no admitidas, la versión no reconocida, K02, consentimientos, la huella ni el nombre o la ruta del archivo. Se emite por la salida del comando y no se persiste.
@@ -198,7 +204,7 @@ Ejecuta los pasos 1 a 6 **sin llamar a `admit_batch`**, calcula el resultado pre
 | Aspecto | Regla |
 |---|---|
 | Creación | En `init-research.sh`: `LOGIN`, `NOINHERIT`, sin `CREATEDB`, `CREATEROLE` ni `BYPASSRLS`, sin pertenencia a otros roles; límites de §5.5 con `ALTER ROLE … SET` |
-| `CONNECT` | Solo en `themis_research_test`; nunca en `themis_research_restore` |
+| `CONNECT` | Solo en `themis_research_test`. En el clúster de restauración el rol existe sin `CONNECT` (`allow_app=false`). **T-03:** esto se verifica en el destino de restauración (`pg_archive.py`, `PostgresRestoreTarget`; `check_archive.ps1`, E09), nunca en la migración `r0002`, porque en el clúster de prueba no existe `themis_research_restore` |
 | Permisos | `USAGE` en `admission` e `instrument`; `SELECT` sobre `instrument.approved_versions`; `EXECUTE` solo sobre `batch_status`, `batch_capacity` y `admit_batch` |
 | Prohibido | Privilegios de tabla en `corpus`, `admission`, `audit`, `withdrawal`, `snapshot`, `aggregate` y `ops`; `admit`, `reject_invalid`, `record_event` y funciones de operador o aprobador |
 | `research_app` | Sin `EXECUTE` sobre funciones de lotes |
@@ -244,9 +250,11 @@ Los módulos `research/*` cuelgan de `apps/api/src/themis/`. `intake` no importa
 - **Mitigaciones vigentes:**
   - `research_app`, `research_importer` y `research_analyst` no leen esas tablas;
   - `track_commit_timestamp = off` (AC-09);
-  - las instantáneas y exportaciones no usan `ctid` ni `xmin` (AC-25, MNE-09);
-  - la restauración lógica asigna identificadores de transacción nuevos.
-- **No mitigado en R0:** el orden físico y el `xmin` en el clúster de origen. Se declara y **debe revisarse antes de R1**. La hora del evento de bitácora es de importación, no de respuesta.
+  - las instantáneas y exportaciones no usan `ctid` ni `xmin` (AC-25, MNE-09).
+- **Lo que la restauración no mitiga (T-08):**
+  - La restauración lógica asigna identificadores de transacción nuevos, pero **no es una garantía de anonimato**.
+  - El volcado y la restauración conservan en la práctica el orden de las filas, de modo que **la proximidad física de las filas de un lote puede sobrevivir** en el destino restaurado y en los respaldos sucesivos.
+- **No mitigado en R0:** el orden físico (en el origen y en los restaurados) y el `xmin` en el clúster de origen. Se declara y **debe revisarse antes de R1**. La hora del evento de bitácora es de importación, no de respuesta.
 
 ### 10. Garantías reales de PostgreSQL (corrige la revisión 1)
 
@@ -283,6 +291,10 @@ Los módulos `research/*` cuelgan de `apps/api/src/themis/`. `intake` no importa
 - **Clústeres `r0001` existentes:** el rol importador lo crea el arranque de E2 solo en clústeres nuevos. Para actualizar un clúster `r0001` existente, el superusuario de arranque ejecuta antes un guion de E2 que crea el rol con los atributos de §7. Sin ese paso, `r0002` falla cerrado.
 - **Reversibilidad:** `r0002` no tiene degradación. La reversión consiste en restaurar, con el entorno E1, el **respaldo previo a la migración** (B0), tomado con A-2. Se pierden los datos sintéticos posteriores a B0.
 - **Recuperación histórica (prueba PRH, obligatoria para el cierre de HER-05):** ver el paquete, §5.3.
+- **Alcance de lo demostrado (T-11):**
+  - **Demostrado por PRH (PRH-1 a PRH-6):** la recuperación, con el entorno E1, de respaldos `r0001` **creados en la propia prueba**, y su rechazo por E2 sin tocar el destino.
+  - **Solo inferido:** que los respaldos `r0001` anteriores (los de HER-04) son recuperables con E1. Se basa en que el formato de volcado, manifiesto y diario no cambia entre `54473a3` y E1 (la única diferencia son los nombres de evidencia, que son parámetros) y en la verificación de solo lectura de su integridad (PRH-7). **Esos respaldos no se restauran**, para no tocar la evidencia de HER-04.
+  - Demostrar también su recuperabilidad exigiría una autorización específica para restaurarlos en destinos propios.
 - El entorno se conserva mientras existan respaldos `r0001` (plazo final ligado a D-24).
 
 ### 12. Parametrización de evidencias (B-03, O-1)
@@ -377,10 +389,10 @@ Los módulos `research/*` cuelgan de `apps/api/src/themis/`. `intake` no importa
 
 ## Condiciones para implementar
 
-1. Verificación focalizada de esta revisión, del complemento S0 v0.4 (revisión 2) y del paquete.
-2. Aceptación expresa del complemento y, aparte, de este ADR.
-3. Autorización expresa de HER-05 que enumere los artefactos del paquete §3.
-4. Entorno de TRABAJO: Python 3.13.17 en `%LOCALAPPDATA%\THEMIS\venv-py313`, con las dependencias de `uv.lock` (instalado en 024-D.3). CASA: PostgreSQL 17.12, la imagen fijada y el entorno `r0001` conservado (§11).
+1. Cotejo independiente de R-01 y R-02 sobre esta revisión y la del complemento (024-D.6).
+2. Aceptación expresa del complemento y, aparte, de este ADR. Queda autorizada en cuanto se coteje la condición 1.
+3. Autorización expresa de HER-05 que enumere los artefactos del paquete §3. **Concedida en 024-D.6.**
+4. Entorno de TRABAJO (T-09): Python 3.13.17 en `%LOCALAPPDATA%\THEMIS\venv-py313`, con las dependencias de `uv.lock`. Lo instaló la sesión de redacción, no la verificación 024-D.3, por autorización expresa del responsable comunicada junto con el prompt 024-D.3 (registro ENV-T, que se conserva). CASA: PostgreSQL 17.12, la imagen fijada y el entorno `r0001` conservado (§11).
 5. Al aceptarse, registrar en `docs/adr/README.md` las sustituciones parciales. **No se edita el índice en 024-D.4.**
 
 ## Validación pendiente
@@ -396,3 +408,4 @@ Los módulos `research/*` cuelgan de `apps/api/src/themis/`. `intake` no importa
 | 1 | PROMPT 024-D.2 | Redacción inicial |
 | 2 | PROMPT 024-D.4 | Remediación de B-01 a B-06 y de las observaciones de 024-D.3: `batch_capacity`, niveles N0 a N3, una decisión por transacción, límites, simulación sin decisión, bitácora de lotes, correlación transaccional, garantías reales de PostgreSQL, entorno `r0001`, O-1, AC23-14 a AC23-19 y N23-08 a N23-09 |
 | 3 | PROMPT 024-D.6 | R-01: `batch_status` y `batch_capacity` reciben la versión y el código de lote y devuelven `invalid` para E-01 y E-04 sin abrir el CSV; la comparación de `columns` con la cabecera pasa a N1 (L7). R-02: DV-13 en el complemento. Primera implementación en la rama `work/her-05-r0` |
+| 4 | PROMPT 024-D.6.1 | T-03: la comprobación de `CONNECT` del importador en `themis_research_restore` se hace solo en el destino de restauración, no en `r0002`. T-04: huella ASCII de K02 compartida. T-05: obtención y verificación de anclajes, y compuerta obligatoria antes de importar. T-07: `increment_by` rechaza cantidades negativas o nulas y no escribe con cero. T-08: la proximidad física sobrevive a la restauración. T-09: atribución de la instalación de Python y registro ENV-T. T-11: recuperación demostrada frente a inferida |

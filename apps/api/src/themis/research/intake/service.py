@@ -121,12 +121,12 @@ def _run(
             if version is None or not usable(version):
                 raise StructureRejected(RowError("E-01"))
             parsed = parse(data, manifest, tuple(version.items))  # N1
+            digests = parsed.k02_digests()  # N2; a non-ASCII K02 has no digest (E-08)
         except StructureRejected as rejected:
             if dry_run:
                 return ImportReport("invalid", (rejected.error,), dry_run=True)
             return decide(None, False, None, (rejected.error,))
 
-        digests = parsed.k02_digests()  # N2
         capacity = tx.capacity(manifest, digests)
         if capacity != "fits":
             if dry_run:

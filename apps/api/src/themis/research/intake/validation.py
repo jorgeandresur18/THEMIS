@@ -6,7 +6,6 @@ its explicit affirmation and its syntax. Errors carry positions and rules, never
 
 from __future__ import annotations
 
-import hashlib
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -16,7 +15,7 @@ from ..domain.catalog import syn_cat_v1
 from ..domain.instrument import STATE_CODES, Item, VersionEntry
 from ..domain.rules import Rejection, validate_record
 from .manifest import BatchManifest
-from .parser import ParsedBatch, RowError
+from .parser import ParsedBatch, RowError, k02_digest
 
 _SYNTHETIC = re.compile(r"SYN-[A-Za-z0-9][A-Za-z0-9._-]{0,126}", re.ASCII)
 _CATALOG = syn_cat_v1()
@@ -95,7 +94,7 @@ def validate_content(
             continue
         rows.append(
             {
-                "k02_digest": hashlib.sha256(key.encode("ascii")).hexdigest(),
+                "k02_digest": k02_digest(key).hex(),
                 "consent_affirmed": True,
                 "consent_version": record["M01b"],
                 "instrument_version": version.code,
