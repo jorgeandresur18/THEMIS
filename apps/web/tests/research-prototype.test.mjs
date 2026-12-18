@@ -17,6 +17,11 @@ import {
   PINNED_FINGERPRINT,
 } from "../app/research-prototype/instrument.ts";
 import { createMockService, newSubmissionKey } from "../app/research-prototype/mock-service.ts";
+import {
+  BLOCKS, COMBOBOX_ITEMS, CONSENT_HEADINGS, markPending, splitOptions, stageOf,
+} from "../app/research-prototype/presentation.ts";
+import { ACTIVITY_SEARCH_TERMS, filterOptions, normalize } from "../app/research-prototype/search.ts";
+import { CONSENT_PARAGRAPHS, ITEM_ORDER } from "../app/research-prototype/instrument.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..", "..", "..");
@@ -210,6 +215,80 @@ test("la búsqueda de cantón solo conduce a cantones de la provincia elegida", 
   assert.deepEqual(searchCantons("SYN-P01", "localidad sintetica a1"), ["SYN-P01-C01"]);
   assert.deepEqual(searchCantons("SYN-P02", "A1"), []);
   assert.deepEqual(searchCantons("SYN-ZND-01", "zona"), []);
+});
+
+// ---- búsqueda y presentación (024-D.9) ----
+
+const codesOf = (options) => options.map((o) => o.code);
+
+test("normalización tolerante a mayúsculas, acentos y signos", () => {
+  assert.equal(normalize("  Construcción,  MINERÍA  "), "construccion mineria");
+  assert.equal(normalize("Cantón Sintética A1"), "canton sintetica a1");
+});
+
+test("combobox de actividad: busca por etiqueta y por términos equivalentes", () => {
+  const list = splitOptions("Q4", advance(eligible())).list;
+  assert.deepEqual(codesOf(list), ITEM_BY_ID.Q4.codes);
+  assert.equal(filterOptions(list, "CONSTRUCCION")[0].code, "act_g03");
+  assert.equal(filterOptions(list, "ensenanza")[0].code, "act_g09");
+  assert.equal(filterOptions(list, "hospital")[0].code, "act_g10");
+  assert.equal(filterOptions(list, "taller mecanico")[0].code, "act_g04");
+  assert.deepEqual(codesOf(filterOptions(list, "salud")), ["act_g10"]);
+  assert.deepEqual(filterOptions(list, "zzzz"), []);
+  assert.equal(filterOptions(list, "").length, 12);
+});
+
+test("los términos equivalentes solo apuntan a grupos existentes y no se repiten entre grupos", () => {
+  const codes = new Set(ITEM_BY_ID.Q4.codes);
+  const seen = new Map();
+  for (const [code, terms] of Object.entries(ACTIVITY_SEARCH_TERMS)) {
+    assert.ok(codes.has(code), code);
+    for (const term of terms) {
+      const key = normalize(term);
+      assert.ok(!seen.has(key), `${term} en ${code} y ${seen.get(key)}`);
+      seen.set(key, code);
+    }
+  }
+  // Sin opción «Otra actividad»: el instrumento vigente no la define (act_g12 incluye «otros servicios»).
+  assert.ok(!ITEM_BY_ID.Q4.codes.some((c) => !c.startsWith("act_g")));
+});
+
+test("el reparto entre combobox y tarjetas no añade, quita ni reordena opciones", () => {
+  const states = [
+    walk({ Q1: "itinerant" }, { stopAfter: "Q1" }),
+    walk({ Q1: "remote" }, { stopAfter: "Q1" }),
+    walk({ Q1: "fixed_site", Q2: "SYN-P01" }, { stopAfter: "Q2" }),
+    walk({ Q1: "fixed_site", Q2: "SYN-P02" }, { stopAfter: "Q2" }),
+  ];
+  for (const s of states) {
+    for (const id of ITEM_ORDER) {
+      const all = codesOf(visibleOptions(ITEM_BY_ID[id], s));
+      const { list, cards } = splitOptions(id, s);
+      assert.deepEqual([...codesOf(list), ...codesOf(cards)].sort(), [...all].sort(), id);
+      assert.deepEqual(codesOf(list), all.filter((c) => codesOf(list).includes(c)), id);
+      if (!COMBOBOX_ITEMS.includes(id)) assert.equal(list.length, 0, id);
+    }
+  }
+  const q2 = splitOptions("Q2", states[0]);
+  assert.deepEqual(codesOf(q2.list), ["SYN-P01", "SYN-P02", "SYN-P05"]);
+  assert.deepEqual(codesOf(q2.cards), ["multi_province", "special_or_undetermined", "NS", "PNR"]);
+  assert.deepEqual(codesOf(splitOptions("Q4", states[0]).cards), ["NS", "PNR"]);
+});
+
+test("combobox de cantón: alias de cabecera dentro de la provincia elegida", () => {
+  const s = walk({ Q1: "fixed_site", Q2: "SYN-P01" }, { stopAfter: "Q2" });
+  const list = splitOptions("Q3", s).list;
+  assert.deepEqual(codesOf(list), ["SYN-P01-C01", "SYN-P01-C02", "SYN-P01-C03"]);
+  assert.deepEqual(codesOf(filterOptions(list, "localidad sintetica a2")), ["SYN-P01-C02"]);
+  assert.deepEqual(codesOf(filterOptions(list, "b1")), []);
+});
+
+test("presentación: etapas, bloques y hoja de información completos", () => {
+  assert.deepEqual(BLOCKS.flatMap((b) => b.items), [...ITEM_ORDER]);
+  assert.equal(CONSENT_HEADINGS.length, CONSENT_PARAGRAPHS.length);
+  assert.deepEqual(["consent", "f1", "guide", "Q5", "review", "confirm"].map(stageOf), [0, 1, 2, 3, 4, 4]);
+  assert.deepEqual(markPending("Hola [D-26] fin").map((p) => p.pending), [false, true, false]);
+  assert.equal(markPending(CONSENT_PARAGRAPHS[4]).map((p) => p.text).join(""), CONSENT_PARAGRAPHS[4]);
 });
 
 // ---- servicio simulado ----

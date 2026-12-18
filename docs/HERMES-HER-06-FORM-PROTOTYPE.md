@@ -88,4 +88,34 @@ Las verificaciones no encontraron defectos, así que no hubo correcciones de có
 - Parametrización de los recursos de evidencia (O-1) antes de HER-06.
 - Verificación de accesibilidad CP-15 y RNF-21 con personas (fuera de R0) y la revisión cognitiva CP-10.
 
+## 6. Rediseño UX/UI (18-12-2026)
+
+Rediseño visual de `/research-prototype` y de la pantalla de inicio, solicitado por el responsable. Afecta solo a la presentación: no cambian preguntas, opciones, códigos, saltos, estados ni la fila enviada, y no hay dependencias nuevas.
+
+| Componente | Archivo | Contenido |
+|---|---|---|
+| Búsqueda local | `search.ts` | Normalización sin mayúsculas, tildes ni signos. Filtro por todas las palabras de la consulta, con orden por tipo de coincidencia. Términos equivalentes para los 12 grupos de V03. |
+| Combobox | `combobox.tsx` | Patrón WAI-ARIA de combobox con lista. Teclado: flechas, Inicio, Fin, Intro, Escape y Tab. La consulta vive solo en el componente: no se guarda ni se envía. |
+| Presentación | `presentation.ts` | Etapas, bloques temáticos, títulos de la hoja de información y reparto de opciones entre combobox y tarjetas. |
+| Interfaz | `form.tsx`, `page.tsx`, `prototype.module.css` | Aviso de demostración fijo en la parte superior. Etapas visibles, barra de progreso y tarjetas de selección con indicador ✓ además del color. Hoja de información por secciones, con los marcadores pendientes resaltados. Revisión por bloques, panel de demostración lateral y enlace para saltar al cuestionario. Diseño adaptable a 40 y 60 rem, con soporte de movimiento reducido y colores forzados. |
+| Inicio | `app/page.tsx`, `app/home.module.css` | Misma estética. Conserva los textos que comprueba `scripts/check-local.py` («THEMIS» y «Solo datos sintéticos.»). |
+
+**Decisiones:**
+
+| Decisión | Motivo | Revisión necesaria |
+|---|---|---|
+| Combobox en Q2 (provincias), Q3 (cantones, con los alias de cabecera como términos) y Q4 (grupos de actividad) | Listas largas con el catálogo real. Las opciones especiales, NA, NS y PNR siguen como tarjetas siempre visibles. Una prueba garantiza que el reparto no añade, quita ni reordena opciones. | CP-15 |
+| Términos equivalentes de V03 derivados de las secciones CIIU de cada grupo, sin palabras ambiguas entre grupos | Ayuda a encontrar la opción. No clasifica a nadie ni se envía. | **Revisión metodológica pendiente** |
+| No se añade «Otra actividad» | El instrumento vigente no la define (`act_g12` incluye «otros servicios»). Añadirla exigiría un código nuevo. | — |
+| Títulos de etapa, de bloque y de secciones de la hoja de información | Son textos de interfaz que no sustituyen ni resumen la hoja | CP-10 |
+| Las ayudas siguen visibles, sin plegar | El cuestionario las define como visibles. Plegarlas podría alterar la medición. | CP-10 |
+
+**Redacción.** Las preguntas cuya redacción podría simplificarse están en [propuestas de simplificación](MNEMOSYNE-S0-WORDING-SIMPLIFICATION-PROPOSALS.md), sin aplicar al instrumento ni al prototipo.
+
+**Verificación (TRABAJO):**
+- `node --test` con `THEMIS_PYTHON`: **30/30**. Las 6 pruebas nuevas cubren la búsqueda, los términos equivalentes, el reparto de opciones, los alias de cantón y la presentación. El oráculo sigue dando 400 filas y 0 rechazos.
+- `npm run lint`, `npm run typecheck` y `npm run build` correctos.
+- Humo en `127.0.0.1`: inicio y prototipo responden con HTTP 200, sin URL externas.
+- Pendiente: la verificación manual con teclado, lector de pantalla y 320 px.
+
 **Trazabilidad provisional:** RF-31, RF-32 (prototipo R0), RNF-21, RNF-22, PA-17 y PA-24, solo en la parte que el cliente controla. **No acredita PA-16, PA-17, PA-24, CP-05, CP-15 ni CP-17.** Ninguna respuesta es real. No hay persistencia ni exposición a internet.

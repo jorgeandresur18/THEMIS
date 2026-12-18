@@ -1,6 +1,8 @@
 // Catálogo territorial SINTÉTICO SYN-CAT-v1 para el prototipo (mismos datos ficticios que
 // themis.research.domain.catalog). No usa ni reproduce los catálogos oficiales locales.
 
+import { normalize, type SearchOption } from "./search.ts";
+
 export interface Unit {
   readonly code: string;
   readonly name: string;
@@ -44,9 +46,13 @@ export function unitName(code: string): string | undefined {
   return UNITS.find((u) => u.code === code)?.name;
 }
 
-/** Normalización solo para buscar: mayúsculas, sin tildes y espacios simples. */
-export function normalize(text: string): string {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().split(/\s+/).filter(Boolean).join(" ");
+/** Opciones de búsqueda de Q3: cantones de la provincia, con sus alias como términos. */
+export function cantonOptions(province: string): SearchOption[] {
+  return cantonsOf(province).map((u) => ({
+    code: u.code,
+    label: u.name,
+    terms: ALIASES.filter((a) => a.canton === u.code).map((a) => a.name),
+  }));
 }
 
 /** Ayuda de búsqueda de Q3: cantones regulares de la provincia elegida. */

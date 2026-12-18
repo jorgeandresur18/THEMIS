@@ -1,0 +1,71 @@
+// Búsqueda local de los combobox del prototipo. Solo ayuda a encontrar una opción ya existente:
+// la consulta nunca se guarda ni se envía, y no crea códigos ni texto libre.
+
+export interface SearchOption {
+  readonly code: string;
+  readonly label: string;
+  /** Términos equivalentes de búsqueda; no se muestran como respuesta ni se envían. */
+  readonly terms?: readonly string[];
+}
+
+/** Minúsculas, sin tildes ni signos, con espacios simples. */
+export function normalize(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/**
+ * Filtra conservando solo las opciones que contienen todas las palabras de la consulta (en la
+ * etiqueta o en sus términos equivalentes). Orden: coincidencia al inicio de la etiqueta, al
+ * inicio de una palabra de la etiqueta, dentro de la etiqueta y, por último, por equivalencia.
+ * A igual puntuación se conserva el orden del instrumento.
+ */
+export function filterOptions<T extends SearchOption>(options: readonly T[], query: string): T[] {
+  const q = normalize(query);
+  if (!q) return [...options];
+  const tokens = q.split(" ");
+  const scored: { option: T; score: number; index: number }[] = [];
+  options.forEach((option, index) => {
+    const label = normalize(option.label);
+    const words = label.split(" ");
+    const terms = (option.terms ?? []).map(normalize);
+    let score = 0;
+    for (const token of tokens) {
+      let s: number;
+      if (words.some((w) => w.startsWith(token))) s = 1;
+      else if (label.includes(token)) s = 2;
+      else if (terms.some((t) => t.split(" ").some((w) => w.startsWith(token)))) s = 3;
+      else return;
+      score = Math.max(score, s);
+    }
+    if (label.startsWith(q)) score = 0;
+    scored.push({ option, score, index });
+  });
+  return scored.sort((a, b) => a.score - b.score || a.index - b.index).map((s) => s.option);
+}
+
+/**
+ * Términos equivalentes para buscar los grupos de actividad de Q4 (V03). Se derivan de las
+ * secciones CIIU 4.1 de cada grupo (diccionario §11.2) y excluyen palabras ambiguas entre grupos
+ * (por ejemplo «almacén», «bodega», «limpieza» o «alimentos»). Son una ayuda de búsqueda del
+ * prototipo, PENDIENTE DE REVISIÓN METODOLÓGICA: no clasifican a nadie, no alteran los códigos
+ * y la persona elige siempre la opción visible.
+ */
+export const ACTIVITY_SEARCH_TERMS: Readonly<Record<string, readonly string[]>> = {
+  act_g01: ["ganadería", "cultivo", "finca", "hacienda", "bananera", "florícola", "camaronera", "acuicultura", "silvicultura", "campo"],
+  act_g02: ["minería", "petróleo", "cantera", "fábrica", "industria", "manufactura", "planta industrial", "textil", "electricidad", "agua potable", "basura", "reciclaje"],
+  act_g03: ["obra", "edificación", "albañilería", "vivienda en construcción"],
+  act_g04: ["tienda", "supermercado", "venta", "mercado", "taller mecánico", "mecánica", "distribuidora", "vehículos"],
+  act_g05: ["bus", "taxi", "camión", "logística", "mensajería", "courier", "telecomunicaciones", "software", "informática", "radio", "televisión", "periódico"],
+  act_g06: ["hotel", "hostal", "restaurante", "comida", "cafetería", "catering"],
+  act_g07: ["banco", "cooperativa de ahorro", "seguros", "inmobiliaria", "abogados", "contabilidad", "consultora", "ingeniería", "publicidad", "call center"],
+  act_g08: ["municipio", "ministerio", "gobierno", "prefectura", "policía", "militar", "fuerzas armadas"],
+  act_g09: ["escuela", "colegio", "universidad", "instituto", "academia", "docencia"],
+  act_g10: ["hospital", "clínica", "centro de salud", "consultorio médico", "laboratorio clínico", "asilo", "cuidado de adultos mayores"],
+  act_g11: ["trabajo doméstico", "servicio doméstico", "casa particular", "niñera"],
+  act_g12: ["deporte", "gimnasio", "museo", "peluquería", "salón de belleza", "lavandería", "embajada", "organismo internacional"],
+};
