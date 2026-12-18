@@ -23,6 +23,8 @@ Este archivo es la **fuente única de instrucciones** para cualquier agente de p
 
 **Actualización 024-C.10 (prevalece sobre el estado histórico de HER-04 arriba):** el [acta 024-C.10](docs/HERMES-ADR-0022-ACCEPTANCE.md) acepta ADR-0022, el complemento S0 v0.3 y PROP-CNT-01/02 exclusivamente para R0/S0. Autoriza HER-04 con A-1 y A-2 tras verificar la publicación del acta; no autoriza HER-05, HER-06 ni MNE-11. PA-16 sigue sin acreditar, RF-42 parcial y las Puertas B y B-R cerradas.
 
+**Actualización 024-C.17 (prevalece sobre las anteriores en lo relativo a HER-04):** **HER-04 está cerrado técnicamente, exclusivamente para R0/S0** ([acta](docs/HERMES-HER-04-CLOSURE.md)), tras el dictamen independiente 024-C.16.2. El acta incluye las declaraciones de AC-22: PA-16 sin acreditar, instrumento no congelado para R1 y R1 no autorizado. Se aceptaron P-AC10-01 a P-AC10-03 solo para R0/S0. AC-17, AC-18 (aplicación), la prueba 9 y la separación OpenAPI se trasladan a HER-06 como condiciones de su aceptación. Antes de HER-06 o MNE-11 hay que parametrizar los recursos de evidencia (O-1). HER-05 es el siguiente incremento recomendado, previa resolución de PROP-CNT-03 y autorización expresa; HER-05, HER-06, MNE-09 y MNE-11 siguen sin autorizar. RF-42 parcial; Puertas B y B-R cerradas.
+
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.
 
 ## 3. Jerarquía de fuentes
@@ -82,8 +84,14 @@ THEMIS es el sistema completo. Los nombres no implican microservicios.
 - El contrato OpenAPI generado se versiona en `packages/contracts/`; la web consume tipos generados (ADR-0012).
 - Las dimensiones D1 a D4 nunca se combinan en una puntuación (RB-13).
 - Los logs no contienen importes, nombres, correos ni cuerpos de petición.
-- **HER-04 (024-C.10):** `themis.research` tiene un puerto sintético y componentes iniciales de ciclo de vida. Usar solo el perfil desechable de investigación, separado de DEV/DEMO. El diseño vigente de admisión y contadores es ADR-0021 con las sustituciones de [ADR-0022](docs/HERMES-ADR-0022-ACCEPTANCE.md); siguen pendientes el almacenamiento operativo y su verificación. El retiro extremo a extremo se reserva a MNE-11.
-- **ERS v0.8:** el dominio B de investigación requiere almacenamiento, roles y respaldos separados del dominio A, sin enlaces entre ambos. Su ubicación física y su paquete de código los fija el [ADR-0021](docs/adr/0021-almacenamiento-cientifico-independiente.md) (D-18), aceptado solo para R0/S0; su implementación (HER-04) requiere autorización expresa. El UED se plantea en HERMES; su implementación y la del selector siguen condicionadas por C-02, los ADR aplicables y autorización expresa. D-35 y D-36 cubren únicamente diseño documental. No se autoriza cooperación institucional, importación de catastros reales ni consulta de portales.
+- **HER-04 (cerrado para R0/S0 en 024-C.17):** `themis.research` implementa el almacenamiento científico en un clúster PostgreSQL 17 propio, con:
+  - migración `r0001`, inventario anclado y compuerta de arranque;
+  - admisión y contadores según ADR-0021 con las sustituciones de [ADR-0022](docs/HERMES-ADR-0022-ACCEPTANCE.md);
+  - validación por la versión aprobada y anclada, sin recurrir a S0 v0.2;
+  - diario, respaldo y restauración aislada.
+
+  Usar solo el perfil desechable de investigación, separado de DEV/DEMO, con nombres de proyecto propios y sin destruir evidencia anterior (O-1). El proceso `api` no lo consume hasta HER-06. El retiro extremo a extremo se reserva a MNE-11. Detalle en el [acta](docs/HERMES-HER-04-CLOSURE.md).
+- **ERS v0.8:** el dominio B de investigación requiere almacenamiento, roles y respaldos separados del dominio A, sin enlaces entre ambos. Su ubicación física y su paquete de código los fija el [ADR-0021](docs/adr/0021-almacenamiento-cientifico-independiente.md) (D-18), aceptado solo para R0/S0; su implementación (HER-04) está cerrada técnicamente solo para R0/S0 (024-C.17). El UED se plantea en HERMES; su implementación y la del selector siguen condicionadas por C-02, los ADR aplicables y autorización expresa. D-35 y D-36 cubren únicamente diseño documental. No se autoriza cooperación institucional, importación de catastros reales ni consulta de portales.
 
 ## 7. Idiomas y estilo
 

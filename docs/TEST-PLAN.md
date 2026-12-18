@@ -27,6 +27,12 @@
 - `integration-resumption` añade una tercera fase, `VersionRules`, que se ejecuta después de `AfterRestart` en el mismo proyecto desechable y comprueba la misma conducta en PostgreSQL 17 a través de `submit()`.
 - `check-research-port.py` sigue siendo el contraste con el oráculo de MNE-08 (ruta por omisión).
 
+**024-C.17 · cierre de HER-04 para R0/S0** ([acta](HERMES-HER-04-CLOSURE.md)):
+- Evidencia de cierre (024-C.16.2): 51/51 pruebas de HER-04, 167/167 de MNE-08, 433 filas en el puerto, 45 casos independientes, 7/7 mutaciones detectadas y 13/13 pasos de la integración AC-19 en PostgreSQL 17.12. `apps/api`: 66 aprobadas y 40 omitidas. A-2 (36/36) se acreditó en 024-C.16.
+- Trasladados a HER-06 como condiciones de su aceptación: AC-17, AC-18 en su parte de aplicación, prueba negativa 9 y separación de esquemas OpenAPI (V-05). Condicionados: HER-05 (lote de AC-07, AC22-09, prueba 26), MNE-09 (AC-25, AC22-07) y MNE-11 (retiro extremo a extremo, prueba 30).
+- Antes de reproducir A-2 por segunda vez en el mismo equipo, o antes de HER-06 o MNE-11, hay que parametrizar los recursos de evidencia (O-1). Hasta entonces, toda reproducción usa nombres de proyecto propios y no destruye evidencia anterior.
+- Mejoras de prueba registradas: temporales de `test_research_restore_inputs.py` fuera de `tests/` (O-D) y los cuatro errores preexistentes de `mypy --strict` en `check_postgres_extended.py`.
+
 ---
 
 ## 1. Objetivos

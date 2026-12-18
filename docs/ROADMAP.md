@@ -14,7 +14,7 @@
 | 00 | ATHENA | Arquitectura y planificación | **Cerrada para la línea base v0.8** | — | Acta §11; activación en 024-A.12 |
 | 01 | ATLAS | Infraestructura | Criterios locales verificados | Cierre de ATHENA + autorización | Evidencia en BACKLOG; no autoriza DIKE |
 | 02 | DIKE | Núcleo funcional | Identidad, directorio, expedientes y DIK-12 sintético; DIK-05 parcial; PROMPT 013 incorpora períodos y comparación descriptiva de cobertura (DIK-06) | ATLAS verificada | DIK-01…12 hechos; PA asociadas verdes; siguientes etapas bajo autorización expresa |
-| 03 | HERMES | Ingeniería de datos | HER-01 y HER-02 verificados en PROMPT 008; HER-03 verificado en [PROMPT 009](performance/PROMPT-009.md); HER-04 autorizado para R0/S0 con A-1 y A-2 al verificar la publicación del [acta 024-C.10](HERMES-ADR-0022-ACCEPTANCE.md) | ATLAS cerrada (puede solaparse con DIKE tras DIK-01) | HER-01…03 |
+| 03 | HERMES | Ingeniería de datos | HER-01 y HER-02 verificados en PROMPT 008; HER-03 verificado en [PROMPT 009](performance/PROMPT-009.md); HER-04 cerrado técnicamente para R0/S0 en 024-C.17 ([acta](HERMES-HER-04-CLOSURE.md)); HER-05 es el siguiente incremento recomendado, previa resolución de PROP-CNT-03 y autorización expresa | ATLAS cerrada (puede solaparse con DIKE tras DIK-01) | HER-01…03 |
 | 04 | APOLLO | Computación neutrosófica | No autorizada | ATLAS cerrada y APO-07 aprobada antes de implementar | APO-01…06 y PA-09 |
 | 05 | ARTEMIS | Inteligencia documental | Versión 0.2 | 0.1 cerrada + autorización | — |
 | 06 | DIONYSUS | Explicaciones y contenido | Posterior, opcional | Decisión del responsable | — |
@@ -64,11 +64,11 @@ Remoto, CI alojada y ganchos no forman parte de la salida local. `prob_sum` se a
 
 ### 3.1 Líneas de investigación de la ERS v0.8
 
-La [ERS v0.8](THEMIS-ERS-v0.8.md) §1.2 y el [acta](ATHENA-ERS-v0.8-APPROVAL.md) incorporan R0 como línea documental con ejemplos sintéticos (D-14, D-16), bajo autorización individual por incremento. Ninguna línea de investigación está implementada. Las Puertas B y B-R siguen cerradas.
+La [ERS v0.8](THEMIS-ERS-v0.8.md) §1.2 y el [acta](ATHENA-ERS-v0.8-APPROVAL.md) incorporan R0 como línea documental con ejemplos sintéticos (D-14, D-16), bajo autorización individual por incremento. Ninguna línea de investigación está integrada en la aplicación; R0 solo cuenta con componentes sintéticos cerrados (MNE-08 y HER-04). Las Puertas B y B-R siguen cerradas.
 
 | Línea | Contenido | Condición | Estado |
 |---|---|---|---|
-| R0 | Protocolo, diccionario e instrumento documentales, con ejemplos sintéticos | Autorización expresa de cada incremento. La implementación y la validación sintética ejecutable requieren autorización aparte. | MNE-05 a MNE-07 cerrados documentalmente y MNE-08 cerrado técnicamente, solo para R0/S0. Instrumento sin congelar para R1; RF-42 parcial y PA-16 sin acreditar. Contadores y admisión armonizados por [ADR-0022 y complemento S0 v0.3](HERMES-ADR-0022-ACCEPTANCE.md). HER-04 autorizado para R0/S0 con A-1 y A-2 condicionado a la publicación de esa aceptación. |
+| R0 | Protocolo, diccionario e instrumento documentales, con ejemplos sintéticos | Autorización expresa de cada incremento. La implementación y la validación sintética ejecutable requieren autorización aparte. | MNE-05 a MNE-07 cerrados documentalmente y MNE-08 cerrado técnicamente, solo para R0/S0. Instrumento sin congelar para R1; RF-42 parcial y PA-16 sin acreditar. Contadores y admisión armonizados por [ADR-0022 y complemento S0 v0.3](HERMES-ADR-0022-ACCEPTANCE.md). Almacenamiento científico sintético (HER-04) cerrado técnicamente para R0/S0 en 024-C.17 ([acta](HERMES-HER-04-CLOSURE.md)), sin integración en la aplicación (HER-06). R1 no autorizado. |
 | R1 | Piloto real acotado (fase cognitiva y recopilación) | Puerta B-R completa (CP-01 a CP-18) y autorización expresa | Bloqueada |
 | OBS | Indicadores publicables (antes llamada «R2») | Condiciones de 0.5 Observatory | No se adelanta |
 

@@ -22,6 +22,16 @@
 - **Admisión.** El adaptador solo valida respuestas contra una versión que esté aprobada, figure en los anclajes con los que arrancó el proceso y cuya carga almacenada reproduzca la huella anclada. Cualquier otra versión llega a la base sin respuestas y se rechaza según la matriz.
 - **Instrumento de prueba.** Un instrumento sintético de prueba solo es admisible con su definición y sus anclajes propios (`scripts/research/fixtures`), en el espacio `SYN-INSTR-x-`. No puede reemplazar ni solaparse con el inventario científico.
 
+**024-C.16.1 a 024-C.17 · cierre de HER-04 para R0/S0 ([acta](HERMES-HER-04-CLOSURE.md)):**
+
+- **Versiones no representables.** Una versión cuya estructura de saltos, territorio o selección múltiple no pueda representar el validador se rechaza de forma explícita, sin vuelta a S0 v0.2, en tres puntos: el resolvedor (CNT-09), el validador (RL-03) y el inventario de arranque, de modo que la compuerta no abre.
+- **AC-10.** P-AC10-01 a P-AC10-03 se aceptan solo para R0/S0 y conservan sus riesgos residuales:
+  - la comprobación solo se hace en el arranque;
+  - `research_owner` puede crear extensiones *trusted* (T15);
+  - no protege frente al superusuario de arranque;
+  - no inspecciona otras bases del clúster.
+- **Traslados a HER-06.** Siguen pendientes los registros de aplicación (AC-18) y la separación de esquemas OpenAPI (V-05).
+
 > Los valores concretos (parámetros de hash, duraciones, límites) son **propuestas** que se verificarán en ATLAS contra la documentación vigente de las bibliotecas elegidas y las guías de referencia. Este documento no afirma conformidad con ninguna norma.
 
 ---
