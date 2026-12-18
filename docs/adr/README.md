@@ -33,8 +33,9 @@ Un ADR *Aceptado* no se edita: para cambiarlo se crea uno nuevo que lo sustituya
 | [0018](0018-versiones-atlas.md) | Versiones reproducibles de ATLAS | Adoptado localmente | PROMPT 005 |
 | [0019](0019-apollo-max-y-revision-cientifica.md) | APOLLO con máximo y revisión previa | Experimental | PROMPT 004 |
 | [0020](0020-restauracion-y-registro-de-eliminacion.md) | Restauración segura y registro de eliminación | Provisional, pendiente de validación jurídica | PROMPT 004, D-12 |
-| [0021](0021-almacenamiento-cientifico-independiente.md) | Almacenamiento científico independiente del dominio B (HER-04) | **Aceptado exclusivamente para R0/S0** ([acta](../HERMES-ADR-0021-ACCEPTANCE.md)); sustituido parcialmente por ADR-0022 (contadores y admisión) | D-18, PROMPT 024-C.1 a 024-C.5 |
-| [0022](0022-armonizacion-contadores-admision.md) | Armonización de los contadores y de la admisión del dominio B | **Aceptado exclusivamente para R0/S0** por [acta 024-C.10](../HERMES-ADR-0022-ACCEPTANCE.md) | PROP-CNT-01, PROP-CNT-02, V-02 |
+| [0021](0021-almacenamiento-cientifico-independiente.md) | Almacenamiento científico independiente del dominio B (HER-04) | **Aceptado exclusivamente para R0/S0** ([acta](../HERMES-ADR-0021-ACCEPTANCE.md)); sustituido parcialmente por ADR-0022 (contadores y admisión) y por ADR-0023 (§7.6, fila CNT-08 de §7.5, fila `research_app` y bitácora de §9, §3 `intake/`, §10, AC-07 y prueba 26, AC-04, AC-15 y respaldos; PCB-01 a PCB-04 y PCB-08 a PCB-13) | D-18, PROMPT 024-C.1 a 024-C.5 |
+| [0022](0022-armonizacion-contadores-admision.md) | Armonización de los contadores y de la admisión del dominio B | **Aceptado exclusivamente para R0/S0** por [acta 024-C.10](../HERMES-ADR-0022-ACCEPTANCE.md); sustituido parcialmente por ADR-0023 (lista de códigos de §6 y AC22-05, casilla de CNT-13 y AC22-09; PCB-05 a PCB-07 y PCB-11) | PROP-CNT-01, PROP-CNT-02, V-02 |
+| [0023](0023-importacion-atomica-lotes-canal-c.md) | Importación atómica de lotes del canal C en el dominio B (HER-05) | **Aceptado exclusivamente para R0/S0** (revisión 4) por [acta 024-D.7](../HERMES-HER-05-DESIGN-ACCEPTANCE.md) | PROP-CNT-03, DA-01 a DA-09, complemento S0 v0.4 |
 
 ## Plantilla
 
