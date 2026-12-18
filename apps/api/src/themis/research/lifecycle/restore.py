@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO, Protocol
 
+from ..domain.schema import SCHEMA_REVISION
 from .journal import GENESIS, InvalidJournal, JournalEntry, verify_journal
 
 
@@ -17,6 +18,10 @@ class BackupManifest:
     dump_digest: str
     journal_sequence: int
     journal_digest: str
+    # HER-05 (ADR-0023 §11, N23-08): the schema revision of the dump, checked before any
+    # restore, so a backup is only restorable by the code of its own revision and an
+    # incompatible one leaves the target untouched. r0001 manifests lack it (stage E1 reads them).
+    schema_revision: str = SCHEMA_REVISION
 
 
 class InvalidBackup(ValueError):
@@ -70,6 +75,8 @@ def _verify_source(
 ) -> tuple[JournalEntry, ...]:
     if not environment or manifest.environment != environment:
         raise InvalidBackup("Entorno de respaldo incompatible")
+    if manifest.schema_revision != SCHEMA_REVISION:
+        raise InvalidBackup("Revisión científica del respaldo incompatible")
     try:
         if hashlib.sha256(dump).hexdigest() != manifest.dump_digest:
             raise InvalidBackup("Huella del volcado incompatible")

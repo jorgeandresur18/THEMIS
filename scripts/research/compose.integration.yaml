@@ -34,7 +34,7 @@ services:
 
   research-gate:
     <<: *runner
-    profiles: [integration, integration-extended, integration-resumption]
+    profiles: [integration, integration-extended, integration-resumption, integration-batches]
     environment:
       PYTHONPATH: /research/src
       RESEARCH_STARTUP_MODE: synthetic_test
@@ -46,7 +46,7 @@ services:
 
   research-storage-ready:
     <<: *runner
-    profiles: [integration, integration-extended, integration-resumption]
+    profiles: [integration, integration-extended, integration-resumption, integration-batches]
     environment:
       PYTHONPATH: /research/src
       RESEARCH_STARTUP_MODE: synthetic_test
@@ -138,3 +138,47 @@ services:
       research-storage-ready:
         condition: service_completed_successfully
     command: ["python", "/research/check_postgres_resumption.py", "BeforeRestart"]
+
+  # HER-05 (ADR-0023 §8): local batch import command, as research_importer only. Batch files
+  # are read from RESEARCH_BATCH_DIR, mounted read-only. Example:
+  #   docker compose ... --profile intake run --rm --no-deps research-import \
+  #     --campaign SYN-CAMP-x --manifest /research/batches/lot.json --file /research/batches/lot.csv
+  research-import:
+    <<: *runner
+    profiles: [intake]
+    environment:
+      PYTHONPATH: /research/src
+      RESEARCH_IMPORT_MODE: synthetic_test
+      RESEARCH_DB_IMPORTER_PASSWORD: ${RESEARCH_DB_IMPORTER_PASSWORD:?}
+    volumes:
+      - ../../apps/api/src:/research/src:ro
+      - ../../docs/HERMES-RESEARCH-ANCHORS.json:/research/anchors.json:ro
+      - ./import_batch.py:/research/import_batch.py:ro
+      - ${RESEARCH_BATCH_DIR:-./fixtures}:/research/batches:ro
+    entrypoint: ["python", "/research/import_batch.py"]
+
+  # HER-05 integration (SYN-C4 cases, AC23, N23). The bootstrap secret is a fixture for
+  # deadlines, locks and counter preconditions only; evaluated operations use operational roles.
+  research-integration-batches:
+    <<: *runner
+    profiles: [integration-batches]
+    environment:
+      PYTHONPATH: /research/src:/research/mnemosyne
+      RESEARCH_INTEGRATION_MODE: synthetic_test
+      RESEARCH_DB_ADMIN_PASSWORD: ${RESEARCH_DB_ADMIN_PASSWORD:?}
+      RESEARCH_DB_APP_PASSWORD: ${RESEARCH_DB_APP_PASSWORD:?}
+      RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?}
+      RESEARCH_DB_APPROVER_PASSWORD: ${RESEARCH_DB_APPROVER_PASSWORD:?}
+      RESEARCH_DB_ANALYST_PASSWORD: ${RESEARCH_DB_ANALYST_PASSWORD:?}
+      RESEARCH_DB_BACKUP_PASSWORD: ${RESEARCH_DB_BACKUP_PASSWORD:?}
+      RESEARCH_DB_IMPORTER_PASSWORD: ${RESEARCH_DB_IMPORTER_PASSWORD:?}
+    volumes:
+      - ../../apps/api/src:/research/src:ro
+      - ../../research/mnemosyne:/research/mnemosyne:ro
+      - ./check_batches.py:/research/check_batches.py:ro
+      - ./build_reference_batch.py:/research/build_reference_batch.py:ro
+      - ../../docs/HERMES-RESEARCH-ANCHORS.json:/research/anchors.json:ro
+    depends_on:
+      research-storage-ready:
+        condition: service_completed_successfully
+    command: ["python", "-B", "/research/check_batches.py"]

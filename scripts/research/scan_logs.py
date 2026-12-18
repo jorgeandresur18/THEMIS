@@ -23,6 +23,9 @@ PATTERNS = {
     ),
     "bound parameter": re.compile(r"parameters?: \$\d|parameter \$\d+ = '[^.]"),
     "answers payload": re.compile(r'"V\d{2}[A-Za-z0-9_]*"\s*:'),
+    # HER-05 (N23-06): batch row envelopes and synthetic identifying-column fixtures.
+    "batch row payload": re.compile(r'"(k02_digest|consent_affirmed|consent_version)"\s*:'),
+    "identifying column fixture": re.compile(r"\b(ruc|cedula|nombre)\b", re.IGNORECASE),
 }
 
 

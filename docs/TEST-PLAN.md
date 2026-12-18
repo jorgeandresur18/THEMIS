@@ -33,6 +33,20 @@
 - Antes de reproducir A-2 por segunda vez en el mismo equipo, o antes de HER-06 o MNE-11, hay que parametrizar los recursos de evidencia (O-1). Hasta entonces, toda reproducción usa nombres de proyecto propios y no destruye evidencia anterior.
 - Mejoras de prueba registradas: temporales de `test_research_restore_inputs.py` fuera de `tests/` (O-D) y los cuatro errores preexistentes de `mypy --strict` en `check_postgres_extended.py`.
 
+**024-D.6 · HER-05 en curso** ([registro](HERMES-HER-05-IMPLEMENTATION.md)):
+- **Sin base de datos (TRABAJO):**
+  - `test_research_intake.py`: L0, N1/N2, N3, secuencia con espías de N1 y N3, simulación e informe sin valores.
+  - `test_research_batches.py`: adaptador.
+  - Reglas de arquitectura de `intake`, O-B, O-1 (`test_research_pg_archive.py`), O-D y N23-08 (`test_research_restore_inputs.py`).
+  - `build_reference_batch.py`: transformación T y huella de oro.
+  - Resultado: `apps/api` con 100 aprobadas y 40 omitidas; `-k research` con 85; MNE-08 con 167; puerto con 433 filas.
+- **PostgreSQL 17 (CASA, pendiente):**
+  - perfil `integration-batches` (`check_batches.py`: SYN-C4, AC23, N23);
+  - regresión de `check_postgres*.py`, `check_gate.ps1`, `check_domain_separation.ps1` y `check_archive.ps1` con nombres propios;
+  - `check_history.ps1` (PRH-0 a PRH-7);
+  - `inventory_evidence.ps1` antes y después (H5-17).
+- Los criterios H5-01 a H5-19 están en el [paquete §4](HERMES-HER-05-REVIEW-PACKAGE.md#4-criterios-de-aceptación-de-her-05).
+
 ---
 
 ## 1. Objetivos

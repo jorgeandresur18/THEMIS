@@ -43,7 +43,7 @@ function ResearchPsql([string]$Sql) {
 
 Push-Location $root
 try {
-    foreach ($name in 'RESEARCH_DB_APP_PASSWORD', 'RESEARCH_DB_MIGRATOR_PASSWORD', 'RESEARCH_DB_BACKUP_PASSWORD') {
+    foreach ($name in 'RESEARCH_DB_APP_PASSWORD', 'RESEARCH_DB_MIGRATOR_PASSWORD', 'RESEARCH_DB_BACKUP_PASSWORD', 'RESEARCH_DB_IMPORTER_PASSWORD') {
         if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Falta $name del perfil científico" }
     }
     if ((docker inspect $researchDb --format '{{.State.Running}}') -ne 'true') {
@@ -95,9 +95,10 @@ try {
         $r = Probe $researchNet 'research-db' $case[0] $case[1] 'themis_research_test'
         Check "AC-02 $($case[0]) with its real password on research-db" ($r -eq 'auth_failed') "result=$r"
     }
+    Check 'AC-02 control: research_importer authenticates on B' ((Probe $researchNet 'research-db' 'research_importer' $env:RESEARCH_DB_IMPORTER_PASSWORD 'themis_research_test') -eq 'connected')
     foreach ($case in @(
         @('research_app', $env:RESEARCH_DB_APP_PASSWORD), @('research_migrator', $env:RESEARCH_DB_MIGRATOR_PASSWORD),
-        @('research_backup', $env:RESEARCH_DB_BACKUP_PASSWORD))) {
+        @('research_backup', $env:RESEARCH_DB_BACKUP_PASSWORD), @('research_importer', $env:RESEARCH_DB_IMPORTER_PASSWORD))) {
         $r = Probe $aNet 'db' $case[0] $case[1] 'themis_dev'
         Check "AC-02 $($case[0]) with its real password on domain A db" ($r -eq 'auth_failed') "result=$r"
     }

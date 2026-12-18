@@ -2,4 +2,4 @@
 
 from __future__ import annotations
 
-SCHEMA_REVISION = "r0001_scientific_storage"
+SCHEMA_REVISION = "r0002_batch_intake"

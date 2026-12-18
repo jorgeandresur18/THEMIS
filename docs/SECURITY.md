@@ -32,6 +32,22 @@
   - no inspecciona otras bases del clúster.
 - **Traslados a HER-06.** Siguen pendientes los registros de aplicación (AC-18) y la separación de esquemas OpenAPI (V-05).
 
+**024-D.6 · HER-05 en curso (R0/S0; [ADR-0023](adr/0023-importacion-atomica-lotes-canal-c.md) Propuesto; [registro](HERMES-HER-05-IMPLEMENTATION.md)):**
+
+- **Rol `research_importer`.**
+  - `LOGIN NOINHERIT`, sin pertenencias.
+  - Solo `EXECUTE` sobre `batch_status`, `batch_capacity` y `admit_batch`, y `SELECT` sobre `instrument.approved_versions`.
+  - `CONNECT` solo en la base de prueba, y límites de bloqueo, sentencia y transacción.
+  - Credencial solo en el comando local de importación, nunca en `api` ni en `web`.
+  - `research_app` no ejecuta funciones de lotes.
+- **Minimización.** No se conserva nada de los lotes rechazados. Los errores dan regla, fila y ordinal de columna, nunca valores ni nombres de columnas no admitidas. El CSV no se abre si prevalece el cierre, y los valores no se interpretan si el lote no cabe.
+- **Bitácora.** Un evento por decisión contabilizada de lote, sin huellas, K02, consentimientos, valores ni recuentos.
+- **Riesgos residuales declarados.**
+  - Correlación de las filas de un lote por `xmin`, orden físico y hora del evento, para los roles con lectura directa de las tablas.
+  - La base no valida los valores de las respuestas ni que la huella recibida sea la del archivo: depende de `intake` y del confinamiento de la credencial.
+  - Inflado de CNT-07, CNT-13, CNT-19 y CNT-20.
+- **Respaldos.** El manifiesto de respaldo exige su revisión de esquema antes de restaurar (N23-08).
+
 > Los valores concretos (parámetros de hash, duraciones, límites) son **propuestas** que se verificarán en ATLAS contra la documentación vigente de las bibliotecas elegidas y las guías de referencia. Este documento no afirma conformidad con ninguna norma.
 
 ---

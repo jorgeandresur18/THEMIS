@@ -15,6 +15,7 @@ import time
 import unittest
 from datetime import date
 from pathlib import Path
+from typing import cast
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -513,13 +514,17 @@ class Privileges(unittest.TestCase):
             CROSS JOIN pg_roles r
             WHERE n.nspname IN ('instrument', 'admission', 'ops')
               AND r.rolname IN ('research_app', 'research_operator', 'research_approver',
-                                'research_analyst', 'research_backup')
+                                'research_analyst', 'research_backup', 'research_importer')
               AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
             ORDER BY 1, 2""",
         )
         self.assertEqual(
             set(rows),
             {
+                # HER-05 (ADR-0023 §7, AC23-08): batch functions only for the importer.
+                ("admission.batch_status", "research_importer"),
+                ("admission.batch_capacity", "research_importer"),
+                ("admission.admit_batch", "research_importer"),
                 ("admission.admit", "research_app"),
                 ("admission.reject_invalid", "research_app"),
                 ("admission.record_event", "research_app"),
@@ -557,13 +562,21 @@ class Privileges(unittest.TestCase):
                                 'snapshot','aggregate')
               AND c.relkind IN ('r','v','p')
               AND r.rolname IN ('research_app','research_operator','research_approver',
-                                'research_analyst')
+                                'research_analyst','research_importer')
               AND has_table_privilege(r.oid, c.oid, priv)""",
         )
-        self.assertEqual(rows, [("instrument.approved_versions", "research_app", "SELECT")])
+        self.assertEqual(
+            sorted(rows),
+            [
+                ("instrument.approved_versions", "research_app", "SELECT"),
+                ("instrument.approved_versions", "research_importer", "SELECT"),
+            ],
+        )
 
     def test_backup_is_read_only(self) -> None:
-        self.assertGreaterEqual(sql("backup", "SELECT count(*) FROM instrument.versions")[0][0], 6)
+        self.assertGreaterEqual(
+            cast(int, sql("backup", "SELECT count(*) FROM instrument.versions")[0][0]), 6
+        )
         for statement in (
             "INSERT INTO admission.submission_keys (campaign, digest) "
             "VALUES ('SYN-CAMP-x', sha256('x'))",
@@ -801,10 +814,11 @@ class HarmonizedMatrix(unittest.TestCase):
                 results.append((result, change))
                 self.assertEqual(result, expected)
                 self.assertEqual(change, {counter: 1} if counter else {})
+                after = stored(name)
                 stored_change = (
-                    int(stored(name)[0]) - int(rows_before[0]),  # type: ignore[call-overload]
-                    int(stored(name)[1]) - int(rows_before[1]),
-                )  # type: ignore[call-overload]
+                    cast(int, after[0]) - cast(int, rows_before[0]),
+                    cast(int, after[1]) - cast(int, rows_before[1]),
+                )
                 self.assertEqual(stored_change, (1, 1) if expected == "admitted" else (0, 0))
                 if final_state is not None:
                     self.assertEqual(state_of(name), final_state)
@@ -1029,11 +1043,13 @@ class HarmonizedMatrix(unittest.TestCase):
             Jsonb(ANSWER),
         )
         before = counters(name)
+        no_options: dict[str, object] = {}
+        no_consent: dict[str, object] = {"affirmed": False}
         jobs: list[tuple[str, str, dict[str, object]]] = (
-            [("admit", f"SYN-K02-c3-mix-ok-{n}", {}) for n in range(12)]
-            + [("reject", f"SYN-K02-c3-mix-bad-{n}", {}) for n in range(6)]
-            + [("admit", f"SYN-K02-c3-mix-nc-{n}", {"affirmed": False}) for n in range(6)]
-            + [("admit", "SYN-K02-c3-mix-fill-1", {})] * 4
+            [("admit", f"SYN-K02-c3-mix-ok-{n}", no_options) for n in range(12)]
+            + [("reject", f"SYN-K02-c3-mix-bad-{n}", no_options) for n in range(6)]
+            + [("admit", f"SYN-K02-c3-mix-nc-{n}", no_consent) for n in range(6)]
+            + [("admit", "SYN-K02-c3-mix-fill-1", no_options)] * 4
         )
         results: list[object] = []
         lock = threading.Lock()
@@ -1328,6 +1344,21 @@ class SchemaAndIsolation(unittest.TestCase):
             *(
                 f"admission.campaign_versions.{c}"
                 for c in ("campaign", "instrument_version", "eligible", "dataset_kind")
+            ),
+            # HER-05 (ADR-0023 §4): admitted batches only; no time, position or response link.
+            *(
+                f"admission.batches.{c}"
+                for c in (
+                    "campaign",
+                    "batch_code",
+                    "file_digest",
+                    "instrument_version",
+                    "declared_rows",
+                    "admitted_rows",
+                    "duplicate_rows",
+                    "actor",
+                    "dataset_kind",
+                )
             ),
             *(
                 f"admission.campaign_transitions.{c}"

@@ -8,6 +8,8 @@ case "$POSTGRES_DB" in
     themis_research_restore) allow_app=false ;;
     *) exit 1 ;;
 esac
+# HER-05: the importer secret is mandatory, so a cluster can never start without its role.
+[ -n "${RESEARCH_DB_IMPORTER_PASSWORD:-}" ]
 
 psql --no-psqlrc --set ON_ERROR_STOP=1 --set "allow_app=$allow_app" \
     --set "database=$POSTGRES_DB" --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
@@ -17,6 +19,7 @@ psql --no-psqlrc --set ON_ERROR_STOP=1 --set "allow_app=$allow_app" \
 \getenv approver_password RESEARCH_DB_APPROVER_PASSWORD
 \getenv analyst_password RESEARCH_DB_ANALYST_PASSWORD
 \getenv backup_password RESEARCH_DB_BACKUP_PASSWORD
+\getenv importer_password RESEARCH_DB_IMPORTER_PASSWORD
 
 BEGIN;
 CREATE ROLE research_owner NOLOGIN;
@@ -26,6 +29,12 @@ CREATE ROLE research_operator LOGIN PASSWORD :'operator_password';
 CREATE ROLE research_approver LOGIN PASSWORD :'approver_password';
 CREATE ROLE research_analyst LOGIN PASSWORD :'analyst_password';
 CREATE ROLE research_backup LOGIN PASSWORD :'backup_password';
+-- HER-05 (ADR-0023 §7): local batch importer, minimal privileges, resource limits.
+CREATE ROLE research_importer LOGIN NOINHERIT PASSWORD :'importer_password';
+ALTER ROLE research_importer SET lock_timeout = '5s';
+ALTER ROLE research_importer SET statement_timeout = '30s';
+ALTER ROLE research_importer SET idle_in_transaction_session_timeout = '30s';
+ALTER ROLE research_importer SET transaction_timeout = '120s';
 
 GRANT research_owner TO research_migrator;
 GRANT pg_read_all_data TO research_backup;
@@ -38,7 +47,7 @@ REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT CONNECT ON DATABASE :"database" TO research_migrator, research_backup;
 \if :allow_app
 GRANT CONNECT ON DATABASE :"database" TO research_app, research_operator,
-    research_approver, research_analyst;
+    research_approver, research_analyst, research_importer;
 \endif
 ALTER DEFAULT PRIVILEGES FOR ROLE research_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES FOR ROLE research_migrator REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;

@@ -188,6 +188,32 @@ class V13VersionTest(unittest.TestCase):
                 self.assertEqual(outcomes[0], outcomes[1])
 
 
+class MappingCoherenceTest(unittest.TestCase):
+    """O-B (HER-04 closure §7): the items mapping must be keyed by each item's variable."""
+
+    def row(self, spec: Mapping[str, Item]) -> dict[str, object]:
+        return {
+            **answers(ITEMS),
+            "M01a": INSTRUMENT_VERSION,
+            "M01b": CONSENT_VERSION,
+            "K01": "SYN-K01",
+            "K02": "SYN-K02",
+        }
+
+    def test_mismatched_keys_are_refused(self) -> None:
+        swapped = dict(ITEM_BY_VAR)
+        swapped["V10"], swapped["V11"] = ITEM_BY_VAR["V11"], ITEM_BY_VAR["V10"]
+        renamed = {("V99" if k == "V09" else k): v for k, v in ITEM_BY_VAR.items()}
+        for spec in (swapped, renamed):
+            with self.assertRaises(Rejection) as raised:
+                validate_record(self.row(spec), CATALOG, default_registry(), items=spec)
+            self.assertEqual(raised.exception.rule, "RL-03")
+
+    def test_coherent_mapping_still_validates(self) -> None:
+        spec = dict(ITEM_BY_VAR)
+        validate_record(self.row(spec), CATALOG, default_registry(), items=spec)
+
+
 class SupportedStructureTest(unittest.TestCase):
     def test_representable_versions_are_supported(self) -> None:
         extra = (Item("Q99", "V99", ("a", "b"), frozenset({"NS", "AB"})),)

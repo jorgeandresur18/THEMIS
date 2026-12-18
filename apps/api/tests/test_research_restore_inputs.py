@@ -82,8 +82,17 @@ class RestoreInputsTest(unittest.TestCase):
         with self.assertRaises(InvalidBackup):
             self.verify(self.manifest)
 
+    def test_other_schema_revision_is_refused_before_touching_the_target(self) -> None:
+        # N23-08: a backup of another revision never reaches the isolated target.
+        target = IsolatedFixture()
+        manifest = replace(self.manifest, schema_revision="r0001_scientific_storage")
+        with self.assertRaises(InvalidBackup):
+            restore_isolated(target, self.dump, self.journal, manifest, environment=ENVIRONMENT)
+        self.assertIsNone(target.restored)
+
     def test_invalid_manifest_fails(self) -> None:
         for manifest in (
+            replace(self.manifest, schema_revision="r0001_scientific_storage"),
             replace(self.manifest, environment="SYN-different"),
             replace(self.manifest, journal_sequence=3),
             replace(self.manifest, journal_digest=GENESIS),

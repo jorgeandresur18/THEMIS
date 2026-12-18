@@ -114,11 +114,15 @@ class ArchiveClientTest(unittest.TestCase):
             "dump_digest": "a" * 64,
             "journal_sequence": 0,
             "journal_digest": "0" * 64,
+            "schema_revision": SCHEMA_REVISION,
         }
+        r0001 = {k: v for k, v in good.items() if k != "schema_revision"}
         for manifest in (
             {**good, "extra": 1},
             {**good, "journal_sequence": "0"},
             {**good, "dump_digest": "x"},
+            {**good, "schema_revision": "r0001_scientific_storage"},
+            r0001,  # N23-08: a stage E1 manifest is refused before any restore
             [good],
         ):
             run.return_value.stdout = json.dumps(manifest).encode()

@@ -12,6 +12,14 @@
 - `check_archive.ps1` termina con `down -v` del proyecto `themis-research-test`.
 - La prueba de reanudación usa el proyecto `themis-research-resume`.
 
+**024-D.6 · HER-05 (en curso):**
+- Los nombres de evidencia, origen, destinos y entorno son parámetros de `archive.py` y de los scripts `check_*.ps1`, con los valores de HER-04 por omisión (O-1).
+- `check_archive.ps1` aborta antes de actuar si un recurso que crearía ya existe, y ya no tiene `-ResetEvidence`.
+- Las reproducciones usan nombres propios (`themis-research-h05*`, `themis-research-prh-*`) y no inician, modifican ni eliminan evidencias de HER-04 (inventario de solo lectura con `inventory_evidence.ps1`).
+- Secretos desechables nuevos: `RESEARCH_DB_IMPORTER_PASSWORD` y `RESEARCH_RESTORE_IMPORTER_PASSWORD`.
+- El entorno compatible con `r0001` es el commit E1 (`c7b9bc4`) con la imagen PostgreSQL fijada y `themis-api:test`, etiquetada además como `themis-api:her04-r0`.
+- DEV y DEMO no cambian. Véase el [registro de implementación](HERMES-HER-05-IMPLEMENTATION.md).
+
 ## 1. Estado de referencia
 
 | Elemento | Valor |

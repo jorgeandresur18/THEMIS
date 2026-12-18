@@ -1,0 +1,145 @@
+"""Mandatory import sequence of ADR-0023 §5.3, and the simulation of §5.6.
+
+Only ``decide`` (admission.admit_batch) counts, transitions or writes. The status and
+capacity checks run under the same campaign lock, in the same transaction, and never count.
+The CSV is not split when the status check rejects (DC4-06), and response values are not
+interpreted when the capacity check rejects (DC4-09).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
+from typing import Protocol
+
+from .manifest import BatchManifest, ManifestRejected, read_manifest, verify_file
+from .parser import ParsedBatch, RowError, StructureRejected, parse_structure
+from .report import ImportReport
+from .validation import ContentVerdict, VersionSpec, usable, validate_content
+
+
+@dataclass(frozen=True)
+class Decision:
+    result: str
+    admitted_rows: int | None = None
+    duplicate_rows: int | None = None
+
+
+class BatchTransaction(Protocol):
+    def status(self, manifest: BatchManifest) -> str: ...
+
+    def capacity(self, manifest: BatchManifest, k02_digests: Sequence[bytes]) -> str: ...
+
+    def decide(
+        self,
+        manifest: BatchManifest,
+        rows: Sequence[Mapping[str, object]] | None,
+        *,
+        structure_ok: bool | None,
+        content_ok: bool | None,
+    ) -> Decision: ...
+
+
+class BatchStorage(Protocol):
+    def transaction(self, *, dry_run: bool) -> AbstractContextManager[BatchTransaction]: ...
+
+
+class VersionResolver(Protocol):
+    def resolve(self, code: str | None) -> VersionSpec | None: ...
+
+
+class RetryRequired(RuntimeError):
+    """The decision found the campaign in a state the call did not account for (NC-09)."""
+
+
+Parser = Callable[[bytes, BatchManifest, Sequence[str]], ParsedBatch]
+Validator = Callable[[ParsedBatch, BatchManifest, VersionSpec], ContentVerdict]
+
+
+def _keys_only(digests: Sequence[bytes]) -> list[dict[str, object]]:
+    return [{"k02_digest": digest.hex()} for digest in digests]
+
+
+def import_batch(
+    storage: BatchStorage,
+    versions: VersionResolver,
+    *,
+    campaign: str,
+    manifest_bytes: bytes,
+    data: bytes,
+    dry_run: bool = False,
+    parse: Parser = parse_structure,
+    validate: Validator = validate_content,
+) -> ImportReport:
+    try:
+        manifest = read_manifest(manifest_bytes, campaign=campaign)
+        verify_file(manifest, data)  # N0
+    except ManifestRejected:
+        return ImportReport("manifest_rejected", dry_run=dry_run)
+    try:
+        return _run(storage, versions, manifest, data, dry_run, parse, validate)
+    except RetryRequired:
+        return ImportReport("retry_required", dry_run=dry_run)
+
+
+def _run(
+    storage: BatchStorage,
+    versions: VersionResolver,
+    manifest: BatchManifest,
+    data: bytes,
+    dry_run: bool,
+    parse: Parser,
+    validate: Validator,
+) -> ImportReport:
+    with storage.transaction(dry_run=dry_run) as tx:
+
+        def decide(
+            rows: Sequence[Mapping[str, object]] | None,
+            structure_ok: bool | None,
+            content_ok: bool | None,
+            errors: tuple[RowError, ...] = (),
+        ) -> ImportReport:
+            decision = tx.decide(manifest, rows, structure_ok=structure_ok, content_ok=content_ok)
+            if decision.result == "retry_required":
+                raise RetryRequired()  # leaves the transaction rolled back
+            return ImportReport(
+                decision.result,
+                errors if decision.result == "invalid" else (),
+                decision.admitted_rows,
+                decision.duplicate_rows,
+            )
+
+        status = tx.status(manifest)  # N0, under the campaign lock
+        if status != "proceed":
+            if status == "already_admitted" or dry_run:
+                return ImportReport(status, dry_run=dry_run)
+            return decide(None, None, None)  # L2 to L6 or E-01/E-04: the CSV is not opened
+
+        version = versions.resolve(manifest.instrument_version)
+        try:
+            if version is None or not usable(version):
+                raise StructureRejected(RowError("E-01"))
+            parsed = parse(data, manifest, tuple(version.items))  # N1
+        except StructureRejected as rejected:
+            if dry_run:
+                return ImportReport("invalid", (rejected.error,), dry_run=True)
+            return decide(None, False, None, (rejected.error,))
+
+        digests = parsed.k02_digests()  # N2
+        capacity = tx.capacity(manifest, digests)
+        if capacity != "fits":
+            if dry_run:
+                return ImportReport(capacity, dry_run=True)
+            if capacity == "capacity":
+                return decide(_keys_only(digests), True, None)  # values are never read
+            return decide(None, None, None)  # e.g. the deadline passed meanwhile (LIM-01)
+
+        verdict = validate(parsed, manifest, version)  # N3
+        if dry_run:
+            return ImportReport(
+                "admitted" if verdict.ok else "invalid", verdict.errors, dry_run=True
+            )
+        if verdict.ok:
+            return decide(verdict.rows, True, True)
+        return decide(_keys_only(digests), True, False, verdict.errors)

@@ -339,11 +339,14 @@ def read_backup_manifest(
                 volumes=volumes,
             )
         )
+        # HER-05: schema_revision is mandatory, so r0001 manifests (stage E1) are refused here
+        # before any restore, and E1 refuses r0002 manifests for the extra key (N23-08).
         if not isinstance(data, dict) or data.keys() != {
             "environment",
             "dump_digest",
             "journal_sequence",
             "journal_digest",
+            "schema_revision",
         }:
             raise ValueError
         manifest = BackupManifest(**data)
@@ -352,6 +355,7 @@ def read_backup_manifest(
             or type(manifest.journal_sequence) is not int
             or not isinstance(manifest.dump_digest, str)
             or not isinstance(manifest.journal_digest, str)
+            or manifest.schema_revision != SCHEMA_REVISION
         ):
             raise ValueError
         _hex(manifest.dump_digest)
@@ -393,6 +397,7 @@ class PostgresRestoreTarget:
                 AND NOT has_database_privilege('research_operator', datname, 'CONNECT')
                 AND NOT has_database_privilege('research_approver', datname, 'CONNECT')
                 AND NOT has_database_privilege('research_analyst', datname, 'CONNECT')
+                AND NOT has_database_privilege('research_importer', datname, 'CONNECT')
                 {condition}
             FROM pg_database WHERE datname = current_database()
         """)

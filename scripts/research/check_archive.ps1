@@ -86,7 +86,8 @@ UNION ALL SELECT 'versions', md5(string_agg(code || fingerprint || lifecycle, '|
 UNION ALL SELECT 'anchors', md5(string_agg(version_code || fingerprint, '|' ORDER BY version_code)) FROM ops.version_anchors
 UNION ALL SELECT 'keys', count(*)::text FROM admission.submission_keys
 UNION ALL SELECT 'campaigns', md5(string_agg(code || status || coalesce(close_reason, '~'), '|' ORDER BY code)) FROM admission.campaigns
-UNION ALL SELECT 'audit', count(*)::text FROM audit.events;
+UNION ALL SELECT 'audit', md5(string_agg(action || ':' || n, '|' ORDER BY action)) FROM (SELECT action, count(*) AS n FROM audit.events GROUP BY action) AS a
+UNION ALL SELECT 'batches', coalesce(md5(string_agg(campaign || batch_code || encode(file_digest, 'hex') || admitted_rows || '/' || duplicate_rows, '|' ORDER BY campaign, batch_code)), 'none') FROM admission.batches;
 '@
 
 try {
@@ -189,11 +190,11 @@ try {
     Check 'E08 withdrawn response does not reappear' ($withdrawn -eq '0' -and $cnt10 -eq '1') "present=$withdrawn CNT-10=$cnt10"
     $o = @{}; foreach ($l in $origin) { $k, $v = $l -split '\|', 2; $o[$k] = $v }
     $t = @{}; foreach ($l in $restored) { $k, $v = $l -split '\|', 2; $t[$k] = $v }
-    $same = @('C_g', 'counters', 'versions', 'anchors', 'keys', 'campaigns', 'audit') | Where-Object { $o[$_] -ne $t[$_] }
+    $same = @('C_g', 'counters', 'versions', 'anchors', 'keys', 'campaigns', 'audit', 'batches') | Where-Object { $o[$_] -ne $t[$_] }
     Check 'E08 parity with the destroyed origin' ($same.Count -eq 0 -and [int]$t['responses'] -eq [int]$o['responses'] - 1) "responses $($o['responses'])->$($t['responses']) C_g=$($t['C_g']) differing=$($same -join ',')"
     $ver = TargetSql $tgt "SELECT dump_digest || ' ' || journal_head FROM ops.restore_verification"
     Check 'E08 verification bound to dump and custody head' ($ver -eq "$($manifest.dump_digest) $head") $ver
-    $closed = TargetSql $tgt "SELECT count(*) FROM pg_roles r WHERE rolname IN ('research_app','research_operator','research_approver','research_analyst') AND has_database_privilege(r.rolname, current_database(), 'CONNECT')"
+    $closed = TargetSql $tgt "SELECT count(*) FROM pg_roles r WHERE rolname IN ('research_app','research_operator','research_approver','research_analyst','research_importer') AND has_database_privilege(r.rolname, current_database(), 'CONNECT')"
     $tMounts = docker inspect $tgt --format '{{.HostConfig.NetworkMode}} {{range .Mounts}}{{.Name}} {{end}}'
     Check 'E09 target offline, closed to the application, no evidence mounted' ($closed -eq '0' -and $tMounts -match '^none ' -and $tMounts -notmatch [regex]::Escape($lifecycle) -and $tMounts -notmatch [regex]::Escape($backupVolume)) $tMounts
     $r = Restore 'a2' $backup $head

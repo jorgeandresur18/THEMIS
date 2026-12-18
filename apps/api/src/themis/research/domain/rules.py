@@ -242,6 +242,9 @@ def validate_record(
     recurrir a S0 v0.2.
     """
     if items is not None:
+        # O-B (HER-04 closure §7): the mapping must be keyed by each item's own variable.
+        if any(key != item.variable for key, item in items.items()):
+            raise Rejection("RL-03", "mapeo de variables incoherente con la versión")
         try:
             require_supported_items(tuple(items.values()))
         except UnsupportedInstrument as exc:
