@@ -77,9 +77,9 @@ Una sesión que no participó en la implementación verificó `ca5ebe0` en proye
 | V-03 | Pérdida de K02 al recargar durante un resultado incierto, reproducida: la base admite tras el corte de 8 s del proxy y una K02 nueva crea otra fila | Riesgo residual; resolver antes de R1 o de cualquier exposición |
 | V-04 | El limitador global es muy restrictivo ante ráfagas y el cliente no reintenta la apertura ni los eventos | Riesgo residual. El reintento con `Retry-After` es seguro (el 429 se emite antes de tocar la base) |
 | V-05 | El registro de petición de la API guarda la hora exacta de cada envío, un rastro temporal que ADR-0021 no declara | Riesgo residual de privacidad; resolver antes de R1 |
-| V-06 | Dos activaciones síncronas de «Enviar respuestas» generan dos filas. Un doble clic real no lo provoca | Defecto menor |
+| V-06 | Dos activaciones síncronas de «Enviar respuestas» generan dos filas. Un doble clic real no lo provoca | Corregido en 024-E.3 (`submission-gate.ts`) |
 | V-07 | La fuente Outfit (`OFL.txt`) y los commits de la portada no son de HER-06 y no tienen aprobación registrada | Decidir antes de integrar en `main` |
-| V-08 | CNT-01 y CNT-01c se registran en dos transacciones (hallado por inspección, no reproducido) | Defecto menor |
+| V-08 | CNT-01 y CNT-01c se registran en dos transacciones (hallado por inspección, no reproducido) | Corregido en 024-E.3 (`record_opening`, una sola transacción) |
 
 **Segunda ronda, sobre `3ad9a9a`: APROBADO CON OBSERVACIONES.**
 - V-01 y V-02 están resueltos sin solución provisional:
@@ -93,9 +93,11 @@ Una sesión que no participó en la implementación verificó `ca5ebe0` en proye
 | Id | Condición | Estado |
 |---|---|---|
 | D1, D2 | Corregir V-01 y V-02 | Cumplidas |
-| D3 | Aceptar D6-01 a D6-08 y declarar V-03 a V-05 como riesgos residuales, en `RISK-REGISTER.md` y en el acta, que deben resolverse antes de R1 o de cualquier exposición | Pendiente del responsable |
-| D4 | Decidir sobre V-07 antes de integrar en `main` | Pendiente del responsable |
+| D3 | Aceptar D6-01 a D6-08 y declarar V-03 a V-05 como riesgos residuales, en `RISK-REGISTER.md` y en el acta, que deben resolverse antes de R1 o de cualquier exposición | Cumplida en 024-E.3 (R-H6-1 a R-H6-4) |
+| D4 | Decidir sobre V-07 antes de integrar en `main` | Cumplida: el responsable autorizó la incorporación (024-E.3) |
 | D5 | Dejar fuera del cierre CP-15, CP-17, PP-10, D-24, D-19, la aprobación jurídica y ética del texto, R1, los datos reales y las Puertas B y B-R | Se mantienen fuera |
-| D6 | Durante la verificación apareció un cambio sin commit en `apps/web/app/module-sigils.*`, ajeno a HER-06. No forma parte de la base verificada | Pendiente de aclarar su origen |
+| D6 | Durante la verificación apareció un cambio sin commit en `apps/web/app/module-sigils.*`, ajeno a HER-06. No forma parte de la base verificada | Por decisión del responsable, se conserva fuera del cierre hasta determinar su procedencia |
+
+**024-E.3:** V-06 y V-08 se corrigieron en `b49dc3a`. La ronda 3 independiente los da por **RESUELTOS**, con el cierre **APROBADO CON OBSERVACIONES** ([acta](HERMES-HER-06-CLOSURE.md)).
 
 Mejoras posteriores propuestas por el revisor (C-01 a C-09): reintento de la apertura, CSP en `/research`, CP-15 con lector de pantalla real y una región viva persistente, sacar `newSubmissionKey` del servicio simulado, un `statement_timeout` para `research_app` alineado con el proxy, comando canónico de pytest (hecho en §3), trato de una K02 reutilizada, el desglose de las pruebas web (hecho en §3) y limitar la normalización de V-02 a las descripciones de respuesta (C-09).

@@ -29,6 +29,15 @@ Este archivo es la **fuente única de instrucciones** para cualquier agente de p
 
 **Actualización 024-D.11 (prevalece sobre las anteriores en lo relativo a HER-05):** **HER-05 está cerrado técnicamente, exclusivamente para R0/S0** ([acta](docs/HERMES-HER-05-CLOSURE.md)), tras el dictamen independiente 024-D.10, e integrado en `main`. La importación atómica de lotes del canal C (`r0002_batch_intake`, rol `research_importer`) solo se ejecuta como comando local en perfiles científicos desechables; ningún proceso `api` ni `web` la consume. OC-04 queda como precisión documental: `transaction_timeout` (120 s) se aplica por la configuración del rol y está probado. M-1 a M-5 son mejoras no bloqueantes. O-1 está resuelta. HER-06, MNE-09 y MNE-11 siguen sin autorizar; sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado, R1 y datos reales no autorizados; RF-42 parcial; Puertas B y B-R cerradas.
 
+**Actualización 024-E.3 (prevalece sobre las anteriores en lo relativo a HER-06 y MNE-09):** **HER-06 está cerrado técnicamente, exclusivamente para R0/S0** ([acta](docs/HERMES-HER-06-CLOSURE.md)), tras la verificación independiente 024-E.2 y 024-E.3, e integrado en `main`.
+- **Canal A:** el formulario S0 en `/research` llega por el proxy web a `themis.research.admission` y al almacenamiento científico. Solo se activa con `RESEARCH_FORM_MODE=synthetic_test` y una campaña `SYN-CAMP-*` abierta.
+- **Condiciones trasladadas de HER-04, acreditadas para R0/S0:** AC-17, AC-18 (aplicación), la prueba 9 y la separación OpenAPI.
+- **Decisiones:** se aceptaron D6-01 a D6-08 y la identidad visual 8-bit con la fuente Outfit (OFL).
+- **Riesgos residuales R0/S0, de resolución obligatoria antes de R1:** V-03, V-04 y V-05 (R-H6-1 a R-H6-3), más las comprobaciones pendientes de accesibilidad, privacidad y consentimiento (R-H6-4).
+- **MNE-09 queda autorizado** en el alcance del BACKLOG. MNE-11 sigue sin autorizar.
+
+Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado, R1 y datos reales no autorizados; RF-42 parcial; Puertas B y B-R cerradas.
+
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.
 
 ## 3. Jerarquía de fuentes
