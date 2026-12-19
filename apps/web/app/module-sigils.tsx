@@ -1,32 +1,66 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { SIGILS, type Sigil } from "./module-sigils-data";
+import { PixelText } from "./pixel";
 import styles from "./module-sigils.module.css";
 
-// Iconos de los diez módulos sobre la retícula de la portada, muy tenues. Tras la intro se
-// dibujan en orden de fase (00 ATHENA a 09 ZEUS), fila a fila como un barrido de pantalla, y al
-// completarse cada uno hace una animación breve propia. Después, de vez en cuando, uno al azar la
-// repite. Todo lo controla un único bucle de requestAnimationFrame. Decorativo (aria-hidden); con
-// movimiento reducido se muestran ya dibujados y quietos.
+// Constelación 8-bit de los diez módulos de THEMIS sobre la retícula de la portada. Tras la intro,
+// la figura se traza en orden de fase (00 ATHENA a 09 ZEUS): cada tramo punteado y después su
+// estrella, fila a fila. En reposo queda tenue, quieta y sin nombres. Al pasar el puntero, tocar
+// o enfocar con el teclado (flechas entre estrellas) se ilumina esa estrella y sus tramos, hace
+// su gesto breve y aparece su nombre con la responsabilidad de la fase. Todo el trazado lo
+// controla un único bucle de requestAnimationFrame; con movimiento reducido aparece ya trazada.
 
-const ROW_MS = 32;
-const NEXT_GAP_MS = 260;
-const ANIM_MS = 1400;
+const UNIT = 12; // retícula de la portada
+const SIZE = 56; // 28 celdas × 2 px
+const WIDTH = 40 * UNIT;
+const HEIGHT = 28 * UNIT;
+const ROW_MS = 30;
+const DOT_MS = 28;
+const ANIM_MS = 1300;
 const START_DELAY_MS = 500;
+
+/** Posición de cada estrella en unidades de la retícula y responsabilidad de su fase (AGENTS §5). */
+const STARS: readonly { x: number; y: number; phase: string; role: string }[] = [
+  { x: 3, y: 5, phase: "00", role: "Arquitectura y planificación" },
+  { x: 11, y: 3, phase: "01", role: "Infraestructura" },
+  { x: 19, y: 7, phase: "02", role: "Núcleo funcional" },
+  { x: 28, y: 4, phase: "03", role: "Ingeniería de datos" },
+  { x: 36, y: 8, phase: "04", role: "Computación neutrosófica" },
+  { x: 33, y: 17, phase: "05", role: "Inteligencia documental" },
+  { x: 24, y: 21, phase: "06", role: "Explicaciones y contenido" },
+  { x: 15, y: 17, phase: "07", role: "Ingeniería y calidad" },
+  { x: 7, y: 22, phase: "08", role: "Investigación científica" },
+  { x: 3, y: 14, phase: "09", role: "Integración y lanzamiento" },
+];
+
+/** Puntos de 3 px cada 9 px entre dos estrellas, sin entrar en ellas; alineados a 3 px. */
+const SEGMENTS = STARS.slice(1).map((to, i) => {
+  const from = STARS[i];
+  const ax = from.x * UNIT, ay = from.y * UNIT, bx = to.x * UNIT, by = to.y * UNIT;
+  const length = Math.hypot(bx - ax, by - ay);
+  const dots: [number, number][] = [];
+  for (let d = SIZE / 2 + 8; d <= length - SIZE / 2 - 8; d += 9) {
+    const t = d / length;
+    dots.push([Math.round((ax + (bx - ax) * t) / 3) * 3 - 1, Math.round((ay + (by - ay) * t) / 3) * 3 - 1]);
+  }
+  return dots;
+});
 
 function rowPath(spans: readonly (readonly [number, number])[], y: number): string {
   return spans.map(([x, w]) => `M${x} ${y}h${w}v1h-${w}z`).join("");
 }
 
-function firstRow(sigil: Sigil): number {
-  return sigil.rows.findIndex((r) => r.length > 0);
+function rowsOf(sigil: Sigil): [number, number] {
+  const top = sigil.rows.findIndex((r) => r.length > 0);
+  const bottom = sigil.rows.length - [...sigil.rows].reverse().findIndex((r) => r.length > 0);
+  return [top, bottom];
 }
 
 function Extras({ sigil }: { sigil: Sigil }) {
-  const top = firstRow(sigil);
+  const [top] = rowsOf(sigil);
   if (sigil.name === "ATHENA") {
-    // Párpados sobre los huecos de los ojos: el búho parpadea.
     return (
       <g className={styles.lids} fill={sigil.color}>
         <rect x={7} y={top + 5} width={6} height={5} />
@@ -35,7 +69,6 @@ function Extras({ sigil }: { sigil: Sigil }) {
     );
   }
   if (sigil.name === "ATLAS") {
-    // Luces de actividad de los tres servidores, en secuencia.
     return (
       <g className={styles.leds} fill="#f2f2f2">
         {[0, 5, 10].map((dy, i) => (
@@ -48,13 +81,24 @@ function Extras({ sigil }: { sigil: Sigil }) {
 }
 
 export function ModuleSigils() {
-  const base = useId().replace(/:/g, "");
-  const items = useRef<(SVGSVGElement | null)[]>([]);
+  const [active, setActive] = useState<number | null>(null);
+  const [focusable, setFocusable] = useState(0);
+  const stars = useRef<(SVGSVGElement | null)[]>([]);
   const clips = useRef<(SVGRectElement | null)[]>([]);
   const scans = useRef<(SVGRectElement | null)[]>([]);
+  const dots = useRef<(SVGRectElement | null)[][]>(SEGMENTS.map(() => []));
+  const items = useRef<(HTMLSpanElement | null)[]>([]);
+  const timers = useRef<number[]>([]);
+
+  function play(i: number) {
+    const svg = stars.current[i];
+    if (!svg || svg.dataset.anim || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    svg.dataset.anim = "";
+    timers.current.push(window.setTimeout(() => { delete svg.dataset.anim; }, ANIM_MS));
+  }
 
   useEffect(() => {
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const pending = timers.current;
     const reveal = (i: number, rows: number) => {
       clips.current[i]?.setAttribute("height", String(rows));
       const scan = scans.current[i];
@@ -63,60 +107,55 @@ export function ModuleSigils() {
         scan.style.visibility = rows > 0 && rows < 28 ? "visible" : "hidden";
       }
     };
-    if (reduced) {
+    const dot = (s: number, n: number) => { const el = dots.current[s][n]; if (el) el.style.visibility = "visible"; };
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       SIGILS.forEach((_, i) => reveal(i, 28));
+      SEGMENTS.forEach((seg, s) => seg.forEach((_, n) => dot(s, n)));
       return;
     }
 
-    let frame = 0;
-    const timers: number[] = [];
-    const play = (i: number) => {
-      const svg = items.current[i];
-      if (!svg || svg.dataset.anim) return;
-      svg.dataset.anim = "";
-      timers.push(window.setTimeout(() => { delete svg.dataset.anim; }, ANIM_MS));
-    };
-    const idle = () => {
-      timers.push(window.setTimeout(() => { play(Math.floor(Math.random() * SIGILS.length)); idle(); }, 8000 + Math.random() * 4000));
-    };
-
-    // Plan: cada icono empieza cuando termina el anterior, más una pausa corta.
-    const plan: { start: number; end: number; top: number }[] = [];
+    // Plan: tramo hacia la estrella (si no es la primera) y después la estrella, fila a fila.
+    type Step = { kind: "dots"; index: number; start: number; count: number } | { kind: "star"; index: number; start: number; top: number; bottom: number };
+    const plan: Step[] = [];
     let at = 0;
-    for (const sigil of SIGILS) {
-      const top = firstRow(sigil);
-      const last = sigil.rows.length - [...sigil.rows].reverse().findIndex((r) => r.length > 0);
-      const duration = (last - top) * ROW_MS;
-      plan.push({ start: at, end: at + duration, top });
-      at += duration + NEXT_GAP_MS;
-    }
+    SIGILS.forEach((sigil, i) => {
+      if (i > 0) {
+        const count = SEGMENTS[i - 1].length;
+        plan.push({ kind: "dots", index: i - 1, start: at, count });
+        at += count * DOT_MS;
+      }
+      const [top, bottom] = rowsOf(sigil);
+      plan.push({ kind: "star", index: i, start: at, top, bottom });
+      at += (bottom - top) * ROW_MS + 120;
+    });
 
+    let frame = 0;
     const run = () => {
       const began = performance.now();
+      const shown = SEGMENTS.map(() => 0);
       const done = new Set<number>();
       const step = (now: number) => {
         const t = now - began;
-        plan.forEach(({ start, end, top }, i) => {
-          if (done.has(i) || t < start) return;
-          if (t >= end) {
-            reveal(i, 28);
-            done.add(i);
-            play(i);
-          } else {
-            reveal(i, top + Math.floor((t - start) / ROW_MS) + 1);
+        for (const s of plan) {
+          if (t < s.start) continue;
+          if (s.kind === "dots") {
+            const n = Math.min(s.count, Math.floor((t - s.start) / DOT_MS) + 1);
+            while (shown[s.index] < n) dot(s.index, shown[s.index]++);
+          } else if (!done.has(s.index)) {
+            const end = s.start + (s.bottom - s.top) * ROW_MS;
+            if (t >= end) { reveal(s.index, 28); done.add(s.index); play(s.index); }
+            else reveal(s.index, s.top + Math.floor((t - s.start) / ROW_MS) + 1);
           }
-        });
+        }
         if (done.size < SIGILS.length) frame = requestAnimationFrame(step);
-        else idle();
       };
       frame = requestAnimationFrame(step);
     };
 
-    // Empieza después de la intro (data-intro="done"), o enseguida si no hubo intro.
     const html = document.documentElement;
     let observer: MutationObserver | null = null;
     const ready = () => html.dataset.intro !== "play";
-    const begin = () => { timers.push(window.setTimeout(run, START_DELAY_MS)); };
+    const begin = () => { pending.push(window.setTimeout(run, START_DELAY_MS)); };
     if (ready()) begin();
     else {
       observer = new MutationObserver(() => { if (ready()) { observer?.disconnect(); observer = null; begin(); } });
@@ -125,22 +164,51 @@ export function ModuleSigils() {
     return () => {
       observer?.disconnect();
       cancelAnimationFrame(frame);
-      timers.forEach((t) => window.clearTimeout(t));
+      pending.forEach((t) => window.clearTimeout(t));
     };
   }, []);
 
+  function enter(i: number) {
+    setActive(i);
+    play(i);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const moves: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+    let next: number | undefined;
+    if (event.key in moves) next = ((active ?? focusable) + moves[event.key] + STARS.length) % STARS.length;
+    if (event.key === "Home") next = 0;
+    if (event.key === "End") next = STARS.length - 1;
+    if (next === undefined) return;
+    event.preventDefault();
+    setFocusable(next);
+    items.current[next]?.focus();
+  }
+
+  const lit = (s: number) => active !== null && (s === active || s === active - 1);
+
   return (
-    <div className={styles.sigils} aria-hidden="true">
-      {SIGILS.map((sigil, i) => {
-        const clip = `${base}-clip-${i}`;
-        return (
-          <svg key={sigil.name} ref={(el) => { items.current[i] = el; }} viewBox="0 0 28 28"
-            className={`${styles.sigil} ${styles[sigil.name.toLowerCase()] ?? ""}`}
-            shapeRendering="crispEdges" focusable="false" style={{ color: sigil.color }}>
-            <clipPath id={clip}>
-              <rect ref={(el) => { clips.current[i] = el; }} x={0} y={0} width={28} height={0} />
+    <div className={styles.constellation} style={{ width: WIDTH, height: HEIGHT }} data-active={active ?? undefined}>
+      <svg className={styles.sky} width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        aria-hidden="true" focusable="false" shapeRendering="crispEdges">
+        {SEGMENTS.map((seg, s) => (
+          <g key={s} className={styles.segment} data-lit={lit(s) || undefined}>
+            {seg.map(([x, y], n) => (
+              <rect key={n} ref={(el) => { dots.current[s][n] = el; }} x={x} y={y} width={3} height={3}
+                style={{ visibility: "hidden" }} />
+            ))}
+          </g>
+        ))}
+        {SIGILS.map((sigil, i) => (
+          <svg key={sigil.name} ref={(el) => { stars.current[i] = el; }}
+            x={STARS[i].x * UNIT - SIZE / 2} y={STARS[i].y * UNIT - SIZE / 2} width={SIZE} height={SIZE}
+            viewBox="0 0 28 28" overflow="visible"
+            className={`${styles.star} ${styles[sigil.name.toLowerCase()] ?? ""}`}
+            data-lit={active === i || undefined} style={{ color: sigil.color }}>
+            <clipPath id={`sigil-clip-${i}`}>
+              <rect ref={(el) => { clips.current[i] = el; }} x={-4} y={0} width={36} height={0} />
             </clipPath>
-            <g clipPath={`url(#${clip})`}>
+            <g clipPath={`url(#sigil-clip-${i})`}>
               <g className={styles.body}>
                 <path fill={sigil.color} d={sigil.rows.map((spans, y) => rowPath(spans, y)).join("")} />
                 <Extras sigil={sigil} />
@@ -149,8 +217,23 @@ export function ModuleSigils() {
             <rect ref={(el) => { scans.current[i] = el; }} className={styles.scan} x={0} y={0} width={28} height={1}
               fill={sigil.color} style={{ visibility: "hidden" }} />
           </svg>
-        );
-      })}
+        ))}
+      </svg>
+      <div role="list" aria-label="Módulos de THEMIS" className={styles.items} onKeyDown={onKeyDown}>
+        {SIGILS.map((sigil, i) => (
+          <span key={sigil.name} role="listitem" ref={(el) => { items.current[i] = el; }}
+            tabIndex={i === focusable ? 0 : -1} aria-label={`${sigil.name}, fase ${STARS[i].phase}: ${STARS[i].role}`}
+            className={styles.hit} data-lit={active === i || undefined}
+            style={{ left: STARS[i].x * UNIT - SIZE / 2, top: STARS[i].y * UNIT - SIZE / 2, "--star": sigil.color } as CSSProperties}
+            onPointerEnter={() => enter(i)} onPointerLeave={() => setActive((a) => (a === i ? null : a))}
+            onFocus={() => { setFocusable(i); enter(i); }} onBlur={() => setActive((a) => (a === i ? null : a))}>
+            <span className={styles.label} aria-hidden="true">
+              <PixelText text={sigil.name} className={styles.name} />
+              <span className={styles.role}>{STARS[i].phase} · {STARS[i].role}</span>
+            </span>
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
