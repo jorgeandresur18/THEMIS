@@ -24,6 +24,7 @@ _REJECT_INVALID = text(
 ).bindparams(bindparam("digest", type_=LargeBinary))
 _RECORD_EVENT = text("SELECT admission.record_event(:campaign, :instrument, :code, :channel)")
 _RESULTS = frozenset(get_args(SubmissionResult))
+_EVENT_RESULTS = frozenset({"recorded", "not_open", "invalid"})
 
 
 class ResearchStorageError(RuntimeError):
@@ -97,5 +98,31 @@ class PostgresSubmissionStorage:
                 "code": code,
                 "channel": channel,
             },
-            frozenset({"recorded", "not_open", "invalid"}),
+            _EVENT_RESULTS,
         )
+
+    def record_opening(self, campaign: str, instrument: str, channel: str) -> str:
+        """CNT-01 and its channel breakdown CNT-01c in one transaction (V-08, 024-E.3).
+
+        If the campaign is not open nothing is counted. If the breakdown is not recorded the
+        whole transaction is rolled back, so CNT-01 = CNT-01c holds after any failure.
+        """
+        base = {"campaign": synthetic_code(campaign), "instrument": synthetic_code(instrument)}
+        try:
+            with self._engine.begin() as connection:
+                first = connection.execute(
+                    _RECORD_EVENT, {**base, "code": "CNT-01", "channel": None}
+                ).scalar_one()
+                if first not in _EVENT_RESULTS:
+                    raise ResearchStorageError("Resultado científico no reconocido")
+                if first != "recorded":
+                    return cast(str, first)
+                second = connection.execute(
+                    _RECORD_EVENT, {**base, "code": "CNT-01c", "channel": channel}
+                ).scalar_one()
+                if second != "recorded":
+                    # Raising inside begin() rolls back CNT-01 as well.
+                    raise ResearchStorageError("Apertura no registrada de forma completa")
+                return "recorded"
+        except SQLAlchemyError:
+            raise ResearchStorageError("Falló la operación de almacenamiento científico") from None

@@ -15,6 +15,7 @@ import {
   REMOTE_NOTE, STATE_LABELS, WITHDRAWAL_PARAGRAPH, type Item, type ItemId, type Option,
 } from "./instrument";
 import { createMockService, newSubmissionKey, type Scenario } from "./mock-service";
+import { createSubmissionGate } from "./submission-gate";
 import { createResearchService, type FormEvent as CountedEvent } from "./research-service";
 import {
   BLOCKS, CONSENT_HEADINGS, CONSENT_LEAD_INS, STAGES, WITHDRAWAL_HEADING, blockOf, markPending,
@@ -123,6 +124,7 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   const opened = useRef(false);
   const [scenario, setScenario] = useState<Scenario>("admitted");
   const [payload, setPayload] = useState<SubmissionRecord | null>(null);
+  const [gate] = useState(() => createSubmissionGate<SubmissionRecord>(newSubmissionKey));
   const [admittedRecord, setAdmittedRecord] = useState<SubmissionRecord | null>(null);
   const [duplicate, setDuplicate] = useState(false);
   const [askExit, setAskExit] = useState(false);
@@ -159,6 +161,7 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   function reset() {
     setFlow(initialState);
     setPhase("answering");
+    gate.reset();
     setPayload(null);
     setAdmittedRecord(null);
     setDuplicate(false);
@@ -168,9 +171,12 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   }
 
   function send(record: SubmissionRecord) {
+    // Un único envío en vuelo (V-06): una segunda activación síncrona se ignora.
+    if (!gate.begin()) return;
     setPhase("sending");
     if (research) {
       void research.submit(record).then((outcome) => {
+        gate.end();
         if (outcome.status === "admitted") setDuplicate(outcome.duplicate);
         setPhase(outcome.status);
       });
@@ -178,6 +184,7 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
     }
     // Retardo breve solo para que el estado «Enviando» sea perceptible en la demostración.
     window.setTimeout(() => {
+      gate.end();
       const outcome = service.submit(record, scenario);
       if (outcome.status === "admitted") {
         setAdmittedRecord(outcome.record);
@@ -188,8 +195,9 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   }
 
   function confirmSubmit() {
-    // La clave del envío se fija al confirmar y se conserva en los reintentos (RL-07).
-    const record = payload ?? buildRecord(flow, newSubmissionKey());
+    // La clave del envío se fija al confirmar, de forma síncrona, y se conserva en los reintentos
+    // (RL-07); el estado de React no sirve para esto porque se actualiza después del evento.
+    const record = gate.fix((key) => buildRecord(flow, key));
     setPayload(record);
     send(record);
   }
@@ -297,7 +305,7 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
     return frame("Resultado sin confirmar", <>
       <p role="status" className={styles.lead}>{MESSAGES.uncertain}</p>
       <div className={styles.actions}>
-        <button type="button" className={styles.btnPrimary} onClick={() => payload && send(payload)}>
+        <button type="button" className={styles.btnPrimary} onClick={() => { const fixed = gate.current(); if (fixed) send(fixed); }}>
           Reintentar el mismo envío
         </button>
       </div>

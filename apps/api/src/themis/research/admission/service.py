@@ -31,6 +31,10 @@ class FormStorage(SubmissionStorage, Protocol):
         self, campaign: str, instrument: str, code: str, channel: str | None = None
     ) -> str: ...
 
+    def record_opening(self, campaign: str, instrument: str, channel: str) -> str:
+        """CNT-01 and CNT-01c atomically: both counted or neither (V-08)."""
+        ...
+
 
 class Busy(RuntimeError):
     """Global capacity reached; the client may retry the same submission later."""
@@ -83,20 +87,16 @@ class FormService:
     def open(self) -> bool:
         """Serve the form only if the version is anchored and the campaign admits (V-04).
 
-        ``record_event`` returns ``not_open`` without counting when the campaign is not open,
-        so the opening of the information sheet (CNT-01) is the campaign status check.
+        The storage returns ``not_open`` without counting when the campaign is not open, so the
+        opening of the information sheet (CNT-01) is the campaign status check. CNT-01 and its
+        channel breakdown CNT-01c (channel A of the web form is CH-01) are recorded in a single
+        transaction (V-08).
         """
         with self._limiter.slot():
             if self._versions.resolve(INSTRUMENT_VERSION) is None:
                 return False
-            if (
-                self._storage.record_event(self._campaign, INSTRUMENT_VERSION, "CNT-01")
-                != "recorded"
-            ):
-                return False
-            # Channel breakdown of the same opening: channel A of the web form is CH-01.
-            self._storage.record_event(self._campaign, INSTRUMENT_VERSION, "CNT-01c", CHANNEL_A)
-            return True
+            opened = self._storage.record_opening(self._campaign, INSTRUMENT_VERSION, CHANNEL_A)
+            return opened == "recorded"
 
     def record(self, event: FormEvent) -> bool:
         with self._limiter.slot():

@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 from test_research_versions import full_inventory, resolver
 
 from themis.core.config import Settings
@@ -20,7 +21,7 @@ from themis.core.main import create_app
 from themis.research.admission.service import Busy, FormService, GlobalLimiter
 from themis.research.admission.settings import FormSettings, credential_violations
 from themis.research.domain.instrument import CONSENT_VERSION, INSTRUMENT_VERSION, ITEM_BY_VAR
-from themis.research.storage.postgres import ResearchStorageError
+from themis.research.storage.postgres import PostgresSubmissionStorage, ResearchStorageError
 from themis.research.storage.submissions import Submission, SubmissionResult
 
 ORIGIN = "http://127.0.0.1:3000"
@@ -48,6 +49,13 @@ class FakeStorage:
         self, campaign: str, instrument: str, code: str, channel: str | None = None
     ) -> str:
         self.events.append((campaign, instrument, code, channel))
+        return self.status
+
+    def record_opening(self, campaign: str, instrument: str, channel: str) -> str:
+        # Atomic in the real adapter: both rows or none.
+        if self.status == "recorded":
+            self.events.append((campaign, instrument, "CNT-01", None))
+            self.events.append((campaign, instrument, "CNT-01c", channel))
         return self.status
 
     def admit(
@@ -103,7 +111,73 @@ def test_opening_counts_cnt01_only_when_the_campaign_admits(versions: Any) -> No
     ]
     closed = FakeStorage(status="not_open")
     assert FormService(closed, versions, "SYN-CAMP-form").open() is False
-    assert [e[2] for e in closed.events] == ["CNT-01"]
+    assert closed.events == []
+
+
+class _Connection:
+    """Records the statements of one transaction and returns scripted results."""
+
+    def __init__(self, results: list[str | Exception]) -> None:
+        self.results = results
+        self.calls: list[dict[str, Any]] = []
+
+    def execute(self, _statement: Any, parameters: dict[str, Any]) -> Any:
+        self.calls.append(parameters)
+        result = self.results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        scalar = MagicMock()
+        scalar.scalar_one.return_value = result
+        return scalar
+
+
+class _Engine:
+    def __init__(self, results: list[str | Exception]) -> None:
+        self.connection = _Connection(results)
+        self.transactions: list[str] = []
+
+    def begin(self) -> Any:
+        engine = self
+
+        class _Tx:
+            def __enter__(self) -> _Connection:
+                engine.transactions.append("begin")
+                return engine.connection
+
+            def __exit__(self, kind: Any, *_: Any) -> None:
+                engine.transactions.append("rollback" if kind else "commit")
+
+        return _Tx()
+
+
+@pytest.mark.parametrize(
+    ("results", "expected", "outcome", "codes"),
+    [
+        (["recorded", "recorded"], "recorded", "commit", ["CNT-01", "CNT-01c"]),
+        (["not_open"], "not_open", "commit", ["CNT-01"]),
+        (["recorded", "invalid"], ResearchStorageError, "rollback", ["CNT-01", "CNT-01c"]),
+        (
+            ["recorded", OperationalError("x", {}, Exception())],
+            ResearchStorageError,
+            "rollback",
+            ["CNT-01", "CNT-01c"],
+        ),
+    ],
+)
+def test_opening_counters_share_one_transaction(
+    results: list[str | Exception], expected: Any, outcome: str, codes: list[str]
+) -> None:
+    # V-08 (024-E.3): CNT-01 and CNT-01c in a single transaction; a failed breakdown rolls
+    # back CNT-01 too, so the two counters can never diverge.
+    engine = _Engine(results)
+    storage = PostgresSubmissionStorage(engine)  # type: ignore[arg-type]
+    if isinstance(expected, type):
+        with pytest.raises(expected):
+            storage.record_opening("SYN-CAMP-form", INSTRUMENT_VERSION, "CH-01")
+    else:
+        assert storage.record_opening("SYN-CAMP-form", INSTRUMENT_VERSION, "CH-01") == expected
+    assert engine.transactions == ["begin", outcome]
+    assert [c["code"] for c in engine.connection.calls] == codes
 
 
 def test_unanchored_version_is_never_served() -> None:

@@ -10,6 +10,7 @@ import { initialState } from "../app/research-prototype/flow.ts";
 import { CONSENT_VERSION, INSTRUMENT_VERSION, ITEMS } from "../app/research-prototype/instrument.ts";
 import { newSubmissionKey } from "../app/research-prototype/mock-service.ts";
 import { createResearchService, envelope } from "../app/research-prototype/research-service.ts";
+import { createSubmissionGate } from "../app/research-prototype/submission-gate.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const app = resolve(here, "..", "app");
@@ -129,4 +130,40 @@ test("the proxy forwards no cookie for research routes and drops Set-Cookie", ()
   const route = readFileSync(join(app, "api", "v1", "[...segments]", "route.ts"), "utf8");
   assert.match(route, /research \? \["content-type", "origin"\]/);
   assert.match(route, /if \(!research\) for \(const cookie of api\.headers\.getSetCookie\(\)\)/);
+});
+
+// V-06 (024-E.3): dos activaciones síncronas de «Enviar respuestas» no deben producir dos envíos.
+test("submission gate fixes one K02 and lets a single submission through", async () => {
+  let keys = 0;
+  const gate = createSubmissionGate(() => { keys += 1; return newSubmissionKey(); });
+  const build = (key) => ({ K02: key });
+  const first = gate.fix(build);
+  const second = gate.fix(build);
+  assert.equal(first, second);
+  assert.equal(keys, 1);
+  assert.equal(gate.begin(), true);
+  assert.equal(gate.begin(), false);
+  gate.end();
+  assert.equal(gate.begin(), true, "retry after the outcome is allowed");
+  assert.equal(gate.current().K02, first.K02, "the retry reuses the same K02");
+  gate.reset();
+  assert.equal(gate.current(), null);
+  assert.notEqual(gate.fix(build).K02, first.K02);
+});
+
+test("two synchronous activations through the gate send one request with one K02", async () => {
+  const { fetcher, calls } = fake([{ body: { result: "admitted" } }, { body: { result: "admitted" } }]);
+  const service = createResearchService(fetcher);
+  const gate = createSubmissionGate(newSubmissionKey);
+  const pending = [];
+  const activate = () => {
+    const row = gate.fix((key) => ({ ...record(), K02: key }));
+    if (!gate.begin()) return;
+    pending.push(service.submit(row).then((outcome) => { gate.end(); return outcome; }));
+  };
+  activate();
+  activate();
+  const outcomes = await Promise.all(pending);
+  assert.equal(calls.length, 1);
+  assert.equal(outcomes.length, 1);
 });
