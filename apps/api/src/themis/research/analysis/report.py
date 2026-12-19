@@ -1,0 +1,417 @@
+"""Run the preregistered analysis of a frozen snapshot and render canonical outputs.
+
+Same snapshot, protocol and analysis version produce the same bytes (RF-37, RNF-20, PA-21):
+no clock, no randomness, no floats, sorted keys and a fixed rounding of percentages. The
+JSON document is the result; the Markdown view is derived from it and cites its fingerprint.
+Suppression is applied before anything is rendered (protocol §13.8). No microdata leave.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from decimal import ROUND_HALF_EVEN, Decimal
+
+from ..domain.catalog import Catalog, syn_cat_v1
+from ..domain.instrument import instrument_from_payload
+from ..domain.rules import require_derivable
+from .disclosure import K_THRESHOLD, Ledger, Suppression, suppress
+from .snapshot import (
+    Snapshot,
+    dumps,
+    fingerprint,
+    instrument_items,
+    ordered_rows,
+    validate,
+)
+from .tables import (
+    Builder,
+    Row,
+    Table,
+    contingency_table,
+    geography,
+    t01,
+    t02,
+    t08,
+    t09,
+    t11,
+    t14,
+    t15,
+)
+
+ANALYSIS_VERSION = "SYN-ANALYSIS-S0-v0.1"
+SUPPRESSED = "suprimido"
+NOT_CALCULABLE = "n.c."
+SA03_LABEL = "límites bajo supuestos extremos; no es estimación"
+SENSITIVITY = (
+    ("SA-01", "Excluye las respuestas con IL-1 (RL-06)"),
+    ("SA-02", "Excluye las prácticas y pasantías remuneradas (V04 = paid_internship, PP-02)"),
+)
+DECLARATIONS: Mapping[str, object] = {
+    "linea": (
+        "R0/S0. Datos exclusivamente sintéticos (SYN): ninguna salida describe personas reales."
+    ),
+    "poblacion_alcanzada": (
+        "Respuestas válidas de la instantánea congelada (N_val). No es la población objetivo: "
+        "el análisis es descriptivo de la muestra alcanzada, sin estimaciones poblacionales, "
+        "intervalos de confianza, valores p ni inferencias causales."
+    ),
+    "sesgos": [
+        "Autoselección: participa quien accede y decide responder.",
+        "Declaraciones sin verificación: no se contrastan con registros institucionales.",
+        "Sin representatividad: no se pondera ni se generaliza a la población ecuatoriana.",
+    ],
+    "desviaciones_del_preregistro": "Ninguna desviación registrada (DV-nn).",
+    "empirico_y_experimental": (
+        "Todas las salidas son descriptivas y empíricas sobre la instantánea. No hay resultados "
+        "experimentales: APOLLO (RF-39) queda fuera de este protocolo."
+    ),
+    "riesgo_residual": [
+        "Cumplir el umbral k no garantiza la anonimización (protocolo §15.2, regla 7).",
+        "La supresión complementaria y la auditoría exacta impiden recalcular una celda con "
+        "cualquier combinación lineal de las relaciones registradas (totales, tablas, geografías "
+        "anidadas, equivalencias y análisis de sensibilidad); no consideran las cotas por no "
+        "negatividad (divulgación por intervalos).",
+        "No protege frente a la comparación con publicaciones sucesivas de otras instantáneas.",
+        "El criterio de divulgación de atributos (regla 4) depende de PA-23 (MNE-10) y no se "
+        "aplica en esta versión de análisis.",
+    ],
+    "no_ejecutado": [
+        "SA-04: requiere la revisión antiabuso aprobada (RL-09, CP-17, PP-10).",
+        "SA-05: desactivado (PP-08).",
+        "SA-06 y T-16: solo S1.",
+        "V03-AGG (PP-14): sin ratificar; T-04 usa las categorías de V03 sin agregar.",
+    ],
+}
+
+
+class AnalysisError(ValueError):
+    """The analysis cannot run on this snapshot; nothing is produced."""
+
+
+@dataclass(frozen=True)
+class Report:
+    document: bytes
+    markdown: bytes
+    snapshot_fingerprint: str
+
+    @property
+    def document_fingerprint(self) -> str:
+        return hashlib.sha256(self.document).hexdigest()
+
+    @property
+    def markdown_fingerprint(self) -> str:
+        return hashlib.sha256(self.markdown).hexdigest()
+
+
+def _catalog_for(snapshot: Snapshot) -> Catalog:
+    catalog = syn_cat_v1()
+    for ref in snapshot.versions:
+        if ref.kind == "instrument":
+            parsed = instrument_from_payload(ref.payload, algorithm=ref.algorithm)
+            if parsed.catalog != catalog.catalog_version:
+                raise AnalysisError(
+                    "catálogo territorial no soportado por esta versión de análisis"
+                )
+    return catalog
+
+
+def _mirror(ledger: Ledger, prefix: str, excluded_prefix: str) -> None:
+    """main = sensitivity subset + excluded subset, for every cell the subset analysis shows."""
+    for key in sorted(k for k in ledger.cells if k.startswith(prefix)):
+        main = key[len(prefix) :]
+        if main not in ledger.cells:
+            continue
+        rest = ledger.cell(excluded_prefix + main, ledger.cells[main] - ledger.cells[key])
+        ledger.constrain(main, [key, rest])
+
+
+def build_tables(
+    ledger: Ledger, records: Sequence[Mapping[str, object]], snapshot: Snapshot, catalog: Catalog
+) -> tuple[list[Table], list[tuple[str, str, list[Table]]]]:
+    items = instrument_items(snapshot)
+    try:
+        require_derivable(items)
+    except ValueError as error:
+        raise AnalysisError(str(error)) from None
+    b = Builder(ledger, records, items, catalog)
+    tables = [t01(b), t02(b)]
+    tables.append(contingency_table(b, "T-03", "E1 por modalidad", "V05", "V04"))
+    tables.append(contingency_table(b, "T-04", "E1 por sector", "V05", "V03"))
+    tables.append(contingency_table(b, "T-05", "E1 por jornada", "V05", "V08"))
+    tables.append(contingency_table(b, "T-06", "E1 por remuneración", "V05", "V09"))
+    tables.extend(geography(b))
+    tables.append(t08(b))
+    tables.extend(t09(b))
+    tables.append(
+        contingency_table(
+            b,
+            "T-10",
+            "E1 por retrasos",
+            "V05",
+            "V12",
+            groups=(
+                ("grupo_bajo", ("never", "occasional")),
+                ("grupo_alto", ("frequent", "always")),
+            ),
+        )
+    )
+    tables.append(t11(b))
+    versions = sorted({row.instrument_version for row in snapshot.rows})
+    tables.append(t14(b, snapshot.counters, versions))
+    tables.append(t15(b))
+    order = {t.id: i for i, t in enumerate(sorted(tables, key=lambda t: t.id))}
+    tables.sort(key=lambda t: order[t.id])
+
+    subsets = (
+        [r for r in records if not b.d(r).IL1],
+        [r for r in records if r.get("V04") != "paid_internship"],
+    )
+    sensitivity: list[tuple[str, str, list[Table]]] = []
+    for (sa_id, title), subset in zip(SENSITIVITY, subsets, strict=True):
+        prefix = sa_id.replace("-", "") + ":"
+        sa_tables = [
+            t02(b, prefix, subset),
+            contingency_table(b, "T-03", "E1 por modalidad", "V05", "V04", prefix, subset),
+            t08(b, prefix, subset),
+        ]
+        _mirror(ledger, prefix, sa_id.replace("-", "") + "x:")
+        # Protocol §15.2 rule 3 ("nivel superior"): a sensitivity analysis is published whole
+        # or omitted, so that a small excluded subset never drags suppression into the main
+        # tables cell by cell.
+        ledger.all_or_nothing(sa_id, [k for k in ledger.cells if k.startswith(prefix)])
+        for table in sa_tables:
+            table.group = sa_id
+        sensitivity.append((sa_id, title, sa_tables))
+    return tables, sensitivity
+
+
+def _pct(num: int, den: int) -> str:
+    value = (Decimal(num) * 100 / Decimal(den)).quantize(Decimal("0.1"), ROUND_HALF_EVEN)
+    return f"{value}"
+
+
+class _Render:
+    def __init__(self, ledger: Ledger, result: Suppression) -> None:
+        self.cells = ledger.cells
+        self.result = result
+
+    def count(self, key: str) -> object:
+        return SUPPRESSED if self.result.hidden(key) else self.cells[key]
+
+    def ratio(self, num: str, den: str) -> object:
+        if self.cells[den] == 0:
+            return NOT_CALCULABLE
+        if self.result.hidden(num) or self.result.hidden(den):
+            return SUPPRESSED
+        n, d = self.cells[num], self.cells[den]
+        return {"n": n, "d": d, "pct": _pct(n, d)}
+
+    def row(self, row: Row) -> dict[str, object]:
+        out: dict[str, object] = {
+            "etiqueta": row.label,
+            "conteos": {col: self.count(key) for col, key in row.counts.items()},
+        }
+        if row.base is not None:
+            out["base"] = self.count(row.base)
+        if row.ratios:
+            out["proporciones"] = {name: self.ratio(*pair) for name, pair in row.ratios.items()}
+        return out
+
+    def table(self, table: Table) -> dict[str, object]:
+        out: dict[str, object] = {
+            "id": table.id,
+            "titulo": table.title,
+            "denominador": table.denominator,
+            "textos": list(table.texts),
+        }
+        if table.group is not None and table.group in self.result.omitted_groups:
+            out["estado"] = "omitida"
+            out["motivo"] = "alguna celda no cumple el umbral; la tabla completa se omite"
+            return out
+        out["estado"] = "publicada"
+        out["filas"] = [self.row(r) for r in table.rows]
+        out["notas"] = [{"etiqueta": label, "valor": self.count(key)} for label, key in table.notes]
+        if table.values:
+            out["valores"] = dict(table.values)
+        return out
+
+
+def analyse(
+    snapshot: Snapshot,
+    *,
+    protocol_fingerprint: str,
+    preregistration_fingerprint: str,
+    k: int = K_THRESHOLD,
+) -> Report:
+    validate(snapshot)
+    catalog = _catalog_for(snapshot)
+    records = [{**row.answers, "M01a": row.instrument_version} for row in ordered_rows(snapshot)]
+    ledger = Ledger(k)
+    try:
+        tables, sensitivity = build_tables(ledger, records, snapshot, catalog)
+    except ValueError as error:
+        raise AnalysisError(str(error)) from None
+    result = suppress(ledger)
+    render = _Render(ledger, result)
+    snap_fp = fingerprint(snapshot)
+    document = {
+        "manifiesto": {
+            "version_de_analisis": ANALYSIS_VERSION,
+            "instantanea": {
+                "codigo": snapshot.code,
+                "campana": snapshot.campaign,
+                "huella_sha256": snap_fp,
+                "tipo": snapshot.dataset_kind,
+            },
+            "versiones": [
+                {
+                    "codigo": v.code,
+                    "tipo": v.kind,
+                    "algoritmo": v.algorithm,
+                    "huella": v.fingerprint,
+                }
+                for v in sorted(snapshot.versions, key=lambda v: v.code)
+            ],
+            "protocolo_huella_sha256": protocol_fingerprint,
+            "preregistro_huella_sha256": preregistration_fingerprint,
+            "umbral_k": k,
+            "supresion_complementaria": (
+                "menor celda compañera (024-E.3) con auditoría lineal exacta (ADR-0024)"
+            ),
+        },
+        "declaraciones": {
+            **DECLARATIONS,
+            "tamano_N_val": render.count("all|n"),
+            "fechas": {
+                "apertura_campana": snapshot.campaign_opens_on,
+                "plazo_campana": snapshot.campaign_deadline_on,
+                "congelamiento": snapshot.frozen_on,
+            },
+            "sa03": SA03_LABEL,
+        },
+        "tablas": [render.table(t) for t in tables],
+        "sensibilidad": [
+            {"id": sa_id, "descripcion": title, "tablas": [render.table(t) for t in sa_tables]}
+            for sa_id, title, sa_tables in sensitivity
+        ],
+        "divulgacion": {
+            "celdas": len(ledger.cells),
+            "relaciones": len(ledger.constraints),
+            "supresion_primaria": len(result.primary),
+            "supresion_total": len(result.suppressed),
+            "tablas_omitidas": sorted(result.omitted_groups),
+        },
+    }
+    body = dumps(document)
+    return Report(body, render_markdown(document, hashlib.sha256(body).hexdigest()), snap_fp)
+
+
+def _cell_text(value: object) -> str:
+    if isinstance(value, dict):
+        return f"{value['n']}/{value['d']} ({value['pct']} %)"
+    return str(value)
+
+
+def _md_table(table: Mapping[str, object]) -> list[str]:
+    lines = [f"### {table['id']}. {table['titulo']}", "", f"Denominador: {table['denominador']}."]
+    if table["estado"] == "omitida":
+        lines += ["", f"**Omitida:** {table['motivo']}."]
+    else:
+        rows = table["filas"]
+        assert isinstance(rows, list)
+        columns: list[str] = []
+        ratios: list[str] = []
+        for row in rows:
+            for col in row["conteos"]:
+                if col not in columns:
+                    columns.append(col)
+            for name in row.get("proporciones", {}):
+                if name not in ratios:
+                    ratios.append(name)
+        header = ["Fila", *columns, "Base", *ratios]
+        lines += ["", "| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+        for row in rows:
+            cells = [str(row["etiqueta"])]
+            cells += [_cell_text(row["conteos"].get(c, "")) for c in columns]
+            cells.append(_cell_text(row.get("base", "")))
+            cells += [_cell_text(row.get("proporciones", {}).get(r, "")) for r in ratios]
+            lines.append("| " + " | ".join(cells) + " |")
+        notes = table.get("notas", [])
+        assert isinstance(notes, list)
+        for note in notes:
+            lines.append(f"- Nota: {note['etiqueta']}: {_cell_text(note['valor'])}.")
+        values = table.get("valores", {})
+        assert isinstance(values, dict)
+        for name, value in sorted(values.items()):
+            lines.append(f"- {name}: {value}.")
+    texts = table.get("textos", [])
+    assert isinstance(texts, list)
+    lines += [f"- {text}" for text in texts]
+    return [*lines, ""]
+
+
+def render_markdown(document: Mapping[str, object], document_fingerprint: str) -> bytes:
+    manifest = document["manifiesto"]
+    declarations = document["declaraciones"]
+    assert isinstance(manifest, dict) and isinstance(declarations, dict)
+    snapshot = manifest["instantanea"]
+    lines = [
+        "# MNEMOSYNE: análisis descriptivo de una instantánea sintética",
+        "",
+        f"Vista derivada del documento JSON con huella SHA-256 `{document_fingerprint}`.",
+        "",
+        "## Declaraciones",
+        "",
+        f"- Línea: {declarations['linea']}",
+        f"- Población alcanzada: {declarations['poblacion_alcanzada']}",
+        f"- Tamaño (N_val): {declarations['tamano_N_val']}",
+        "- Fechas: apertura {apertura_campana}, plazo {plazo_campana}, congelamiento "
+        "{congelamiento}.".format(**declarations["fechas"]),
+        f"- Desviaciones: {declarations['desviaciones_del_preregistro']}",
+        f"- Empírico y experimental: {declarations['empirico_y_experimental']}",
+        f"- SA-03: {declarations['sa03']}.",
+        "- Sesgos:",
+        *[f"  - {s}" for s in declarations["sesgos"]],
+        "- Riesgo residual:",
+        *[f"  - {s}" for s in declarations["riesgo_residual"]],
+        "- No ejecutado:",
+        *[f"  - {s}" for s in declarations["no_ejecutado"]],
+        "",
+        "## Manifiesto",
+        "",
+        f"- Versión de análisis: {manifest['version_de_analisis']}",
+        f"- Instantánea: {snapshot['codigo']} (campaña {snapshot['campana']}), "
+        f"huella `{snapshot['huella_sha256']}`",
+        f"- Protocolo: `{manifest['protocolo_huella_sha256']}`",
+        f"- Preregistro: `{manifest['preregistro_huella_sha256']}`",
+        f"- Umbral k = {manifest['umbral_k']}; supresión complementaria: "
+        f"{manifest['supresion_complementaria']}",
+        *[f"- {v['tipo']}: {v['codigo']} `{v['huella']}`" for v in manifest["versiones"]],
+        "",
+        "## Tablas preregistradas",
+        "",
+    ]
+    tables = document["tablas"]
+    assert isinstance(tables, list)
+    for table in tables:
+        lines += _md_table(table)
+    lines += ["## Análisis de sensibilidad (internos)", ""]
+    sensitivity = document["sensibilidad"]
+    assert isinstance(sensitivity, list)
+    for block in sensitivity:
+        lines += [f"## {block['id']}: {block['descripcion']}", ""]
+        for table in block["tablas"]:
+            lines += _md_table(table)
+    disclosure = document["divulgacion"]
+    assert isinstance(disclosure, dict)
+    lines += [
+        "## Control de divulgación",
+        "",
+        f"- Celdas: {disclosure['celdas']}; relaciones: {disclosure['relaciones']}.",
+        f"- Supresión primaria: {disclosure['supresion_primaria']}; total suprimido: "
+        f"{disclosure['supresion_total']}.",
+        f"- Tablas omitidas: {', '.join(disclosure['tablas_omitidas']) or 'ninguna'}.",
+    ]
+    return ("\n".join(lines) + "\n").encode("utf-8")

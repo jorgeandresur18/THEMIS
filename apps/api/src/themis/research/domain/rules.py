@@ -354,12 +354,50 @@ class Derived:
     G12: str | None
 
 
-def derive(rec: Record, cat: Catalog) -> Derived:
+# O-A (MNE-09): codes that the derivations below read literally, by variable. A version can be
+# analysed only if each of its items keeps exactly these codes (``require_derivable``); the
+# complement used by ``_others`` comes from the version's own items, never from S0 v0.2.
+DERIVATION_CODES: Mapping[str, frozenset[str]] = {
+    "V04": frozenset({"invoiced_services", "dependent_contract"}),
+    "V05": frozenset({"yes", "no"}),
+    "V06a": frozenset({"yes", "no"}),
+    "V06b": frozenset({"after_start", "from_start"}),
+    "V06c": frozenset({"yes", "no"}),
+    "V07": frozenset({"b1", "b2", "b3", "b4", "b5"}),
+    "V08": frozenset({"h_lt20", "h20_39", "h40", "h41_48", "h_gt48", "variable"}),
+    "V10": frozenset({"yes", "no"}),
+    "V11": frozenset({"yes", "partial", "no"}),
+    "V12": frozenset({"never", "occasional", "frequent", "always"}),
+    "V13": frozenset({"ss_contribution"}),
+}
+# Variables whose whole code list must coincide, because the derivation classifies every code.
+_EXACT_DERIVATION = frozenset({"V05", "V06a", "V06b", "V06c", "V07", "V08", "V10", "V11", "V12"})
+
+
+def require_derivable(items: Mapping[str, Item]) -> None:
+    """Refuse to derive E1-E4, CD-1 to CD-5, IL-1 and groups for a version whose codes differ.
+
+    There is no fallback to S0 v0.2: a version with new or missing codes in a derivation input
+    is not analysed until its derivations are reviewed (O-A, HER-04 closure).
+    """
+    for variable, codes in DERIVATION_CODES.items():
+        item = items.get(variable)
+        if item is None:
+            raise UnsupportedInstrument(f"falta {variable}, necesaria para las derivaciones")
+        present = set(item.codes)
+        if not codes <= present or (variable in _EXACT_DERIVATION and present != codes):
+            raise UnsupportedInstrument(f"derivación no revisada para los códigos de {variable}")
+
+
+def derive(rec: Record, cat: Catalog, items: Mapping[str, Item] | None = None) -> Derived:
+    """Class R derivations of one record, with the item codes of its own version (O-A)."""
+    spec = items if items is not None else ITEM_BY_VAR
+    require_derivable(spec)
     e1 = _binary(rec["V05"], "no", ("yes",))
     e2 = _binary(rec["V06a"], "no", ("yes",))
     e3 = _binary(rec["V06b"], "after_start", ("from_start",))
     e4 = _binary(rec["V06c"], "yes", ("no",))
-    a = _binary(rec["V04"], "invoiced_services", _others("V04", "invoiced_services"))
+    a = _binary(rec["V04"], "invoiced_services", _others(spec, "V04", "invoiced_services"))
     b = _binary(rec["V10"], "yes", ("no",))
     c = _binary(rec["V11"], "yes", ("partial", "no"))
     cd1 = l_and(l_or(a, b), c)
@@ -374,7 +412,7 @@ def derive(rec: Record, cat: Catalog) -> Derived:
         j = IND
     cd2 = l_and(cd1, j)
     jv = cd1 == V and v08 == "variable"
-    dep = _binary(rec["V04"], "dependent_contract", _others("V04", "dependent_contract"))
+    dep = _binary(rec["V04"], "dependent_contract", _others(spec, "V04", "dependent_contract"))
     cd3 = l_and(dep, e1)
     # CD-4 con la regla de aplicabilidad de §7.3.2
     v06a = rec["V06a"]
@@ -430,8 +468,8 @@ def derive(rec: Record, cat: Catalog) -> Derived:
     )
 
 
-def _others(variable: str, true_code: str) -> tuple[str, ...]:
-    return tuple(c for c in ITEM_BY_VAR[variable].codes if c != true_code)
+def _others(items: Mapping[str, Item], variable: str, true_code: str) -> tuple[str, ...]:
+    return tuple(c for c in items[variable].codes if c != true_code)
 
 
 __all__ = [
@@ -443,8 +481,10 @@ __all__ = [
     "V",
     "NS",
     "PNR",
+    "DERIVATION_CODES",
     "Derived",
     "Rejection",
+    "UnsupportedInstrument",
     "delay_frequency",
     "derive",
     "hours_band",
@@ -452,6 +492,8 @@ __all__ = [
     "l_or",
     "pay_band",
     "presentation_condition",
+    "require_derivable",
+    "require_supported_items",
     "tenure_band",
     "validate_record",
     "validate_snapshot_kind",

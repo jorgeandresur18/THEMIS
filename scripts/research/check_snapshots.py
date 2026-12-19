@@ -1,0 +1,348 @@
+"""MNE-09 integration checks of frozen snapshots and their analysis on PostgreSQL 17 (CASA).
+
+Run in a fresh disposable project migrated to r0003_snapshots and provisioned, through the
+``integration-snapshots`` profile. Evaluated operations use the operational roles (operator
+freezes, analyst reads, importer loads the MNE-08 reference batch); ``research_admin`` is only
+a fixture to try mutations as the owner and to place an object in ``withdrawal``. ADR-0024,
+ADR-0021 §6.1 (AC-25) and negative test 5. Synthetic data only.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import unittest
+from dataclasses import replace
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import psycopg
+
+from themis.research.analysis.report import analyse
+from themis.research.analysis.snapshot import CounterValue, Snapshot, SnapshotRow, validate
+from themis.research.domain.instrument import INSTRUMENT_VERSION
+from themis.research.intake.manifest import build_manifest
+from themis.research.intake.service import import_batch
+from themis.research.lifecycle.inventory_manifest import load_inventory_manifest
+from themis.research.storage.batches import PostgresBatchStorage
+from themis.research.storage.postgres import ResearchStorageError
+from themis.research.storage.snapshots import SnapshotFreezer, SnapshotReader
+
+PINNED = load_inventory_manifest(Path("/research/anchors.json"))[0]
+REASON = "SYN-REASON-snapshots"
+CAMPAIGN = "SYN-CAMP-REF-M09"
+SNAP = "SYN-SNAP-REF-M09"
+FP = {"protocol_fingerprint": "c" * 64, "preregistration_fingerprint": "d" * 64}
+TECHNICAL = ("K01", "K02", "M01a", "M01b")
+
+
+def connect(role: str) -> psycopg.Connection[tuple[Any, ...]]:
+    return psycopg.connect(
+        host="research-db",
+        dbname="themis_research_test",
+        user=f"research_{role}",
+        password=os.environ[f"RESEARCH_DB_{role.upper()}_PASSWORD"],
+    )
+
+
+def sql(role: str, statement: str, *args: object) -> list[tuple[Any, ...]]:
+    with connect(role) as connection, connection.cursor() as cursor:
+        cursor.execute(statement, args)
+        return cursor.fetchall() if cursor.description else []
+
+
+def transition(campaign: str, action: str) -> None:
+    sql("operator", "SELECT admission.request_transition(%s,%s,%s)", campaign, action, REASON)
+    sql("approver", "SELECT admission.approve_transition(%s,%s,%s)", campaign, action, REASON)
+    sql("operator", "SELECT admission.apply_transition(%s,%s,%s)", campaign, action, REASON)
+
+
+def today() -> date:
+    day = sql("backup", "SELECT (clock_timestamp() AT TIME ZONE 'America/Guayaquil')::date")[0][0]
+    assert isinstance(day, date)
+    return day
+
+
+def configure(name: str, *, open_it: bool = True) -> str:
+    sql(
+        "operator",
+        "SELECT admission.configure_campaign(%s,%s,%s::instrument.synthetic_code[])",
+        name,
+        today(),
+        [INSTRUMENT_VERSION],
+    )
+    if open_it:
+        transition(name, "opening")
+    return name
+
+
+def freeze(campaign: str, code: str) -> int:
+    freezer = SnapshotFreezer.disposable(os.environ["RESEARCH_DB_OPERATOR_PASSWORD"])
+    try:
+        return freezer.freeze(campaign, code)
+    finally:
+        freezer.close()
+
+
+def load(code: str) -> Snapshot:
+    reader = SnapshotReader.disposable(os.environ["RESEARCH_DB_ANALYST_PASSWORD"])
+    try:
+        return reader.load(code)
+    finally:
+        reader.close()
+
+
+def snapshot_count() -> int:
+    return int(sql("admin", "SELECT count(*) FROM snapshot.snapshots")[0][0])
+
+
+def comparable(document: bytes) -> dict[str, object]:
+    """Everything but the manifest, whose snapshot fingerprint depends on the salt."""
+    data = json.loads(document)
+    data.pop("manifiesto")
+    return data
+
+
+def flatten(node: object, path: str = "") -> dict[str, object]:
+    if isinstance(node, dict):
+        return {
+            k: v for key, value in node.items() for k, v in flatten(value, f"{path}/{key}").items()
+        }
+    if isinstance(node, list):
+        return {
+            k: v for i, value in enumerate(node) for k, v in flatten(value, f"{path}[{i}]").items()
+        }
+    return {path: node}
+
+
+def diff(left: object, right: object) -> list[tuple[str, object, object]]:
+    a, b = flatten(left), flatten(right)
+    return [(k, a.get(k), b.get(k)) for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)]
+
+
+class Snapshots(unittest.TestCase):
+    reference: list[dict[str, object]]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if os.environ.get("RESEARCH_INTEGRATION_MODE") != "synthetic_test":
+            raise RuntimeError("Se requiere un perfil científico desechable explícito")
+        identity = sql(
+            "admin",
+            """SELECT current_database(), session_user,
+                current_setting('server_version_num')::integer / 10000,
+                (SELECT version_num FROM ops.alembic_version)""",
+        )[0]
+        if identity != ("themis_research_test", "research_admin", 17, "r0003_snapshots"):
+            raise RuntimeError("Identidad o revisión de PostgreSQL no autorizada")
+        if snapshot_count():
+            raise RuntimeError("Se requiere un perfil sin instantáneas anteriores")
+        import build_reference_batch as ref
+
+        records = ref.reference_records()
+        configure(CAMPAIGN)
+        data = ref.transform(records)
+        manifest = build_manifest(
+            data,
+            campaign=CAMPAIGN,
+            batch_code=ref.BATCH,
+            instrument_version=INSTRUMENT_VERSION,
+            columns=ref.COLUMNS,
+        )
+        storage = PostgresBatchStorage.disposable(os.environ["RESEARCH_DB_IMPORTER_PASSWORD"])
+        try:
+            report = import_batch(
+                storage,
+                storage.anchored_versions(PINNED),
+                campaign=CAMPAIGN,
+                manifest_bytes=manifest,
+                data=data,
+                dry_run=False,
+            )
+        finally:
+            storage.close()
+        if (report.result, report.admitted_rows) != ("admitted", 404):
+            raise RuntimeError(f"Lote de referencia no admitido: {report.result}")
+        first: dict[object, dict[str, object]] = {}
+        for record in records:
+            first.setdefault(record["K02"], record)
+        cls.reference = list(first.values())
+
+    # --- Freeze preconditions (all or nothing) -----------------------------------------
+    def test_01_open_or_draft_campaigns_are_not_frozen(self) -> None:
+        draft = configure("SYN-CAMP-m09-draft", open_it=False)
+        for campaign in (CAMPAIGN, draft, "SYN-CAMP-m09-missing"):
+            with self.subTest(campaign), self.assertRaises(ResearchStorageError):
+                freeze(campaign, "SYN-SNAP-m09-refused")
+        self.assertEqual(snapshot_count(), 0)
+
+    def test_02_freeze_reference_campaign(self) -> None:
+        sql("operator", "SELECT admission.pause_campaign(%s, 'pause')", CAMPAIGN)
+        for code in ("SNAP-no-prefix", "SYN-SNAP-", "SYN-SNAP-a b"):
+            with self.subTest(code), self.assertRaises(ResearchStorageError):
+                freeze(CAMPAIGN, code)
+        self.assertEqual(freeze(CAMPAIGN, SNAP), 404)
+        with self.assertRaises(ResearchStorageError):
+            freeze(CAMPAIGN, SNAP)
+        self.assertEqual(snapshot_count(), 1)
+        self.assertEqual(
+            sql("backup", "SELECT action, actor FROM audit.events WHERE object_code = %s", SNAP),
+            [("freeze_snapshot", "research_operator")],
+        )
+
+    # --- Content: AC-25, counters, analysis --------------------------------------------
+    def test_03_rows_have_no_k01_and_a_salted_order(self) -> None:
+        ids = [
+            r
+            for (r,) in sql(
+                "backup",
+                "SELECT response_id FROM corpus.responses WHERE campaign = %s",
+                CAMPAIGN,
+            )
+        ]
+        self.assertEqual(len(ids), 404)
+        dump = sql("backup", "SELECT string_agg(t::text, '|') FROM snapshot.rows AS t")[0][0]
+        self.assertFalse(any(i in dump for i in ids))
+        keys = {bytes(k) for (k,) in sql("backup", "SELECT sort_key FROM snapshot.rows")}
+        self.assertFalse(keys & {hashlib.sha256(i.encode()).digest() for i in ids})
+        salt = bytes(
+            sql("backup", "SELECT salt FROM snapshot.salts WHERE snapshot = %s", SNAP)[0][0]
+        )
+        self.assertEqual(keys, {hashlib.sha256(salt + i.encode()).digest() for i in ids})
+        columns = {
+            c
+            for (c,) in sql(
+                "admin",
+                "SELECT column_name FROM information_schema.columns"
+                " WHERE table_schema = 'snapshot'",
+            )
+        }
+        self.assertFalse(columns & {"response_id", "k01", "k02", "ctid", "xmin", "occurred_at"})
+
+    def test_04_counters_and_header_are_the_frozen_state(self) -> None:
+        live = sql(
+            "backup",
+            "SELECT code, instrument_version, channel, value FROM admission.counters"
+            " WHERE campaign = %s ORDER BY 1, 2, 3",
+            CAMPAIGN,
+        )
+        frozen = sql(
+            "backup",
+            "SELECT code, instrument_version, channel, value FROM snapshot.counters"
+            " WHERE snapshot = %s ORDER BY 1, 2, 3",
+            SNAP,
+        )
+        self.assertEqual(frozen, live)
+        header = sql(
+            "backup",
+            "SELECT campaign_status, row_count, schema_revision, frozen_on FROM snapshot.snapshots",
+        )
+        self.assertEqual(header, [("paused", 404, "r0003_snapshots", today())])
+
+    def test_05_analysis_of_the_database_snapshot_equals_the_reference(self) -> None:
+        snap = load(SNAP)
+        validate(snap)
+        self.assertEqual([r.sort_key for r in snap.rows], sorted(r.sort_key for r in snap.rows))
+        report = analyse(snap, **FP)
+        self.assertEqual(report.document, analyse(snap, **FP).document)
+        rows = tuple(
+            SnapshotRow(
+                hashlib.sha256(f"other-salt-{i}".encode()).hexdigest(),
+                INSTRUMENT_VERSION,
+                str(r["M01b"]),
+                {
+                    k: list(v) if isinstance(v, tuple) else v
+                    for k, v in r.items()
+                    if k not in TECHNICAL
+                },
+            )
+            for i, r in enumerate(self.reference)
+        )
+        expected = replace(snap, rows=rows)
+        ours, theirs = comparable(report.document), comparable(analyse(expected, **FP).document)
+        differences = [(path, value, other) for path, value, other in diff(ours, theirs)]
+        self.assertEqual(differences[:10], [], f"{len(differences)} diferencias")
+        # A visible change (the published CNT-07 total grows) must change the output.
+        counters = (*snap.counters, CounterValue("CNT-07", INSTRUMENT_VERSION, None, 100))
+        self.assertNotEqual(
+            comparable(report.document),
+            comparable(analyse(replace(snap, counters=counters), **FP).document),
+        )
+
+    # --- Immutability and privileges ---------------------------------------------------
+    def test_06_frozen_content_is_immutable_even_for_the_owner(self) -> None:
+        for statement in (
+            "UPDATE snapshot.rows SET answers = '{}'::jsonb",
+            "DELETE FROM snapshot.rows",
+            "UPDATE snapshot.counters SET value = value + 1",
+            "DELETE FROM snapshot.versions",
+            "UPDATE snapshot.snapshots SET row_count = 0",
+            "DELETE FROM snapshot.salts",
+        ):
+            with self.subTest(statement), self.assertRaises(psycopg.errors.RaiseException):
+                sql("admin", statement)
+
+    def test_07_analyst_reads_snapshots_only(self) -> None:
+        self.assertEqual(
+            sql("analyst", "SELECT count(*) FROM snapshot.rows WHERE snapshot = %s", SNAP),
+            [(404,)],
+        )
+        self.assertEqual(sql("analyst", "SHOW default_transaction_read_only"), [("on",)])
+        for statement in (
+            "SELECT * FROM corpus.responses",
+            "SELECT * FROM admission.counters",
+            "SELECT * FROM admission.campaigns",
+            "SELECT * FROM snapshot.salts",
+            "SELECT * FROM ops.alembic_version",
+            "SELECT * FROM audit.events",
+            "SELECT admission.admit('SYN-CAMP-x', sha256('x'), true, 'SYN-C', 'SYN-I', '{}')",
+            "SELECT snapshot.freeze('SYN-CAMP-x', 'SYN-SNAP-x')",
+        ):
+            with self.subTest(statement), self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                sql("analyst", statement)
+        with connect("analyst") as connection:
+            connection.execute("SET default_transaction_read_only = off")
+            connection.commit()
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                connection.execute(
+                    "INSERT INTO snapshot.snapshots (code, campaign, campaign_status,"
+                    " campaign_opens_on, campaign_deadline_on, frozen_on, row_count,"
+                    " schema_revision) VALUES ('SYN-SNAP-x', %s, 'closed', current_date,"
+                    " current_date, current_date, 0, 'r0003_snapshots')",
+                    (CAMPAIGN,),
+                )
+
+    def test_08_other_roles_cannot_freeze_or_read_snapshots(self) -> None:
+        for role in ("app", "approver", "importer"):
+            with self.subTest(role), self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                sql(role, "SELECT snapshot.freeze(%s, 'SYN-SNAP-m09-other')", CAMPAIGN)
+        for role in ("app", "operator", "approver", "importer"):
+            with self.subTest(role), self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                sql(role, "SELECT count(*) FROM snapshot.rows")
+        public = sql(
+            "admin",
+            """SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+               WHERE n.nspname = 'snapshot'
+                 AND has_function_privilege('public', p.oid, 'EXECUTE')""",
+        )
+        self.assertEqual(public, [(0,)])
+
+    def test_09_a_withdrawal_object_blocks_the_freeze_until_reviewed(self) -> None:
+        other = configure("SYN-CAMP-m09-withdrawal")
+        sql("operator", "SELECT admission.pause_campaign(%s, 'pause')", other)
+        sql("admin", "CREATE TABLE withdrawal.syn_fixture (x int)")
+        try:
+            with self.assertRaises(ResearchStorageError):
+                freeze(other, "SYN-SNAP-m09-withdrawal")
+        finally:
+            sql("admin", "DROP TABLE withdrawal.syn_fixture")
+        self.assertEqual(freeze(other, "SYN-SNAP-m09-withdrawal"), 0)
+        empty = load("SYN-SNAP-m09-withdrawal")
+        document = json.loads(analyse(empty, **FP).document)
+        self.assertEqual(document["declaraciones"]["tamano_N_val"], "suprimido")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

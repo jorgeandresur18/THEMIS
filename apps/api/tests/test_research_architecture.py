@@ -85,6 +85,18 @@ class ResearchArchitectureTest(unittest.TestCase):
                     f"{path.relative_to(SRC)}: {imported}",
                 )
 
+    def test_research_analysis_uses_only_standard_library_domain_and_analysis(self) -> None:
+        # MNE-09 (ADR-0024): pure computation on a frozen snapshot; no driver, no storage,
+        # no admission, no web framework and no application domain.
+        for path in (RESEARCH / "analysis").rglob("*.py"):
+            for imported in imports(path):
+                self.assertTrue(
+                    imported.partition(".")[0] in sys.stdlib_module_names
+                    or imported.startswith("themis.research.domain.")
+                    or imported.startswith("themis.research.analysis."),
+                    f"{path.relative_to(SRC)}: {imported}",
+                )
+
     def test_domain_a_importer_is_not_reused_by_research(self) -> None:
         for path in RESEARCH.rglob("*.py"):
             for imported in imports(path):

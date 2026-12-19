@@ -19,6 +19,12 @@
 - El manifiesto de respaldo incluye `schema_revision`.
 - Detalle en el [paquete de HER-05 §2](HERMES-HER-05-REVIEW-PACKAGE.md#2-diseño-de-la-migración-r0002) y en el [registro de implementación](HERMES-HER-05-IMPLEMENTATION.md).
 
+**024-E.3 — MNE-09, migración `r0003_snapshots` (rama `work/mne-09-r0`; ADR-0024 *Propuesto*):**
+- Crea en `snapshot` las tablas inmutables `snapshots`, `versions`, `rows` y `counters`, y `salts` (sin concesiones explícitas; solo la leen el propietario y `research_backup`, por `pg_read_all_data`).
+- `rows` guarda `sort_key = sha256(sal ‖ K01)`, versión, consentimiento y respuestas; nunca K01, K02, hora ni `quality_flags`. Las fechas de cabecera son de día, en `America/Guayaquil`.
+- `snapshot.freeze(campaña, código)` congela una campaña en pausa o cerrada, todo o nada, y se niega si `withdrawal` contiene objetos.
+- `aggregate` sigue sin usar. Detalle en [ADR-0024 D9-02](adr/0024-analisis-descriptivo-instantaneas-supresion.md#d9-02-migración-r0003_snapshots).
+
 ---
 
 ## 1. Convenciones

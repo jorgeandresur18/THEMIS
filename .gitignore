@@ -32,3 +32,5 @@ dist/
 build/
 *.dump
 *.sql.gz
+# MNE-09: local analysis outputs of the disposable scientific profile
+scripts/research/analysis-out/

@@ -41,9 +41,11 @@ $cases = @(
        r = "DELETE FROM ops.version_anchors WHERE version_code = 'SYN-DICT-v9.9'; DELETE FROM instrument.versions WHERE code = 'SYN-DICT-v9.9';" },
     @{ n = 'T09 anchor row missing'; t = "CREATE TABLE ops.tamper_keep AS SELECT * FROM ops.version_anchors WHERE version_code = 'SYN-DICT-v0.2'; DELETE FROM ops.version_anchors WHERE version_code = 'SYN-DICT-v0.2';"
        r = "INSERT INTO ops.version_anchors SELECT * FROM ops.tamper_keep; DROP TABLE ops.tamper_keep;" },
-    # HER-05: r0002_batch_intake is now the expected head; the tamper uses an unreserved name.
+    # MNE-09: r0003_snapshots is now the expected head; the previous head is refused too.
     @{ n = 'T10 schema revision'; t = "UPDATE ops.alembic_version SET version_num = 'r9999_unexpected';"
-       r = "UPDATE ops.alembic_version SET version_num = 'r0002_batch_intake';" },
+       r = "UPDATE ops.alembic_version SET version_num = 'r0003_snapshots';" },
+    @{ n = 'T10b previous head r0002'; t = "UPDATE ops.alembic_version SET version_num = 'r0002_batch_intake';"
+       r = "UPDATE ops.alembic_version SET version_num = 'r0003_snapshots';" },
     @{ n = 'T13 AC-10 trusted extension (pgcrypto)'; t = "CREATE EXTENSION pgcrypto SCHEMA instrument;"
        r = "DROP EXTENSION pgcrypto;" },
     @{ n = 'T14 AC-10 link extension (dblink)'; t = "CREATE EXTENSION dblink SCHEMA ops;"

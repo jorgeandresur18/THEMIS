@@ -34,7 +34,7 @@ services:
 
   research-gate:
     <<: *runner
-    profiles: [integration, integration-extended, integration-resumption, integration-batches, intake, form]
+    profiles: [integration, integration-extended, integration-resumption, integration-batches, integration-snapshots, intake, form, analysis]
     environment:
       PYTHONPATH: /research/src
       RESEARCH_STARTUP_MODE: synthetic_test
@@ -46,7 +46,7 @@ services:
 
   research-storage-ready:
     <<: *runner
-    profiles: [integration, integration-extended, integration-resumption, integration-batches, intake, form]
+    profiles: [integration, integration-extended, integration-resumption, integration-batches, integration-snapshots, intake, form]
     environment:
       PYTHONPATH: /research/src
       RESEARCH_STARTUP_MODE: synthetic_test
@@ -161,6 +161,43 @@ services:
       - ${RESEARCH_BATCH_DIR:-./fixtures}:/research/batches:ro
     entrypoint: ["python", "/research/import_batch.py"]
 
+  # MNE-09 (ADR-0024): local snapshot commands, one credential each, after the startup gate.
+  #   docker compose ... --profile analysis run --rm research-freeze --campaign SYN-CAMP-x --code SYN-SNAP-x
+  #   docker compose ... --profile analysis run --rm research-analyse --code SYN-SNAP-x
+  # Outputs (aggregated and suppressed only) go to RESEARCH_ANALYSIS_OUT; never overwritten.
+  research-freeze:
+    <<: *runner
+    profiles: [analysis]
+    depends_on:
+      research-gate:
+        condition: service_completed_successfully
+    environment:
+      PYTHONPATH: /research/src
+      RESEARCH_ANALYSIS_MODE: synthetic_test
+      RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?}
+    volumes:
+      - ../../apps/api/src:/research/src:ro
+      - ./analyse_snapshot.py:/research/analyse_snapshot.py:ro
+    entrypoint: ["python", "-B", "/research/analyse_snapshot.py", "freeze"]
+
+  research-analyse:
+    <<: *runner
+    profiles: [analysis]
+    depends_on:
+      research-gate:
+        condition: service_completed_successfully
+    environment:
+      PYTHONPATH: /research/src
+      RESEARCH_ANALYSIS_MODE: synthetic_test
+      RESEARCH_DB_ANALYST_PASSWORD: ${RESEARCH_DB_ANALYST_PASSWORD:?}
+    volumes:
+      - ../../apps/api/src:/research/src:ro
+      - ./analyse_snapshot.py:/research/analyse_snapshot.py:ro
+      - ../../docs/MNEMOSYNE-RESEARCH-PROTOCOL-v0.1.md:/research/docs/MNEMOSYNE-RESEARCH-PROTOCOL-v0.1.md:ro
+      - ../../docs/MNEMOSYNE-PREREGISTRATION-DRAFT-v0.1.md:/research/docs/MNEMOSYNE-PREREGISTRATION-DRAFT-v0.1.md:ro
+      - ${RESEARCH_ANALYSIS_OUT:-./analysis-out}:/research/out
+    entrypoint: ["python", "-B", "/research/analyse_snapshot.py", "analyse"]
+
   # HER-06: open the synthetic campaign served by the channel A form (check_form.ps1).
   # Compose interpolates inactive profiles too, so the campaign must not be required here:
   # open_form_campaign.py rejects an empty or non-synthetic code (V-01, 024-E.2).
@@ -206,3 +243,29 @@ services:
       research-storage-ready:
         condition: service_completed_successfully
     command: ["python", "-B", "/research/check_batches.py"]
+
+  # MNE-09 integration (ADR-0024): freeze, privileges, AC-25 and analysis of the reference
+  # batch. The bootstrap secret is a fixture for owner-level mutation attempts only.
+  research-integration-snapshots:
+    <<: *runner
+    profiles: [integration-snapshots]
+    environment:
+      PYTHONPATH: /research/src:/research/mnemosyne:/research
+      RESEARCH_INTEGRATION_MODE: synthetic_test
+      RESEARCH_DB_ADMIN_PASSWORD: ${RESEARCH_DB_ADMIN_PASSWORD:?}
+      RESEARCH_DB_APP_PASSWORD: ${RESEARCH_DB_APP_PASSWORD:?}
+      RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?}
+      RESEARCH_DB_APPROVER_PASSWORD: ${RESEARCH_DB_APPROVER_PASSWORD:?}
+      RESEARCH_DB_ANALYST_PASSWORD: ${RESEARCH_DB_ANALYST_PASSWORD:?}
+      RESEARCH_DB_BACKUP_PASSWORD: ${RESEARCH_DB_BACKUP_PASSWORD:?}
+      RESEARCH_DB_IMPORTER_PASSWORD: ${RESEARCH_DB_IMPORTER_PASSWORD:?}
+    volumes:
+      - ../../apps/api/src:/research/src:ro
+      - ../../research/mnemosyne:/research/mnemosyne:ro
+      - ./check_snapshots.py:/research/check_snapshots.py:ro
+      - ./build_reference_batch.py:/research/build_reference_batch.py:ro
+      - ../../docs/HERMES-RESEARCH-ANCHORS.json:/research/anchors.json:ro
+    depends_on:
+      research-storage-ready:
+        condition: service_completed_successfully
+    command: ["python", "-B", "/research/check_snapshots.py"]

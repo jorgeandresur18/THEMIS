@@ -36,6 +36,11 @@ ALTER ROLE research_importer SET statement_timeout = '30s';
 ALTER ROLE research_importer SET idle_in_transaction_session_timeout = '30s';
 ALTER ROLE research_importer SET transaction_timeout = '120s';
 
+-- MNE-09 (ADR-0024): the analyst reads frozen snapshots only, read-only by default.
+ALTER ROLE research_analyst SET default_transaction_read_only = on;
+ALTER ROLE research_analyst SET statement_timeout = '60s';
+ALTER ROLE research_analyst SET idle_in_transaction_session_timeout = '30s';
+
 GRANT research_owner TO research_migrator;
 GRANT pg_read_all_data TO research_backup;
 ALTER DATABASE :"database" OWNER TO research_owner;

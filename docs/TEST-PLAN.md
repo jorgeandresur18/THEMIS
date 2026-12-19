@@ -60,6 +60,11 @@
   - prueba negativa de N23-09.
 - Mejoras de prueba no bloqueantes: M-1 a M-5 ([acta §8](HERMES-HER-05-CLOSURE.md#8-mejoras-no-bloqueantes-registradas)).
 
+**024-E.3 — MNE-09 en curso** ([ADR-0024](adr/0024-analisis-descriptivo-instantaneas-supresion.md), [registro](MNEMOSYNE-MNE-09-IMPLEMENTATION.md)):
+- Unitarias `test_research_analysis.py`: validación de instantáneas, O-A, supresión primaria y complementaria, auditoría lineal, todo o nada, T-14, HE-4, formato canónico e independencia del orden.
+- Contraste diferencial con los oráculos de MNE-08 (`scripts/research/check_analysis.py`, 44 grupos) y huellas idénticas en Python 3.12 y 3.13.
+- PostgreSQL 17 en perfiles desechables: `check_snapshots.py` (inmutabilidad, privilegios del analista, sal inaccesible, negativa con campaña abierta o `withdrawal` poblado, igualdad base de datos–referencia); `check_postgres_extended.py` y `check_gate.ps1` ampliados a `r0003`; `check_history.ps1 -E1Revision r0002_batch_intake` (PRH-0 a PRH-7) y `check_archive.ps1` como regresión.
+
 ---
 
 ## 1. Objetivos

@@ -1,6 +1,6 @@
 """HER-05 integration checks of the atomic batch intake on PostgreSQL 17 (CASA).
 
-Run in a fresh disposable project migrated to r0002_batch_intake and provisioned, through the
+Run in a fresh disposable project migrated to the head revision and provisioned, through the
 ``integration-batches`` profile. Evaluated operations use the operational roles; the bootstrap
 role ``research_admin`` is only a fixture to move deadlines, hold a lock, preset a counter or
 inject a fault. Cases follow S0 v0.4 §10 (SYN-C4), ADR-0023 (AC23, N23). Synthetic data only.
@@ -248,7 +248,8 @@ class BatchIntake(unittest.TestCase):
                 current_setting('server_version_num')::integer / 10000,
                 (SELECT version_num FROM ops.alembic_version)""",
         )[0]
-        if identity != ("themis_research_test", "research_admin", 17, "r0002_batch_intake"):
+        # MNE-09: the head is r0003_snapshots; batch intake is unchanged by it.
+        if identity != ("themis_research_test", "research_admin", 17, "r0003_snapshots"):
             raise RuntimeError("Identidad o revisión de PostgreSQL no autorizada")
         if sql("backup", "SELECT EXISTS (SELECT FROM admission.batches)")[0][0]:
             raise RuntimeError("Se requiere un perfil sin lotes de pruebas anteriores")

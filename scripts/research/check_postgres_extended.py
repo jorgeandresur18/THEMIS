@@ -36,11 +36,16 @@ REASON = "SYN-REASON-extended"
 
 
 def connect(role: str) -> psycopg.Connection[tuple[object, ...]]:
+    # MNE-09: the analyst is read-only by default (init-research.sh). These checks evaluate
+    # the privilege layer, so that default is lifted for the session; check_snapshots.py
+    # verifies the default itself.
+    options = "-c default_transaction_read_only=off" if role == "analyst" else ""
     return psycopg.connect(
         host="research-db",
         dbname="themis_research_test",
         user=f"research_{role}",
         password=os.environ[f"RESEARCH_DB_{role.upper()}_PASSWORD"],
+        options=options,
     )
 
 
@@ -512,7 +517,7 @@ class Privileges(unittest.TestCase):
             SELECT n.nspname || '.' || p.proname, r.rolname
             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
             CROSS JOIN pg_roles r
-            WHERE n.nspname IN ('instrument', 'admission', 'ops')
+            WHERE n.nspname IN ('instrument', 'admission', 'ops', 'snapshot', 'aggregate')
               AND r.rolname IN ('research_app', 'research_operator', 'research_approver',
                                 'research_analyst', 'research_backup', 'research_importer')
               AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
@@ -521,6 +526,8 @@ class Privileges(unittest.TestCase):
         self.assertEqual(
             set(rows),
             {
+                # MNE-09 (ADR-0024): only the operator freezes a snapshot.
+                ("snapshot.freeze", "research_operator"),
                 # HER-05 (ADR-0023 §7, AC23-08): batch functions only for the importer.
                 ("admission.batch_status", "research_importer"),
                 ("admission.batch_capacity", "research_importer"),
@@ -545,7 +552,7 @@ class Privileges(unittest.TestCase):
             "admin",
             """SELECT count(*) FROM pg_proc p
             JOIN pg_namespace n ON n.oid = p.pronamespace
-            WHERE n.nspname IN ('instrument', 'admission', 'ops')
+            WHERE n.nspname IN ('instrument', 'admission', 'ops', 'snapshot', 'aggregate')
               AND has_function_privilege('public', p.oid, 'EXECUTE')""",
         )
         self.assertEqual(public, [(0,)])
@@ -567,10 +574,18 @@ class Privileges(unittest.TestCase):
         )
         self.assertEqual(
             sorted(rows),
-            [
-                ("instrument.approved_versions", "research_app", "SELECT"),
-                ("instrument.approved_versions", "research_importer", "SELECT"),
-            ],
+            sorted(
+                [
+                    ("instrument.approved_versions", "research_app", "SELECT"),
+                    ("instrument.approved_versions", "research_importer", "SELECT"),
+                    # MNE-09 (ADR-0024, RNF-17): the analyst reads frozen snapshots only; the
+                    # salts have no privilege for any login role.
+                    ("snapshot.counters", "research_analyst", "SELECT"),
+                    ("snapshot.rows", "research_analyst", "SELECT"),
+                    ("snapshot.snapshots", "research_analyst", "SELECT"),
+                    ("snapshot.versions", "research_analyst", "SELECT"),
+                ]
+            ),
         )
 
     def test_backup_is_read_only(self) -> None:
@@ -614,6 +629,14 @@ class Privileges(unittest.TestCase):
             ("approver", "SELECT * FROM audit.events"),
             ("analyst", "SELECT * FROM corpus.responses"),
             ("analyst", "SELECT * FROM instrument.approved_versions"),
+            # ADR-0021 negative test 5 and ADR-0024: the analyst never admits nor freezes.
+            (
+                "analyst",
+                "SELECT admission.admit('SYN-CAMP-x', sha256('x'), true, 'SYN-C', 'SYN-I', '{}')",
+            ),
+            ("analyst", "SELECT snapshot.freeze('SYN-CAMP-x', 'SYN-SNAP-x')"),
+            ("analyst", "SELECT * FROM snapshot.salts"),
+            ("operator", "SELECT * FROM snapshot.rows"),
         )
         for role, statement in cases:
             with (
@@ -1165,7 +1188,7 @@ class SchemaAndIsolation(unittest.TestCase):
             "admin",
             """SELECT p.oid::regprocedure::text, p.proconfig FROM pg_proc p
             JOIN pg_namespace n ON n.oid = p.pronamespace
-            WHERE n.nspname IN ('instrument','admission','ops')""",
+            WHERE n.nspname IN ('instrument','admission','ops','snapshot')""",
         )
         self.assertTrue(rows)
         for signature, config in rows:
@@ -1456,12 +1479,62 @@ class SchemaAndIsolation(unittest.TestCase):
                 for c in ("version_code", "algorithm", "fingerprint", "dataset_kind")
             ),
             "ops.alembic_version.version_num",
+            # MNE-09 (ADR-0024, AC-25): no K01/K02, no time of day, no physical row identity.
+            *(
+                f"snapshot.snapshots.{c}"
+                for c in (
+                    "code",
+                    "campaign",
+                    "campaign_status",
+                    "campaign_opens_on",
+                    "campaign_deadline_on",
+                    "frozen_on",
+                    "row_count",
+                    "schema_revision",
+                    "dataset_kind",
+                )
+            ),
+            *(f"snapshot.salts.{c}" for c in ("snapshot", "salt", "dataset_kind")),
+            *(
+                f"snapshot.versions.{c}"
+                for c in (
+                    "snapshot",
+                    "code",
+                    "kind",
+                    "algorithm",
+                    "canonical_payload",
+                    "fingerprint",
+                    "dataset_kind",
+                )
+            ),
+            *(
+                f"snapshot.rows.{c}"
+                for c in (
+                    "snapshot",
+                    "sort_key",
+                    "instrument_version",
+                    "consent_text_version",
+                    "answers",
+                    "dataset_kind",
+                )
+            ),
+            *(
+                f"snapshot.counters.{c}"
+                for c in (
+                    "snapshot",
+                    "instrument_version",
+                    "code",
+                    "channel",
+                    "value",
+                    "dataset_kind",
+                )
+            ),
         }
         self.assertEqual(columns, allowed)
         time_columns = sql(
             "admin",
             """SELECT column_name FROM information_schema.columns
-            WHERE table_schema = 'corpus' AND data_type LIKE 'time%%'""",
+            WHERE table_schema IN ('corpus', 'snapshot') AND data_type LIKE 'time%%'""",
         )
         self.assertEqual(time_columns, [])
         self.assertEqual(

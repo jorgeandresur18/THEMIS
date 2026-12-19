@@ -6,8 +6,11 @@
 # Requires Docker, the pinned PostgreSQL image and the themis-api:test runner image (HER-05
 # does not change dependencies, so the same image serves E1 and E2). Synthetic data only;
 # never touches DEV, DEMO or any domain A resource.
+# MNE-09 (ADR-0024): -E1Revision r0002_batch_intake runs the same stages for r0002 -> r0003
+# (E1 = an r0002 commit such as 8e8b4b2); the default keeps the HER-05 path r0001 -> head.
 param(
     [Parameter(Mandatory = $true)][string]$E1Commit,
+    [ValidateSet('r0001_scientific_storage', 'r0002_batch_intake')][string]$E1Revision = 'r0001_scientific_storage',
     [string]$Prefix = 'themis-research-prh',
     [string]$Environment = 'SYN-CASA-PRH'
 )
@@ -60,8 +63,12 @@ UNION ALL SELECT 'C_g', coalesce(sum(value), 0)::text FROM admission.counters WH
 UNION ALL SELECT 'counters', md5(string_agg(campaign || coalesce(instrument_version, '~') || code || coalesce(channel, '~') || value, '|' ORDER BY campaign, instrument_version, code, channel)) FROM admission.counters
 UNION ALL SELECT 'keys', count(*)::text FROM admission.submission_keys
 UNION ALL SELECT 'revision', version_num FROM ops.alembic_version
-UNION ALL SELECT 'batches', CASE WHEN to_regclass('admission.batches') IS NULL THEN 'absent' ELSE 'present' END;
+UNION ALL SELECT 'batches', CASE WHEN to_regclass('admission.batches') IS NULL THEN 'absent' ELSE 'present' END
+UNION ALL SELECT 'snapshots', CASE WHEN to_regclass('snapshot.rows') IS NULL THEN 'absent' ELSE (xpath('/row/c/text()', query_to_xml('SELECT count(*) || ''/'' || coalesce(md5(string_agg(encode(sort_key, ''hex'') || answers::text, ''|'' ORDER BY snapshot, sort_key)), ''none'') AS c FROM snapshot.rows', false, true, '')))[1]::text END;
 '@
+$next = @{ 'r0001_scientific_storage' = 'r0002_batch_intake'; 'r0002_batch_intake' = 'r0003_snapshots' }[$E1Revision]
+$feature = @{ 'r0001_scientific_storage' = 'batches'; 'r0002_batch_intake' = 'snapshots' }[$E1Revision]
+$e2Head = ((Get-Content (Join-Path $repo 'apps/api/src/themis/research/domain/schema.py') -Raw) -replace '(?s).*SCHEMA_REVISION = "([^"]+)".*', '$1')
 function Parity([string]$Container, [string]$Database) {
     $parity | docker exec -i $Container psql -XAtq -U research_admin -d $Database
 }
@@ -89,8 +96,8 @@ try {
     New-Item -ItemType Directory -Path $e1 | Out-Null
     git -C $repo archive --format=tar -o (Join-Path $work 'e1.tar') $E1Commit
     tar -xf (Join-Path $work 'e1.tar') -C $e1
-    $e1Revision = Get-Content (Join-Path $e1 'apps/api/src/themis/research/domain/schema.py') -Raw
-    Check 'PRH-0 E1 export is the r0001 environment' ($e1Revision -match 'r0001_scientific_storage' -and -not (Test-Path (Join-Path $e1 'apps/api/research_migrations/versions/r0002_batch_intake.py')))
+    $e1Schema = Get-Content (Join-Path $e1 'apps/api/src/themis/research/domain/schema.py') -Raw
+    Check "PRH-0 E1 export is the $E1Revision environment" ($e1Schema -match $E1Revision -and -not (Test-Path (Join-Path $e1 "apps/api/research_migrations/versions/$next.py")))
 
     # --- PRH-1 (E1): r0001 source with synthetic data and backup B0 ---------------------
     $ok = (Compose $e1 $src $base @('up', '-d', '--wait', 'research-db')) -eq 0
@@ -101,7 +108,7 @@ try {
     $ok = $ok -and $r.code -eq 0
     $r = Archive $e1 @('backup')
     $b0 = ($r.out | Select-Object -Last 1)
-    Check 'PRH-1 r0001 source exercised and backup B0 written by E1' ($ok -and $r.code -eq 0 -and $b0 -match '^SYN-BACKUP-[0-9a-f]{32}$') $b0
+    Check "PRH-1 $E1Revision source exercised and backup B0 written by E1" ($ok -and $r.code -eq 0 -and $b0 -match '^SYN-BACKUP-[0-9a-f]{32}$') $b0
     $before = Parity "$src-research-db-1" 'themis_research_test'
     $head = '0' * 64  # no journal entries in this run
 
@@ -119,27 +126,35 @@ try {
     docker stop $t2 | Out-Null
 
     # --- PRH-4 (E2): importer role, migration to r0002, HER-05 exercise, backup B1 -------
-    $role = Get-Content (Join-Path $repo 'scripts/research/add_importer_role.sql') -Raw
-    $role | docker exec -i "$src-research-db-1" psql -XAtq -v ON_ERROR_STOP=1 -v "importer_password=$env:RESEARCH_DB_IMPORTER_PASSWORD" -U research_admin -d themis_research_test 2>&1 | Out-Null
-    $ok = $LASTEXITCODE -eq 0
+    $ok = $true
+    if ($E1Revision -eq 'r0001_scientific_storage') {
+        $role = Get-Content (Join-Path $repo 'scripts/research/add_importer_role.sql') -Raw
+        $role | docker exec -i "$src-research-db-1" psql -XAtq -v ON_ERROR_STOP=1 -v "importer_password=$env:RESEARCH_DB_IMPORTER_PASSWORD" -U research_admin -d themis_research_test 2>&1 | Out-Null
+        $ok = $LASTEXITCODE -eq 0
+    }
+    # MNE-09: analyst session defaults for a cluster created before them (operational step).
+    $defaults = Get-Content (Join-Path $repo 'scripts/research/add_analyst_defaults.sql') -Raw
+    $defaults | docker exec -i "$src-research-db-1" psql -XAtq -v ON_ERROR_STOP=1 -U research_admin -d themis_research_test 2>&1 | Out-Null
+    $ok = $ok -and $LASTEXITCODE -eq 0
     $ok = $ok -and (Compose $repo $src $base @('--profile', 'migration', 'run', '--rm', '--no-deps', 'research-migrate')) -eq 0
-    $ok = $ok -and (Compose $repo $src $base @('--profile', 'integration-batches', 'run', '--rm', 'research-integration-batches')) -eq 0
+    $suite = if ($feature -eq 'batches') { 'research-integration-batches' } else { 'research-integration-snapshots' }
+    $ok = $ok -and (Compose $repo $src $base @('--profile', "integration-$feature", 'run', '--rm', $suite)) -eq 0
     $r = Archive $repo @('backup')
     $b1 = ($r.out | Select-Object -Last 1)
     $after = Parity "$src-research-db-1" 'themis_research_test'
-    Check 'PRH-4 r0001 source migrated to r0002, exercised, backup B1 by E2' ($ok -and $r.code -eq 0 -and ($after -join '|') -match 'revision\|r0002_batch_intake') $b1
+    Check "PRH-4 $E1Revision source migrated to $e2Head, exercised, backup B1 by E2" ($ok -and $r.code -eq 0 -and ($after -join '|') -match "revision\|$e2Head") $b1
 
     # --- PRH-5 (E2): B1 restores with E2 ----------------------------------------------
     $t3 = Target $repo $targets.t3
     $r = Archive $repo @('restore', '--backup', $b1, '--journal-head', $head, '--target-project', $targets.t3)
-    Check 'PRH-5 E2 restores B1 (with admission.batches)' ($r.code -eq 0 -and ((Parity $t3 'themis_research_restore') -join '|') -eq ($after -join '|')) "exit=$($r.code)"
+    Check "PRH-5 E2 restores B1 (with $feature)" ($r.code -eq 0 -and ((Parity $t3 'themis_research_restore') -join '|') -eq ($after -join '|')) "exit=$($r.code)"
     docker stop $t3 | Out-Null
 
     # --- PRH-6 (E1): reversal, B0 restores the pre-migration state ----------------------
     $t4 = Target $e1 $targets.t4
     $r = Archive $e1 @('restore', '--backup', $b0, '--journal-head', $head, '--target-project', $targets.t4)
     $reverted = Parity $t4 'themis_research_restore'
-    Check 'PRH-6 reversal: E1 restores B0 without batches' ($r.code -eq 0 -and ($reverted -join '|') -eq ($before -join '|') -and ($reverted -join '|') -match 'batches\|absent') "exit=$($r.code)"
+    Check "PRH-6 reversal: E1 restores B0 without $feature" ($r.code -eq 0 -and ($reverted -join '|') -eq ($before -join '|') -and ($reverted -join '|') -match "$feature\|absent") "exit=$($r.code)"
     docker stop $t4 | Out-Null
 
     # --- PRH-7: HER-04 backups verified read-only, never restored -----------------------
