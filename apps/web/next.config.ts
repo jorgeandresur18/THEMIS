@@ -13,6 +13,14 @@ const config: NextConfig = {
     }, {
       source: "/workspace",
       headers: [{ key: "Cache-Control", value: "no-store" }],
+    }, {
+      // Prototipo aislado del formulario científico (024-D.8): sin recursos de terceros.
+      source: "/research-prototype",
+      headers: [
+        { key: "Cache-Control", value: "no-store" },
+        { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+      ],
     }];
   },
 };
