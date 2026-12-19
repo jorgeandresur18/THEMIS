@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { MenuKeys } from "./menu-keys";
+import { ModuleSigils } from "./module-sigils";
 import { PixelIcon, PixelText, type PixelIconName } from "./pixel";
 import { Splash } from "./splash";
 import { ThemisHeader } from "./themis-header";
@@ -51,6 +52,7 @@ export default function Home() {
               <span key={`${c}-${r}`} style={{ "--c": c, "--r": r, "--d": `${d}s` } as CSSProperties} />
             ))}
           </div>
+          <ModuleSigils />
           <div className={styles.heroInner}>
             <h1 id="home-title" className={styles.title}>
               <ThemisMark className={styles.logo} />

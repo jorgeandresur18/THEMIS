@@ -1,0 +1,57 @@
+/* Iconos de módulos sobre la retícula de la portada: tenues, sin interacción, solo en pantallas
+   anchas (84rem o más), a la derecha del logotipo sin tocarlo. 28 celdas × 2 px = 56 px. */
+.sigils {
+  position: absolute;
+  top: 50%;
+  right: max(var(--gutter), calc((100% - 76rem) / 2 + var(--gutter)));
+  display: none;
+  grid-template-columns: repeat(5, 56px);
+  gap: 28px 32px;
+  opacity: .22;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+@media (min-width: 84rem) { .sigils { display: grid; } }
+
+.sigil { display: block; width: 56px; height: 56px; overflow: visible; }
+.body { transform-box: fill-box; transform-origin: center; }
+
+/* Línea de barrido mientras se dibuja. */
+.scan { opacity: .9; filter: brightness(1.6); }
+
+/* Animaciones breves al completarse (data-anim), una por personalidad. */
+.sigil[data-anim] .body { animation: pop 1.3s steps(8, end); }
+
+.athena .lids rect { transform-box: fill-box; transform-origin: top; transform: scaleY(0); }
+.athena[data-anim] .body { animation: none; }
+.athena[data-anim] .lids rect { animation: blink 1.3s steps(6, end); }
+
+.atlas .leds rect { opacity: 0; }
+.atlas[data-anim] .body { animation: none; }
+.atlas[data-anim] .leds rect { animation: led 1.2s steps(2, jump-none); }
+
+.dike[data-anim] .body { animation-name: pulse; }
+.hermes .body { transform-origin: 15% 90%; }
+.hermes[data-anim] .body { animation-name: flap; }
+.apollo[data-anim] .body { animation-name: spin; }
+.artemis[data-anim] .body { animation-name: glow; animation-timing-function: ease-in-out; }
+.dionysus[data-anim] .body { animation-name: bob; }
+.hephaestus[data-anim] .body { animation-name: strike; }
+.mnemosyne[data-anim] .body { animation-name: open; }
+.zeus[data-anim] .body { animation-name: flash; }
+
+@keyframes pop { 0%, 100% { transform: none; } 30% { transform: scale(1.08); } }
+@keyframes blink { 0%, 100% { transform: scaleY(0); } 25%, 35% { transform: scaleY(1); } 50% { transform: scaleY(0); } 65%, 72% { transform: scaleY(1); } }
+@keyframes led { 0%, 100% { opacity: 0; } 20%, 60% { opacity: 1; } }
+@keyframes pulse { 0%, 100% { transform: none; } 25% { transform: scale(1.1); } 50% { transform: scale(.97); } 70% { transform: scale(1.04); } }
+@keyframes flap { 0%, 100% { transform: none; } 25% { transform: rotate(-12deg); } 50% { transform: rotate(4deg); } 75% { transform: rotate(-6deg); } }
+@keyframes spin { 0% { transform: none; } 100% { transform: rotate(90deg); } }
+@keyframes glow { 0%, 100% { filter: none; } 45% { filter: drop-shadow(0 0 2px currentColor) brightness(1.5); } }
+@keyframes bob { 0%, 100% { transform: none; } 20% { transform: translateY(-2px); } 40% { transform: none; } 60% { transform: translateY(-1px); } }
+@keyframes strike { 0%, 100% { transform: none; } 15% { transform: translateY(2px); } 25% { transform: translate(-1px, 0); } 35% { transform: translate(1px, 0); } 45% { transform: none; } }
+@keyframes open { 0%, 100% { transform: none; } 30% { transform: scaleX(.78); } 60% { transform: scaleX(1.06); } }
+@keyframes flash { 0%, 100% { opacity: 1; } 10%, 30% { opacity: .2; } 20%, 40% { opacity: 1; filter: brightness(1.8); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sigil .body, .sigil .lids rect, .sigil .leds rect { animation: none !important; }
+}
