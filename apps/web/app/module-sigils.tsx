@@ -5,39 +5,49 @@ import { SIGILS, type Sigil } from "./module-sigils-data";
 import { PixelText } from "./pixel";
 import styles from "./module-sigils.module.css";
 
-// Constelación 8-bit de los diez módulos de THEMIS sobre la retícula de la portada. Tras la intro,
-// la figura se traza en orden de fase (00 ATHENA a 09 ZEUS): cada tramo punteado y después su
-// estrella, fila a fila. En reposo queda tenue, quieta y sin nombres. Al pasar el puntero, tocar
+// Constelación 8-bit de los diez módulos de THEMIS, con forma de balanza, sobre la retícula de la
+// portada. Tras la intro se traza en orden de fase (00 ATHENA a 09 ZEUS): los tramos punteados
+// hacia cada estrella y después la estrella, fila a fila. En reposo queda tenue, quieta y sin nombres. Al pasar el puntero, tocar
 // o enfocar con el teclado (flechas entre estrellas) se ilumina esa estrella y sus tramos, hace
 // su gesto breve y aparece su nombre con la responsabilidad de la fase. Todo el trazado lo
 // controla un único bucle de requestAnimationFrame; con movimiento reducido aparece ya trazada.
 
 const UNIT = 12; // retícula de la portada
 const SIZE = 56; // 28 celdas × 2 px
-const WIDTH = 40 * UNIT;
+const WIDTH = 34 * UNIT;
 const HEIGHT = 28 * UNIT;
 const ROW_MS = 30;
 const DOT_MS = 28;
 const ANIM_MS = 1300;
 const START_DELAY_MS = 500;
 
-/** Posición de cada estrella en unidades de la retícula y responsabilidad de su fase (AGENTS §5). */
+/**
+ * La constelación forma una balanza, como Libra: ATHENA remata la columna, ATLAS es el fiel,
+ * DIKE y HERMES los extremos del brazo, dos estrellas por platillo, MNEMOSYNE la columna y ZEUS
+ * la base. Posición en unidades de la retícula y responsabilidad de cada fase (AGENTS §5).
+ */
 const STARS: readonly { x: number; y: number; phase: string; role: string }[] = [
-  { x: 3, y: 5, phase: "00", role: "Arquitectura y planificación" },
-  { x: 11, y: 3, phase: "01", role: "Infraestructura" },
-  { x: 19, y: 7, phase: "02", role: "Núcleo funcional" },
-  { x: 28, y: 4, phase: "03", role: "Ingeniería de datos" },
-  { x: 36, y: 8, phase: "04", role: "Computación neutrosófica" },
-  { x: 33, y: 17, phase: "05", role: "Inteligencia documental" },
-  { x: 24, y: 21, phase: "06", role: "Explicaciones y contenido" },
-  { x: 15, y: 17, phase: "07", role: "Ingeniería y calidad" },
-  { x: 7, y: 22, phase: "08", role: "Investigación científica" },
-  { x: 3, y: 14, phase: "09", role: "Integración y lanzamiento" },
+  { x: 17, y: 1, phase: "00", role: "Arquitectura y planificación" },
+  { x: 17, y: 8, phase: "01", role: "Infraestructura" },
+  { x: 7, y: 8, phase: "02", role: "Núcleo funcional" },
+  { x: 27, y: 8, phase: "03", role: "Ingeniería de datos" },
+  { x: 3, y: 19, phase: "04", role: "Computación neutrosófica" },
+  { x: 11, y: 19, phase: "05", role: "Inteligencia documental" },
+  { x: 23, y: 19, phase: "06", role: "Explicaciones y contenido" },
+  { x: 31, y: 19, phase: "07", role: "Ingeniería y calidad" },
+  { x: 17, y: 17, phase: "08", role: "Investigación científica" },
+  { x: 17, y: 25, phase: "09", role: "Integración y lanzamiento" },
+];
+
+/** Aristas [anterior, posterior] por fase: remate, brazo, cuerdas y fondo de platillos, columna y base. */
+const EDGES: readonly (readonly [number, number])[] = [
+  [0, 1], [1, 2], [1, 3], [2, 4], [2, 5], [4, 5], [3, 6], [3, 7], [6, 7], [1, 8], [8, 9],
 ];
 
 /** Puntos de 3 px cada 9 px entre dos estrellas, sin entrar en ellas; alineados a 3 px. */
-const SEGMENTS = STARS.slice(1).map((to, i) => {
-  const from = STARS[i];
+const SEGMENTS = EDGES.map(([a, b]) => {
+  const from = STARS[a];
+  const to = STARS[b];
   const ax = from.x * UNIT, ay = from.y * UNIT, bx = to.x * UNIT, by = to.y * UNIT;
   const length = Math.hypot(bx - ax, by - ay);
   const dots: [number, number][] = [];
@@ -114,16 +124,18 @@ export function ModuleSigils() {
       return;
     }
 
-    // Plan: tramo hacia la estrella (si no es la primera) y después la estrella, fila a fila.
+    // Plan: los tramos que llegan a la estrella desde estrellas ya trazadas y después la estrella,
+    // fila a fila.
     type Step = { kind: "dots"; index: number; start: number; count: number } | { kind: "star"; index: number; start: number; top: number; bottom: number };
     const plan: Step[] = [];
     let at = 0;
     SIGILS.forEach((sigil, i) => {
-      if (i > 0) {
-        const count = SEGMENTS[i - 1].length;
-        plan.push({ kind: "dots", index: i - 1, start: at, count });
+      EDGES.forEach(([, b], s) => {
+        if (b !== i) return;
+        const count = SEGMENTS[s].length;
+        plan.push({ kind: "dots", index: s, start: at, count });
         at += count * DOT_MS;
-      }
+      });
       const [top, bottom] = rowsOf(sigil);
       plan.push({ kind: "star", index: i, start: at, top, bottom });
       at += (bottom - top) * ROW_MS + 120;
@@ -185,7 +197,7 @@ export function ModuleSigils() {
     items.current[next]?.focus();
   }
 
-  const lit = (s: number) => active !== null && (s === active || s === active - 1);
+  const lit = (s: number) => active !== null && EDGES[s].includes(active);
 
   return (
     <div className={styles.constellation} style={{ width: WIDTH, height: HEIGHT }} data-active={active ?? undefined}>
