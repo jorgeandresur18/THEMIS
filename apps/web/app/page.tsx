@@ -1,22 +1,43 @@
+import type { CSSProperties } from "react";
 import Link from "next/link";
-import { PixelText } from "./pixel";
+import { MenuKeys } from "./menu-keys";
+import { PixelIcon, PixelText, type PixelIconName } from "./pixel";
 import { Splash } from "./splash";
-import { ThemisHeader, ThemisLogo } from "./themis-header";
+import { ThemisHeader } from "./themis-header";
+import { ThemisMark } from "./themis-mark";
 import theme from "./themis-theme.module.css";
 import styles from "./home.module.css";
 
-const ENTRIES = [
+const ENTRIES: readonly { href: string; title: string; text: string; icon: PixelIconName; primary?: boolean }[] = [
+  {
+    href: "/research",
+    title: "Cuestionario científico",
+    text: "Responda el formulario S0. Solo datos sintéticos, en el entorno de pruebas.",
+    icon: "form",
+    primary: true,
+  },
+  {
+    href: "/research-prototype",
+    title: "Demostración del cuestionario",
+    text: "Recorra el formulario sin guardar nada.",
+    icon: "play",
+  },
   {
     href: "/access",
     title: "Acceder a THEMIS",
     text: "Espacio de trabajo con expedientes sintéticos.",
+    icon: "lock",
   },
   {
     href: "/directory",
     title: "Directorio sintético",
-    text: "Consulta de organizaciones empleadoras ficticias.",
+    text: "Organizaciones empleadoras ficticias.",
+    icon: "building",
   },
-] as const;
+];
+
+// Celdas de la retícula que destellan de vez en cuando (columna, fila, retardo en s).
+const SPARKS = [[3, 2, 0], [41, 1, 2.6], [12, 9, 4.1], [33, 7, 1.3], [47, 10, 5.4], [22, 3, 3.3], [7, 12, 6.2], [38, 13, 7.5]];
 
 export default function Home() {
   return (
@@ -25,35 +46,48 @@ export default function Home() {
       <ThemisHeader context="Entorno local. Solo datos sintéticos." brand={false} />
       <main className={styles.main}>
         <section className={styles.hero} aria-labelledby="home-title">
+          <div className={styles.sparks} aria-hidden="true">
+            {SPARKS.map(([c, r, d]) => (
+              <span key={`${c}-${r}`} style={{ "--c": c, "--r": r, "--d": `${d}s` } as CSSProperties} />
+            ))}
+          </div>
           <div className={styles.heroInner}>
             <h1 id="home-title" className={styles.title}>
-              <ThemisLogo className={styles.logo} priority />
-              <span className={styles.subtitle}>Labor Intelligence System para Ecuador</span>
+              <ThemisMark className={styles.logo} />
+              <span className={`${styles.subtitle} ${styles.enter}`} style={{ "--i": 1 } as CSSProperties}>
+                Labor Intelligence System para Ecuador
+              </span>
             </h1>
-            <p className={styles.lead}>
+            <p className={`${styles.lead} ${styles.enter}`} style={{ "--i": 2 } as CSSProperties}>
               Proyecto independiente de investigación y desarrollo. No es un sistema oficial del IESS.
             </p>
           </div>
         </section>
-        <div className={styles.access}>
-          <section className={styles.research} aria-labelledby="research-title">
-            <h2 id="research-title">Cuestionario sobre condiciones de trabajo</h2>
-            <p>Demostración sintética del formulario científico S0, con envío simulado y sin persistencia.</p>
-            <Link href="/research-prototype" className={styles.primary}>Abrir el cuestionario</Link>
-          </section>
-          <nav aria-labelledby="entries-title" className={styles.entries}>
-            <h2 id="entries-title" className={styles.entriesTitle}><PixelText text="Otros accesos" /></h2>
-            {ENTRIES.map((entry) => (
-              <Link key={entry.href} href={entry.href} className={styles.entry}>
-                <span className={styles.entryTitle}>{entry.title}</span>
-                <span className={styles.entryText}>{entry.text}</span>
+        <nav aria-labelledby="menu-title" className={styles.menuWrap}>
+          <div className={`${styles.menuHead} ${styles.enter}`} style={{ "--i": 3 } as CSSProperties}>
+            <h2 id="menu-title" className={styles.menuTitle}><PixelText text="Menú principal" /></h2>
+            <p className={styles.keysHint} aria-hidden="true">↑ ↓ para moverse · Enter para abrir</p>
+          </div>
+          <MenuKeys className={styles.menu}>
+            {ENTRIES.map((entry, i) => (
+              <Link key={entry.href} href={entry.href} prefetch={false} data-menu-item=""
+                className={`${styles.item} ${entry.primary ? styles.primary : ""} ${styles.enter}`}
+                style={{ "--i": i + 4 } as CSSProperties}>
+                <PixelIcon name="cursor" className={styles.cursor} />
+                <span className={styles.number} aria-hidden="true"><PixelText text={String(i + 1).padStart(2, "0")} /></span>
+                <span className={styles.icon} aria-hidden="true"><PixelIcon name={entry.icon} /></span>
+                <span className={styles.body}>
+                  <span className={styles.itemTitle}>{entry.title}</span>
+                  <span className={styles.itemText}>{entry.text}</span>
+                </span>
               </Link>
             ))}
-            <Link href="/api/v1/health" prefetch={false} className={styles.health}>
-              Consultar estado local de la API
-            </Link>
-          </nav>
-        </div>
+          </MenuKeys>
+          <Link href="/api/v1/health" prefetch={false} className={`${styles.health} ${styles.enter}`}
+            style={{ "--i": 8 } as CSSProperties}>
+            <PixelIcon name="pulse" className={styles.healthIcon} />Consultar estado local de la API
+          </Link>
+        </nav>
       </main>
       <footer className={styles.footer}>
         Iniciativa independiente de investigación y desarrollo del Ing. Jorge Andrés Urgilés.

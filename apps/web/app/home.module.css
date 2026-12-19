@@ -1,20 +1,59 @@
 .page { display: flex; flex-direction: column; }
 .main { flex: 1; }
-.heroInner, .access, .footer {
+.heroInner, .menuWrap, .footer {
+  position: relative;
   width: min(100%, 76rem);
   margin-inline: auto;
   padding-inline: var(--gutter);
 }
 
-/* Retícula de 24 px solo en la cabecera de la página: estructura, no decoración de color. */
+/* ---- Cabecera con retícula ----
+   Puntos cada 12 px y líneas mayores cada 48 px (múltiplos de la unidad de 8 px redondeada a la
+   celda del logotipo), desvanecidos hacia los bordes; halo azul tenue detrás de la balanza. */
 .hero {
+  position: relative;
+  overflow: hidden;
   border-bottom: 1px solid var(--line);
-  background-color: var(--canvas);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M24 .5H.5V24' fill='none' stroke='%231f1f1f'/%3E%3C/svg%3E");
+  background:
+    radial-gradient(ellipse 45% 70% at 22% 42%, rgba(103, 156, 252, .11), transparent 70%),
+    var(--canvas);
 }
-.heroInner { padding-block: clamp(3rem, 10vw, 7rem) clamp(2.5rem, 7vw, 4.5rem); }
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 1px 1px, #343434 1px, transparent 1.4px),
+    linear-gradient(to right, #222 1px, transparent 1px),
+    linear-gradient(to bottom, #222 1px, transparent 1px);
+  background-size: 12px 12px, 48px 48px, 48px 48px;
+  -webkit-mask-image: radial-gradient(ellipse 75% 90% at 35% 40%, #000 35%, transparent 90%);
+  mask-image: radial-gradient(ellipse 75% 90% at 35% 40%, #000 35%, transparent 90%);
+  pointer-events: none;
+}
+
+/* Celdas de 24 px que destellan en azul de vez en cuando, alineadas a la retícula. */
+.sparks { position: absolute; inset: 0; pointer-events: none; }
+.sparks span {
+  position: absolute;
+  left: calc(var(--c) * 24px);
+  top: calc(var(--r) * 24px);
+  width: 12px;
+  height: 12px;
+  background: var(--accent);
+  opacity: 0;
+  animation: spark 9s steps(1, end) var(--d) infinite;
+}
+@keyframes spark {
+  0%, 6%, 100% { opacity: 0; }
+  1% { opacity: .55; }
+  2.5% { opacity: .3; }
+  4% { opacity: .12; }
+}
+
+.heroInner { padding-block: clamp(3rem, 10vw, 6.5rem) clamp(2.5rem, 6vw, 4rem); }
 .title { margin: 0; font-weight: 400; }
-.logo { display: block; width: min(100%, 40rem); height: auto; }
+.logo { width: min(100%, 40rem); }
 .subtitle {
   display: block;
   margin-top: clamp(1.25rem, 3vw, 2rem);
@@ -25,56 +64,117 @@
 }
 .lead { max-width: 54ch; margin: .75rem 0 0; color: var(--muted); font-size: 1.0625rem; }
 
-.access {
+/* ---- Entrada después de la intro ----
+   Mientras la intro se reproduce, el logotipo de la portada se oculta (el de la intro aterriza
+   sobre él) y el resto espera; después entra en escalera, en pasos. */
+:global(html[data-intro="play"]) .logo { visibility: hidden; }
+:global(html[data-intro="play"]) .enter { opacity: 0; }
+:global(html[data-intro="done"]) .enter { animation: enter 320ms steps(4, end) calc(var(--i, 0) * 70ms) both; }
+@keyframes enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---- Menú principal ---- */
+.menuWrap { max-width: 52rem; margin-inline: 0 auto; padding-block: clamp(2rem, 6vw, 3.5rem); }
+@media (min-width: 76rem) { .menuWrap { margin-inline: calc((100% - 76rem) / 2) auto; } }
+.menuHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--u) calc(var(--u) * 3);
+  margin-bottom: calc(var(--u) * 2);
+}
+.menuTitle { --px: 3px; margin: 0; color: var(--text); }
+.keysHint { margin: 0; color: var(--muted); font-size: .8125rem; }
+@media (hover: none) { .keysHint { display: none; } }
+
+.menu { display: grid; gap: calc(var(--u) * 1.5); }
+
+.item {
+  position: relative;
   display: grid;
-  gap: calc(var(--u) * 4);
-  align-items: start;
-  padding-block: clamp(2rem, 6vw, 4rem);
-}
-.research {
-  padding: clamp(1.25rem, 4vw, 2.5rem);
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: calc(var(--u) * 2);
+  padding: calc(var(--u) * 1.75) calc(var(--u) * 2.5) calc(var(--u) * 1.75) calc(var(--u) * 3.5);
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-left: calc(var(--u)) solid var(--accent);
+  border: 2px solid var(--line);
+  text-decoration: none;
+  transition: transform 120ms steps(2, end), box-shadow 120ms steps(2, end), border-color 120ms steps(2, end);
 }
-.research h2 {
-  max-width: 23ch;
-  margin: 0;
-  font-size: clamp(1.5rem, 3vw, 2.125rem);
-  font-weight: 600;
-  letter-spacing: -.02em;
-  line-height: 1.15;
+.item:hover,
+.item:focus-visible {
+  border-color: var(--accent);
+  transform: translate(-3px, -3px);
+  box-shadow: 4px 4px 0 var(--accent);
 }
-.research p { max-width: 45ch; margin: .75rem 0 1.5rem; color: var(--muted); }
-a.primary {
+.item:active { transform: translate(1px, 1px); box-shadow: 0 0 0 var(--accent); }
+
+/* Cursor de selección, como en un menú de juego. */
+.cursor {
+  position: absolute;
+  left: calc(var(--u) * 1.25);
+  top: 50%;
+  font-size: .75rem;
+  color: var(--accent);
+  opacity: 0;
+  transform: translateY(-50%);
+}
+.item:hover .cursor,
+.item:focus-visible .cursor { animation: cursor 700ms steps(2, jump-none) infinite; }
+@keyframes cursor {
+  0% { opacity: 1; transform: translate(0, -50%); }
+  100% { opacity: 1; transform: translate(3px, -50%); }
+}
+
+.number { --px: 2px; color: var(--muted); }
+.item:hover .number, .item:focus-visible .number { color: var(--accent); }
+.icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  background: var(--raised);
+  color: var(--accent);
+  font-size: 1.5rem;
+  transition: background-color 120ms steps(2, end), color 120ms steps(2, end);
+}
+.item:hover .icon, .item:focus-visible .icon { background: var(--accent); color: var(--on-accent); }
+.number { display: none; }
+@media (min-width: 30rem) {
+  .item { grid-template-columns: auto auto auto 1fr; }
+  .number { display: block; }
+}
+
+.body { display: block; min-width: 0; }
+.itemTitle { display: block; font-size: 1.125rem; font-weight: 600; line-height: 1.25; }
+.itemText { display: block; margin-top: .125rem; color: var(--muted); font-size: .9375rem; }
+
+/* La opción principal destaca por tamaño y borde, sin cambiar de color. */
+.primary { padding-block: calc(var(--u) * 2.5); border-left-width: calc(var(--u)); border-left-color: var(--accent); }
+.primary .itemTitle { font-size: clamp(1.25rem, 2.5vw, 1.5rem); }
+.primary .icon { width: 3.5rem; height: 3.5rem; font-size: 1.75rem; }
+
+.health {
   display: inline-flex;
   align-items: center;
-  min-height: 3rem;
-  padding: .625rem 1.25rem;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-  text-decoration: none;
-  border: 2px solid var(--accent);
+  gap: var(--u);
+  min-height: 2.75rem;
+  margin-top: calc(var(--u) * 2);
+  color: var(--muted);
+  font-size: .9rem;
 }
-a.primary:hover { background: var(--canvas); color: var(--accent); }
+.health:hover { color: var(--text); }
+.healthIcon { color: var(--accent); }
 
-.entriesTitle { --px: 2px; margin: 0 0 calc(var(--u) * 1.5); color: var(--muted); }
-.entry {
-  display: block;
-  padding: calc(var(--u) * 1.75) calc(var(--u) * 2);
-  border: 1px solid var(--line);
-  background: var(--surface);
-  text-decoration: none;
-}
-.entry + .entry { border-top: 0; }
-.entry:hover { background: var(--raised); }
-.entryTitle { display: block; font-size: 1.125rem; font-weight: 600; }
-.entry:hover .entryTitle { text-decoration: underline; }
-.entryText { display: block; margin-top: .125rem; color: var(--muted); }
-.health { display: inline-flex; align-items: center; min-height: 2.75rem; margin-top: var(--u); font-size: .9rem; }
 .footer { padding-block: 1.25rem 2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
 
-@media (min-width: 48rem) {
-  .access { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: calc(var(--u) * 6); }
+@media (prefers-reduced-motion: reduce) {
+  .sparks { display: none; }
+  :global(html[data-intro]) .enter { animation: none; opacity: 1; }
+  .item, .icon { transition: none; }
+  .item:hover, .item:focus-visible { transform: none; }
+  .item:hover .cursor, .item:focus-visible .cursor { animation: none; opacity: 1; }
 }
