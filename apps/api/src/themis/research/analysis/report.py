@@ -71,8 +71,11 @@ DECLARATIONS: Mapping[str, object] = {
         "Cumplir el umbral k no garantiza la anonimización (protocolo §15.2, regla 7).",
         "La supresión complementaria y la auditoría exacta impiden recalcular una celda con "
         "cualquier combinación lineal de las relaciones registradas (totales, tablas, geografías "
-        "anidadas, equivalencias y análisis de sensibilidad); no consideran las cotas por no "
-        "negatividad (divulgación por intervalos).",
+        "anidadas, igualdades por definición, invariantes de contadores y análisis de "
+        "sensibilidad); no consideran las cotas por no negatividad (divulgación por intervalos).",
+        "Los ceros fijados por definición (por ejemplo, NAp de una configuración siempre "
+        "aplicable) figuran como suprimidos, pero su valor se conoce sin la publicación (F-01, "
+        "limitación provisional de R0/S0; tratamiento en MNE-10).",
         "No protege frente a la comparación con publicaciones sucesivas de otras instantáneas.",
         "El criterio de divulgación de atributos (regla 4) depende de PA-23 (MNE-10) y no se "
         "aplica en esta versión de análisis.",
@@ -123,7 +126,12 @@ def _mirror(ledger: Ledger, prefix: str, excluded_prefix: str) -> None:
         main = key[len(prefix) :]
         if main not in ledger.cells:
             continue
-        rest = ledger.cell(excluded_prefix + main, ledger.cells[main] - ledger.cells[key])
+        rows = ledger.members.get(main), ledger.members.get(key)
+        rest = ledger.cell(
+            excluded_prefix + main,
+            ledger.cells[main] - ledger.cells[key],
+            None if rows[0] is None or rows[1] is None else rows[0] - rows[1],
+        )
         ledger.constrain(main, [key, rest])
 
 
@@ -184,6 +192,7 @@ def build_tables(
         for table in sa_tables:
             table.group = sa_id
         sensitivity.append((sa_id, title, sa_tables))
+    ledger.register_identities()
     return tables, sensitivity
 
 
@@ -192,34 +201,50 @@ def _pct(num: int, den: int) -> str:
     return f"{value}"
 
 
+Path = tuple[object, ...]
+
+
 class _Render:
     def __init__(self, ledger: Ledger, result: Suppression) -> None:
         self.cells = ledger.cells
         self.result = result
+        # Where each ledger cell appears in the document (verification only, never output).
+        self.trace: list[tuple[Path, str, str | None]] = []
 
-    def count(self, key: str) -> object:
+    def count(self, key: str, path: Path = ()) -> object:
+        self.trace.append((path, key, None))
         return SUPPRESSED if self.result.hidden(key) else self.cells[key]
 
+    def traced_ratio(self, num: str, den: str, path: Path) -> object:
+        self.trace.append((path, num, den))
+        return self.ratio(num, den)
+
     def ratio(self, num: str, den: str) -> object:
-        if self.cells[den] == 0:
-            return NOT_CALCULABLE
+        # Suppression first (SDC-3): "n.c." would otherwise publish a suppressed null base.
         if self.result.hidden(num) or self.result.hidden(den):
             return SUPPRESSED
+        if self.cells[den] == 0:
+            return NOT_CALCULABLE
         n, d = self.cells[num], self.cells[den]
         return {"n": n, "d": d, "pct": _pct(n, d)}
 
-    def row(self, row: Row) -> dict[str, object]:
+    def row(self, row: Row, path: Path) -> dict[str, object]:
         out: dict[str, object] = {
             "etiqueta": row.label,
-            "conteos": {col: self.count(key) for col, key in row.counts.items()},
+            "conteos": {
+                col: self.count(key, (*path, "conteos", col)) for col, key in row.counts.items()
+            },
         }
         if row.base is not None:
-            out["base"] = self.count(row.base)
+            out["base"] = self.count(row.base, (*path, "base"))
         if row.ratios:
-            out["proporciones"] = {name: self.ratio(*pair) for name, pair in row.ratios.items()}
+            out["proporciones"] = {
+                name: self.traced_ratio(num, den, (*path, "proporciones", name))
+                for name, (num, den) in row.ratios.items()
+            }
         return out
 
-    def table(self, table: Table) -> dict[str, object]:
+    def table(self, table: Table, path: Path) -> dict[str, object]:
         out: dict[str, object] = {
             "id": table.id,
             "titulo": table.title,
@@ -231,11 +256,25 @@ class _Render:
             out["motivo"] = "alguna celda no cumple el umbral; la tabla completa se omite"
             return out
         out["estado"] = "publicada"
-        out["filas"] = [self.row(r) for r in table.rows]
-        out["notas"] = [{"etiqueta": label, "valor": self.count(key)} for label, key in table.notes]
+        out["filas"] = [self.row(r, (*path, "filas", i)) for i, r in enumerate(table.rows)]
+        out["notas"] = [
+            {"etiqueta": label, "valor": self.count(key, (*path, "notas", i, "valor"))}
+            for i, (label, key) in enumerate(table.notes)
+        ]
         if table.values:
             out["valores"] = dict(table.values)
         return out
+
+
+@dataclass(frozen=True)
+class Trace:
+    """Verification view of one analysis (never output): the ledger, the suppression and
+    the ledger cell behind every number position of the document."""
+
+    report: Report
+    ledger: Ledger
+    result: Suppression
+    positions: tuple[tuple[Path, str, str | None], ...]
 
 
 def analyse(
@@ -245,6 +284,21 @@ def analyse(
     preregistration_fingerprint: str,
     k: int = K_THRESHOLD,
 ) -> Report:
+    return analyse_traced(
+        snapshot,
+        protocol_fingerprint=protocol_fingerprint,
+        preregistration_fingerprint=preregistration_fingerprint,
+        k=k,
+    ).report
+
+
+def analyse_traced(
+    snapshot: Snapshot,
+    *,
+    protocol_fingerprint: str,
+    preregistration_fingerprint: str,
+    k: int = K_THRESHOLD,
+) -> Trace:
     validate(snapshot)
     catalog = _catalog_for(snapshot)
     records = [{**row.answers, "M01a": row.instrument_version} for row in ordered_rows(snapshot)]
@@ -283,7 +337,7 @@ def analyse(
         },
         "declaraciones": {
             **DECLARATIONS,
-            "tamano_N_val": render.count("all|n"),
+            "tamano_N_val": render.count("all|n", ("declaraciones", "tamano_N_val")),
             "fechas": {
                 "apertura_campana": snapshot.campaign_opens_on,
                 "plazo_campana": snapshot.campaign_deadline_on,
@@ -291,21 +345,30 @@ def analyse(
             },
             "sa03": SA03_LABEL,
         },
-        "tablas": [render.table(t) for t in tables],
+        "tablas": [render.table(t, ("tablas", i)) for i, t in enumerate(tables)],
         "sensibilidad": [
-            {"id": sa_id, "descripcion": title, "tablas": [render.table(t) for t in sa_tables]}
-            for sa_id, title, sa_tables in sensitivity
+            {
+                "id": sa_id,
+                "descripcion": title,
+                "tablas": [
+                    render.table(t, ("sensibilidad", s, "tablas", i))
+                    for i, t in enumerate(sa_tables)
+                ],
+            }
+            for s, (sa_id, title, sa_tables) in enumerate(sensitivity)
         ],
         "divulgacion": {
             "celdas": len(ledger.cells),
             "relaciones": len(ledger.constraints),
             "supresion_primaria": len(result.primary),
             "supresion_total": len(result.suppressed),
+            "suprimidas_fijadas_por_las_relaciones": len(result.a_priori),
             "tablas_omitidas": sorted(result.omitted_groups),
         },
     }
     body = dumps(document)
-    return Report(body, render_markdown(document, hashlib.sha256(body).hexdigest()), snap_fp)
+    report = Report(body, render_markdown(document, hashlib.sha256(body).hexdigest()), snap_fp)
+    return Trace(report, ledger, result, tuple(render.trace))
 
 
 def _cell_text(value: object) -> str:

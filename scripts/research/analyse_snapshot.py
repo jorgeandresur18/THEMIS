@@ -24,6 +24,23 @@ def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _write_all_or_nothing(targets: tuple[tuple[Path, bytes], ...]) -> None:
+    """Create every output exclusively (never overwrite); on any failure remove the files this
+    run created, so a stop never leaves a partial output behind (024-E.4 DB-3)."""
+    created: list[Path] = []
+    try:
+        for path, data in targets:
+            with path.open("xb") as handle:
+                created.append(path)
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+    except BaseException:
+        for path in created:
+            path.unlink(missing_ok=True)
+        raise
+
+
 def freeze(args: argparse.Namespace) -> None:
     freezer = SnapshotFreezer.disposable(os.environ["RESEARCH_DB_OPERATOR_PASSWORD"])
     try:
@@ -52,9 +69,7 @@ def run_analysis(args: argparse.Namespace) -> None:
     for path, _ in targets:
         if path.exists():
             raise FileExistsError(path.name)
-    for path, data in targets:
-        with path.open("xb") as handle:
-            handle.write(data)
+    _write_all_or_nothing(targets)
     print(f"Instantánea {snapshot.code}: huella {report.snapshot_fingerprint}")
     print(f"{args.code}.json {report.document_fingerprint}")
     print(f"{args.code}.md {report.markdown_fingerprint}")

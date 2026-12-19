@@ -52,8 +52,9 @@
 
 > **MNE-09 (024-E.3, rama `work/mne-09-r0`; [ADR-0024](adr/0024-analisis-descriptivo-instantaneas-supresion.md) *Propuesto*):**
 > - **Rol `research_analyst`:** solo `USAGE` sobre `snapshot` y `SELECT` sobre `snapshots`, `versions`, `rows` y `counters`; sin acceso a `salts`, `corpus`, `admission`, `ops` ni `audit`. Solo lectura por defecto, `statement_timeout` 60 s e `idle_in_transaction_session_timeout` 30 s.
-> - **Congelamiento:** `snapshot.freeze` es `SECURITY DEFINER`, solo para `research_operator`.
-> - **Salidas:** solo agregados con supresión §15.2 (k = 10, auditoría lineal exacta), escritas sin sobrescribir. Riesgos residuales declarados en cada salida: divulgación por intervalos, relaciones no registradas, atributos (PA-23) y publicaciones sucesivas.
+> - **Congelamiento:** `snapshot.freeze` es `SECURITY DEFINER`, solo para `research_operator`. Escribe las filas en el orden de la clave con sal, así que su orden físico (`ctid`, visible para el analista) no revela el de llegada (024-E.4 DB-1).
+> - **Sal:** sin concesiones explícitas. La leen `research_owner` y `research_migrator`, el superusuario de arranque y `research_backup` (`pg_read_all_data`), todos con lectura previa de `corpus` (DB-2).
+> - **Salidas:** solo agregados con supresión §15.2 (k = 10, auditoría lineal exacta con identidades por definición e invariantes de contadores, más un verificador independiente), escritas sin sobrescribir y sin dejar salidas parciales. Riesgos residuales declarados en cada salida: divulgación por intervalos, relaciones no registradas, atributos (PA-23) y publicaciones sucesivas.
 
 > Los valores concretos (parámetros de hash, duraciones, límites) son **propuestas** que se verificarán en ATLAS contra la documentación vigente de las bibliotecas elegidas y las guías de referencia. Este documento no afirma conformidad con ninguna norma.
 

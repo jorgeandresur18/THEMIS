@@ -19,7 +19,9 @@ from themis.research.analysis.report import (
     SUPPRESSED,
     AnalysisError,
     Report,
+    Trace,
     analyse,
+    analyse_traced,
 )
 from themis.research.analysis.snapshot import (
     CounterValue,
@@ -303,7 +305,11 @@ class ReportTest(unittest.TestCase):
         build_tables(ledger, records, self.snap, CATALOG)
         result = suppress(ledger)
         self.assertLessEqual(result.primary, result.suppressed)
-        self.assertEqual(determined(ledger, result.suppressed), frozenset())
+        self.assertEqual(determined(ledger, result.suppressed, explicit_only=True), frozenset())
+        # With the identities, only cells fixed by the relations alone remain: zeros (F-01).
+        self.assertEqual(determined(ledger, result.suppressed), result.a_priori)
+        self.assertTrue(all(ledger.cells[k] == 0 for k in result.a_priori))
+        self.assertGreater(ledger.explicit or 0, 0)
 
     def test_output_has_no_row_level_identifiers(self) -> None:
         text = self.report.document.decode("utf-8") + self.report.markdown.decode("utf-8")
@@ -320,6 +326,76 @@ class ReportTest(unittest.TestCase):
             self.assertIn(tid, ids)
         self.assertNotIn("T-16", ids)
         self.assertEqual([s["id"] for s in self.document["sensibilidad"]], ["SA-01", "SA-02"])
+
+    # ---- reconstruction of suppressed values (024-E.4 SDC-1 to SDC-4) --------------------
+
+    def traced(self, snap: Snapshot) -> Trace:
+        return analyse_traced(
+            snap, protocol_fingerprint="a" * 64, preregistration_fingerprint="b" * 64
+        )
+
+    def test_counter_invariants_are_registered_relations(self) -> None:
+        ledger = self.traced(self.snap).ledger  # CNT-10 = 2 in this snapshot
+        relations = set(ledger.constraints)
+        for col in (INSTRUMENT_VERSION, "total"):
+            n_key = "all|n" if col == "total" else f"M01a={col}|n"
+            self.assertIn((f"cnt|CNT-06|{col}", (n_key, f"cnt|CNT-10|{col}")), relations)
+            self.assertIn((f"cnt|CNT-01|{col}", (f"cnt|CNT-01c|CH-01|{col}",)), relations)
+        two = tuple(c for c in self.snap.counters if c.code != "CNT-01c") + (
+            CounterValue("CNT-01c", INSTRUMENT_VERSION, "CH-01", 300),
+            CounterValue("CNT-01c", INSTRUMENT_VERSION, "CH-02", 5),
+        )
+        ledger = self.traced(replace(self.snap, counters=two)).ledger
+        self.assertNotIn(
+            ("cnt|CNT-01|total", ("cnt|CNT-01c|CH-01|total", "cnt|CNT-01c|CH-02|total")),
+            set(ledger.constraints),
+            "CNT-01 = sum of CNT-01c does not hold here and must not be registered",
+        )
+
+    def test_counts_over_the_same_rows_are_registered_and_share_their_fate(self) -> None:
+        trace = self.traced(self.snap)
+        ledger = trace.ledger
+        identities = set(ledger.constraints[ledger.explicit :])
+        by_rows: dict[frozenset[int], list[str]] = {}
+        for key, rows in ledger.members.items():
+            by_rows.setdefault(rows, []).append(key)
+        for keys in by_rows.values():
+            hidden = {trace.result.hidden(k) for k in keys}
+            self.assertEqual(len(hidden), 1, keys[:4])
+            keys.sort()
+            for other in keys[1:]:
+                self.assertTrue(
+                    (keys[0], (other,)) in identities or (keys[0], (other,)) in ledger.constraints
+                )
+        # CD-3 = dependent contract and E1 by definition (SDC-2).
+        self.assertEqual(
+            ledger.members["all|CD3|V"], ledger.members["V04=dependent_contract|V05|no"]
+        )
+
+    def test_a_suppressed_null_base_is_shown_as_suppressed_not_as_not_calculable(self) -> None:
+        sizes = {c: sum(1 for a in self.answers if a["V03"] == c) for c in ITEM_BY_VAR["V03"].codes}
+        emptied = min((n, c) for c, n in sizes.items() if n)[1]
+        rows = tuple(r for r in self.snap.rows if r.answers["V03"] != emptied)
+        counters = tuple(
+            replace(c, value=len(rows) + 2) if c.code == "CNT-06" else c for c in self.snap.counters
+        )
+        trace = self.traced(replace(self.snap, rows=rows, counters=counters))
+        document = json.loads(trace.report.document)
+        cells = trace.ledger.cells
+        shown_null = 0
+        for path, _num, den in trace.positions:
+            if den is None:
+                continue
+            node: Any = document
+            for step in path:
+                node = node[step]
+            if node == NOT_CALCULABLE:
+                shown_null += 1
+                self.assertFalse(trace.result.hidden(den), path)
+            if trace.result.hidden(den):
+                self.assertEqual(node, SUPPRESSED, path)
+        self.assertEqual(cells[f"V03={emptied}|V05|N_apl"], 0)
+        self.assertEqual(shown_null, 0)  # with k = 10 every null base is a primary cell
 
     def test_sensitivity_analyses_are_published_whole_or_omitted(self) -> None:
         for block in self.document["sensibilidad"]:
@@ -350,7 +426,9 @@ class ReportTest(unittest.TestCase):
     def test_small_snapshot_suppresses_everything_below_k(self) -> None:
         small = snapshot(synthetic_answers(9, 12))
         document = json.loads(run(small).document)
-        self.assertEqual(document["declaraciones"]["tamano_N_val"], 12)
+        # F-01 (accepted for R0/S0): NAp(CD-1) is a primary zero and N_apl(CD-1) = N_val by
+        # definition, so the companion rule suppresses N_val.
+        self.assertEqual(document["declaraciones"]["tamano_N_val"], SUPPRESSED)
         for key, value in walk(document["tablas"]):
             if isinstance(value, int) and not isinstance(value, bool):
                 self.assertGreaterEqual(value, 10, key)

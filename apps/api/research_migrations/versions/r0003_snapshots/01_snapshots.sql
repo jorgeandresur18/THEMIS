@@ -49,9 +49,12 @@ ALTER TABLE audit.events ADD CONSTRAINT events_action_domain CHECK (action IN (
 ));
 
 -- 3. Frozen content. No K01 nor K02, no time of day, no insertion order, no physical row
--- identity: rows are keyed by sha256(salt || K01) with a salt of the snapshot (AC-25). The
--- salt is kept apart, with no privilege for any login role, so that D-19 (what a withdrawal
--- does to frozen snapshots) stays open for MNE-11; the analyst never sees it.
+-- identity: rows are keyed by sha256(salt || K01) with a salt of the snapshot (AC-25) and
+-- written in that order, so their physical order is not the arrival order (024-E.4 DB-1). The
+-- salt is kept apart with no grant: only research_owner (and research_migrator, its member),
+-- the bootstrap superuser and research_backup (pg_read_all_data, for the dumps) read it.
+-- It is kept so that D-19 (what a withdrawal does to frozen snapshots) stays open for
+-- MNE-11; the analyst never sees it.
 CREATE TABLE snapshot.snapshots (
     code instrument.synthetic_code PRIMARY KEY
         CHECK (code ~ '^SYN-SNAP-[A-Za-z0-9._-]{1,64}$'),
@@ -179,7 +182,11 @@ BEGIN
     SELECT p_code, sha256(salt || convert_to(r.response_id, 'UTF8')),
            r.instrument_version, r.consent_text_version, r.answers
     FROM corpus.responses AS r
-    WHERE r.campaign = p_campaign;
+    WHERE r.campaign = p_campaign
+    -- Written in salted-key order (024-E.4 DB-1): the physical order (ctid, also in the dumps)
+    -- follows sort_key, not corpus; the free space map may still put a smaller row in an
+    -- earlier page, which depends on row sizes, never on arrival. Rows never mutate.
+    ORDER BY 2;
     IF (SELECT count(*) FROM snapshot.rows AS s WHERE s.snapshot = p_code) <> frozen THEN
         RAISE EXCEPTION 'Instantánea incompleta';
     END IF;

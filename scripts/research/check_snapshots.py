@@ -122,6 +122,14 @@ def diff(left: object, right: object) -> list[tuple[str, object, object]]:
     return [(k, a.get(k), b.get(k)) for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)]
 
 
+def spearman(order: list[bytes], reference: list[bytes]) -> float:
+    """Rank correlation between two orders of the same keys (no ties)."""
+    rank = {key: i for i, key in enumerate(reference)}
+    n = len(order)
+    squares = sum((i - rank[key]) ** 2 for i, key in enumerate(order))
+    return 1 - 6 * squares / (n * (n * n - 1))
+
+
 class Snapshots(unittest.TestCase):
     reference: list[dict[str, object]]
 
@@ -219,7 +227,52 @@ class Snapshots(unittest.TestCase):
                 " WHERE table_schema = 'snapshot'",
             )
         }
-        self.assertFalse(columns & {"response_id", "k01", "k02", "ctid", "xmin", "occurred_at"})
+        self.assertFalse(columns & {"response_id", "k01", "k02", "occurred_at", "quality_flags"})
+        # 024-E.4 DB-1: ctid and xmin are system columns, so the check above cannot see them.
+        # The analyst can read ctid: the physical order must follow the salted key and be
+        # unrelated to the order of corpus (arrival). xmin is one value for the whole snapshot.
+        physical = [
+            bytes(k)
+            for (k,) in sql(
+                "analyst",
+                "SELECT sort_key FROM snapshot.rows WHERE snapshot = %s ORDER BY ctid",
+                SNAP,
+            )
+        ]
+        arrival = [
+            hashlib.sha256(salt + i.encode()).digest()
+            for (i,) in sql(
+                "backup",
+                "SELECT response_id FROM corpus.responses WHERE campaign = %s ORDER BY ctid",
+                CAMPAIGN,
+            )
+        ]
+        # Rows are inserted in sort_key order; the free space map may still place a smaller
+        # row in an earlier page, which depends on row sizes, never on arrival.
+        by_key, by_arrival = spearman(physical, sorted(physical)), spearman(physical, arrival)
+        same_place = sum(1 for a, b in zip(physical, arrival, strict=True) if a == b)
+        print(f"\nDB-1: rho(clave)={by_key:.4f} rho(llegada)={by_arrival:.4f} misma={same_place}")
+        self.assertGreater(by_key, 0.9)
+        self.assertLess(abs(by_arrival), 0.2, "physical order follows arrival")
+        self.assertLess(same_place, len(arrival) // 10, "physical order close to arrival")
+        xmins = sql(
+            "analyst",
+            "SELECT count(DISTINCT xmin::text) FROM snapshot.rows WHERE snapshot = %s",
+            SNAP,
+        )
+        self.assertEqual(xmins[0][0], 1)
+        # 024-E.4 DB-2: who reads the salt. No grant; only ownership (research_owner and its
+        # member research_migrator) and pg_read_all_data (research_backup) reach it.
+        readers = {
+            role
+            for role in ("app", "operator", "approver", "analyst", "backup", "migrator", "importer")
+            if sql(
+                "admin",
+                "SELECT has_table_privilege(%s, 'snapshot.salts', 'SELECT')",
+                f"research_{role}",
+            )[0][0]
+        }
+        self.assertEqual(readers, {"backup", "migrator"})
 
     def test_04_counters_and_header_are_the_frozen_state(self) -> None:
         live = sql(

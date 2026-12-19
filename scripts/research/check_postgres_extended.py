@@ -579,7 +579,8 @@ class Privileges(unittest.TestCase):
                     ("instrument.approved_versions", "research_app", "SELECT"),
                     ("instrument.approved_versions", "research_importer", "SELECT"),
                     # MNE-09 (ADR-0024, RNF-17): the analyst reads frozen snapshots only; the
-                    # salts have no privilege for any login role.
+                    # salts have no grant (read only through ownership, pg_read_all_data or
+                    # the superuser, 024-E.4 DB-2).
                     ("snapshot.counters", "research_analyst", "SELECT"),
                     ("snapshot.rows", "research_analyst", "SELECT"),
                     ("snapshot.snapshots", "research_analyst", "SELECT"),

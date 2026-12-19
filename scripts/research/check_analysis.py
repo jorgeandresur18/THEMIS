@@ -179,7 +179,15 @@ def main() -> None:
             expect(f"TS-10 {province}", t13["estado"], "omitida")
     checks += 1
 
-    expect("auditoría lineal exacta", determined(ledger, result.suppressed), frozenset())
+    # Consistency of the engine's own audit; the independent audit is check_disclosure.py.
+    expect(
+        "auditoría lineal (relaciones explícitas)",
+        determined(ledger, result.suppressed, explicit_only=True),
+        frozenset(),
+    )
+    expect(
+        "auditoría lineal (con identidades)", determined(ledger, result.suppressed), result.a_priori
+    )
     again = analyse(snap, protocol_fingerprint="0" * 64, preregistration_fingerprint="1" * 64)
     expect("reproducibilidad JSON", again.document, report.document)
     expect("reproducibilidad Markdown", again.markdown, report.markdown)

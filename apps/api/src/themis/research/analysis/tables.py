@@ -8,7 +8,6 @@ No p-values, no inference, no population estimates (RF-37, §13.4, §13.7).
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -59,6 +58,14 @@ class Table:
 
 
 @dataclass(frozen=True)
+class RowsBy:
+    groups: Mapping[object, frozenset[int]]
+
+    def __getitem__(self, value: object) -> frozenset[int]:
+        return self.groups.get(value, frozenset())
+
+
+@dataclass(frozen=True)
 class Block:
     """Cells of one variable (or configuration) over one subset of records."""
 
@@ -80,6 +87,7 @@ class Builder:
         self.items = items
         self.cat = catalog
         self.records = list(records)
+        self.position = {id(r): i for i, r in enumerate(self.records)}
         try:
             self.derived = {id(r): derive(r, catalog, items) for r in self.records}
         except (KeyError, TypeError, ValueError):
@@ -91,62 +99,91 @@ class Builder:
     def d(self, rec: Record) -> Derived:
         return self.derived[id(rec)]
 
+    def rows_of(
+        self, recs: Sequence[Record], keep: Callable[[Record], bool] | None = None
+    ) -> frozenset[int]:
+        return frozenset(self.position[id(r)] for r in recs if keep is None or keep(r))
+
+    def count(self, key: str, rows: frozenset[int]) -> str:
+        """A record count: the cell and the rows it counts."""
+        return self.L.cell(key, len(rows), rows)
+
+    def rows(self, *keys: str) -> frozenset[int]:
+        return frozenset().union(*(self.L.members[k] for k in keys))
+
+    def rows_by(self, recs: Sequence[Record], value: Callable[[Record], object]) -> RowsBy:
+        """Rows of ``recs`` grouped by a hashable value (lists and tuples are not grouped)."""
+        groups: dict[object, set[int]] = {}
+        for r in recs:
+            v = value(r)
+            if not isinstance(v, (list, tuple)):
+                groups.setdefault(v, set()).add(self.position[id(r)])
+        return RowsBy({v: frozenset(rows) for v, rows in groups.items()})
+
     def n_cell(self, scope: str, recs: Sequence[Record]) -> str:
-        return self.L.cell(f"{scope}|n", len(recs))
+        return self.count(f"{scope}|n", self.rows_of(recs))
 
     def item_block(self, scope: str, recs: Sequence[Record], var: str) -> Block:
         item = self.items[var]
         L = self.L
         key = f"{scope}|{var}"
-        values = [r[var] for r in recs]
         roles: dict[str, str] = {"n": self.n_cell(scope, recs)}
         unknown = [s for s in UNKNOWN if s in item.states]
         excluded = [s for s in EXCLUDED if s in item.states]
+        by_value = self.rows_by(recs, lambda r: r[var])
         for s in (*unknown, *excluded):
-            roles[s] = L.cell(f"{key}|{s}", sum(1 for v in values if v == s))
-        substantive = sum(1 for v in values if not (isinstance(v, str) and v in STATE_CODES))
-        unk = sum(L.cells[roles[s]] for s in unknown)
-        roles["N_sus"] = L.cell(f"{key}|N_sus", substantive)
-        roles["unk"] = L.cell(f"{key}|unk", unk)
-        roles["N_apl"] = L.cell(f"{key}|N_apl", substantive + unk)
+            roles[s] = self.count(f"{key}|{s}", by_value[s])
+        substantive = self.rows_of(
+            recs, lambda r: not (isinstance(r[var], str) and r[var] in STATE_CODES)
+        )
+        roles["N_sus"] = self.count(f"{key}|N_sus", substantive)
+        roles["unk"] = self.count(f"{key}|unk", self.rows(*(roles[s] for s in unknown)))
+        roles["N_apl"] = self.count(f"{key}|N_apl", substantive | L.members[roles["unk"]])
         L.constrain(roles["n"], [roles["N_apl"], *(roles[s] for s in excluded)])
         L.constrain(roles["N_apl"], [roles["N_sus"], roles["unk"]])
         if unknown:
             L.constrain(roles["unk"], [roles[s] for s in unknown])
         if not item.territorial:
             if item.multi:
+                chosen_by: dict[str, set[int]] = {c: set() for c in item.codes}
+                for r in recs:
+                    answer = r[var]
+                    if isinstance(answer, (list, tuple)):
+                        for c in item.codes:
+                            if c in answer:
+                                chosen_by[c].add(self.position[id(r)])
                 for c in item.codes:
-                    chosen = sum(1 for v in values if isinstance(v, (list, tuple)) and c in v)
-                    roles[c] = L.cell(f"{key}|{c}", chosen)
-                    rest = L.cell(f"{key}|{c}|not", substantive - chosen)
+                    chosen = frozenset(chosen_by[c])
+                    roles[c] = self.count(f"{key}|{c}", chosen)
+                    rest = self.count(f"{key}|{c}|not", substantive - chosen)
                     L.constrain(roles["N_sus"], [roles[c], rest])
             else:
                 for c in item.codes:
-                    roles[c] = L.cell(f"{key}|{c}", sum(1 for v in values if v == c))
+                    roles[c] = self.count(f"{key}|{c}", by_value[c])
                 L.constrain(roles["N_sus"], [roles[c] for c in item.codes])
         return Block(roles)
 
     def config_block(self, scope: str, recs: Sequence[Record], name: str) -> Block:
         L = self.L
         key = f"{scope}|{name}"
-        states = Counter(getattr(self.d(r), name) for r in recs)
         roles = {"n": self.n_cell(scope, recs)}
+        by_state = self.rows_by(recs, lambda r: getattr(self.d(r), name))
         for s in CONFIG_STATES:
-            roles[s] = L.cell(f"{key}|{s}", states[s])
-        roles["N_det"] = L.cell(f"{key}|N_det", states[V] + states[F])
-        roles["N_apl"] = L.cell(f"{key}|N_apl", states[V] + states[F] + states[IND])
+            roles[s] = self.count(f"{key}|{s}", by_state[s])
+        roles["N_det"] = self.count(f"{key}|N_det", self.rows(roles[V], roles[F]))
+        roles["N_apl"] = self.count(f"{key}|N_apl", self.rows(roles[V], roles[F], roles[IND]))
         L.constrain(roles["n"], [roles["N_apl"], roles[NAP]])
         L.constrain(roles["N_apl"], [roles["N_det"], roles[IND]])
         L.constrain(roles["N_det"], [roles[V], roles[F]])
         if name == "CD2":
-            jv = sum(1 for r in recs if self.d(r).JV)
-            roles["JV"] = L.cell(f"{key}|JV", jv)
-            rest = L.cell(f"{key}|IND_not_JV", states[IND] - jv)
+            jv = self.rows_of(recs, lambda r: bool(self.d(r).JV))
+            roles["JV"] = self.count(f"{key}|JV", jv)
+            rest = self.count(f"{key}|IND_not_JV", L.members[roles[IND]] - jv)
             L.constrain(roles[IND], [roles["JV"], rest])
         if name == "CD4":
-            ps = Counter(self.d(r).P for r in recs if self.d(r).P is not None)
+            by_p = self.rows_by(recs, lambda r: self.d(r).P)
             for p in ("P1", "P2", "P3", "P4", "P5"):
-                roles[p] = L.cell(f"{key}|{p}", ps[p])
+                roles[p] = self.count(f"{key}|{p}", by_p[p])
             L.constrain(roles[V], [roles[p] for p in ("P1", "P2", "P3", "P4", "P5")])
         return Block(roles)
 
@@ -165,14 +202,13 @@ class Builder:
 
     def positive_with_unknown(self, scope: str, var: str, block: Block, positive: str) -> str:
         L = self.L
-        n = L.cells[block[positive]] + L.cells[block["unk"]]
-        key = L.cell(f"{scope}|{var}|{positive}+unk", n)
+        key = self.count(f"{scope}|{var}|{positive}+unk", self.rows(block[positive], block["unk"]))
         L.constrain(key, [block[positive], block["unk"]])
         # The upper bound and N_apl together reveal the complement of the positive code:
         # declare that relation explicitly so the complementary rule sees it.
         others = [block[c] for c in self.items[var].codes if c != positive]
-        rest = L.cell(
-            f"{scope}|{var}|not_{positive}", L.cells[block["N_sus"]] - L.cells[block[positive]]
+        rest = self.count(
+            f"{scope}|{var}|not_{positive}", L.members[block["N_sus"]] - L.members[block[positive]]
         )
         L.constrain(block["N_sus"], [block[positive], rest])
         L.constrain(block["N_apl"], [key, rest])
@@ -212,7 +248,7 @@ class Builder:
         row.ratios["secundaria"] = (block[V], block["N_det"])
         if sa03:
             key = block[V].rsplit("|", 1)[0]
-            upper = self.L.cell(f"{key}|V+IND", self.L.cells[block[V]] + self.L.cells[block[IND]])
+            upper = self.count(f"{key}|V+IND", self.rows(block[V], block[IND]))
             self.L.constrain(upper, [block[V], block[IND]])
             self.L.constrain(block["N_apl"], [upper, block[F]])
             row.ratios["sa03_inferior"] = (block[V], block["N_apl"])
@@ -298,7 +334,7 @@ class Builder:
                 parts = [f"all|{x}|{s}" for s in UNKNOWN if f"all|{x}|{s}" in total]
                 if not parts:
                     return []
-                key = self.L.cell(f"all|{x}|{NONSUBSTANTIVE}", sum(total[p] for p in parts))
+                key = self.count(f"all|{x}|{NONSUBSTANTIVE}", self.rows(*parts))
                 self.L.constrain(key, parts)
                 return [key]
             key = f"all|{x}|{label}"
@@ -589,7 +625,7 @@ def t11(b: Builder) -> Table:
         row = Row(var, counts, block["N_apl"])
         members = [block[s] for s in (NS, PNR) if s in block.roles]
         if members:
-            m_key = b.L.cell(f"all|{var}|NS+PNR", sum(b.L.cells[k] for k in members))
+            m_key = b.count(f"all|{var}|NS+PNR", b.rows(*members))
             b.L.constrain(m_key, members)
             row.ratios["m(v)"] = (m_key, block["N_apl"])
         table.rows.append(row)
@@ -640,10 +676,10 @@ def he4_state(
 
 
 def t15(b: Builder) -> Table:
-    il1 = sum(1 for r in b.records if b.d(r).IL1)
+    il1 = b.rows_of(b.records, lambda r: bool(b.d(r).IL1))
     n = b.n_cell("all", b.records)
-    yes = b.L.cell("all|IL1|yes", il1)
-    no = b.L.cell("all|IL1|no", len(b.records) - il1)
+    yes = b.count("all|IL1|yes", il1)
+    no = b.count("all|IL1|no", b.L.members[n] - il1)
     b.L.constrain(n, [yes, no])
     table = Table(
         "T-15",
@@ -756,6 +792,15 @@ def t14(b: Builder, counters: Sequence[CounterValue], versions: Sequence[str]) -
     nval.counts["total"] = b.n_cell("all", b.records)
     L.constrain(nval.counts["total"], [nval.counts[v] for v in versions])
     table.rows.append(nval)
+    # Published identities between counters and the snapshot (SDC-1, SDC-4): registered so
+    # that a suppressed counter is never their difference. CNT-06 = rows + CNT-10 always holds
+    # (checked above); CNT-01 = sum of CNT-01c is written atomically since HER-06 (V-08) and
+    # is registered whenever it holds (when it does not, it reconstructs nothing exactly).
+    for col in (*versions, "total"):
+        L.constrain(f"cnt|CNT-06|{col}", [nval.counts[col], f"cnt|CNT-10|{col}"])
+        by_channel = [f"cnt|CNT-01c|{ch}|{col}" for ch in channels]
+        if by_channel and L.cells[f"cnt|CNT-01|{col}"] == sum(L.cells[k] for k in by_channel):
+            L.constrain(f"cnt|CNT-01|{col}", by_channel)
     for outcome, y, role in (
         ("E1", "V05", "N_sus"),
         ("E3", "V06b", "N_sus"),

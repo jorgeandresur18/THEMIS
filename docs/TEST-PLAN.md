@@ -63,7 +63,8 @@
 **024-E.3 — MNE-09 en curso** ([ADR-0024](adr/0024-analisis-descriptivo-instantaneas-supresion.md), [registro](MNEMOSYNE-MNE-09-IMPLEMENTATION.md)):
 - Unitarias `test_research_analysis.py`: validación de instantáneas, O-A, supresión primaria y complementaria, auditoría lineal, todo o nada, T-14, HE-4, formato canónico e independencia del orden.
 - Contraste diferencial con los oráculos de MNE-08 (`scripts/research/check_analysis.py`, 44 grupos) y huellas idénticas en Python 3.12 y 3.13.
-- PostgreSQL 17 en perfiles desechables: `check_snapshots.py` (inmutabilidad, privilegios del analista, sal inaccesible, negativa con campaña abierta o `withdrawal` poblado, igualdad base de datos–referencia); `check_postgres_extended.py` y `check_gate.ps1` ampliados a `r0003`; `check_history.ps1 -E1Revision r0002_batch_intake` (PRH-0 a PRH-7) y `check_archive.ps1` como regresión.
+- 024-E.5: verificador independiente de divulgación (`scripts/research/check_disclosure.py`). Usa los valores del documento publicado, identidades e invariantes propios y eliminación modular. Se ejecuta sobre la referencia y sobre variantes de reconstrucción (retiros, categoría vacía, dos canales). Pruebas unitarias de reconstrucción para SDC-1 a SDC-4.
+- PostgreSQL 17 en perfiles desechables: `check_snapshots.py` (inmutabilidad, privilegios del analista, sal inaccesible y lectores exactos de la sal, orden físico distinto del de llegada, negativa con campaña abierta o `withdrawal` poblado, igualdad base de datos–referencia); `check_postgres_extended.py` y `check_gate.ps1` ampliados a `r0003`; `check_history.ps1 -E1Revision r0002_batch_intake` (PRH-0 a PRH-7) y `check_archive.ps1` como regresión.
 
 ---
 

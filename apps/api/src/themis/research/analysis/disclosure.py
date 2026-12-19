@@ -11,17 +11,20 @@ Rules (k = 10, D-23):
 1. Primary suppression: every cell with ``n < k`` (also 0 on a positive base).
 2. Complementary suppression (author's decision 024-E.3, "smallest companion cell"): while a
    constraint has exactly one suppressed member, suppress its smallest unsuppressed member
-   (ties by cell key). Iterate to a fixed point, so no single relation recovers a cell.
-3. All-or-nothing groups (T-12 province, T-13 canton): if any member is suppressed, the whole
+   (ties: fewer relations, then key). Iterate to a fixed point.
+3. All-or-nothing groups (T-12, T-13, SA-01, SA-02): if any member is suppressed, the whole
    group is omitted, then step 2 runs again.
-
-4. Exact audit: no suppressed cell may be determined by any linear combination of the
-   registered relations (reduced row echelon form over fractions). Each determined cell gets
-   one more complementary suppression (smallest nearby companion) and steps 2 to 4 repeat.
+4. Exact audit: no suppressed cell may be determined by a linear combination of the
+   relations (reduced row echelon form over fractions); each determined cell gets one more
+   complementary suppression from its witness and steps 2 to 4 repeat. Two passes: (a) with
+   the identities of ``register_identities``, where a cell fixed by the relations alone (a
+   zero by definition, F-01) stays suppressed as is; (b) with the explicit relations only,
+   with no exception, because an identity may hold by coincidence.
 
 Not covered, and declared as residual risk (protocol §15.2 rule 7): bounds from
 non-negativity and integrality (interval disclosure), relations that are not registered,
 attribute disclosure (PA-23, MNE-10) and comparison with other published snapshots.
+``scripts/research/check_disclosure.py`` audits the published document independently.
 """
 
 from __future__ import annotations
@@ -44,15 +47,42 @@ class Ledger:
     cells: dict[str, int] = field(default_factory=dict)
     constraints: list[tuple[str, tuple[str, ...]]] = field(default_factory=list)
     groups: dict[str, set[str]] = field(default_factory=dict)
+    # Rows (by position in the ordered snapshot) that a record count counts; counters of
+    # admission have none. Used to register equalities by definition (ADR-0024, SDC-2).
+    members: dict[str, frozenset[int]] = field(default_factory=dict)
+    explicit: int | None = None  # number of explicit relations, once identities are added
     _seen: set[tuple[str, tuple[str, ...]]] = field(default_factory=set, repr=False)
 
-    def cell(self, key: str, n: int) -> str:
+    def cell(self, key: str, n: int, members: frozenset[int] | None = None) -> str:
         if n < 0:
             raise LedgerError(f"recuento negativo en {key}")
         previous = self.cells.setdefault(key, n)
         if previous != n:
             raise LedgerError(f"celda {key} registrada con {previous} y {n}")
+        if members is not None:
+            if len(members) != n:
+                raise LedgerError(f"celda {key}: el recuento no coincide con sus filas")
+            if self.members.setdefault(key, members) != members:
+                raise LedgerError(f"celda {key} registrada con dos conjuntos de filas")
         return key
+
+    def register_identities(self) -> None:
+        """Record ``a = b`` for every two record counts over the same set of rows.
+
+        Every equality that holds by definition (a configuration state and a crossing cell,
+        a skip pattern, a sensitivity subset and a main category) holds on these rows, so it
+        is registered; equalities that only hold by coincidence are registered too. Empty sets
+        are included: two counts that are zero by the same definition must not reveal each
+        other either. The relations registered before are the *explicit* ones (see
+        ``suppress``, second audit).
+        """
+        self.explicit = len(self.constraints)
+        by_rows: dict[frozenset[int], list[str]] = {}
+        for key in sorted(self.members):
+            by_rows.setdefault(self.members[key], []).append(key)
+        for keys in by_rows.values():
+            for other in keys[1:]:
+                self.constrain(keys[0], [other])
 
     def constrain(self, total: str, parts: Iterable[str]) -> None:
         """Record ``total = sum(parts)`` and check it against the registered counts."""
@@ -75,6 +105,8 @@ class Suppression:
     primary: frozenset[str]
     suppressed: frozenset[str]
     omitted_groups: frozenset[str]
+    # Suppressed cells fixed by the relations alone, without any published value.
+    a_priori: frozenset[str] = frozenset()
 
     def hidden(self, key: str) -> bool:
         return key in self.suppressed
@@ -104,7 +136,9 @@ def _subtract(
             target.pop(key, None)
 
 
-def witnesses(ledger: Ledger, suppressed: Iterable[str]) -> dict[str, Witness]:
+def witnesses(
+    ledger: Ledger, suppressed: Iterable[str], explicit_only: bool = False
+) -> dict[str, Witness]:
     """Suppressed cells fixed by a linear combination of the relations, with that combination.
 
     Published values only shift the right-hand side, so a suppressed cell ``x`` is determined
@@ -116,7 +150,10 @@ def witnesses(ledger: Ledger, suppressed: Iterable[str]) -> dict[str, Witness]:
     hidden = set(suppressed)
     pivots: dict[str, tuple[Vector, Witness]] = {}
     where: dict[str, set[str]] = {}  # column -> pivots whose row contains it
-    for index in range(len(ledger.constraints)):
+    count = len(ledger.constraints)
+    if explicit_only and ledger.explicit is not None:
+        count = ledger.explicit
+    for index in range(count):
         row = {k: v for k, v in _signed(ledger, index).items() if k in hidden}
         origin: Witness = {index: Fraction(1)}
         for col in [c for c in row if c in pivots]:
@@ -147,8 +184,10 @@ def witnesses(ledger: Ledger, suppressed: Iterable[str]) -> dict[str, Witness]:
     return {p: origin for p, (row, origin) in pivots.items() if len(row) == 1}
 
 
-def determined(ledger: Ledger, suppressed: Iterable[str]) -> frozenset[str]:
-    return frozenset(witnesses(ledger, suppressed))
+def determined(
+    ledger: Ledger, suppressed: Iterable[str], explicit_only: bool = False
+) -> frozenset[str]:
+    return frozenset(witnesses(ledger, suppressed, explicit_only))
 
 
 def _combination(ledger: Ledger, witness: Witness) -> Vector:
@@ -164,24 +203,45 @@ def suppress(ledger: Ledger) -> Suppression:
     suppressed = set(primary)
     omitted: set[str] = set()
     relations = [tuple(dict.fromkeys((total, *parts))) for total, parts in ledger.constraints]
+    rank = _ranking(ledger, relations)
+    a_priori: set[str] = set()
     while True:
-        _fixpoint(ledger, relations, suppressed, omitted)
-        exposed = witnesses(ledger, suppressed)
-        if not exposed:
-            break
+        _fixpoint(ledger, relations, suppressed, omitted, rank)
         # Targeted complement: the witness combination recovers the cell from published
-        # cells; suppressing the smallest of those (ties by key) breaks that combination.
+        # cells; suppressing the smallest of those (see ``_ranking``) breaks that combination.
+        # Two audits: (1) every relation, identities included; a combination without
+        # published cells fixes the cell by the relations alone (a zero by definition, F-01),
+        # which no suppression can change, so it stays suppressed as is. Identities may hold
+        # only by coincidence, so (2) the explicit relations alone, where no cell is exempt:
+        # every cell protected without identities stays protected with them.
         added: set[str] = set()
-        for cell in sorted(exposed):
-            combined = _combination(ledger, exposed[cell])
-            if added & set(combined):
-                continue  # already broken by an addition of this round
-            candidates = sorted((cells[k], k) for k in combined if k not in suppressed)
-            if not candidates:
-                raise LedgerError(f"celda {cell} fijada por la estructura de las relaciones")
-            added.add(candidates[0][1])
+        a_priori.clear()
+        for explicit_only in (False, True):
+            for cell, witness in sorted(witnesses(ledger, suppressed, explicit_only).items()):
+                combined = _combination(ledger, witness)
+                if added & set(combined):
+                    continue  # already broken by an addition of this round
+                candidates = sorted(rank[k] for k in combined if k not in suppressed)
+                if candidates:
+                    added.add(candidates[0][2])
+                elif explicit_only:
+                    raise LedgerError(f"celda {cell} fijada por las relaciones explícitas")
+                else:
+                    a_priori.add(cell)
+        if not added:
+            break
         suppressed |= added
-    return Suppression(primary, frozenset(suppressed), frozenset(omitted))
+    return Suppression(primary, frozenset(suppressed), frozenset(omitted), frozenset(a_priori))
+
+
+def _ranking(ledger: Ledger, relations: list[tuple[str, ...]]) -> dict[str, tuple[int, int, str]]:
+    """Order of companion cells: the smallest count (author's rule, 024-E.3); among equal
+    counts, the cell in fewer relations, which drags less suppression with it; then the key."""
+    degree = dict.fromkeys(ledger.cells, 0)
+    for members in relations:
+        for member in members:
+            degree[member] += 1
+    return {key: (n, degree[key], key) for key, n in ledger.cells.items()}
 
 
 def _fixpoint(
@@ -189,16 +249,16 @@ def _fixpoint(
     relations: list[tuple[str, ...]],
     suppressed: set[str],
     omitted: set[str],
+    rank: Mapping[str, tuple[int, int, str]],
 ) -> None:
-    cells = ledger.cells
     while True:
         changed = False
         for members in relations:
             inside = [m for m in members if m in suppressed]
             if len(inside) == 1:
-                candidates = sorted((cells[m], m) for m in members if m not in suppressed)
+                candidates = sorted(rank[m] for m in members if m not in suppressed)
                 if candidates:
-                    suppressed.add(candidates[0][1])
+                    suppressed.add(candidates[0][2])
                     changed = True
         for name in sorted(ledger.groups):
             keys = ledger.groups[name]
