@@ -16,9 +16,9 @@
 .segment rect { fill: #8a8a8a; opacity: .28; transition: opacity 160ms steps(2, end), fill 160ms steps(2, end); }
 .segment[data-lit] rect { fill: #f2f2f2; opacity: .75; }
 
-/* Estrellas: tenues en reposo; la activa se ilumina con el brillo de su color. */
-.star { opacity: .26; transition: opacity 180ms steps(3, end), filter 180ms steps(3, end); }
-.star[data-lit] { opacity: 1; filter: drop-shadow(0 0 6px currentColor); }
+/* Estrellas: blancas y tenues en reposo; la activa recupera su color y se ilumina con su brillo. */
+.star { opacity: .22; filter: brightness(0) invert(1); transition: opacity 180ms steps(3, end), filter 180ms steps(3, end); }
+.star[data-lit] { opacity: 1; filter: brightness(1) invert(0) drop-shadow(0 0 6px currentColor); }
 .constellation[data-active] .star:not([data-lit]) { opacity: .16; }
 .body { transform-box: fill-box; transform-origin: center; }
 .scan { opacity: .9; filter: brightness(1.6); }
