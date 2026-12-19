@@ -11,6 +11,8 @@
 **024-C.12 · migración científica aplicada en local:** `r0001_scientific_storage` crea los esquemas `instrument`, `admission`, `corpus`, `audit`, `ops`, `withdrawal`, `snapshot` y `aggregate`, propiedad de `research_owner`. La lista cerrada de columnas que verifica `check_postgres_extended.py` (AC-09) figura en el [registro de integración](HERMES-HER-04-CASA-INTEGRATION.md). Al restaurar, `ops.restore_verification` se crea únicamente en el destino aislado.
 
 **024-D.6 · HER-05, migración `r0002_batch_intake` (preparada, no ejecutada):**
+
+> **Actualización 024-D.11:** `r0002_batch_intake` se ejecutó y verificó en perfiles científicos desechables con PostgreSQL 17.12 (024-D.9 y 024-D.10). HER-05 está cerrado para R0/S0 ([acta](HERMES-HER-05-CLOSURE.md)). No se ha aplicado a DEV ni a DEMO, que pertenecen al dominio A.
 - Crea `admission.batches`, solo para lotes admitidos: campaña, código de lote, huella del archivo, versión y recuentos declarados, admitidos y duplicados, más actor y `dataset_kind`. No tiene marca temporal, posiciones de fila ni vínculo con `corpus.responses`, y es inmutable.
 - Amplía el dominio de contadores con CNT-19 y CNT-20, y la casilla residual con CNT-13, CNT-19 y CNT-20.
 - Amplía `audit.events.action` con cuatro acciones de lote.

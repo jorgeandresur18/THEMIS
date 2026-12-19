@@ -47,6 +47,19 @@
   - `inventory_evidence.ps1` antes y después (H5-17).
 - Los criterios H5-01 a H5-19 están en el [paquete §4](HERMES-HER-05-REVIEW-PACKAGE.md#4-criterios-de-aceptación-de-her-05).
 
+**024-D.11 · cierre de HER-05 para R0/S0** ([acta](HERMES-HER-05-CLOSURE.md)):
+- Las verificaciones de PostgreSQL 17.12 se ejecutaron en CASA (024-D.9) y se reprodujeron en la verificación independiente 024-D.10. Resultados:
+  - E1 (`r0001`): `check_archive` 36/36;
+  - E2 (`r0002`): `check_postgres` 5/5, `extended` 55/55, `check_batches` 24/24, `check_gate` T01–T15, `check_domain_separation` 20/20 y `check_archive` 36/36;
+  - PRH-0 a PRH-7 OK y H5-17 OK;
+  - `-k research`: 89 aprobadas en Python 3.12.0 y huella de oro reproducida.
+- Comprobaciones complementarias de 024-D.10 y 024-D.11 (sondas externas, no versionadas en el arnés):
+  - `transaction_timeout` del importador probado a los 120 s (OC-04);
+  - variante E-04 de SYN-C4-55 (OC-06);
+  - barrido del volcado para N23-06;
+  - prueba negativa de N23-09.
+- Mejoras de prueba no bloqueantes: M-1 a M-5 ([acta §8](HERMES-HER-05-CLOSURE.md#8-mejoras-no-bloqueantes-registradas)).
+
 ---
 
 ## 1. Objetivos

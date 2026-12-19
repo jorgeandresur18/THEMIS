@@ -34,6 +34,8 @@
 
 **024-D.6 · HER-05 en curso (R0/S0; [ADR-0023](adr/0023-importacion-atomica-lotes-canal-c.md) Propuesto; [registro](HERMES-HER-05-IMPLEMENTATION.md)):**
 
+> **Actualización 024-D.11:** ADR-0023 fue aceptado para R0/S0 en 024-D.7, y HER-05 está cerrado técnicamente para R0/S0 ([acta](HERMES-HER-05-CLOSURE.md)). Los controles de esta sección se verificaron en PostgreSQL 17.12. `transaction_timeout` (120 s) se aplica por la configuración del rol `research_importer` y no con `SET LOCAL`, según la precisión OC-04 del acta §5.
+
 - **Rol `research_importer`.**
   - `LOGIN NOINHERIT`, sin pertenencias.
   - Solo `EXECUTE` sobre `batch_status`, `batch_capacity` y `admit_batch`, y `SELECT` sobre `instrument.approved_versions`.
