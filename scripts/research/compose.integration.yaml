@@ -162,13 +162,15 @@ services:
     entrypoint: ["python", "/research/import_batch.py"]
 
   # HER-06: open the synthetic campaign served by the channel A form (check_form.ps1).
+  # Compose interpolates inactive profiles too, so the campaign must not be required here:
+  # open_form_campaign.py rejects an empty or non-synthetic code (V-01, 024-E.2).
   research-form-campaign:
     <<: *runner
     profiles: [form]
     environment:
       PYTHONPATH: /research/src
       RESEARCH_INTEGRATION_MODE: synthetic_test
-      RESEARCH_FORM_CAMPAIGN: ${RESEARCH_FORM_CAMPAIGN:?}
+      RESEARCH_FORM_CAMPAIGN: ${RESEARCH_FORM_CAMPAIGN:-}
       RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?}
       RESEARCH_DB_APPROVER_PASSWORD: ${RESEARCH_DB_APPROVER_PASSWORD:?}
     volumes:

@@ -347,9 +347,28 @@ def test_openapi_research_tag_shares_no_data_schema_with_domain_a(app: Any) -> N
     assert data and all(name.startswith("Research") for name in data), data
 
 
+# Python 3.13 renamed two standard HTTP reason phrases that FastAPI uses as default response
+# descriptions. The versioned contract is exported with the host tooling (Python 3.12) and the
+# reference image runs Python 3.13, so both spellings are mapped to one before comparing
+# (V-02, 024-E.2). Any other difference still fails.
+_PHRASES = {
+    "Unprocessable Content": "Unprocessable Entity",
+    "Content Too Large": "Request Entity Too Large",
+}
+
+
+def _normalized(node: Any) -> Any:
+    if isinstance(node, dict):
+        return {key: _normalized(value) for key, value in node.items()}
+    if isinstance(node, list):
+        return [_normalized(value) for value in node]
+    return _PHRASES.get(node, node) if isinstance(node, str) else node
+
+
 def test_contract_file_is_current(app: Any) -> None:
     exported = json.dumps(app.openapi(), ensure_ascii=True, indent=2, sort_keys=True)
     contract = Path(__file__).resolve().parents[3] / "packages" / "contracts" / "openapi.json"
     if not contract.exists():
         pytest.skip("contract not mounted in this environment")
-    assert json.loads(contract.read_text(encoding="utf-8")) == json.loads(exported)
+    stored = json.loads(contract.read_text(encoding="utf-8"))
+    assert _normalized(stored) == _normalized(json.loads(exported))

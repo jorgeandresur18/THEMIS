@@ -33,8 +33,8 @@ No modifican ADR aceptados ni el instrumento. Se someten a la revisión independ
 
 | Verificación | Resultado |
 |---|---|
-| API: `pytest` (incluye `test_research_form.py`: AC-17/prueba 9, servicio, rutas, AC-18 de aplicación, separación OpenAPI y vigencia del contrato), Ruff, formato y mypy estricto | 128 aprobadas, 40 omitidas (requieren PostgreSQL); sin errores |
-| Web: `node --test` (prototipo 25 y servicio real 8), ESLint, `tsc` | 33/33; sin errores. `next build` correcto dentro de la imagen derivada, sin red |
+| API: `pytest` (incluye `test_research_form.py`: AC-17/prueba 9, servicio, rutas, AC-18 de aplicación, separación OpenAPI y vigencia del contrato), Ruff, formato y mypy estricto | 128 aprobadas, 40 omitidas (requieren PostgreSQL); sin errores. Comando canónico (imagen de referencia, Python 3.13, repositorio montado en solo lectura): `docker run --rm --network none -v <repo>:/work:ro -w /work/apps/api themis-api:testher06 pytest -q -p no:cacheprovider`. Sin el repositorio montado, las pruebas de investigación no se recogen |
+| Web: `node --test tests/research-prototype.test.mjs tests/research-service.test.mjs tests/coverage.test.mjs`, ESLint, `tsc` | 38/38: 33 de HER-06 (prototipo 25 y servicio real 8) y 5 preexistentes del dominio A (`coverage.test.mjs`); sin errores. `next build` correcto dentro de la imagen derivada, sin red |
 | E2E HTTP por el proxy web con PostgreSQL 17.12 (`check_form.ps1 -Phase Up`) | 22/22: apertura, eventos, admitido, duplicado por K02, inválidos, consentimiento ausente, origen ajeno, método, tamaño y ruta no permitida. **Caída de `research-db`:** 503 incierto; tras reiniciar, el reintento con la misma K02 es admitido una vez y el segundo reintento es duplicado |
 | Recorrido en Microsoft Edge headless (CDP) | 10/10: consentimiento, F1, F2, guía, todas las preguntas habilitadas, revisión, confirmación y «Envío recibido»; envío anticipado; rechazo, fin por F1 y por F2; sin cookies ni almacenamiento; 320 px sin desbordamiento; sin peticiones a terceros. Capturas fuera del repositorio |
 | `check_form.ps1 -Phase Finish` | 12/12. Contadores coherentes con lo ejecutado: CNT-01 = CNT-01c/CH-01 = 7, CNT-02 = 5, CNT-03/04/05 = 2, 4 filas admitidas, solo resúmenes K02 de 32 bytes. Con la campaña pausada: «no disponible» y `paused`. AC-17 y prueba 9 (la API rechaza el formulario con credenciales de migrador, operador o administrador). AC-18 sin patrones prohibidos en los registros de `api`, `web` y `research-db` |
@@ -44,7 +44,7 @@ Reproducción: `& .\scripts\research\check_form.ps1 -Phase Up`; formulario en `h
 
 ## 4. Limitaciones y pendientes
 
-- **Sin cierre:** falta la verificación independiente; los criterios trasladados se consideran acreditados solo en la evidencia local de este registro.
+- **Sin cierre:** la verificación independiente (§5) está hecha y sus dos bloqueantes corregidos; el cierre técnico requiere la aceptación del responsable.
 - **Accesibilidad (CP-15, RNF-21):** la revisión manual con teclado y lector de pantalla sigue pendiente; solo se comprobó el ancho de 320 px.
 - **Texto:** el consentimiento conserva sus marcadores pendientes (sin aprobación jurídica ni ética). El mensaje de rechazo es general, y la variante de retiro B se muestra con D-19 pendiente.
 - **Antiabuso:** los parámetros de D6-06 son provisionales. El búfer operativo de 7 días y su purga (D-24, CP-17) no se implementaron.
@@ -52,3 +52,33 @@ Reproducción: `& .\scripts\research\check_form.ps1 -Phase Up`; formulario en `h
 - **CNT-01 por carga de página:** cada recarga de la hoja de información cuenta una apertura. Hay que confirmar si esa semántica es la aceptada.
 - **Apertura durante una caída:** se muestra «no disponible», sin reintento automático.
 - MNE-09, MNE-11, R1, datos reales y despliegue siguen sin autorizar.
+
+## 5. Verificación independiente (024-E.2) y correcciones
+
+Una sesión que no participó en la implementación verificó `ca5ebe0` en proyectos desechables propios. Dictamen: **NO APROBADO** por V-01 y V-02, con recomendación de **APROBADO CON OBSERVACIONES** tras corregirlos. El informe completo y sus registros están fuera del repositorio, en la máquina CASA.
+
+**Verificado por el revisor:**
+- PostgreSQL 17.12; arnés 22/22 y 12/12; recorrido en Edge con un resultado incierto real y su reintento.
+- Contadores cuadrados con todas sus operaciones (ΣCNT-06 = 52 = filas = huellas K02).
+- Separación de credenciales, registros, desactivación fuera del modo autorizado y separación OpenAPI.
+- Inventario Docker sin cambios.
+
+**Corregido en este incremento:**
+
+| Id | Hallazgo | Corrección y comprobación |
+|---|---|---|
+| V-01 | `compose.integration.yaml` exigía `RESEARCH_FORM_CAMPAIGN` (`:?`). Compose interpola también los perfiles inactivos, así que los arneses de HER-04 y HER-05 abortaban | Pasa a `:-`; `open_form_campaign.py` ya rechaza un código vacío o no sintético. En un proyecto nuevo y **sin** la variable: migración, aprovisionamiento, `integration`, `integration-extended` e `integration-batches` con salida 0; `check_gate.ps1` sin fallos; `scan_logs` limpio. `check_form.ps1` Up/Finish sin fallos |
+| V-02 | `test_contract_file_is_current` fallaba en la imagen (Python 3.13), porque el contrato se exporta con Python 3.12 y Python 3.13 renombró las frases de 422 y 413 | La prueba normaliza solo esas dos frases; cualquier otra diferencia sigue fallando. El contrato no cambia. En la imagen: 128 aprobadas y 40 omitidas, con Ruff, formato y mypy sin errores |
+
+**Pendientes de decisión del responsable para el cierre (no bloqueantes):**
+
+| Id | Hallazgo | Propuesta para R0 |
+|---|---|---|
+| V-03 | Pérdida de K02 al recargar durante un resultado incierto, reproducida: la base admite tras el corte de 8 s del proxy y una K02 nueva crea otra fila | Riesgo residual; resolver antes de R1 o de cualquier exposición |
+| V-04 | El limitador global es muy restrictivo ante ráfagas y el cliente no reintenta la apertura ni los eventos | Riesgo residual. El reintento con `Retry-After` es seguro (el 429 se emite antes de tocar la base) |
+| V-05 | El registro de petición de la API guarda la hora exacta de cada envío, un rastro temporal que ADR-0021 no declara | Riesgo residual de privacidad; resolver antes de R1 |
+| V-06 | Dos activaciones síncronas de «Enviar respuestas» generan dos filas. Un doble clic real no lo provoca | Defecto menor |
+| V-07 | La fuente Outfit (`OFL.txt`) y los commits de la portada no son de HER-06 y no tienen aprobación registrada | Decidir antes de integrar en `main` |
+| V-08 | CNT-01 y CNT-01c se registran en dos transacciones (hallado por inspección, no reproducido) | Defecto menor |
+
+Mejoras posteriores propuestas por el revisor (C-01 a C-08): reintento de la apertura, CSP en `/research`, CP-15 con lector de pantalla real y una región viva persistente, sacar `newSubmissionKey` del servicio simulado, un `statement_timeout` para `research_app` alineado con el proxy, comando canónico de pytest (hecho en §3), trato de una K02 reutilizada y el desglose de las pruebas web (hecho en §3).
