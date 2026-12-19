@@ -37,6 +37,10 @@ def test_dike_method_route_inventory_and_error_contract() -> None:
         ("PATCH", "/v1/cases/{case_id}/payments/{payment_id}"): "role:worker+owner+csrf",
         ("POST", "/v1/cases/{case_id}/payments/{payment_id}/void"): "role:worker+owner+csrf",
         ("PUT", "/v1/cases/{case_id}/payments/{payment_id}/allocations"): "role:worker+owner+csrf",
+        # HER-06 channel A: anonymous research routes, same origin, own OpenAPI tag.
+        ("POST", "/v1/research/s0/opening"): "anonymous+origin",
+        ("POST", "/v1/research/s0/events"): "anonymous+origin",
+        ("POST", "/v1/research/s0/submissions"): "anonymous+origin",
     }
     for collection in ("work-periods", "affiliation-periods"):
         path = f"/v1/cases/{{case_id}}/{collection}"

@@ -312,9 +312,11 @@ test("servicio simulado: reintento con la misma K02 no duplica; rechazo no guard
 
 test("el prototipo no usa red, almacenamiento del navegador ni recursos externos", () => {
   const dir = join(here, "..", "app", "research-prototype");
+  // HER-06: research-service.ts es el único módulo con red (fetch same-origin relativo al proxy).
   for (const file of readdirSync(dir)) {
     const source = readFileSync(join(dir, file), "utf8");
-    for (const forbidden of [/\bfetch\(/, /localStorage/, /sessionStorage/, /indexedDB/, /document\.cookie/,
+    const network = file === "research-service.ts" ? [] : [/\bfetch\b/];
+    for (const forbidden of [...network, /localStorage/, /sessionStorage/, /indexedDB/, /document\.cookie/,
       /navigator\.(userAgent|sendBeacon)/, /https?:\/\//, /<script/i, /XMLHttpRequest/, /WebSocket/]) {
       assert.ok(!forbidden.test(source), `${file}: ${forbidden}`);
     }

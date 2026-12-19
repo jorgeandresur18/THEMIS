@@ -234,6 +234,19 @@ La prueba `authz-matrix` (TEST-PLAN §3.5) recorre el inventario de rutas de Fas
 | role:worker | POST cases; GET cases lista únicamente propios |
 | own + worker | GET/PATCH/DELETE del caso y métodos de cada recurso hijo expresamente enumerados en §§6, 7 y 10; comprobar caso visible y pertenencia del hijo a ese caso |
 | role | GET/POST admin/sources, POST/GET admin/imports y GET detalle/errores: `data_admin`; GET admin/audit-events: `auditor`; GET versiones: `legal_reviewer` o `rules_admin`; POST reviews: `legal_reviewer`; POST activate/retire: `rules_admin` |
+| anonymous+origin | POST research/s0/opening, research/s0/events, research/s0/submissions (§14) |
+
+## 14. Canal A del formulario científico (HER-06, solo R0/S0)
+
+Dominio B (ADR-0021 §3, §10). Etiqueta OpenAPI propia `research`; sus esquemas (`Research*`) no se comparten con el dominio A, salvo el sobre `Problem` (RFC 9457). Anónimo: sin cuenta, cookie, sesión ni rastreador; el proxy web no reenvía `Cookie` ni `Set-Cookie`. Exige `Origin` propio y `application/json`; cuerpo máximo de 16 KiB; respuestas `no-store`. Solo se habilita con `RESEARCH_FORM_MODE=synthetic_test` y la credencial de `research_app` (si el proceso tiene cualquier otra credencial científica, se desactiva: prueba 9). Sin datos reales.
+
+| Método | Ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| POST | `/v1/research/s0/opening` | `{}` | `{status: open, instrument_version, consent_version}` o `{status: unavailable}`. Cuenta CNT-01 y CNT-01c (`CH-01`) solo si la campaña admite. |
+| POST | `/v1/research/s0/events` | `{event}`: `consent_accepted`, `consent_declined`, `ended_by_f1`, `ended_by_f2` | `{recorded}`; cuenta CNT-02 a CNT-05 |
+| POST | `/v1/research/s0/submissions` | `{submission_key, consent_affirmed, consent_version, instrument_version, answers}` | `{result}` con el código de la matriz de admisión (`admitted`, `duplicate`, `invalid`, `consent_missing`, `not_open`, `paused`, `limit`, `deadline`, `closed_*`) |
+
+`submission_key` es la K02 (`SYN-K02-` y 32 hexadecimales) generada por el navegador y repetida solo al reintentar el mismo envío; se guarda únicamente su SHA-256. Errores: 403 origen, 413 tamaño, 415 formato, 422 sobre inválido (no llega a la base), 429 capacidad global (`Retry-After`), 503 almacenamiento no disponible. El cliente trata 429/503 como resultado incierto y reintenta con la misma K02.
 
 ## 13. Rutas excluidas (por diseño)
 No existen: búsquedas masivas o exportación del directorio, consulta de afiliación individual, rankings, listas, publicación de expedientes, endpoints de captura remota ni conectores institucionales.

@@ -1,0 +1,355 @@
+"""HER-06 channel A: settings (AC-17, test 9), service, routes, logs (AC-18) and OpenAPI (V-05)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from collections.abc import Iterator, Mapping
+from contextlib import nullcontext
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+from fastapi.testclient import TestClient
+from test_research_versions import full_inventory, resolver
+
+from themis.core.config import Settings
+from themis.core.main import create_app
+from themis.research.admission.service import Busy, FormService, GlobalLimiter
+from themis.research.admission.settings import FormSettings, credential_violations
+from themis.research.domain.instrument import CONSENT_VERSION, INSTRUMENT_VERSION, ITEM_BY_VAR
+from themis.research.storage.postgres import ResearchStorageError
+from themis.research.storage.submissions import Submission, SubmissionResult
+
+ORIGIN = "http://127.0.0.1:3000"
+KEY = "SYN-K02-" + "a1" * 16
+ENV = {
+    "RESEARCH_FORM_MODE": "synthetic_test",
+    "RESEARCH_DB_APP_PASSWORD": "synthetic",
+    "RESEARCH_FORM_CAMPAIGN": "SYN-CAMP-form",
+}
+
+
+def answers() -> dict[str, object]:
+    row: dict[str, object] = dict.fromkeys(ITEM_BY_VAR, "AB")
+    row.update(V16="SE", V06b="SE", V06c="SE")
+    return row
+
+
+class FakeStorage:
+    def __init__(self, status: str = "recorded", result: SubmissionResult = "admitted") -> None:
+        self.status, self.result = status, result
+        self.events: list[tuple[str, str, str, str | None]] = []
+        self.calls: list[tuple[str, Submission, Mapping[str, object] | None]] = []
+
+    def record_event(
+        self, campaign: str, instrument: str, code: str, channel: str | None = None
+    ) -> str:
+        self.events.append((campaign, instrument, code, channel))
+        return self.status
+
+    def admit(
+        self, submission: Submission, answers: Mapping[str, object] | None
+    ) -> SubmissionResult:
+        self.calls.append(("admit", submission, answers))
+        return self.result if answers is not None else "invalid"
+
+    def reject_invalid(self, submission: Submission) -> SubmissionResult:
+        self.calls.append(("reject_invalid", submission, None))
+        return "invalid"
+
+
+@pytest.fixture
+def versions() -> Any:
+    pinned, artifacts = full_inventory()
+    rows = {a.code: a for a in artifacts if a.kind == "instrument" and not a.retired}
+    return resolver(rows, pinned)
+
+
+# --- AC-17 and negative test 9 ---------------------------------------------------------
+def test_only_the_app_credential_is_accepted() -> None:
+    assert credential_violations(ENV) == []
+    hostile = {**ENV, "RESEARCH_DB_MIGRATOR_PASSWORD": "x", "RESEARCH_RESTORE_ADMIN_PASSWORD": "y"}
+    assert credential_violations(hostile) == [
+        "RESEARCH_DB_MIGRATOR_PASSWORD",
+        "RESEARCH_RESTORE_ADMIN_PASSWORD",
+    ]
+    with pytest.raises(ValueError):
+        FormSettings.load(hostile)
+    for role in ("ADMIN", "OPERATOR", "APPROVER", "ANALYST", "BACKUP", "IMPORTER"):
+        with pytest.raises(ValueError):
+            FormSettings.load({**ENV, f"RESEARCH_DB_{role}_PASSWORD": "x"})
+
+
+def test_settings_are_off_unless_synthetic_and_complete() -> None:
+    assert FormSettings.load({}) is None
+    assert FormSettings.load({**ENV, "RESEARCH_FORM_MODE": "real"}) is None
+    settings = FormSettings.load(ENV)
+    assert settings is not None and settings.campaign == "SYN-CAMP-form"
+    for broken in ({"RESEARCH_DB_APP_PASSWORD": ""}, {"RESEARCH_FORM_CAMPAIGN": "CAMP-1"}):
+        with pytest.raises(ValueError):
+            FormSettings.load({**ENV, **broken})
+
+
+# --- Service --------------------------------------------------------------------------
+def test_opening_counts_cnt01_only_when_the_campaign_admits(versions: Any) -> None:
+    storage = FakeStorage()
+    assert FormService(storage, versions, "SYN-CAMP-form").open() is True
+    assert storage.events == [
+        ("SYN-CAMP-form", INSTRUMENT_VERSION, "CNT-01", None),
+        ("SYN-CAMP-form", INSTRUMENT_VERSION, "CNT-01c", "CH-01"),
+    ]
+    closed = FakeStorage(status="not_open")
+    assert FormService(closed, versions, "SYN-CAMP-form").open() is False
+    assert [e[2] for e in closed.events] == ["CNT-01"]
+
+
+def test_unanchored_version_is_never_served() -> None:
+    storage = FakeStorage()
+    nothing = MagicMock()
+    nothing.resolve.return_value = None
+    assert FormService(storage, nothing, "SYN-CAMP-form").open() is False
+    assert storage.events == []
+
+
+@pytest.mark.parametrize(
+    ("event", "code"),
+    [
+        ("consent_accepted", "CNT-02"),
+        ("consent_declined", "CNT-03"),
+        ("ended_by_f1", "CNT-04"),
+        ("ended_by_f2", "CNT-05"),
+    ],
+)
+def test_events_map_to_their_counters(versions: Any, event: Any, code: str) -> None:
+    storage = FakeStorage()
+    assert FormService(storage, versions, "SYN-CAMP-form").record(event) is True
+    assert storage.events[-1][2] == code
+
+
+def test_submission_validates_and_sends_only_the_key_digest(versions: Any) -> None:
+    storage = FakeStorage()
+    service = FormService(storage, versions, "SYN-CAMP-form")
+    result = service.submit(
+        key=KEY,
+        consent_affirmed=True,
+        consent_version=CONSENT_VERSION,
+        instrument_version=INSTRUMENT_VERSION,
+        answers=answers(),
+    )
+    assert result == "admitted"
+    route, envelope, sent = storage.calls[0]
+    assert (route, envelope.campaign, sent) == ("admit", "SYN-CAMP-form", answers())
+    assert envelope.digest is not None and KEY.encode() not in envelope.digest
+
+
+def test_limiter_is_global_and_bounded() -> None:
+    now = [0.0]
+    limiter = GlobalLimiter(concurrency=1, rate=1.0, burst=2, clock=lambda: now[0])
+    with limiter.slot(), pytest.raises(Busy), limiter.slot():
+        pass  # concurrency bound
+    with limiter.slot():
+        pass
+    with pytest.raises(Busy), limiter.slot():
+        pass  # bucket empty
+    now[0] = 1.0
+    with limiter.slot():
+        pass  # refilled
+
+
+# --- Routes ---------------------------------------------------------------------------
+@pytest.fixture
+def app(monkeypatch: pytest.MonkeyPatch) -> Any:
+    monkeypatch.setattr("themis.core.lifecycle_gate.verify", MagicMock())
+    monkeypatch.setattr("themis.dike.lifecycle.journal.Store.lock", lambda *a, **kw: nullcontext())
+    monkeypatch.setattr("themis.dike.lifecycle.journal.Store.read", MagicMock())
+    for name in list(ENV) + ["RESEARCH_ANCHORS"]:
+        monkeypatch.delenv(name, raising=False)
+    settings = Settings.load(
+        "themis_app",
+        {
+            "THEMIS_MODE": "dev",
+            "DB_HOST": "db",
+            "DB_PASSWORD": "synthetic",
+            "THEMIS_WEB_PORT": "3000",
+        },
+    )
+    return create_app(settings)
+
+
+@pytest.fixture
+def client(app: Any) -> Iterator[TestClient]:
+    with TestClient(app, base_url="http://localhost") as instance:
+        yield instance
+
+
+def post(client: TestClient, path: str, body: object, **headers: str) -> Any:
+    return client.post(
+        f"/v1/research/s0/{path}",
+        content=json.dumps(body),
+        headers={"Origin": ORIGIN, "Content-Type": "application/json", **headers},
+    )
+
+
+def body(**changes: object) -> dict[str, object]:
+    return {
+        "submission_key": KEY,
+        "consent_affirmed": True,
+        "consent_version": CONSENT_VERSION,
+        "instrument_version": INSTRUMENT_VERSION,
+        "answers": answers(),
+        **changes,
+    }
+
+
+def test_unconfigured_form_is_unavailable(client: TestClient) -> None:
+    response = post(client, "opening", {})
+    assert response.status_code == 503
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_routes_refuse_foreign_origin_media_and_size(
+    app: Any, client: TestClient, versions: Any
+) -> None:
+    app.state.research_form = FormService(FakeStorage(), versions, "SYN-CAMP-form")
+    assert post(client, "opening", {}, Origin="https://example.invalid").status_code == 403
+    assert client.post("/v1/research/s0/opening", headers={"Origin": ORIGIN}).status_code == 415
+    big = post(client, "events", {"event": "consent_accepted"}, **{"Content-Length": "99999"})
+    assert big.status_code in {400, 413}
+    assert client.get("/v1/research/s0/opening").status_code == 405
+
+
+def test_opening_events_and_submission(app: Any, client: TestClient, versions: Any) -> None:
+    storage = FakeStorage()
+    app.state.research_form = FormService(storage, versions, "SYN-CAMP-form")
+    assert post(client, "opening", {}).json() == {
+        "status": "open",
+        "instrument_version": INSTRUMENT_VERSION,
+        "consent_version": CONSENT_VERSION,
+    }
+    assert post(client, "events", {"event": "consent_accepted"}).json() == {"recorded": True}
+    assert post(client, "events", {"event": "other"}).status_code == 422
+    assert post(client, "submissions", body()).json() == {"result": "admitted"}
+    storage.result = "duplicate"
+    assert post(client, "submissions", body()).json() == {"result": "duplicate"}
+    storage.status = "not_open"
+    assert post(client, "opening", {}).json() == {
+        "status": "unavailable",
+        "instrument_version": None,
+        "consent_version": None,
+    }
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"submission_key": "SYN-K02-short"},
+        {"submission_key": "x" * 41},
+        {"consent_affirmed": "true"},
+        {"answers": {"V01": "x" * 65}},
+        {"answers": {f"V{i:02}": "AB" for i in range(41)}},
+        {"extra": 1},
+    ],
+)
+def test_envelope_is_validated_before_storage(
+    app: Any, client: TestClient, versions: Any, changes: dict[str, object]
+) -> None:
+    storage = FakeStorage()
+    app.state.research_form = FormService(storage, versions, "SYN-CAMP-form")
+    response = post(client, "submissions", body(**changes))
+    assert response.status_code == 422
+    assert storage.calls == []
+
+
+def test_storage_failure_and_busy_are_uncertain_and_sanitized(
+    app: Any, client: TestClient, versions: Any
+) -> None:
+    failing = FakeStorage()
+    failing.admit = MagicMock(side_effect=ResearchStorageError("secret-marker"))  # type: ignore[method-assign]
+    app.state.research_form = FormService(failing, versions, "SYN-CAMP-form")
+    response = post(client, "submissions", body())
+    assert response.status_code == 503 and "secret-marker" not in response.text
+    busy = GlobalLimiter(concurrency=1, rate=0.0, burst=0)
+    app.state.research_form = FormService(FakeStorage(), versions, "SYN-CAMP-form", busy)
+    response = post(client, "submissions", body())
+    assert response.status_code == 429 and response.headers["retry-after"] == "2"
+
+
+FORBIDDEN = re.compile(r"SYN-[A-Za-z0-9]|[0-9a-fA-F]{32}|\\x[0-9a-fA-F]{4}|\b(ruc|cedula|nombre)\b")
+
+
+def test_application_logs_carry_no_keys_codes_or_values(
+    app: Any, client: TestClient, versions: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """AC-18 (application part): nothing from the body reaches the application log."""
+    app.state.research_form = FormService(FakeStorage(), versions, "SYN-CAMP-form")
+    with caplog.at_level(logging.DEBUG):
+        post(client, "opening", {})
+        post(client, "events", {"event": "ended_by_f1"})
+        post(client, "submissions", body())
+        post(client, "submissions", body(answers={"V01": "SYN-marker"}))
+        post(client, "submissions", body(submission_key="SYN-K02-bad"))
+    text = "\n".join(record.getMessage() for record in caplog.records)
+    assert "/v1/research/s0/submissions" in text  # the request log exists
+    assert not FORBIDDEN.search(text), "forbidden pattern in the application log"
+    requests = [json.loads(m) for r in caplog.records if (m := r.getMessage()).startswith("{")]
+    assert requests and all(
+        set(r) <= {"timestamp", "level", "request_id", "route", "status", "duration_ms", "user_id"}
+        for r in requests
+    )
+
+
+# --- V-05: OpenAPI separation ---------------------------------------------------------
+def _refs(node: object) -> Iterator[str]:
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "$ref" and isinstance(value, str):
+                yield value.rsplit("/", 1)[-1]
+            else:
+                yield from _refs(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _refs(value)
+
+
+def _closure(names: set[str], schemas: Mapping[str, object]) -> set[str]:
+    seen: set[str] = set()
+    pending = list(names)
+    while pending:
+        name = pending.pop()
+        if name not in seen:
+            seen.add(name)
+            pending.extend(_refs(schemas[name]))
+    return seen
+
+
+def test_openapi_research_tag_shares_no_data_schema_with_domain_a(app: Any) -> None:
+    schema = app.openapi()
+    schemas = schema["components"]["schemas"]
+    research: set[str] = set()
+    domain_a: set[str] = set()
+    for path, operations in schema["paths"].items():
+        for operation in operations.values():
+            tags = operation.get("tags", [])
+            if path.startswith("/v1/research/"):
+                assert tags == ["research"], path
+                research |= set(_refs(operation))
+            else:
+                assert "research" not in tags, path
+                domain_a |= set(_refs(operation))
+    research, domain_a = _closure(research, schemas), _closure(domain_a, schemas)
+    # The RFC 9457 envelope of themis.core is the only allowed common schema (ADR-0021 §3).
+    assert research & domain_a <= {"Problem"}
+    data = research - {"Problem"}
+    assert data and all(name.startswith("Research") for name in data), data
+
+
+def test_contract_file_is_current(app: Any) -> None:
+    exported = json.dumps(app.openapi(), ensure_ascii=True, indent=2, sort_keys=True)
+    contract = Path(__file__).resolve().parents[3] / "packages" / "contracts" / "openapi.json"
+    if not contract.exists():
+        pytest.skip("contract not mounted in this environment")
+    assert json.loads(contract.read_text(encoding="utf-8")) == json.loads(exported)

@@ -1,0 +1,98 @@
+// Servicio real del canal A (HER-06). Habla solo con el proxy same-origin de THEMIS: sin
+// cookies, sin almacenamiento del navegador y sin datos del dispositivo. La K02 la genera el
+// navegador al confirmar y se repite solo al reintentar el mismo envío (RL-07).
+
+import type { SubmissionRecord } from "./flow.ts";
+
+const BASE = "/api/v1/research/s0";
+const METADATA = new Set(["K02", "M01a", "M01b"]);
+
+export type FormEvent = "consent_accepted" | "consent_declined" | "ended_by_f1" | "ended_by_f2";
+export type Opening = { readonly status: "open" | "unavailable" | "uncertain" };
+export type LiveOutcome =
+  | { readonly status: "admitted"; readonly duplicate: boolean }
+  | { readonly status: "rejected" }
+  | { readonly status: "uncertain" };
+
+type Fetch = typeof fetch;
+
+/** Resultados de la base que confirman que el envío NO quedó guardado. */
+const REJECTED = new Set([
+  "closed_limit", "closed_deadline", "closed_early", "deadline", "not_open", "paused", "limit",
+  "consent_missing", "invalid",
+]);
+
+async function post(fetcher: Fetch, path: string, body: unknown): Promise<Response> {
+  return fetcher(`${BASE}/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
+  });
+}
+
+/** Separa la fila del formulario en sobre (K02 y versiones) y respuestas por variable. */
+export function envelope(record: SubmissionRecord) {
+  const answers: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(record)) {
+    if (!METADATA.has(name)) answers[name] = value;
+  }
+  return {
+    submission_key: String(record.K02),
+    consent_affirmed: true,
+    consent_version: String(record.M01b),
+    instrument_version: String(record.M01a),
+    answers,
+  };
+}
+
+export function createResearchService(fetcher: Fetch = globalThis.fetch.bind(globalThis)) {
+  return {
+    async open(): Promise<Opening> {
+      try {
+        const response = await post(fetcher, "opening", {});
+        if (!response.ok) return { status: response.status === 429 || response.status >= 500 ? "uncertain" : "unavailable" };
+        const data = (await response.json()) as { status?: string };
+        return { status: data.status === "open" ? "open" : "unavailable" };
+      } catch {
+        return { status: "uncertain" };
+      }
+    },
+
+    /** Contador agregado; un fallo no interrumpe el recorrido de la persona. */
+    async record(event: FormEvent): Promise<void> {
+      try {
+        await post(fetcher, "events", { event });
+      } catch {
+        // Sin reintento: los contadores no se reconstruyen desde el navegador.
+      }
+    },
+
+    async submit(record: SubmissionRecord): Promise<LiveOutcome> {
+      let response: Response;
+      try {
+        response = await post(fetcher, "submissions", envelope(record));
+      } catch {
+        return { status: "uncertain" };
+      }
+      // 429 y 5xx: la base pudo haber admitido o no; se ofrece reintentar con la misma K02.
+      if (response.status === 429 || response.status >= 500) return { status: "uncertain" };
+      // 4xx: el sobre no cruzó a la base; comprobado que no se guardó.
+      if (!response.ok) return { status: "rejected" };
+      try {
+        const { result } = (await response.json()) as { result?: string };
+        if (result === "admitted") return { status: "admitted", duplicate: false };
+        if (result === "duplicate") return { status: "admitted", duplicate: true };
+        if (result !== undefined && REJECTED.has(result)) return { status: "rejected" };
+      } catch {
+        // Respuesta ilegible: resultado incierto.
+      }
+      return { status: "uncertain" };
+    },
+  };
+}
+
+export type ResearchService = ReturnType<typeof createResearchService>;

@@ -1,0 +1,152 @@
+# HER-06 end-to-end check of the channel A form on PostgreSQL 17.12 (R0/S0, synthetic only).
+#   -Phase Up      build derived test images offline, start a disposable scientific project
+#                  (themis-research-her06-<hex>) and a disposable domain A project
+#                  (themis-her06-a-<hex>) on port 13250, open a synthetic campaign and run the
+#                  HTTP checks through the web proxy, including a database outage and a retry
+#                  with the same K02. Leaves both stacks running for the browser walkthrough.
+#   -Phase Finish  pause the campaign and check refusal, AC-17/test 9, counters and AC-18.
+#   -Phase Down    remove only the two projects created by Up, with their volumes.
+# Never touches DEV, DEMO or earlier evidence (O-1). Secrets live in .verify/ (git-ignored).
+param([ValidateSet('Up', 'Finish', 'Down')][string]$Phase = 'Up', [int]$Port = 13250)
+$ErrorActionPreference = 'Continue'
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$state = Join-Path $root '.verify/her06-state.json'
+$tag = 'testher06'
+$script:failures = 0
+
+function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
+    if (-not $Ok) { $script:failures++ }
+    '{0}: {1} {2}' -f $Name, $(if ($Ok) { 'OK' } else { 'FAIL' }), $Detail
+}
+function Secret { [Guid]::NewGuid().ToString('N') }
+function Need([string]$What) { if ($LASTEXITCODE) { throw "Falló: $What" } }
+
+Push-Location $root
+try {
+    if ($Phase -eq 'Up') {
+        if (Test-Path $state) { throw 'Ya hay una ejecución HER-06 activa; usa -Phase Down primero' }
+        foreach ($habitual in '.env.dev', '.env.demo') {
+            if ((Test-Path $habitual) -and (Select-String -LiteralPath $habitual -SimpleMatch "THEMIS_IMAGE_TAG=$tag" -Quiet)) {
+                throw "La etiqueta $tag pertenece a un entorno habitual"
+            }
+        }
+        $hex = (Secret).Substring(0, 8)
+        $s = [ordered]@{
+            research = "themis-research-her06-$hex"; domainA = "themis-her06-a-$hex"
+            campaign = "SYN-CAMP-her06-$hex"; port = $Port
+        }
+        New-Item -ItemType Directory -Force .verify | Out-Null
+        $s | ConvertTo-Json | Set-Content -LiteralPath $state -Encoding ascii
+        $rEnv = ".verify/$($s.research).env"; $aEnv = ".verify/$($s.domainA).env"
+
+        # Derived images: dependencies come from the existing test images (same lockfiles);
+        # only the source is copied and the web build runs without network.
+        "FROM themis-api:test`nUSER root`nCOPY --chown=themis:themis src /app/src`nCOPY --chown=themis:themis tests /app/tests`nCOPY --chown=themis:themis migrations /app/migrations`nCOPY --chown=themis:themis alembic.ini /app/alembic.ini`nUSER themis" |
+            docker build -q -t "themis-api:$tag" -f - apps/api; Need 'imagen API derivada'
+        "FROM themis-web:test`nCOPY --chown=node:node . .`nRUN --network=none npm run build" |
+            docker build -q -t "themis-web:$tag" -f - apps/web; Need 'imagen web derivada (sin red)'
+        $head = (docker run --rm --network none "themis-api:$tag" alembic heads) -split '\s+' | Select-Object -First 1
+        if ($head -cnotmatch '^[0-9]{4}_[a-z0-9_]+$') { throw 'No se pudo leer la cabeza Alembic' }
+
+        $roles = 'ADMIN', 'MIGRATOR', 'APP', 'OPERATOR', 'APPROVER', 'ANALYST', 'BACKUP', 'IMPORTER'
+        $r = @{}; foreach ($role in $roles) { $r[$role] = Secret }
+        ($roles | ForEach-Object { "RESEARCH_DB_${_}_PASSWORD=$($r[$_])" }) + "RESEARCH_FORM_CAMPAIGN=$($s.campaign)" |
+            Out-File -LiteralPath $rEnv -Encoding ascii -NoClobber
+        @("THEMIS_MODE=dev", "THEMIS_WEB_PORT=$Port", "THEMIS_IMAGE_TAG=$tag", "THEMIS_SCHEMA_REVISION=$head",
+          "DB_ADMIN_PASSWORD=$(Secret)", "DB_APP_PASSWORD=$(Secret)", "DB_MIGRATION_PASSWORD=$(Secret)",
+          "RESEARCH_DB_APP_PASSWORD=$($r['APP'])", "RESEARCH_FORM_CAMPAIGN=$($s.campaign)",
+          "RESEARCH_NETWORK=$($s.research)_research-backend") |
+            Out-File -LiteralPath $aEnv -Encoding ascii -NoClobber
+        $r = $null
+
+        $R = @('compose', '-p', $s.research, '--env-file', $rEnv, '-f', 'scripts/research/compose.yaml', '-f', 'scripts/research/compose.integration.yaml')
+        docker @R up -d --wait --wait-timeout 180 research-db; Need 'research-db'
+        docker @R --profile migration run --rm research-migrate; Need 'migración científica'
+        docker @R --profile provision run --rm research-provision; Need 'aprovisionamiento'
+        docker @R --profile form run --rm research-form-campaign; Need 'apertura de la campaña sintética'
+
+        $A = @('compose', '-p', $s.domainA, '--env-file', $aEnv, '-f', 'compose.yaml', '-f', 'scripts/research/compose.form.yaml')
+        docker @A up -d --wait --wait-timeout 180 db; Need 'base del dominio A'
+        docker @A run --rm --no-deps migrate alembic upgrade head; Need 'migración del dominio A desechable'
+        docker @A run --rm --no-deps migrate python -m themis.dike.lifecycle.operator initialize; Need 'diario del dominio A'
+        docker @A up -d --no-build --wait --wait-timeout 240; Need 'pila del dominio A con el formulario'
+
+        python -B scripts/research/check_form_http.py main --port $Port
+        Check 'HTTP main' ($LASTEXITCODE -eq 0)
+        $keyFile = ".verify/$($s.research).k02"
+        docker stop "$($s.research)-research-db-1" | Out-Null
+        python -B scripts/research/check_form_http.py outage --port $Port --key-file $keyFile
+        Check 'HTTP outage' ($LASTEXITCODE -eq 0)
+        docker start "$($s.research)-research-db-1" | Out-Null
+        docker @R up -d --wait --wait-timeout 120 research-db | Out-Null
+        python -B scripts/research/check_form_http.py retry --port $Port --key-file $keyFile
+        Check 'HTTP retry after outage' ($LASTEXITCODE -eq 0)
+        Remove-Item -LiteralPath $keyFile -ErrorAction SilentlyContinue
+        "Formulario: http://127.0.0.1:$Port/research (pilas en ejecución para el recorrido)"
+    }
+    else {
+        if (-not (Test-Path $state)) { throw 'No hay ejecución HER-06 activa' }
+        $s = Get-Content -Raw $state | ConvertFrom-Json
+        if ($s.research -notmatch '^themis-research-her06-[0-9a-f]{8}$' -or $s.domainA -notmatch '^themis-her06-a-[0-9a-f]{8}$') {
+            throw 'Estado no desechable'
+        }
+        $rEnv = ".verify/$($s.research).env"; $aEnv = ".verify/$($s.domainA).env"
+        $R = @('compose', '-p', $s.research, '--env-file', $rEnv, '-f', 'scripts/research/compose.yaml', '-f', 'scripts/research/compose.integration.yaml')
+        $A = @('compose', '-p', $s.domainA, '--env-file', $aEnv, '-f', 'compose.yaml', '-f', 'scripts/research/compose.form.yaml')
+        $db = "$($s.research)-research-db-1"
+        function Admin([string]$Sql) {
+            docker exec $db psql -XAtq -v ON_ERROR_STOP=1 -U research_admin -d themis_research_test -c $Sql
+        }
+    }
+
+    if ($Phase -eq 'Finish') {
+        # Counters and corpus before pausing (read with the bootstrap role, fixture only).
+        $where = "campaign = '$($s.campaign)'"
+        'Contadores:'; Admin "SELECT code || coalesce('/' || channel, '') || '=' || value FROM admission.counters WHERE $where ORDER BY code, channel"
+        $rows = Admin "SELECT count(*) FROM corpus.responses WHERE $where"
+        $keys = Admin "SELECT count(*) FROM admission.submission_keys WHERE $where"
+        "Filas admitidas: $rows; claves K02 (solo sha256): $keys"
+        Check 'K02 stored only as 32-byte digests' ((Admin "SELECT bool_and(octet_length(digest) = 32) FROM admission.submission_keys WHERE $where") -eq 't')
+
+        $operator = (Select-String -LiteralPath $rEnv -Pattern '^RESEARCH_DB_OPERATOR_PASSWORD=(.+)$').Matches[0].Groups[1].Value
+        docker exec -e "PGPASSWORD=$operator" $db psql -XAtq -v ON_ERROR_STOP=1 -h 127.0.0.1 -U research_operator `
+            -d themis_research_test -c "SELECT admission.pause_campaign('$($s.campaign)', 'pause')" | Out-Null
+        $operator = $null
+        Check 'campaign paused by research_operator' ($LASTEXITCODE -eq 0)
+        python -B scripts/research/check_form_http.py closed --port $s.port
+        Check 'HTTP paused campaign' ($LASTEXITCODE -eq 0)
+
+        # AC-17 and negative test 9: names only, never values.
+        $apiEnv = docker inspect "$($s.domainA)-api-1" --format '{{range .Config.Env}}{{println .}}{{end}}' |
+            Where-Object { $_ } | ForEach-Object { ($_ -split '=', 2)[0] }
+        $webEnv = docker inspect "$($s.domainA)-web-1" --format '{{range .Config.Env}}{{println .}}{{end}}' |
+            Where-Object { $_ } | ForEach-Object { ($_ -split '=', 2)[0] }
+        $apiResearch = @($apiEnv | Where-Object { $_ -like 'RESEARCH_*' } | Sort-Object)
+        Check 'AC-17 api holds only research_app' (($apiResearch -join ',') -eq 'RESEARCH_DB_APP_PASSWORD,RESEARCH_FORM_CAMPAIGN,RESEARCH_FORM_MODE') ($apiResearch -join ',')
+        Check 'AC-17 web holds no RESEARCH_*' (@($webEnv | Where-Object { $_ -like 'RESEARCH_*' }).Count -eq 0)
+        $webNets = docker inspect "$($s.domainA)-web-1" --format '{{range $k, $v := .NetworkSettings.Networks}}{{println $k}}{{end}}' | Where-Object { $_ }
+        Check 'web is not on the scientific network' (-not ($webNets -contains "$($s.research)_research-backend"))
+        foreach ($extra in 'RESEARCH_DB_MIGRATOR_PASSWORD', 'RESEARCH_DB_OPERATOR_PASSWORD', 'RESEARCH_DB_ADMIN_PASSWORD') {
+            docker @A run --rm --no-deps -e "$extra=x" api python -c 'import os;from themis.research.admission.settings import FormSettings as F;F.load(os.environ)' 2>&1 | Out-Null
+            Check "test 9: api refuses the form with $extra" ($LASTEXITCODE -ne 0)
+        }
+
+        # AC-18: application, proxy and cluster logs carry no keys, codes, answers or values.
+        foreach ($container in "$($s.domainA)-api-1", "$($s.domainA)-web-1", $db) {
+            $out = docker logs $container 2>&1 | ForEach-Object { "$_" } | python -B scripts/research/scan_logs.py
+            Check "AC-18 $container" ($LASTEXITCODE -eq 0) (($out | Select-Object -First 3) -join '; ')
+        }
+    }
+
+    if ($Phase -eq 'Down') {
+        docker @A down --volumes --remove-orphans
+        docker @R --profile migration --profile provision --profile form down --volumes --remove-orphans
+        Remove-Item -LiteralPath $rEnv, $aEnv, $state -ErrorAction SilentlyContinue
+        "Proyectos $($s.research) y $($s.domainA) retirados."
+    }
+}
+finally {
+    Pop-Location
+}
+"failures=$script:failures"
+if ($script:failures) { exit 1 }

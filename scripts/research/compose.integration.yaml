@@ -34,7 +34,7 @@ services:
 
   research-gate:
     <<: *runner
-    profiles: [integration, integration-extended, integration-resumption, integration-batches, intake]
+    profiles: [integration, integration-extended, integration-resumption, integration-batches, intake, form]
     environment:
       PYTHONPATH: /research/src
       RESEARCH_STARTUP_MODE: synthetic_test
@@ -46,7 +46,7 @@ services:
 
   research-storage-ready:
     <<: *runner
-    profiles: [integration, integration-extended, integration-resumption, integration-batches, intake]
+    profiles: [integration, integration-extended, integration-resumption, integration-batches, intake, form]
     environment:
       PYTHONPATH: /research/src
       RESEARCH_STARTUP_MODE: synthetic_test
@@ -160,6 +160,24 @@ services:
       - ./import_batch.py:/research/import_batch.py:ro
       - ${RESEARCH_BATCH_DIR:-./fixtures}:/research/batches:ro
     entrypoint: ["python", "/research/import_batch.py"]
+
+  # HER-06: open the synthetic campaign served by the channel A form (check_form.ps1).
+  research-form-campaign:
+    <<: *runner
+    profiles: [form]
+    environment:
+      PYTHONPATH: /research/src
+      RESEARCH_INTEGRATION_MODE: synthetic_test
+      RESEARCH_FORM_CAMPAIGN: ${RESEARCH_FORM_CAMPAIGN:?}
+      RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?}
+      RESEARCH_DB_APPROVER_PASSWORD: ${RESEARCH_DB_APPROVER_PASSWORD:?}
+    volumes:
+      - ../../apps/api/src:/research/src:ro
+      - ./open_form_campaign.py:/research/open_form_campaign.py:ro
+    depends_on:
+      research-storage-ready:
+        condition: service_completed_successfully
+    command: ["python", "-B", "/research/open_form_campaign.py"]
 
   # HER-05 integration (SYN-C4 cases, AC23, N23). The bootstrap secret is a fixture for
   # deadlines, locks and counter preconditions only; evaluated operations use operational roles.

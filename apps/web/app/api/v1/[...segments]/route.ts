@@ -15,6 +15,7 @@ const financeRoutes: [RegExp, string[]][] = [
   [new RegExp(`^cases/${uuid}/payments/${uuid}/void$`, "i"), ["POST"]],
   [new RegExp(`^cases/${uuid}/payments/${uuid}/allocations$`, "i"), ["PUT"]],
 ];
+const researchRoutes = new Set(["research/s0/opening", "research/s0/events", "research/s0/submissions"]);
 const periodCollection = new RegExp(`^cases/${uuid}/(?:work-periods|affiliation-periods)$`, "i");
 const periodDetail = new RegExp(`^cases/${uuid}/(?:work-periods|affiliation-periods)/${uuid}$`, "i");
 
@@ -41,13 +42,16 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
   );
   const periods = (["GET", "POST"].includes(request.method) && periodCollection.test(path)) ||
     (["PATCH", "DELETE"].includes(request.method) && periodDetail.test(path));
-  if (!directory && !importDetail && !caseDetail && !finance && !periods && !allowed.has(`${request.method} ${path}`)) {
+  // HER-06 canal A: anónimo; nunca se reenvían cookies ni credenciales en ningún sentido.
+  const research = request.method === "POST" && researchRoutes.has(path);
+  if (!research && !directory && !importDetail && !caseDetail && !finance && !periods && !allowed.has(`${request.method} ${path}`)) {
     return problem(404, "Ruta no disponible");
   }
   const upload = request.method === "POST" && path === "admin/imports";
 
   const headers = new Headers();
-  for (const name of ["content-type", "cookie", "origin", "x-csrf-token"]) {
+  const forwarded = research ? ["content-type", "origin"] : ["content-type", "cookie", "origin", "x-csrf-token"];
+  for (const name of forwarded) {
     const value = request.headers.get(name);
     if (value !== null && (!directory || name !== "cookie")) headers.set(name, value);
   }
@@ -56,7 +60,7 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
     let body: Uint8Array<ArrayBuffer> | undefined;
     if (request.body) {
       const reader = request.body.getReader();
-      const limit = upload ? 20 * 1024 * 1024 + 16 * 1024 : finance ? 16 * 1024 : 4096;
+      const limit = upload ? 20 * 1024 * 1024 + 16 * 1024 : finance || research ? 16 * 1024 : 4096;
       const chunks: Uint8Array[] = [];
       let length = 0;
       try {
@@ -93,7 +97,7 @@ async function proxy(request: Request, context: { params: Promise<{ segments: st
     }
     const location = api.headers.get("location");
     if (location?.startsWith("/v1/admin/imports/")) outgoing.set("Location", `/api${location}`);
-    for (const cookie of api.headers.getSetCookie()) outgoing.append("Set-Cookie", cookie);
+    if (!research) for (const cookie of api.headers.getSetCookie()) outgoing.append("Set-Cookie", cookie);
     return new Response(api.body, { status: api.status, headers: outgoing });
   } catch {
     return problem(503, "Servicio no disponible");

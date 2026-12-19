@@ -15,13 +15,14 @@ import {
   REMOTE_NOTE, STATE_LABELS, WITHDRAWAL_PARAGRAPH, type Item, type ItemId, type Option,
 } from "./instrument";
 import { createMockService, newSubmissionKey, type Scenario } from "./mock-service";
+import { createResearchService, type FormEvent as CountedEvent } from "./research-service";
 import {
   BLOCKS, CONSENT_HEADINGS, CONSENT_LEAD_INS, STAGES, WITHDRAWAL_HEADING, blockOf, markPending,
   splitOptions, stageOf,
 } from "./presentation";
 import styles from "./prototype.module.css";
 
-type Phase = "answering" | "sending" | "admitted" | "rejected" | "uncertain";
+type Phase = "opening" | "unavailable" | "answering" | "sending" | "admitted" | "rejected" | "uncertain";
 
 const SCENARIOS: readonly { code: Scenario; label: string }[] = [
   { code: "admitted", label: "Envío admitido" },
@@ -110,10 +111,16 @@ function Choice({ type, name, option, checked, onChange, describedBy }: {
   );
 }
 
-export function PrototypeForm() {
+/**
+ * `live`: canal A real (HER-06) contra el proxy same-origin; sin controles de demostración.
+ * Sin `live`: demostración aislada con el servicio simulado (024-D.8).
+ */
+export function PrototypeForm({ live = false }: { live?: boolean }) {
   const service = useMemo(() => createMockService(), []);
+  const research = useMemo(() => (live ? createResearchService() : null), [live]);
   const [flow, setFlow] = useState<FlowState>(initialState);
-  const [phase, setPhase] = useState<Phase>("answering");
+  const [phase, setPhase] = useState<Phase>(live ? "opening" : "answering");
+  const opened = useRef(false);
   const [scenario, setScenario] = useState<Scenario>("admitted");
   const [payload, setPayload] = useState<SubmissionRecord | null>(null);
   const [admittedRecord, setAdmittedRecord] = useState<SubmissionRecord | null>(null);
@@ -131,6 +138,17 @@ export function PrototypeForm() {
       heading.current?.focus();
     }
   }, [view]);
+
+  // CNT-01: una apertura por carga de página. La base solo la cuenta si la campaña está abierta.
+  useEffect(() => {
+    if (!research || opened.current) return;
+    opened.current = true;
+    void research.open().then(({ status }) => setPhase(status === "open" ? "answering" : "unavailable"));
+  }, [research]);
+
+  function count(event: CountedEvent) {
+    if (research) void research.record(event);
+  }
 
   function apply(next: FlowState) {
     setFlow(next);
@@ -151,6 +169,13 @@ export function PrototypeForm() {
 
   function send(record: SubmissionRecord) {
     setPhase("sending");
+    if (research) {
+      void research.submit(record).then((outcome) => {
+        if (outcome.status === "admitted") setDuplicate(outcome.duplicate);
+        setPhase(outcome.status);
+      });
+      return;
+    }
     // Retardo breve solo para que el estado «Enviando» sea perceptible en la demostración.
     window.setTimeout(() => {
       const outcome = service.submit(record, scenario);
@@ -175,12 +200,21 @@ export function PrototypeForm() {
       setError("Elija una opción para continuar o use «Salir sin enviar».");
       return;
     }
-    if (step === "consent") apply(answerConsent(flow, choice as "accept" | "decline"));
-    else if (step === "f1") apply(answerF1(flow, choice));
-    else apply(answerF2(flow, choice));
+    let next: FlowState;
+    if (step === "consent") {
+      next = answerConsent(flow, choice as "accept" | "decline");
+      count(next.ending === "declined" ? "consent_declined" : "consent_accepted");
+    } else if (step === "f1") {
+      next = answerF1(flow, choice);
+      if (next.ending === "filtered") count("ended_by_f1");
+    } else {
+      next = answerF2(flow, choice);
+      if (next.ending === "filtered") count("ended_by_f2");
+    }
+    apply(next);
   }
 
-  const demoPanel = (
+  const demoPanel = live ? null : (
     <details className={styles.demo}>
       <summary>Controles de la demostración</summary>
       <p className={styles.demoNote}>No forman parte del instrumento ni se mostrarían a participantes.</p>
@@ -227,6 +261,18 @@ export function PrototypeForm() {
     );
   }
 
+  // ---- apertura del canal A ----
+  if (phase === "opening") {
+    return frame("Cargando…", <p role="status" className={styles.lead}>
+      <span className={styles.loader} aria-hidden="true"><span /><span /><span /></span>Preparando el cuestionario.
+    </p>, undefined, true);
+  }
+  if (phase === "unavailable") {
+    return frame("No disponible", <p role="status" className={styles.lead}>
+      El cuestionario no está disponible en este momento. No se guardó ninguna respuesta.
+    </p>, undefined, true);
+  }
+
   // ---- terminaciones y resultados ----
   if (flow.ending === "declined") return frame("Gracias", <p className={styles.lead}>{MESSAGES.declined}</p>, undefined, true);
   if (flow.ending === "filtered") return frame("Gracias", <p className={styles.lead}>{MESSAGES.filtered}</p>, undefined, true);
@@ -239,8 +285,9 @@ export function PrototypeForm() {
   if (phase === "admitted") {
     return frame("Envío recibido", <>
       <p role="status" className={styles.lead}><Rich text={MESSAGES.admitted} /></p>
-      {duplicate && <p className={styles.callout}>Demostración: el reintento usó la misma clave de
-        envío y el servicio simulado lo reconoció como el mismo envío, sin duplicarlo.</p>}
+      {duplicate && <p className={styles.callout}>{live
+        ? "Su reintento correspondía al mismo envío, que ya estaba guardado. No se duplicó."
+        : "Demostración: el reintento usó la misma clave de envío y el servicio simulado lo reconoció como el mismo envío, sin duplicarlo."}</p>}
     </>, undefined, true);
   }
   if (phase === "rejected") {

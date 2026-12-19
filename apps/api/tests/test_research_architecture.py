@@ -28,12 +28,35 @@ def imports(path: Path) -> Iterator[str]:
 
 class ResearchArchitectureTest(unittest.TestCase):
     def test_application_domains_do_not_import_research(self) -> None:
+        # HER-06: the composition root (core/main.py) may wire the channel A form, and only
+        # through its routes and wiring modules. Domain A packages never import research.
+        root = THEMIS / "core" / "main.py"
+        allowed = {
+            "themis.research.admission.routes.REFUSED",
+            "themis.research.admission.routes.refused_handler",
+            "themis.research.admission.routes.router",
+            "themis.research.admission.wiring.build_form",
+        }
         for path in THEMIS.rglob("*.py"):
             if path.is_relative_to(RESEARCH):
                 continue
             for imported in imports(path):
+                if path == root and imported in allowed:
+                    continue
                 self.assertFalse(
                     imported == "themis.research" or imported.startswith("themis.research."),
+                    f"{path.relative_to(SRC)}: {imported}",
+                )
+
+    def test_research_admission_uses_only_web_framework_core_problems_and_research(self) -> None:
+        # HER-06 (ADR-0021 §3): no domain A package, no core data access or authentication.
+        for path in (RESEARCH / "admission").rglob("*.py"):
+            for imported in imports(path):
+                self.assertTrue(
+                    imported.partition(".")[0]
+                    in (sys.stdlib_module_names | {"fastapi", "pydantic"})
+                    or imported.startswith("themis.research.")
+                    or imported.startswith("themis.core.problems."),
                     f"{path.relative_to(SRC)}: {imported}",
                 )
 

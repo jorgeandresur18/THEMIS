@@ -1,0 +1,19 @@
+# HER-06 (ADR-0021 §2.2, §10; DH4-02, R0 only): override for the root compose.yaml in a
+# disposable domain A project. The shared api process receives the research_app credential and
+# nothing else from the research domain (AC-17, test 9); web receives no RESEARCH_* variable.
+# The scientific network belongs to a separate disposable project (themis-research-her06-*).
+# Paths are relative to the root compose.yaml. Use only through scripts/research/check_form.ps1.
+services:
+  api:
+    environment:
+      RESEARCH_FORM_MODE: synthetic_test
+      RESEARCH_FORM_CAMPAIGN: ${RESEARCH_FORM_CAMPAIGN:?Declare the synthetic campaign}
+      RESEARCH_DB_APP_PASSWORD: ${RESEARCH_DB_APP_PASSWORD:?Declare the research_app secret}
+    volumes:
+      - ./docs/HERMES-RESEARCH-ANCHORS.json:/research/anchors.json:ro
+    networks: [backend, research-backend]
+
+networks:
+  research-backend:
+    external: true
+    name: ${RESEARCH_NETWORK:?Declare the disposable scientific network}

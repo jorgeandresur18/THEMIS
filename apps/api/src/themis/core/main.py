@@ -33,6 +33,12 @@ from themis.dike.identity.routes import router
 from themis.dike.lifecycle.journal import Store, Unavailable
 from themis.hermes.routes import router as hermes_router
 
+# Composition root only (ADR-0021 §2.2, DH4-02): the research form is wired here and nowhere
+# else in the application domains.
+from themis.research.admission.routes import REFUSED, refused_handler
+from themis.research.admission.routes import router as research_router
+from themis.research.admission.wiring import build_form
+
 logger = logging.getLogger(__name__)
 
 
@@ -65,8 +71,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         app.state.engine = engine
         try:
+            form, close_form = build_form(os.environ)
+        except (ValueError, OSError):
+            logger.warning("research_form_disabled")
+            form, close_form = None, lambda: None
+        app.state.research_form = form
+        try:
             yield
         finally:
+            close_form()
             engine.dispose()
 
     app = ThemisAPI(
@@ -92,6 +105,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(casework_router)
     app.include_router(finance_router)
     app.include_router(period_router)
+    app.state.research_form = None
+    app.include_router(research_router)
+    app.add_exception_handler(REFUSED, refused_handler)
 
     @app.middleware("http")
     async def request_context(request: Request, call_next: RequestResponseEndpoint) -> Response:
