@@ -145,7 +145,9 @@ try {
     # --- PRH-7: HER-04 backups verified read-only, never restored -----------------------
     docker volume inspect themis-research-backup 2>&1 | Out-Null
     if ($LASTEXITCODE -eq 0) {
-        $verify = 'cd /v && for m in *.manifest.json; do n=${m%.manifest.json}; d=$(sha256sum "$n.dump" | cut -d" " -f1); grep -q "\"dump_digest\": \"$d\"" "$m" && echo ok || echo bad; done'
+        # No double quotes inside the sh script: Windows PowerShell 5.1 drops them when it
+        # passes arguments to native commands (HER-05 CASA, defect D-01). Names are SYN-BACKUP-*.
+        $verify = 'cd /v && for m in *.manifest.json; do n=${m%.manifest.json}; d=$(sha256sum $n.dump | cut -c1-64); [ ${#d} -eq 64 ] && grep -Eq dump_digest.:[[:space:]]*.$d. $m && echo ok || echo bad; done'
         $res = docker run --rm --network none -v themis-research-backup:/v:ro --entrypoint sh $pg -c $verify
         Check 'PRH-7 HER-04 dumps match their manifests (read-only)' ($res -and -not ($res -contains 'bad')) ($res -join ',')
     } else {

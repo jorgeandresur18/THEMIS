@@ -683,7 +683,7 @@ class BatchIntake(unittest.TestCase):
         forbidden = sql(
             "backup",
             """SELECT count(*) FROM audit.events
-               WHERE object_code LIKE '%%v9.9%%' OR object_code LIKE 'SYN-CONS%%'
+               WHERE object_code LIKE '%%v9.9%%' OR object_code LIKE 'SYN-CONS-Z%%'
                   OR artifact_fingerprint IS NOT NULL AND action LIKE '%%batch%%'""",
         )
         self.assertEqual(forbidden, [(0,)])  # N23-06

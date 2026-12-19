@@ -168,7 +168,9 @@ try {
     # Only volumes labelled with this run are removed or recreated.
     docker volume create --label "themis.evidence.run=$RunLabel" $hold 2>&1 | Out-Null
     docker run --rm --network none -v "${lifecycle}:/l" -v "${hold}:/h" --entrypoint sh $pg -c 'cp -a /l/. /h/' 2>$null
-    $owned = docker volume inspect $lifecycle --format '{{index .Labels "themis.evidence.run"}}'
+    # Labels read as JSON: Windows PowerShell 5.1 drops the double quotes of an inline
+    # `index .Labels "..."` template when it calls docker (HER-05 CASA, defect D-02).
+    $owned = (docker volume inspect $lifecycle --format '{{json .Labels}}' | ConvertFrom-Json).'themis.evidence.run'
     if ($owned -ne $RunLabel) { throw "journal volume not owned by run $RunLabel" }
     docker volume rm $lifecycle 2>&1 | Out-Null
     $r = Restore 'a2-neg' $backup $head

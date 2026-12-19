@@ -22,8 +22,11 @@ $lines = New-Object System.Collections.Generic.List[string]
 $volumes = docker volume ls --format '{{.Name}}' | Where-Object { $_ -like 'themis-research-*' -and -not (Excluded $_) } | Sort-Object
 foreach ($v in $volumes) {
     $labels = docker volume inspect $v --format '{{json .Labels}}'
+    # No double quotes inside the sh script: Windows PowerShell 5.1 drops them when it passes
+    # arguments to native commands (HER-05 CASA, defect D-01).
     $digest = docker run --rm --network none -v "${v}:/v:ro" --entrypoint sh $pg -c `
-        'cd /v && find . -type f | LC_ALL=C sort | while read -r f; do sha256sum "$f"; done | sha256sum | cut -d" " -f1'
+        'cd /v && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum | sha256sum | cut -c1-64'
+    if ($LASTEXITCODE -ne 0 -or "$digest" -notmatch '^[0-9a-f]{64}$') { throw "no content digest for volume $v" }
     $lines.Add("volume|$v|$labels|$digest")
 }
 $containers = docker ps -a --format '{{.Names}}|{{.State}}|{{.Image}}' | Where-Object { $_ -like 'themis-research-*' -and -not (Excluded ($_ -split '\|')[0]) } | Sort-Object
