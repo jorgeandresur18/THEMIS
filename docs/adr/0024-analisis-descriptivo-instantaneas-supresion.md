@@ -57,8 +57,8 @@ O-A del cierre de HER-04: `derive()` usa los ítems de la versión de la instant
 3. **Todo o nada** («nivel superior», regla 3): T-12, T-13, SA-01 y SA-02 se publican completas o se omiten. Para SA-01 y SA-02 evita que un subconjunto excluido pequeño arrastre la supresión, celda a celda, a las tablas principales.
 4. **Auditoría lineal exacta** (regla 3), en dos pasadas:
    - **Método:** forma escalonada reducida con fracciones exactas. Cada fila conserva su combinación de origen (testigo). Para cada celda determinada se suprime la menor celda publicada de su testigo, y se repite hasta que no quede ninguna.
-   - **(a) Con todas las relaciones, identidades incluidas.** Una celda fijada por las relaciones solas, sin ningún valor publicado, queda suprimida tal cual: su valor se conoce antes de publicar y ninguna supresión lo cambia. Son siempre ceros por definición (F-01); se cuentan en `divulgacion.suprimidas_fijadas_por_las_relaciones`.
-   - **(b) Solo con las relaciones explícitas, sin esa excepción.** Una identidad puede cumplirse por coincidencia, así que toda celda protegida sin identidades sigue protegida con ellas.
+   - **(a) Con todas las relaciones, identidades por definición incluidas.** Una celda fijada por las relaciones solas, sin ningún valor publicado, queda suprimida tal cual: su valor se conoce antes de publicar y ninguna supresión lo cambia. Como solo se registran identidades por definición (punto 5), son ceros por definición (F-01), vacíos también en el universo sintético. Se cuentan en `divulgacion.suprimidas_fijadas_por_las_relaciones`.
+   - **(b) Solo con las relaciones explícitas, sin esa excepción.** Es una salvaguarda por si el universo sintético tomara una coincidencia por una definición.
 5. **Relaciones registradas:**
    - márgenes, filas y columnas;
    - la misma cantidad en varias tablas;
@@ -67,27 +67,34 @@ O-A del cierre de HER-04: `derive()` usa los ítems de la versión de la instant
    - cotas de SA-03 y sus complementos;
    - desgloses ocultos (`desconocida_o_varias`, cantón en su propia provincia o en otra);
    - **invariantes de contadores** (SDC-1 y SDC-4): CNT-06 = N_val + CNT-10 por versión y en total; CNT-01 = Σ CNT-01c cuando se cumple (si no se cumple, no reconstruye nada exacto);
-   - **identidades por definición** (SDC-2): cada recuento de registros conserva el conjunto de filas que cuenta, y dos recuentos sobre el mismo conjunto se registran como iguales. Cubre, entre otras:
+   - **identidades por definición** (SDC-2 y SDC-6): cada recuento de registros conserva el conjunto de filas que cuenta. Dos recuentos se registran como iguales si cuentan las mismas filas de la instantánea **y** las mismas filas de un universo sintético de respuestas válidas (`analysis/universe.py`). Cubre, entre otras:
      - CD-3 V = contrato dependiente con E1 en T-03;
      - los saltos V06a→V06b/V06c;
      - N_apl(CD-x) = N_val;
      - los subconjuntos de SA-01 y SA-02 frente a T-01 y T-15.
 
-     Las igualdades que solo se cumplen por coincidencia también se registran, lo que solo puede añadir supresión.
+     **El universo sintético:**
+     - 20 000 registros deterministas (semilla fija), generados con los ítems de la versión y el catálogo;
+     - cada registro se acepta solo si lo admiten `validate_record` (RL-03 y RL-04) y `derive`;
+     - se calcula aparte de los datos y se compara junto a ellos, lo que equivale a comparar sobre la unión: un recuento no nulo en la instantánea nunca pasa por cero por definición.
+
+     Una igualdad que solo se cumple en los datos (típicamente, dos ceros) **no se registra** (024-E.5, SDC-6). Ningún atacante puede conocerla, y tratarla como conocida eximiría de la auditoría a un cero de los datos. En la referencia, 287 de las 1 136 igualdades de los datos son coincidencias. Las 235 celdas vacías del universo se mantienen iguales con 6 000 y con 20 000 registros.
 
    El registro rechaza toda relación aritméticamente incoherente.
 6. **Proporciones:** solo con numerador y denominador publicados. Primero se aplica la supresión y después «n.c.», de modo que «n.c.» nunca revela una base nula suprimida (SDC-3). Con k = 10 toda base nula es primaria, así que no se publica ningún «n.c.».
 7. **Verificación independiente** (`scripts/research/check_disclosure.py`). Es distinta de la auditoría del motor:
    - lee los valores del documento JSON publicado, con «n.c.» como base nula revelada;
-   - deduce por su cuenta las identidades y los invariantes;
+   - deduce por su cuenta las identidades (iguales en los datos y en el universo) y los invariantes;
+   - exceptúa solo los recuentos vacíos en los datos y en el universo (ceros por definición), un criterio distinto del que usa el motor, y exige que las celdas que el motor exceptúa estén entre ellos;
    - comprueba cada relación explícita sobre las filas;
    - elimina en aritmética modular.
 
-   Se ejecuta sobre la referencia y sobre variantes de reconstrucción (retiros, categoría vacía, dos canales). Detecta las regresiones de SDC-2, SDC-3 y SDC-4. La de SDC-1 hoy no es observable, porque N_val está siempre suprimido (F-01); una prueba unitaria exige su relación.
+   Se ejecuta sobre la referencia y sobre variantes de reconstrucción (retiros, categoría vacía, dos canales). Detecta las regresiones de SDC-2, SDC-3, SDC-4 y SDC-6. La de SDC-1 hoy no es observable, porque N_val está siempre suprimido (F-01); una prueba unitaria exige su relación.
 
 Fuera del alcance, y declarado en cada salida como riesgo residual:
 - la divulgación por intervalos (no negatividad e integralidad);
 - las relaciones no registradas (por ejemplo, particiones por definición que no son igualdades ni relaciones explícitas);
+- una combinación válida que el universo sintético no contenga y que podría tomarse por imposible (SDC-6);
 - la divulgación de atributos (regla 4, PA-23/MNE-10);
 - la comparación entre publicaciones sucesivas.
 
@@ -141,20 +148,23 @@ TS-10 se cumple en sentido estricto: una tabla de unidades inferiores nunca se p
 - **Huella del contenido calculada en PostgreSQL:** se rechaza porque la forma canónica vive en Python. La inmutabilidad la garantizan los disparadores, y la huella figura en el manifiesto.
 - **Supresión celda a celda de los análisis de sensibilidad:** se rechaza. Con 404 filas de referencia arrastraba N_val y las bases de T-02 a la supresión.
 - **Compañera por vecindad en la auditoría:** se rechaza en favor de la compañera del testigo. La vecindad no siempre rompía la combinación y escalaba a celdas grandes (1 987 de 2 163 celdas suprimidas, antes de 024-E.4).
-- **Catálogo manual de igualdades por definición:** se rechaza en favor de la igualdad de conjuntos de filas. Un catálogo manual omite casos; los conjuntos de filas recogen toda igualdad por definición.
+- **Catálogo manual de igualdades por definición:** se rechaza en favor de la igualdad de conjuntos de filas en los datos y en el universo sintético. Un catálogo manual omite casos.
+- **Registrar toda igualdad de conjuntos de filas de los datos, incluidas las coincidencias** (primera versión de 024-E.5): se rechaza (SDC-6). Igualaba cualquier cero de los datos a un cero por definición y lo eximía de la auditoría.
+- **Seleccionar las identidades «seguras» por orden de registro:** se rechaza. Depende del orden y no distingue una definición de una coincidencia.
 - **Exceptuar de la regla de compañera los ceros fijados por definición:** no se adopta. Evitaría suprimir N_val, pero es el tratamiento de los ceros estructurales que el responsable trasladó a MNE-10 (024-E.4).
 - **Persistir las tablas en `aggregate`:** se aplaza a MNE-10, si procede.
 
 ## Consecuencias
-- **Supresión elevada.** Es consecuencia directa de las reglas 2 y 3 con las relaciones completas. Con la referencia en memoria de MNE-08 (433 filas; huellas fijadas en `check_analysis.py`) se suprimen 1 833 de 2 165 celdas, 1 009 de ellas primarias, y se omiten T-12, T-13, SA-01 y SA-02. Las cifras del lote admitido en PostgreSQL (404 filas) figuran en el registro de implementación.
+- **Supresión elevada.** Es consecuencia directa de las reglas 2 y 3 con las relaciones completas. Con la referencia en memoria de MNE-08 (433 filas; huellas fijadas en `check_analysis.py`) se suprimen 1 825 de 2 165 celdas, 1 009 de ellas primarias, y se omiten T-12, T-13, SA-01 y SA-02. Las cifras del lote admitido en PostgreSQL (404 filas) figuran en el registro de implementación.
 - **F-01, aceptado por el responsable en 024-E.4 como limitación provisional exclusivamente para R0/S0.** Los ceros son primarios aunque lo sean por definición, y eso obliga a suprimir totales grandes.
-  - NAp(CD-1) = 0 siempre, y N_apl(CD-1) = N_val por definición. La regla de compañera suprime, por tanto, **N_val en toda salida**.
+  - NAp(CD-1) = 0 siempre, y N_apl(CD-1) = N_val por definición. La regla de compañera suprime, por tanto, **N_val en toda salida**. Así, las salidas de MNE-09 no declaran el tamaño que exige RB-17, y lo dicen en su riesgo residual.
   - Antes de 024-E.4, N_val se publicaba solo porque el motor no conocía esa identidad, y el cero era entonces recuperable.
+  - Corresponde al responsable decidir si, antes de MNE-10, la falta de la declaración de N_val que exige RB-17 se registra como desviación (DV-nn).
   - Este ADR no relaja la regla. Pasan a MNE-10: el tratamiento de los ceros estructurales, la supresión excesiva, la protección frente a la reconstrucción mediante totales, intervalos y tablas relacionadas, y PA-23.
 - Un análisis ya congelado depende solo de su instantánea. Un respaldo restaurado conserva las instantáneas, y PRH-5 lo verifica.
 - Para los roles que leen la sal, esta permite vincular una fila de instantánea con su K01, pero todos ellos ya leen `corpus`. No añade exposición.
 
 ## Validación
-- **024-E.4:** dictamen consolidado NO CONFORME, con DB-1, SDC-1, SDC-2 y SDC-3 como bloqueantes. Corregidos en 024-E.5 junto con DB-2, DB-3, SDC-4 y SDC-5 (documental). Pendiente de la verificación focalizada de 024-E.5 y de la aceptación expresa del responsable.
+- **024-E.4:** dictamen consolidado NO CONFORME, con DB-1, SDC-1, SDC-2 y SDC-3 como bloqueantes. Corregidos en 024-E.5 junto con DB-2, DB-3, SDC-4 y SDC-5 (documental). La verificación focalizada de 024-E.5 confirmó las correcciones: base de datos FAVORABLE; divulgación FAVORABLE CON OBSERVACIONES. Halló además SDC-6, no bloqueante, corregido en el mismo incremento: solo se registran identidades por definición, comprobadas sobre el universo sintético. Quedan pendientes la verificación de SDC-6 y la aceptación expresa del responsable.
 - **Trasladado a MNE-10:** F-01 (ceros estructurales y supresión excesiva), la protección frente a la reconstrucción mediante totales, intervalos y tablas relacionadas, y PA-23.
 - **Trasladado a MNE-11:** D-19 y la exclusión de retiros en `freeze`; la comprobación de `withdrawal` debe incluir funciones (`pg_proc`), no solo relaciones.

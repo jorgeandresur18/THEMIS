@@ -4,13 +4,17 @@ It does not reuse the engine's audit. The attacker it models knows only what the
 JSON document shows: counts, the ``n``/``d`` of every proportion and, for "n.c.", a null base.
 Its relations are built here:
 - the explicit relations the engine declares, each one checked on the rows it counts;
-- its own identities: record counts over the same rows are equal (equalities by definition,
-  for example CD-3 V and the T-03 crossing cell, the skip patterns, the sensitivity subsets);
+- its own identities: record counts over the same rows of the snapshot *and* of the synthetic
+  universe of valid records (`definitional_rows`) are equal (equalities by definition, for
+  example CD-3 V and the T-03 crossing cell, the skip patterns, the sensitivity subsets); an
+  equality of the snapshot alone is a coincidence the attacker cannot know (024-E.5 SDC-6);
 - its own counter invariants: totals by version, CNT-06 = N_val + CNT-10 and, when it holds,
   CNT-01 = sum of CNT-01c.
 Elimination is modular (prime 2**61 - 1), not over fractions as in the engine. A hidden cell
-is disclosed if the visible values fix it and the relations alone do not (zeros by
-definition, F-01); with the explicit and counter relations alone no hidden cell may be fixed.
+is disclosed if the visible values fix it, unless it is a zero by definition: a record count
+empty in the snapshot and in the universe (F-01), which anyone knows. The engine exempts
+instead the cells fixed by the relations alone; here those must all be zeros by definition.
+With the explicit and counter relations alone no hidden cell may be fixed.
 
 Runs on the MNE-08 reference dataset and on reconstruction variants: withdrawals (CNT-10 > 0),
 an empty category, two channels. Synthetic data only. Exit code 0 only if nothing leaks.
@@ -20,7 +24,7 @@ from __future__ import annotations
 
 import json
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -42,6 +46,7 @@ from themis.research.analysis.report import (  # noqa: E402
     SUPPRESSED,
     Trace,
     analyse_traced,
+    definitional_rows,
 )
 from themis.research.analysis.snapshot import CounterValue, Snapshot  # noqa: E402
 
@@ -131,10 +136,10 @@ def explicit_relations(trace: Trace) -> list[Relation]:
     return out
 
 
-def identities(trace: Trace) -> list[Relation]:
-    groups: dict[frozenset[int], list[str]] = {}
+def identities(trace: Trace, universe: Mapping[str, frozenset[int]]) -> list[Relation]:
+    groups: dict[tuple[frozenset[int], frozenset[int]], list[str]] = {}
     for key, rows in trace.ledger.members.items():
-        groups.setdefault(rows, []).append(key)
+        groups.setdefault((rows, universe.get(key, frozenset())), []).append(key)
     out: list[Relation] = []
     for keys in groups.values():
         keys.sort(reverse=True)
@@ -211,21 +216,29 @@ def check(trace: Trace, snapshot: Snapshot) -> dict[str, int]:
         raise Leak(f"celdas secretas mostradas: {sorted(exposed)[:6]}")
     hidden = set(trace.ledger.cells) - set(shown)
     explicit = explicit_relations(trace) + counter_relations(trace, snapshot)
-    full = explicit + identities(trace)
+    universe = definitional_rows(snapshot)
+    structural = {
+        key
+        for key, rows in trace.ledger.members.items()
+        if not rows and not universe.get(key)
+    }
+    full = explicit + identities(trace, universe)
     leaks = fixed(explicit, hidden) & secret
     if leaks:
         raise Leak(f"recuperables con las relaciones explícitas: {sorted(leaks)[:6]}")
-    a_priori = fixed(full, set(trace.ledger.cells))
-    leaks = (fixed(full, hidden) & secret) - a_priori
+    leaks = (fixed(full, hidden) & secret) - structural
     if leaks:
         raise Leak(f"recuperables con las identidades: {sorted(leaks)[:6]}")
-    nonzero = [k for k in a_priori if trace.ledger.cells[k]]
-    if nonzero:
-        raise Leak(f"celdas fijadas por las relaciones sin ser cero: {sorted(nonzero)[:6]}")
+    alone = fixed(full, set(trace.ledger.cells))
+    if alone - structural:
+        raise Leak(f"fijadas por las relaciones sin ser ceros por definición: {sorted(alone)[:6]}")
+    if trace.result.a_priori - structural:
+        raise Leak("el motor exceptúa celdas que no son ceros por definición")
     return {
         "visibles": len(shown),
         "secretas": len(secret),
-        "fijadas_sin_publicar": len(a_priori),
+        "ceros_por_definicion": len(structural),
+        "fijadas_sin_publicar": len(alone),
     }
 
 

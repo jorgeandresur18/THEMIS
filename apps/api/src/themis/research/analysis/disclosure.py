@@ -17,9 +17,10 @@ Rules (k = 10, D-23):
 4. Exact audit: no suppressed cell may be determined by a linear combination of the
    relations (reduced row echelon form over fractions); each determined cell gets one more
    complementary suppression from its witness and steps 2 to 4 repeat. Two passes: (a) with
-   the identities of ``register_identities``, where a cell fixed by the relations alone (a
-   zero by definition, F-01) stays suppressed as is; (b) with the explicit relations only,
-   with no exception, because an identity may hold by coincidence.
+   the identities by definition of ``register_identities``, where a cell fixed by the
+   relations alone (a zero by definition, F-01, known to anyone) stays suppressed as is;
+   (b) with the explicit relations only, with no exception, in case the synthetic universe
+   took a coincidence for a definition.
 
 Not covered, and declared as residual risk (protocol §15.2 rule 7): bounds from
 non-negativity and integrality (interval disclosure), relations that are not registered,
@@ -66,20 +67,26 @@ class Ledger:
                 raise LedgerError(f"celda {key} registrada con dos conjuntos de filas")
         return key
 
-    def register_identities(self) -> None:
-        """Record ``a = b`` for every two record counts over the same set of rows.
+    def register_identities(self, definitional: Mapping[str, frozenset[int]]) -> None:
+        """Record ``a = b`` for the record counts equal by definition.
 
-        Every equality that holds by definition (a configuration state and a crossing cell,
-        a skip pattern, a sensitivity subset and a main category) holds on these rows, so it
-        is registered; equalities that only hold by coincidence are registered too. Empty sets
-        are included: two counts that are zero by the same definition must not reveal each
-        other either. The relations registered before are the *explicit* ones (see
-        ``suppress``, second audit).
+        Two counts over the same rows of the snapshot are equal there, but an attacker only
+        knows the equalities that hold for every valid set of answers (a configuration state
+        and a crossing cell, a skip pattern, a sensitivity subset and a main category). Such
+        an equality also holds on ``definitional``, the rows of each count over a synthetic
+        universe of valid records (``universe.py``), so a pair is registered only when it
+        holds on both. A coincidence of these data (typically two zeros) is not registered:
+        nobody can use it, and treating it as known would exempt a zero of the data from the
+        audit (024-E.5 SDC-6). Zeros by definition (empty on the universe too) are registered;
+        a count missing from the universe is empty there. The relations registered before are
+        the *explicit* ones (``suppress``, second audit).
         """
         self.explicit = len(self.constraints)
-        by_rows: dict[frozenset[int], list[str]] = {}
+        by_rows: dict[tuple[frozenset[int], frozenset[int]], list[str]] = {}
+        empty: frozenset[int] = frozenset()
         for key in sorted(self.members):
-            by_rows.setdefault(self.members[key], []).append(key)
+            rows = (self.members[key], definitional.get(key, empty))
+            by_rows.setdefault(rows, []).append(key)
         for keys in by_rows.values():
             for other in keys[1:]:
                 self.constrain(keys[0], [other])
@@ -211,9 +218,9 @@ def suppress(ledger: Ledger) -> Suppression:
         # cells; suppressing the smallest of those (see ``_ranking``) breaks that combination.
         # Two audits: (1) every relation, identities included; a combination without
         # published cells fixes the cell by the relations alone (a zero by definition, F-01),
-        # which no suppression can change, so it stays suppressed as is. Identities may hold
-        # only by coincidence, so (2) the explicit relations alone, where no cell is exempt:
-        # every cell protected without identities stays protected with them.
+        # which no suppression can change, so it stays suppressed as is. The universe could
+        # take a coincidence for a definition, so (2) the explicit relations alone, where no
+        # cell is exempt.
         added: set[str] = set()
         a_priori.clear()
         for explicit_only in (False, True):

@@ -298,18 +298,76 @@ class ReportTest(unittest.TestCase):
                         self.assertIn(ratio, (SUPPRESSED, NOT_CALCULABLE))
 
     def test_no_suppressed_cell_is_recoverable_from_the_registered_relations(self) -> None:
-        from themis.research.analysis.report import build_tables
+        from themis.research.analysis.report import build_tables, definitional_rows
 
         ledger = Ledger()
         records = [{**r.answers, "M01a": r.instrument_version} for r in self.snap.rows]
-        build_tables(ledger, records, self.snap, CATALOG)
+        universe = definitional_rows(self.snap)
+        build_tables(ledger, records, self.snap, CATALOG, universe)
         result = suppress(ledger)
         self.assertLessEqual(result.primary, result.suppressed)
         self.assertEqual(determined(ledger, result.suppressed, explicit_only=True), frozenset())
-        # With the identities, only cells fixed by the relations alone remain: zeros (F-01).
+        # With the identities, only cells fixed by the relations alone remain, and they are
+        # zeros by definition: empty on the synthetic universe too (F-01, SDC-6).
         self.assertEqual(determined(ledger, result.suppressed), result.a_priori)
-        self.assertTrue(all(ledger.cells[k] == 0 for k in result.a_priori))
+        self.assertTrue(all(not ledger.members[k] and not universe.get(k) for k in result.a_priori))
         self.assertGreater(ledger.explicit or 0, 0)
+
+    def test_a_zero_of_the_data_is_not_taken_for_a_zero_by_definition(self) -> None:
+        # 024-E.5 SDC-6 (reviewer's counterexample): base = sus + unk, sus = yes + no,
+        # up = no2 + unk, with no = no2 by definition. yes = 0 only in these data; z = 0 by
+        # definition (Zn = Zm + z, Zm = Zn). If yes were taken as known in advance, publishing
+        # base and up would reveal yes = base - up.
+        data = {
+            "yes": set(),
+            "no": {1, 2},
+            "no2": {1, 2},
+            "unk": {3},
+            "Zn": {4},
+            "Zm": {4},
+            "z": set(),
+        }
+        universe = {
+            "yes": {9},
+            "no": {1, 2},
+            "no2": {1, 2},
+            "unk": {3},
+            "Zn": {4},
+            "Zm": {4},
+            "z": set(),
+        }
+        for sets in (data, universe):
+            sets["sus"] = sets["yes"] | sets["no"]
+            sets["base"] = sets["sus"] | sets["unk"]
+            sets["up"] = sets["no2"] | sets["unk"]
+        relations = (
+            ("base", ("sus", "unk")),
+            ("sus", ("yes", "no")),
+            ("up", ("no2", "unk")),
+            ("Zn", ("Zm", "z")),
+        )
+        for prefixes in ("abcdefghij", "cebjfhgdia", "jacfhedbig"):
+            name = {key: f"{p}_{key}" for p, key in zip(prefixes, data, strict=True)}
+            ledger = Ledger(k=1)  # every non-zero count is publishable
+            for key, rows in data.items():
+                ledger.cell(name[key], len(rows), frozenset(rows))
+            for total, parts in relations:
+                ledger.constrain(name[total], [name[p] for p in parts])
+            ledger.register_identities({name[k]: frozenset(v) for k, v in universe.items()})
+            identities = {(a, *b) for a, b in ledger.constraints[ledger.explicit :]}
+            self.assertIn(tuple(sorted((name["no"], name["no2"]))), identities)
+            self.assertNotIn(tuple(sorted((name["yes"], name["z"]))), identities)
+            result = suppress(ledger)
+            self.assertEqual(result.a_priori, {name["z"]})
+            # The attacker knows the explicit relations and every identity by definition.
+            attacker = Ledger(k=1)
+            for key, rows in data.items():
+                attacker.cell(name[key], len(rows))
+            for total, parts in relations:
+                attacker.constrain(name[total], [name[p] for p in parts])
+            for a, b in (("no", "no2"), ("Zm", "Zn")):
+                attacker.constrain(name[a], [name[b]])
+            self.assertEqual(determined(attacker, result.suppressed), {name["z"]})
 
     def test_output_has_no_row_level_identifiers(self) -> None:
         text = self.report.document.decode("utf-8") + self.report.markdown.decode("utf-8")
@@ -353,12 +411,15 @@ class ReportTest(unittest.TestCase):
         )
 
     def test_counts_over_the_same_rows_are_registered_and_share_their_fate(self) -> None:
+        from themis.research.analysis.report import definitional_rows
+
         trace = self.traced(self.snap)
         ledger = trace.ledger
         identities = set(ledger.constraints[ledger.explicit :])
-        by_rows: dict[frozenset[int], list[str]] = {}
+        universe = definitional_rows(self.snap)
+        by_rows: dict[tuple[frozenset[int], frozenset[int]], list[str]] = {}
         for key, rows in ledger.members.items():
-            by_rows.setdefault(rows, []).append(key)
+            by_rows.setdefault((rows, universe.get(key, frozenset())), []).append(key)
         for keys in by_rows.values():
             hidden = {trace.result.hidden(k) for k in keys}
             self.assertEqual(len(hidden), 1, keys[:4])

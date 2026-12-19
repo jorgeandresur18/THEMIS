@@ -10,15 +10,19 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_EVEN, Decimal
+from functools import lru_cache
+from types import MappingProxyType
 
 from ..domain.catalog import Catalog, syn_cat_v1
 from ..domain.instrument import instrument_from_payload
 from ..domain.rules import require_derivable
 from .disclosure import K_THRESHOLD, Ledger, Suppression, suppress
 from .snapshot import (
+    CounterValue,
     Snapshot,
+    VersionRef,
     dumps,
     fingerprint,
     instrument_items,
@@ -39,6 +43,7 @@ from .tables import (
     t14,
     t15,
 )
+from .universe import synthetic_universe
 
 ANALYSIS_VERSION = "SYN-ANALYSIS-S0-v0.1"
 SUPPRESSED = "suprimido"
@@ -73,9 +78,13 @@ DECLARATIONS: Mapping[str, object] = {
         "cualquier combinación lineal de las relaciones registradas (totales, tablas, geografías "
         "anidadas, igualdades por definición, invariantes de contadores y análisis de "
         "sensibilidad); no consideran las cotas por no negatividad (divulgación por intervalos).",
+        "Una igualdad se trata como igualdad por definición si se cumple también sobre un "
+        "universo sintético determinista de respuestas válidas; una combinación válida que ese "
+        "universo no contenga podría tomarse por imposible (riesgo residual, MNE-10).",
         "Los ceros fijados por definición (por ejemplo, NAp de una configuración siempre "
         "aplicable) figuran como suprimidos, pero su valor se conoce sin la publicación (F-01, "
-        "limitación provisional de R0/S0; tratamiento en MNE-10).",
+        "limitación provisional de R0/S0; tratamiento en MNE-10). Por la regla de compañera "
+        "arrastran a N_val, de modo que esta salida no declara el tamaño que exige RB-17.",
         "No protege frente a la comparación con publicaciones sucesivas de otras instantáneas.",
         "El criterio de divulgación de atributos (regla 4) depende de PA-23 (MNE-10) y no se "
         "aplica en esta versión de análisis.",
@@ -136,8 +145,17 @@ def _mirror(ledger: Ledger, prefix: str, excluded_prefix: str) -> None:
 
 
 def build_tables(
-    ledger: Ledger, records: Sequence[Mapping[str, object]], snapshot: Snapshot, catalog: Catalog
+    ledger: Ledger,
+    records: Sequence[Mapping[str, object]],
+    snapshot: Snapshot,
+    catalog: Catalog,
+    definitional: Mapping[str, frozenset[int]] | None = None,
+    versions: Sequence[str] | None = None,
 ) -> tuple[list[Table], list[tuple[str, str, list[Table]]]]:
+    """Tables and sensitivity analyses; ``definitional=None`` registers no identities.
+
+    ``versions`` defaults to the instrument versions of the snapshot rows.
+    """
     items = instrument_items(snapshot)
     try:
         require_derivable(items)
@@ -166,8 +184,9 @@ def build_tables(
         )
     )
     tables.append(t11(b))
-    versions = sorted({row.instrument_version for row in snapshot.rows})
-    tables.append(t14(b, snapshot.counters, versions))
+    if versions is None:
+        versions = sorted({row.instrument_version for row in snapshot.rows})
+    tables.append(t14(b, snapshot.counters, list(versions)))
     tables.append(t15(b))
     order = {t.id: i for i, t in enumerate(sorted(tables, key=lambda t: t.id))}
     tables.sort(key=lambda t: order[t.id])
@@ -192,8 +211,52 @@ def build_tables(
         for table in sa_tables:
             table.group = sa_id
         sensitivity.append((sa_id, title, sa_tables))
-    ledger.register_identities()
+    if definitional is not None:
+        ledger.register_identities(definitional)
     return tables, sensitivity
+
+
+def definitional_rows(snapshot: Snapshot) -> Mapping[str, frozenset[int]]:
+    """Rows of every record count over the synthetic universe of this snapshot's versions.
+
+    Positions are the universe's own. ``Ledger.register_identities`` compares them next to
+    the rows of the snapshot: equal on both is equal on their union, a set of valid records
+    that contains the snapshot rows, so an equality by definition always passes and a count
+    that is not zero in the snapshot is never taken for a zero by definition (024-E.5
+    SDC-6). Depends only on the instrument, catalogue and versions; cached. Never output.
+    """
+    versions = tuple(sorted({row.instrument_version for row in snapshot.rows}))
+    refs = tuple(v for v in snapshot.versions if v.kind != "instrument" or v.code in versions)
+    return _universe_rows(refs, versions)
+
+
+@lru_cache(maxsize=4)
+def _universe_rows(
+    refs: tuple[VersionRef, ...], versions: tuple[str, ...]
+) -> Mapping[str, frozenset[int]]:
+    if not versions:
+        return MappingProxyType({})
+    bare = Snapshot(
+        code="SYN-UNIVERSE",
+        campaign="SYN-UNIVERSE",
+        campaign_status="closed",
+        campaign_opens_on="",
+        campaign_deadline_on="",
+        frozen_on="",
+        versions=refs,
+        rows=(),
+        counters=(),
+    )
+    catalog = _catalog_for(bare)
+    records = synthetic_universe(instrument_items(bare), catalog, versions)
+    # CNT-06 = rows + CNT-10 must hold; counters have no rows, so nothing else matters.
+    counters = tuple(
+        CounterValue("CNT-06", ver, None, sum(1 for r in records if r["M01a"] == ver))
+        for ver in versions
+    )
+    ledger = Ledger()
+    build_tables(ledger, records, replace(bare, counters=counters), catalog, versions=versions)
+    return MappingProxyType(dict(ledger.members))
 
 
 def _pct(num: int, den: int) -> str:
@@ -304,7 +367,9 @@ def analyse_traced(
     records = [{**row.answers, "M01a": row.instrument_version} for row in ordered_rows(snapshot)]
     ledger = Ledger(k)
     try:
-        tables, sensitivity = build_tables(ledger, records, snapshot, catalog)
+        tables, sensitivity = build_tables(
+            ledger, records, snapshot, catalog, definitional_rows(snapshot)
+        )
     except ValueError as error:
         raise AnalysisError(str(error)) from None
     result = suppress(ledger)

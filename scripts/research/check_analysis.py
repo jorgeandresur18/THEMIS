@@ -25,7 +25,11 @@ from mnemosyne_synth import analysis as oracle  # noqa: E402
 from mnemosyne_synth.catalog import syn_cat_v1 as oracle_catalog  # noqa: E402
 
 from themis.research.analysis.disclosure import Ledger, determined, suppress  # noqa: E402
-from themis.research.analysis.report import analyse, build_tables  # noqa: E402
+from themis.research.analysis.report import (  # noqa: E402
+    analyse,
+    build_tables,
+    definitional_rows,
+)
 from themis.research.analysis.snapshot import (  # noqa: E402
     CounterValue,
     Snapshot,
@@ -94,7 +98,7 @@ def main() -> None:
     snap = reference_snapshot(records)
     ledger = Ledger()
     analysed = [{**r.answers, "M01a": r.instrument_version} for r in ordered_rows(snap)]
-    build_tables(ledger, analysed, snap, syn_cat_v1())
+    build_tables(ledger, analysed, snap, syn_cat_v1(), definitional_rows(snap))
     cells: Mapping[str, int] = ledger.cells
     checks = 0
 
