@@ -45,7 +45,7 @@ Reproducción: `& .\scripts\research\check_form.ps1 -Phase Up`; formulario en `h
 ## 4. Limitaciones y pendientes
 
 - **Sin cierre:** la verificación independiente (§5) está hecha y sus dos bloqueantes corregidos; el cierre técnico requiere la aceptación del responsable.
-- **Accesibilidad (CP-15, RNF-21):** la revisión manual con teclado y lector de pantalla sigue pendiente; solo se comprobó el ancho de 320 px.
+- **Accesibilidad (CP-15, RNF-21):** se comprobaron el ancho de 320 px y, en la verificación independiente, el teclado y el árbol de accesibilidad por CDP. La revisión manual con un lector de pantalla real sigue pendiente.
 - **Texto:** el consentimiento conserva sus marcadores pendientes (sin aprobación jurídica ni ética). El mensaje de rechazo es general, y la variante de retiro B se muestra con D-19 pendiente.
 - **Antiabuso:** los parámetros de D6-06 son provisionales. El búfer operativo de 7 días y su purga (D-24, CP-17) no se implementaron.
 - **K02 y recarga:** si la página se recarga durante un resultado incierto, la K02 se pierde y un nuevo intento puede generar otra fila (RL-07 no deduplica por contenido).
@@ -81,4 +81,21 @@ Una sesión que no participó en la implementación verificó `ca5ebe0` en proye
 | V-07 | La fuente Outfit (`OFL.txt`) y los commits de la portada no son de HER-06 y no tienen aprobación registrada | Decidir antes de integrar en `main` |
 | V-08 | CNT-01 y CNT-01c se registran en dos transacciones (hallado por inspección, no reproducido) | Defecto menor |
 
-Mejoras posteriores propuestas por el revisor (C-01 a C-08): reintento de la apertura, CSP en `/research`, CP-15 con lector de pantalla real y una región viva persistente, sacar `newSubmissionKey` del servicio simulado, un `statement_timeout` para `research_app` alineado con el proxy, comando canónico de pytest (hecho en §3), trato de una K02 reutilizada y el desglose de las pruebas web (hecho en §3).
+**Segunda ronda, sobre `3ad9a9a`: APROBADO CON OBSERVACIONES.**
+- V-01 y V-02 están resueltos sin solución provisional:
+  - `integration` 5/5, `extended` 55/55, `batches` 24/24;
+  - `check_gate` T01–T15 y `check_history` PRH-0 a PRH-7 correctos;
+  - formulario 22/22 y 12/12; `pytest` en la imagen, 128 aprobadas.
+- La normalización se probó con 8 contratos alterados: solo pasan el idéntico y el que tiene las frases de Python 3.13.
+
+**Condiciones de cierre propuestas por el revisor:**
+
+| Id | Condición | Estado |
+|---|---|---|
+| D1, D2 | Corregir V-01 y V-02 | Cumplidas |
+| D3 | Aceptar D6-01 a D6-08 y declarar V-03 a V-05 como riesgos residuales, en `RISK-REGISTER.md` y en el acta, que deben resolverse antes de R1 o de cualquier exposición | Pendiente del responsable |
+| D4 | Decidir sobre V-07 antes de integrar en `main` | Pendiente del responsable |
+| D5 | Dejar fuera del cierre CP-15, CP-17, PP-10, D-24, D-19, la aprobación jurídica y ética del texto, R1, los datos reales y las Puertas B y B-R | Se mantienen fuera |
+| D6 | Durante la verificación apareció un cambio sin commit en `apps/web/app/module-sigils.*`, ajeno a HER-06. No forma parte de la base verificada | Pendiente de aclarar su origen |
+
+Mejoras posteriores propuestas por el revisor (C-01 a C-09): reintento de la apertura, CSP en `/research`, CP-15 con lector de pantalla real y una región viva persistente, sacar `newSubmissionKey` del servicio simulado, un `statement_timeout` para `research_app` alineado con el proxy, comando canónico de pytest (hecho en §3), trato de una K02 reutilizada, el desglose de las pruebas web (hecho en §3) y limitar la normalización de V-02 a las descripciones de respuesta (C-09).
