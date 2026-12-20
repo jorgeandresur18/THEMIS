@@ -38,6 +38,13 @@ Este archivo es la **fuente única de instrucciones** para cualquier agente de p
 
 Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado, R1 y datos reales no autorizados; RF-42 parcial; Puertas B y B-R cerradas.
 
+**Actualización 024-E.6 (prevalece sobre las anteriores en lo relativo a MNE-09):** **MNE-09 está cerrado técnicamente, exclusivamente para R0/S0** ([acta](docs/MNEMOSYNE-MNE-09-CLOSURE.md)), tras el dictamen independiente FAVORABLE CON OBSERVACIONES, e integrado en `main`. ADR-0024 está aceptado solo para R0/S0.
+- **Análisis:** `themis.research.analysis` analiza instantáneas congeladas (`r0003_snapshots`) con supresión §15.2. Solo eximen de la auditoría los ceros por definición demostrados por las reglas del instrumento (`structural.py`). Una igualdad observada en el universo sintético solo añade relaciones. Ante la incertidumbre, no se publica nada.
+- **DV-M09-01:** N_val no se declara. Es una desviación provisional de RB-17, exclusiva de R0/S0; RB-17 no se declara satisfecha y se resuelve en MNE-10.
+- **Sin autorizar:** MNE-10 y MNE-11. Ninguna ruta de `api` ni `web` consume el análisis.
+
+Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado, R1 y datos reales no autorizados; RF-42 parcial; Puertas B y B-R cerradas.
+
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.
 
 ## 3. Jerarquía de fuentes

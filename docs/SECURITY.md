@@ -50,11 +50,11 @@
   - Inflado de CNT-07, CNT-13, CNT-19 y CNT-20.
 - **Respaldos.** El manifiesto de respaldo exige su revisión de esquema antes de restaurar (N23-08).
 
-> **MNE-09 (024-E.3, rama `work/mne-09-r0`; [ADR-0024](adr/0024-analisis-descriptivo-instantaneas-supresion.md) *Propuesto*):**
+> **MNE-09 (024-E.3; cerrado técnicamente para R0/S0 en 024-E.6, [acta](MNEMOSYNE-MNE-09-CLOSURE.md); [ADR-0024](adr/0024-analisis-descriptivo-instantaneas-supresion.md) *Aceptado* solo para R0/S0):**
 > - **Rol `research_analyst`:** solo `USAGE` sobre `snapshot` y `SELECT` sobre `snapshots`, `versions`, `rows` y `counters`; sin acceso a `salts`, `corpus`, `admission`, `ops` ni `audit`. Solo lectura por defecto, `statement_timeout` 60 s e `idle_in_transaction_session_timeout` 30 s.
 > - **Congelamiento:** `snapshot.freeze` es `SECURITY DEFINER`, solo para `research_operator`. Escribe las filas en el orden de la clave con sal, así que su orden físico (`ctid`, visible para el analista) no revela el de llegada (024-E.4 DB-1).
 > - **Sal:** sin concesiones explícitas. La leen `research_owner` y `research_migrator`, el superusuario de arranque y `research_backup` (`pg_read_all_data`), todos con lectura previa de `corpus` (DB-2).
-> - **Salidas:** solo agregados con supresión §15.2 (k = 10, auditoría lineal exacta con identidades por definición e invariantes de contadores, más un verificador independiente), escritas sin sobrescribir y sin dejar salidas parciales. Riesgos residuales declarados en cada salida: divulgación por intervalos, relaciones no registradas, atributos (PA-23) y publicaciones sucesivas.
+> - **Salidas:** solo agregados con supresión §15.2 (k = 10, auditoría lineal exacta con identidades por definición e invariantes de contadores, más un verificador independiente), escritas sin sobrescribir y sin dejar salidas parciales. Solo los ceros por definición demostrados a partir de las reglas del instrumento quedan exentos de la auditoría; ante cualquier otra celda fijada por las relaciones no se publica nada (024-E.6). Riesgos residuales declarados en cada salida: divulgación por intervalos, relaciones no registradas, atributos (PA-23) y publicaciones sucesivas. Desviación provisional DV-M09-01: N_val no se declara (RB-17, solo R0/S0; MNE-10).
 
 > Los valores concretos (parámetros de hash, duraciones, límites) son **propuestas** que se verificarán en ATLAS contra la documentación vigente de las bibliotecas elegidas y las guías de referencia. Este documento no afirma conformidad con ninguna norma.
 

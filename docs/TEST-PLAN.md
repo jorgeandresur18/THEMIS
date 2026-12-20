@@ -60,10 +60,11 @@
   - prueba negativa de N23-09.
 - Mejoras de prueba no bloqueantes: M-1 a M-5 ([acta §8](HERMES-HER-05-CLOSURE.md#8-mejoras-no-bloqueantes-registradas)).
 
-**024-E.3 — MNE-09 en curso** ([ADR-0024](adr/0024-analisis-descriptivo-instantaneas-supresion.md), [registro](MNEMOSYNE-MNE-09-IMPLEMENTATION.md)):
+**024-E.3 a 024-E.6 - MNE-09, cerrado técnicamente para R0/S0** ([acta](MNEMOSYNE-MNE-09-CLOSURE.md), [ADR-0024](adr/0024-analisis-descriptivo-instantaneas-supresion.md), [registro](MNEMOSYNE-MNE-09-IMPLEMENTATION.md)):
 - Unitarias `test_research_analysis.py`: validación de instantáneas, O-A, supresión primaria y complementaria, auditoría lineal, todo o nada, T-14, HE-4, formato canónico e independencia del orden.
 - Contraste diferencial con los oráculos de MNE-08 (`scripts/research/check_analysis.py`, 44 grupos) y huellas idénticas en Python 3.12 y 3.13.
 - 024-E.5: verificador independiente de divulgación (`scripts/research/check_disclosure.py`). Usa los valores del documento publicado, identidades e invariantes propios y eliminación modular. Se ejecuta sobre la referencia y sobre variantes de reconstrucción (retiros, categoría vacía, dos canales). Pruebas unitarias de reconstrucción para SDC-1 a SDC-4.
+- 024-E.6 (SDC-6): solo quedan exentos de la auditoría los ceros por definición demostrados por enumeración exhaustiva de las reglas del instrumento (`structural.py`). Las pruebas cubren la fidelidad de cada definición a las filas de su recuento, las entradas declaradas de las derivaciones, ceros demostrados frente a combinaciones posibles y el fallo cerrado ante una celda no demostrada. El verificador independiente usa su propio catálogo de reglas e incluye un universo de 300 registros y la mutación de la regla anterior.
 - PostgreSQL 17 en perfiles desechables: `check_snapshots.py` (inmutabilidad, privilegios del analista, sal inaccesible y lectores exactos de la sal, orden físico distinto del de llegada, negativa con campaña abierta o `withdrawal` poblado, igualdad base de datos–referencia); `check_postgres_extended.py` y `check_gate.ps1` ampliados a `r0003`; `check_history.ps1 -E1Revision r0002_batch_intake` (PRH-0 a PRH-7) y `check_archive.ps1` como regresión.
 
 ---

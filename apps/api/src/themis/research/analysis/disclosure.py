@@ -17,10 +17,11 @@ Rules (k = 10, D-23):
 4. Exact audit: no suppressed cell may be determined by a linear combination of the
    relations (reduced row echelon form over fractions); each determined cell gets one more
    complementary suppression from its witness and steps 2 to 4 repeat. Two passes: (a) with
-   the identities by definition of ``register_identities``, where a cell fixed by the
-   relations alone (a zero by definition, F-01, known to anyone) stays suppressed as is;
-   (b) with the explicit relations only, with no exception, in case the synthetic universe
-   took a coincidence for a definition.
+   the identities of ``register_identities`` too; (b) with the explicit relations only. A
+   cell fixed by the relations alone (no published value can be suppressed to protect it)
+   is exempt only if ``zero_proof`` proves it a zero by definition from the instrument's
+   rules (``structural.py``, F-01, known to anyone). Otherwise the audit fails closed
+   (``LedgerError``) and nothing is published (024-E.6, SDC-6).
 
 Not covered, and declared as residual risk (protocol §15.2 rule 7): bounds from
 non-negativity and integrality (interval disclosure), relations that are not registered,
@@ -30,7 +31,7 @@ attribute disclosure (PA-23, MNE-10) and comparison with other published snapsho
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Any
@@ -52,6 +53,11 @@ class Ledger:
     # admission have none. Used to register equalities by definition (ADR-0024, SDC-2).
     members: dict[str, frozenset[int]] = field(default_factory=dict)
     explicit: int | None = None  # number of explicit relations, once identities are added
+    # Definition of each record count (``structural.Where``, built by ``tables.py``).
+    definitions: dict[str, tuple[Any, ...]] = field(default_factory=dict)
+    # Whether a cell is a zero by definition proven from the instrument's rules (024-E.6).
+    # Without it no cell is exempt from the audit.
+    zero_proof: Callable[[str], bool] | None = None
     _seen: set[tuple[str, tuple[str, ...]]] = field(default_factory=set, repr=False)
 
     def cell(self, key: str, n: int, members: frozenset[int] | None = None) -> str:
@@ -68,18 +74,17 @@ class Ledger:
         return key
 
     def register_identities(self, definitional: Mapping[str, frozenset[int]]) -> None:
-        """Record ``a = b`` for the record counts equal by definition.
+        """Record ``a = b`` for the record counts that *may* be equal by definition.
 
-        Two counts over the same rows of the snapshot are equal there, but an attacker only
-        knows the equalities that hold for every valid set of answers (a configuration state
-        and a crossing cell, a skip pattern, a sensitivity subset and a main category). Such
-        an equality also holds on ``definitional``, the rows of each count over a synthetic
-        universe of valid records (``universe.py``), so a pair is registered only when it
-        holds on both. A coincidence of these data (typically two zeros) is not registered:
-        nobody can use it, and treating it as known would exempt a zero of the data from the
-        audit (024-E.5 SDC-6). Zeros by definition (empty on the universe too) are registered;
-        a count missing from the universe is empty there. The relations registered before are
-        the *explicit* ones (``suppress``, second audit).
+        An attacker knows the equalities that hold for every valid set of answers (a
+        configuration state and a crossing cell, a skip pattern, a sensitivity subset and a
+        main category). Each of them holds on these rows and on ``definitional``, the rows of
+        each count over a synthetic universe of valid records (``universe.py``), so every
+        such equality is registered. The converse is not proven: a pair equal on both may
+        still be a coincidence. Registering it only adds a relation, and therefore
+        suppression, never an exemption: exemptions need ``zero_proof`` (024-E.6). A
+        coincidence of these data alone (typically two zeros) is not registered (024-E.5
+        SDC-6). The relations registered before are the *explicit* ones (``suppress``).
         """
         self.explicit = len(self.constraints)
         by_rows: dict[tuple[frozenset[int], frozenset[int]], list[str]] = {}
@@ -216,11 +221,12 @@ def suppress(ledger: Ledger) -> Suppression:
         _fixpoint(ledger, relations, suppressed, omitted, rank)
         # Targeted complement: the witness combination recovers the cell from published
         # cells; suppressing the smallest of those (see ``_ranking``) breaks that combination.
-        # Two audits: (1) every relation, identities included; a combination without
-        # published cells fixes the cell by the relations alone (a zero by definition, F-01),
-        # which no suppression can change, so it stays suppressed as is. The universe could
-        # take a coincidence for a definition, so (2) the explicit relations alone, where no
-        # cell is exempt.
+        # Two audits: (1) every relation, identities included; (2) the explicit relations
+        # alone. A combination without published cells fixes the cell by the relations alone,
+        # which no suppression can change. Only a zero by definition proven from the
+        # instrument's rules (``zero_proof``) stays suppressed as is: anyone knows it. Any
+        # other such cell is uncertain (an identity may be a coincidence), so the audit fails
+        # closed instead of exempting it (024-E.6).
         added: set[str] = set()
         a_priori.clear()
         for explicit_only in (False, True):
@@ -233,8 +239,13 @@ def suppress(ledger: Ledger) -> Suppression:
                     added.add(candidates[0][2])
                 elif explicit_only:
                     raise LedgerError(f"celda {cell} fijada por las relaciones explícitas")
-                else:
+                elif ledger.zero_proof is not None and ledger.zero_proof(cell):
                     a_priori.add(cell)
+                else:
+                    raise LedgerError(
+                        f"celda {cell} fijada por las relaciones sin ser un cero demostrado "
+                        "por las reglas del instrumento"
+                    )
         if not added:
             break
         suppressed |= added

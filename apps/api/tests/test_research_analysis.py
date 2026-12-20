@@ -307,11 +307,110 @@ class ReportTest(unittest.TestCase):
         result = suppress(ledger)
         self.assertLessEqual(result.primary, result.suppressed)
         self.assertEqual(determined(ledger, result.suppressed, explicit_only=True), frozenset())
-        # With the identities, only cells fixed by the relations alone remain, and they are
-        # zeros by definition: empty on the synthetic universe too (F-01, SDC-6).
+        # With the identities, only cells fixed by the relations alone remain, and each one is
+        # a zero by definition proven from the instrument's rules (F-01, 024-E.6).
         self.assertEqual(determined(ledger, result.suppressed), result.a_priori)
-        self.assertTrue(all(not ledger.members[k] and not universe.get(k) for k in result.a_priori))
+        assert ledger.zero_proof is not None
+        self.assertTrue(result.a_priori)
+        self.assertTrue(all(ledger.zero_proof(k) for k in result.a_priori))
         self.assertGreater(ledger.explicit or 0, 0)
+
+    def test_definitions_select_exactly_the_rows_of_their_counts(self) -> None:
+        # 024-E.6: the proofs rest on the definitions; each must select the rows it counts.
+        from themis.research.analysis.report import build_tables
+
+        ledger = Ledger()
+        records = [{**r.answers, "M01a": r.instrument_version} for r in self.snap.rows]
+        build_tables(ledger, records, self.snap, CATALOG)
+        derived = [derive(r, CATALOG) for r in records]
+        self.assertGreater(len(ledger.definitions), 2000)
+        self.assertEqual(set(ledger.definitions), set(ledger.members))
+        for key, where in ledger.definitions.items():
+            rows = frozenset(
+                i
+                for i, (r, d) in enumerate(zip(records, derived, strict=True))
+                if all(c.test(r, d) for c in where)
+            )
+            self.assertEqual(rows, ledger.members[key], key)
+
+    def test_derivations_read_only_their_declared_inputs(self) -> None:
+        from themis.research.analysis.structural import DERIVED_INPUTS
+
+        inputs = ["V02", "V04", "V05", "V06a", "V06b", "V06c", "V07", "V08", "V10", "V11"]
+        inputs += ["V12", "V13"]
+        rng = random.Random(11)
+        for rec in synthetic_answers(17, 60):
+            base = derive(rec, CATALOG)
+            for var in inputs:
+                for value in synthetic_answers(rng.randrange(10**6), 4):
+                    try:
+                        changed = derive({**rec, var: value[var]}, CATALOG)
+                    except KeyError:
+                        continue  # a skip pattern RL-04 rejects (no derivation exists)
+                    for name, declared in DERIVED_INPUTS.items():
+                        if var not in declared:
+                            self.assertEqual(getattr(changed, name), getattr(base, name), name)
+
+    def test_zeros_are_proven_from_the_rules_and_data_zeros_are_not(self) -> None:
+        from themis.research.analysis.structural import ZeroProver, derived_in
+        from themis.research.analysis.tables import value_in
+
+        prover = ZeroProver(ITEM_BY_VAR, CATALOG, [INSTRUMENT_VERSION])
+        il1 = derived_in("IL1", [True])
+        proven = {
+            "CD-1 nunca NAp": (derived_in("CD1", ["NAp"]),),
+            "CD-3 falsa con IL-1": (il1, derived_in("CD3", ["V", "I"])),
+            "V06b omitida con IL-1": (il1, value_in("V06b", ["from_start", "after_start"])),
+            "CD-4 NAp con IL-1": (il1, derived_in("CD4", ["V", "F", "I"])),
+            "cantón fuera de su provincia": (
+                value_in("V17", ["fixed_site"]),
+                value_in("V16", ["SYN-P01-C01"]),
+                value_in("V02", ["SYN-P02"]),
+            ),
+            "multi_province con lugar fijo": (
+                value_in("V17", ["fixed_site"]),
+                value_in("V02", ["multi_province"]),
+            ),
+        }
+        for name, where in proven.items():
+            with self.subTest(name):
+                self.assertTrue(prover.impossible(where))
+        possible = {
+            "categoría vacía en los datos": (value_in("V03", ["act_g11"]), value_in("V05", ["no"])),
+            "CD-4 NAp": (derived_in("CD4", ["NAp"]),),
+            "cantón en su provincia": (
+                value_in("V16", ["SYN-P01-C01"]),
+                value_in("V02", ["SYN-P01"]),
+            ),
+            "multi_province itinerante": (
+                value_in("V17", ["itinerant"]),
+                value_in("V02", ["multi_province"]),
+            ),
+            "sin condiciones": (),
+            "variable desconocida": (value_in("V99", ["x"]),),
+        }
+        for name, where in possible.items():
+            with self.subTest(name):
+                self.assertFalse(prover.impossible(where))
+
+    def test_an_unproven_cell_fixed_by_the_relations_fails_closed(self) -> None:
+        # 024-E.6: a valid combination that the synthetic universe happens to miss looks like
+        # a zero by definition (empty in the data and in the universe). It is not proven, so
+        # the audit must refuse to publish instead of exempting it.
+        ledger = Ledger(k=1)
+        data = {"t": {1, 2}, "a": {1, 2}, "miss": set(), "z": set()}
+        for key, rows in data.items():
+            ledger.cell(key, len(rows), frozenset(rows))
+        ledger.constrain("t", ["a", "miss"])
+        ledger.register_identities({"t": frozenset({1}), "a": frozenset({1})})
+        self.assertIn(("miss", ("z",)), set(ledger.constraints[ledger.explicit :]))
+        with self.assertRaises(LedgerError):
+            suppress(ledger)  # no proof at all
+        ledger.zero_proof = lambda key: key == "z"
+        with self.assertRaises(LedgerError):
+            suppress(ledger)  # z is proven, miss is not
+        ledger.zero_proof = lambda key: key in ("z", "miss")
+        self.assertEqual(suppress(ledger).a_priori, {"miss", "z"})
 
     def test_a_zero_of_the_data_is_not_taken_for_a_zero_by_definition(self) -> None:
         # 024-E.5 SDC-6 (reviewer's counterexample): base = sus + unk, sus = yes + no,
@@ -357,6 +456,8 @@ class ReportTest(unittest.TestCase):
             identities = {(a, *b) for a, b in ledger.constraints[ledger.explicit :]}
             self.assertIn(tuple(sorted((name["no"], name["no2"]))), identities)
             self.assertNotIn(tuple(sorted((name["yes"], name["z"]))), identities)
+            z = name["z"]
+            ledger.zero_proof = lambda key, z=z: key == z  # z = 0 is proven by the rules
             result = suppress(ledger)
             self.assertEqual(result.a_priori, {name["z"]})
             # The attacker knows the explicit relations and every identity by definition.
@@ -495,11 +596,17 @@ class ReportTest(unittest.TestCase):
                 self.assertGreaterEqual(value, 10, key)
 
     def test_empty_snapshot_is_analysed_with_everything_suppressed(self) -> None:
-        empty = snapshot([], counters=())
+        # snapshot.freeze copies the campaign's versions (S0 v0.2 here).
+        campaign = tuple(v for v in versions() if v.code != "SYN-INSTR-S0-v0.1")
+        empty = snapshot([], counters=(), versions=campaign)
         document = json.loads(run(empty).document)
         self.assertEqual(document["declaraciones"]["tamano_N_val"], SUPPRESSED)
         for _, value in walk(document["tablas"]):
             self.assertFalse(isinstance(value, int) and not isinstance(value, bool))
+        # Without rows the items come from the first instrument version (S0 v0.1), which the
+        # validator cannot represent: no zero can be proven, so nothing is published (024-E.6).
+        with self.assertRaises(AnalysisError):
+            run(snapshot([], counters=()))
 
     def test_he4_uses_the_minimum_base_and_exact_fractions(self) -> None:
         def state(ns: int, pnr: int, base: int) -> tuple[int, int, int, bool, bool]:

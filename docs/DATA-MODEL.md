@@ -19,7 +19,7 @@
 - El manifiesto de respaldo incluye `schema_revision`.
 - Detalle en el [paquete de HER-05 §2](HERMES-HER-05-REVIEW-PACKAGE.md#2-diseño-de-la-migración-r0002) y en el [registro de implementación](HERMES-HER-05-IMPLEMENTATION.md).
 
-**024-E.3 — MNE-09, migración `r0003_snapshots` (rama `work/mne-09-r0`; ADR-0024 *Propuesto*):**
+**024-E.3 - MNE-09, migración `r0003_snapshots` (cerrado técnicamente para R0/S0 en 024-E.6; ADR-0024 *Aceptado* solo para R0/S0):**
 - Crea en `snapshot` las tablas inmutables `snapshots`, `versions`, `rows` y `counters`, y `salts` (sin concesiones explícitas; la leen `research_owner` y su miembro `research_migrator`, el superusuario de arranque y `research_backup`, por `pg_read_all_data`).
 - Las filas se escriben ordenadas por `sort_key`, de modo que su orden físico no reproduce el de llegada (024-E.4 DB-1).
 - `rows` guarda `sort_key = sha256(sal ‖ K01)`, versión, consentimiento y respuestas; nunca K01, K02, hora ni `quality_flags`. Las fechas de cabecera son de día, en `America/Guayaquil`.

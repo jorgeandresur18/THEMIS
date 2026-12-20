@@ -1,6 +1,6 @@
 # ADR-0024: Análisis descriptivo sobre instantáneas congeladas con supresión (MNE-09)
 
-- **Estado:** **Propuesto.** Requiere verificación independiente y aceptación expresa del responsable. No autoriza MNE-10, MNE-11, R1, datos reales, rutas de API ni publicación alguna.
+- **Estado:** **Aceptado exclusivamente para R0/S0** (024-E.6, tras el dictamen independiente FAVORABLE CON OBSERVACIONES; [acta de cierre de MNE-09](../MNEMOSYNE-MNE-09-CLOSURE.md)). No autoriza MNE-10, MNE-11, R1, datos reales, rutas de API ni publicación alguna.
 - **Ámbito:** exclusivamente R0/S0 y datos sintéticos. Puertas B y B-R cerradas.
 - **Fecha:** 2026-12-19.
 - **Decisores:** Ing. Jorge Andrés Urgilés (responsable). Redactado con asistencia de IA.
@@ -23,6 +23,8 @@ Python puro: solo biblioteca estándar y `themis.research.domain`. No importa co
 - `snapshot`: modelo y validación (RL-11, sin K01/K02, versiones con huella);
 - `tables`: T-01 a T-15 y SA-01 a SA-03;
 - `disclosure`: control de divulgación;
+- `structural`: ceros por definición demostrados a partir de las reglas del instrumento (024-E.6);
+- `universe`: universo sintético que solo añade relaciones (024-E.5);
 - `report`: manifiesto, declaraciones y salidas.
 
 O-A del cierre de HER-04: `derive()` usa los ítems de la versión de la instantánea y `require_derivable()` rechaza las versiones cuyos códigos de derivación difieran (sin reserva hacia S0 v0.2).
@@ -57,8 +59,10 @@ O-A del cierre de HER-04: `derive()` usa los ítems de la versión de la instant
 3. **Todo o nada** («nivel superior», regla 3): T-12, T-13, SA-01 y SA-02 se publican completas o se omiten. Para SA-01 y SA-02 evita que un subconjunto excluido pequeño arrastre la supresión, celda a celda, a las tablas principales.
 4. **Auditoría lineal exacta** (regla 3), en dos pasadas:
    - **Método:** forma escalonada reducida con fracciones exactas. Cada fila conserva su combinación de origen (testigo). Para cada celda determinada se suprime la menor celda publicada de su testigo, y se repite hasta que no quede ninguna.
-   - **(a) Con todas las relaciones, identidades por definición incluidas.** Una celda fijada por las relaciones solas, sin ningún valor publicado, queda suprimida tal cual: su valor se conoce antes de publicar y ninguna supresión lo cambia. Como solo se registran identidades por definición (punto 5), son ceros por definición (F-01), vacíos también en el universo sintético. Se cuentan en `divulgacion.suprimidas_fijadas_por_las_relaciones`.
-   - **(b) Solo con las relaciones explícitas, sin esa excepción.** Es una salvaguarda por si el universo sintético tomara una coincidencia por una definición.
+   - **(a) Con todas las relaciones, igualdades registradas incluidas (punto 5).**
+   - **(b) Solo con las relaciones explícitas.**
+
+   Una celda fijada por las relaciones solas, sin ningún valor publicado, no puede protegerse suprimiendo más. **Solo queda exenta si es un cero por definición demostrado a partir de las reglas del instrumento** (punto 8, 024-E.6): su valor lo conoce cualquiera (F-01). Esas celdas se cuentan en `divulgacion.suprimidas_fijadas_por_las_relaciones`. Cualquier otra celda así es incierta, porque una igualdad registrada puede ser una coincidencia. En ese caso la auditoría **falla cerrada** y no se publica nada.
 5. **Relaciones registradas:**
    - márgenes, filas y columnas;
    - la misma cantidad en varias tablas;
@@ -67,34 +71,34 @@ O-A del cierre de HER-04: `derive()` usa los ítems de la versión de la instant
    - cotas de SA-03 y sus complementos;
    - desgloses ocultos (`desconocida_o_varias`, cantón en su propia provincia o en otra);
    - **invariantes de contadores** (SDC-1 y SDC-4): CNT-06 = N_val + CNT-10 por versión y en total; CNT-01 = Σ CNT-01c cuando se cumple (si no se cumple, no reconstruye nada exacto);
-   - **identidades por definición** (SDC-2 y SDC-6): cada recuento de registros conserva el conjunto de filas que cuenta. Dos recuentos se registran como iguales si cuentan las mismas filas de la instantánea **y** las mismas filas de un universo sintético de respuestas válidas (`analysis/universe.py`). Cubre, entre otras:
+   - **igualdades entre recuentos** (SDC-2): cada recuento de registros conserva el conjunto de filas que cuenta. Dos recuentos se registran como iguales si cuentan las mismas filas de la instantánea **y** las mismas filas de un universo sintético de respuestas válidas (`analysis/universe.py`: 20 000 registros deterministas, cada uno admitido por `validate_record` y `derive`). Toda igualdad por definición se cumple en ambos, así que queda registrada. Cubre, entre otras:
      - CD-3 V = contrato dependiente con E1 en T-03;
      - los saltos V06a→V06b/V06c;
      - N_apl(CD-x) = N_val;
      - los subconjuntos de SA-01 y SA-02 frente a T-01 y T-15.
 
-     **El universo sintético:**
-     - 20 000 registros deterministas (semilla fija), generados con los ítems de la versión y el catálogo;
-     - cada registro se acepta solo si lo admiten `validate_record` (RL-03 y RL-04) y `derive`;
-     - se calcula aparte de los datos y se compara junto a ellos, lo que equivale a comparar sobre la unión: un recuento no nulo en la instantánea nunca pasa por cero por definición.
-
-     Una igualdad que solo se cumple en los datos (típicamente, dos ceros) **no se registra** (024-E.5, SDC-6). Ningún atacante puede conocerla, y tratarla como conocida eximiría de la auditoría a un cero de los datos. En la referencia, 287 de las 1 136 igualdades de los datos son coincidencias. Las 235 celdas vacías del universo se mantienen iguales con 6 000 y con 20 000 registros.
+     **Lo inverso no está demostrado** (024-E.6): una igualdad que se cumple en el universo puede ser una coincidencia del muestreo. Por eso estas igualdades **solo añaden relaciones**, lo que amplía la supresión, y **nunca conceden una exención** (punto 4). Una igualdad que solo se cumple en los datos (típicamente, dos ceros) no se registra (024-E.5, SDC-6).
 
    El registro rechaza toda relación aritméticamente incoherente.
 6. **Proporciones:** solo con numerador y denominador publicados. Primero se aplica la supresión y después «n.c.», de modo que «n.c.» nunca revela una base nula suprimida (SDC-3). Con k = 10 toda base nula es primaria, así que no se publica ningún «n.c.».
 7. **Verificación independiente** (`scripts/research/check_disclosure.py`). Es distinta de la auditoría del motor:
    - lee los valores del documento JSON publicado, con «n.c.» como base nula revelada;
-   - deduce por su cuenta las identidades (iguales en los datos y en el universo) y los invariantes;
-   - exceptúa solo los recuentos vacíos en los datos y en el universo (ceros por definición), un criterio distinto del que usa el motor, y exige que las celdas que el motor exceptúa estén entre ellos;
+   - deduce por su cuenta las igualdades (iguales en los datos y en el universo) y los invariantes;
+   - exceptúa solo los ceros de su propio **catálogo de reglas del instrumento**: IL-1, saltos, cantón en su provincia y aplicabilidad de CD-1 a CD-5. Es un método distinto de la enumeración del motor. Exige que toda celda exenta por el motor, y toda celda fijada por las relaciones solas, esté en el catálogo;
    - comprueba cada relación explícita sobre las filas;
    - elimina en aritmética modular.
 
-   Se ejecuta sobre la referencia y sobre variantes de reconstrucción (retiros, categoría vacía, dos canales). Detecta las regresiones de SDC-2, SDC-3, SDC-4 y SDC-6. La de SDC-1 hoy no es observable, porque N_val está siempre suprimido (F-01); una prueba unitaria exige su relación.
+   Se ejecuta sobre la referencia y sobre variantes de reconstrucción (retiros, categoría vacía, dos canales). Después, con un universo de 300 registros que omite combinaciones válidas: el motor debe negarse a publicar, y la mutación que restablece la exención por el universo debe detectarse. Detecta las regresiones de SDC-2, SDC-3, SDC-4 y SDC-6. La de SDC-1 hoy no es observable, porque N_val está siempre suprimido (F-01); una prueba unitaria exige su relación.
+8. **Ceros por definición** (`analysis/structural.py`, 024-E.6). Cada recuento registra su definición: las condiciones con que `tables.py` selecciona sus filas, con las variables que lee. Para las derivaciones se declaran las variables que `derive` lee (`DERIVED_INPUTS`). `ZeroProver` declara un recuento cero por definición solo si ninguna combinación de esas variables lo satisface:
+   - enumera **exhaustivamente** los dominios completos de la versión: códigos, estados, unidades del catálogo y subconjuntos de V13;
+   - usa el propio `validate_record`, cuyas reglas solo acoplan dos bloques (territorio V17/V02/V16 y saltos V06a/b/c);
+   - enumera por separado las condiciones sin variables comunes.
+
+   Ante cualquier duda (variable desconocida, dominio excesivo, error) no demuestra nada. Una prueba exige que cada definición seleccione exactamente las filas de su recuento. En la referencia y sus variantes, los 235 ceros exentos quedan demostrados, y coinciden con los del catálogo del verificador.
 
 Fuera del alcance, y declarado en cada salida como riesgo residual:
 - la divulgación por intervalos (no negatividad e integralidad);
 - las relaciones no registradas (por ejemplo, particiones por definición que no son igualdades ni relaciones explícitas);
-- una combinación válida que el universo sintético no contenga y que podría tomarse por imposible (SDC-6);
 - la divulgación de atributos (regla 4, PA-23/MNE-10);
 - la comparación entre publicaciones sucesivas.
 
@@ -132,7 +136,7 @@ TS-10 se cumple en sentido estricto: una tabla de unidades inferiores nunca se p
   - huellas de las versiones;
   - huellas del protocolo y del preregistro (borrador v0.1);
   - k y regla de supresión.
-- **Declaraciones RB-17:** población alcanzada (no la población objetivo), N_val, fechas, sesgos, desviaciones (ninguna), carácter empírico, riesgo residual y lo no ejecutado.
+- **Declaraciones RB-17:** población alcanzada (no la población objetivo), N_val (hoy siempre suprimido: DV-M09-01), fechas, sesgos, desviaciones del preregistro (ninguna), desviaciones provisionales (DV-M09-01), carácter empírico, riesgo residual y lo no ejecutado.
 - **Misma instantánea, mismos bytes,** cualquiera que sea el orden de lectura y la versión de Python (3.12 y 3.13 verificadas).
 
 ### D9-06. Ejecución local
@@ -150,6 +154,7 @@ TS-10 se cumple en sentido estricto: una tabla de unidades inferiores nunca se p
 - **Compañera por vecindad en la auditoría:** se rechaza en favor de la compañera del testigo. La vecindad no siempre rompía la combinación y escalaba a celdas grandes (1 987 de 2 163 celdas suprimidas, antes de 024-E.4).
 - **Catálogo manual de igualdades por definición:** se rechaza en favor de la igualdad de conjuntos de filas en los datos y en el universo sintético. Un catálogo manual omite casos.
 - **Registrar toda igualdad de conjuntos de filas de los datos, incluidas las coincidencias** (primera versión de 024-E.5): se rechaza (SDC-6). Igualaba cualquier cero de los datos a un cero por definición y lo eximía de la auditoría.
+- **Eximir los recuentos vacíos en los datos y en el universo sintético** (`aaf7cb6`): se rechaza (024-E.6). Una igualdad observada en 20 000 registros no demuestra una identidad universal: una combinación válida que el muestreo no contenga quedaría exenta.
 - **Seleccionar las identidades «seguras» por orden de registro:** se rechaza. Depende del orden y no distingue una definición de una coincidencia.
 - **Exceptuar de la regla de compañera los ceros fijados por definición:** no se adopta. Evitaría suprimir N_val, pero es el tratamiento de los ceros estructurales que el responsable trasladó a MNE-10 (024-E.4).
 - **Persistir las tablas en `aggregate`:** se aplaza a MNE-10, si procede.
@@ -159,12 +164,13 @@ TS-10 se cumple en sentido estricto: una tabla de unidades inferiores nunca se p
 - **F-01, aceptado por el responsable en 024-E.4 como limitación provisional exclusivamente para R0/S0.** Los ceros son primarios aunque lo sean por definición, y eso obliga a suprimir totales grandes.
   - NAp(CD-1) = 0 siempre, y N_apl(CD-1) = N_val por definición. La regla de compañera suprime, por tanto, **N_val en toda salida**. Así, las salidas de MNE-09 no declaran el tamaño que exige RB-17, y lo dicen en su riesgo residual.
   - Antes de 024-E.4, N_val se publicaba solo porque el motor no conocía esa identidad, y el cero era entonces recuperable.
-  - Corresponde al responsable decidir si, antes de MNE-10, la falta de la declaración de N_val que exige RB-17 se registra como desviación (DV-nn).
+  - **DV-M09-01** (decisión del responsable, 024-E.6): la falta de la declaración de N_val queda registrada como desviación provisional de RB-17, exclusiva de R0/S0, y declarada en cada salida (`desviaciones_provisionales`). Se resuelve definitivamente en MNE-10. RB-17 no se declara plenamente satisfecha.
   - Este ADR no relaja la regla. Pasan a MNE-10: el tratamiento de los ceros estructurales, la supresión excesiva, la protección frente a la reconstrucción mediante totales, intervalos y tablas relacionadas, y PA-23.
 - Un análisis ya congelado depende solo de su instantánea. Un respaldo restaurado conserva las instantáneas, y PRH-5 lo verifica.
 - Para los roles que leen la sal, esta permite vincular una fila de instantánea con su K01, pero todos ellos ya leen `corpus`. No añade exposición.
 
 ## Validación
 - **024-E.4:** dictamen consolidado NO CONFORME, con DB-1, SDC-1, SDC-2 y SDC-3 como bloqueantes. Corregidos en 024-E.5 junto con DB-2, DB-3, SDC-4 y SDC-5 (documental). La verificación focalizada de 024-E.5 confirmó las correcciones: base de datos FAVORABLE; divulgación FAVORABLE CON OBSERVACIONES. Halló además SDC-6, no bloqueante, corregido en el mismo incremento: solo se registran identidades por definición, comprobadas sobre el universo sintético. Quedan pendientes la verificación de SDC-6 y la aceptación expresa del responsable.
+- **024-E.6:** la verificación de `aaf7cb6` concluyó que el universo sintético seguía concediendo exenciones. Se corrigió con los ceros demostrados por las reglas (D9-03, puntos 4, 5 y 8) y se registró DV-M09-01. El dictamen independiente fue **FAVORABLE CON OBSERVACIONES**, sin bloqueantes y sin fugas, también frente a contraejemplos propios. El responsable acepta este ADR exclusivamente para R0/S0. Las observaciones figuran en el [acta](../MNEMOSYNE-MNE-09-CLOSURE.md).
 - **Trasladado a MNE-10:** F-01 (ceros estructurales y supresión excesiva), la protección frente a la reconstrucción mediante totales, intervalos y tablas relacionadas, y PA-23.
 - **Trasladado a MNE-11:** D-19 y la exclusión de retiros en `freeze`; la comprobación de `withdrawal` debe incluir funciones (`pg_proc`), no solo relaciones.

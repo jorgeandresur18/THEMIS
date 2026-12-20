@@ -1,8 +1,8 @@
 # MNE-09: registro de implementación (R0/S0)
 
 - **Autorización:** PROMPT 024-E.3 §7 (alcance del BACKLOG). Decisiones del responsable: implementación completa de una vez, supresión complementaria «menor celda compañera», JSON canónico con vista Markdown y SHA-256.
-- **Diseño:** [ADR-0024](adr/0024-analisis-descriptivo-instantaneas-supresion.md), *Propuesto*.
-- **Estado:** implementado en la rama `work/mne-09-r0`, **sin integrar en `main` ni cerrar**. Pendiente de verificación independiente y aceptación.
+- **Diseño:** [ADR-0024](adr/0024-analisis-descriptivo-instantaneas-supresion.md), *Aceptado* exclusivamente para R0/S0 (024-E.6).
+- **Estado:** **cerrado técnicamente, exclusivamente para R0/S0** (024-E.6, [acta](MNEMOSYNE-MNE-09-CLOSURE.md)), e integrado en `main`. Los rótulos «sin cerrar» de las secciones anteriores son históricos.
 - **Ámbito:** solo datos sintéticos y perfiles científicos desechables. Sin cambios en DEV ni DEMO, sin dependencias nuevas, ninguna ruta de `api` ni `web`. R1, MNE-10 y MNE-11 no autorizados; Puertas B y B-R cerradas.
 
 ## 1. Cambios
@@ -83,7 +83,7 @@ Las huellas de §2 (`ecdc09ea…`, `1e2220ed…`) correspondían a la referencia
 - Con la identidad N_apl(CD-1) = N_val, la regla de compañera suprime N_val en toda salida.
 - El responsable trasladó a MNE-10 los ceros estructurales, la supresión excesiva, la protección frente a la reconstrucción mediante totales, intervalos y tablas relacionadas, y PA-23.
 
-**Cifras y huellas vigentes**
+**Cifras y huellas de 024-E.5** (sustituidas en §5)
 - Referencia en memoria (433 filas):
   - JSON `c1919fe6112ba329ded254007f5aed95b863a78b8fab4ae5d16a70951aaa88b2`;
   - Markdown `6e778e9da0151eab11e8d6e6811db71d1172edc7410eaa08738181243134f6a4`;
@@ -111,10 +111,56 @@ Las huellas de §2 (`ecdc09ea…`, `1e2220ed…`) correspondían a la referencia
 | `check_history.ps1 -E1Revision r0002_batch_intake` | PRH-0 a PRH-7, 0 fallos |
 | `check_archive.ps1` | 0 fallos |
 
-## 5. Pendiente
+## 5. Corrección de SDC-6 (024-E.6)
 
-- Verificación focalizada de 024-E.5 y aceptación de ADR-0024.
-- MNE-10: F-01 (ceros estructurales y supresión excesiva), protección frente a la reconstrucción mediante totales, intervalos y tablas relacionadas, y PA-23.
+**Verificación de `aaf7cb6`.** La verificación focalizada de 024-E.5 halló SDC-6: la exención de la auditoría se apoyaba en igualdades casuales entre conjuntos vacíos, de modo que un cero de los datos podía quedar exento. `aaf7cb6` (en curso, detenido por el responsable) lo corregía con un universo sintético de 20 000 registros. **No cumple el criterio de 024-E.6:** el universo seguía concediendo la exención (una celda vacía en él se trataba como cero por definición). Una combinación válida que el muestreo no contuviera quedaba exenta, y una igualdad observada en una muestra no demuestra una identidad universal.
+
+**Corrección**
+
+| Elemento | Cambio |
+|---|---|
+| `analysis/structural.py` (nuevo) | `ZeroProver` demuestra los ceros por definición por **enumeración exhaustiva** de los dominios de la versión (códigos, estados, unidades del catálogo y subconjuntos de V13). Usa el propio `validate_record` (bloques acoplados: territorio V17/V02/V16 y saltos V06a/b/c; el resto, independiente) y `derive` (`DERIVED_INPUTS`). Las condiciones sin variables comunes se enumeran por separado. Ante cualquier duda (variable desconocida, dominio excesivo, error), **no demuestra nada** |
+| `tables.py`, `report.py` | Cada recuento registra su **definición** (`Where`): las condiciones con que el código selecciona sus filas, incluidos los subconjuntos de SA-01 y SA-02 y sus excluidos (`_mirror`) |
+| `disclosure.py` | Una celda fijada por las relaciones solas queda exenta **solo** si `zero_proof` la demuestra. Si no, la auditoría **falla cerrada** (`LedgerError` → `AnalysisError`) y no se publica nada |
+| Universo sintético | Se conserva **solo para añadir relaciones**: registra las igualdades que se cumplen en los datos y en el universo, lo que únicamente amplía la supresión. Nunca concede una exención |
+| `check_disclosure.py` | Exceptúa solo los ceros de su propio **catálogo de reglas** (IL-1, saltos, cantón en su provincia, aplicabilidad de CD-1 a CD-5), un método distinto de la enumeración del motor. Añade un universo de 300 registros (el motor debe negarse a publicar) y la mutación que restablece la regla anterior (debe detectarse) |
+| Declaraciones de salida | Nuevo campo `desviaciones_provisionales` con DV-M09-01; texto del riesgo residual actualizado |
+
+**DV-M09-01 (desviación provisional de RB-17, exclusiva de R0/S0; decisión del responsable en 024-E.6).**
+- **Descripción:** las salidas de MNE-09 no declaran el tamaño N_val que exige RB-17. La regla de compañera lo suprime a partir de los ceros por definición (F-01).
+- **Alcance:** solo R0/S0 y datos sintéticos.
+- **Resolución definitiva:** en MNE-10.
+- RB-17 **no se declara plenamente satisfecha**. Las demás declaraciones de RB-17 (población alcanzada, fechas y sesgos) se mantienen en cada salida.
+- No es una desviación del preregistro (`DV-nn` del protocolo §20), ni guarda relación con las divergencias DV-01 a DV-13 del complemento S0 v0.4.
+
+**Pruebas nuevas** (`test_research_analysis.py`)
+- Cada definición selecciona exactamente las filas de su recuento, en todos los recuentos de una instantánea sintética de 400 respuestas.
+- Las derivaciones solo leen las entradas declaradas.
+- Ceros demostrados (CD-1 nunca NAp; CD-3, V06b y CD-4 con IL-1; un cantón fuera de su provincia; `multi_province` con lugar fijo) frente a combinaciones posibles (una categoría vacía en los datos, CD-4 NAp, un cantón en su provincia, una variable desconocida).
+- Una celda no demostrada que fijan las relaciones falla cerrada.
+- El contraejemplo de SDC-6.
+- La instantánea vacía: con la versión de la campaña se analiza; con S0 v0.1, que el validador no representa, no se publica nada.
+
+**Resultados**
+
+| Comprobación | Resultado |
+|---|---|
+| Anfitrión, Python 3.12.0 | Ruff y formato sin hallazgos; mypy estricto sin errores (106 archivos); pytest 166 aprobadas y 40 omitidas (requieren PostgreSQL) |
+| Imagen `themis-api:testher06`, Python 3.13.18, sin red | `check_analysis.py` conforme; `test_research_analysis.py` y arquitectura: 40 aprobadas |
+| `check_analysis.py` (44 grupos) | Conforme; huellas idénticas en 3.12 y 3.13 con la instantánea `b4825fda…7100e9`: JSON `43508dfba9eedb5c5481292f04165d14724042854c2f698fd6e12467d5e2af06`, Markdown `2a22f29ae4fc0c94fb1df91b3c0be1c3be64fb5c7b35901d80ec57cde23c2682` |
+| `check_disclosure.py` | Sin fugas en la referencia y en las tres variantes. En cada una, el catálogo de reglas justifica 235 ceros, que coinciden con los 235 exentos por el motor. Con un universo de 300 registros, el motor no publica nada. La mutación de la regla anterior se detecta |
+| PostgreSQL 17.12, proyecto desechable `themis-research-mne09-e6` | Migración y aprovisionamiento correctos; `check_snapshots.py` 9/9 (incluidos el test 05, base de datos = referencia, y el test 09, instantánea vacía). Retirado al terminar; 70 volúmenes antes y después |
+
+**Cifras vigentes** (en memoria, con la cabecera y los contadores de la referencia)
+- 433 filas: 1 825 de 2 165 celdas suprimidas, 1 009 de ellas primarias; 235 exentas, todas demostradas por las reglas; T-12, T-13, SA-01 y SA-02 omitidas; N_val suprimido (DV-M09-01).
+- 404 filas (lote admitido): 1 833 de 2 165 suprimidas, 1 045 primarias; 235 exentas, todas demostradas; mismas omisiones; N_val suprimido.
+- Las cifras de §4 para el lote de PostgreSQL (2 163 celdas, 411 fijadas por las relaciones) son anteriores a SDC-6 y no se volvieron a medir. `check_snapshots` test 05 comprueba que el análisis de la instantánea de la base coincide con el de la referencia.
+
+**Sin ejecutar en 024-E.6**, porque la corrección solo toca el paquete de análisis, puro y sin esquema: `check_postgres.py`, `check_postgres_extended.py`, `check_gate.ps1`, `check_batches.py`, `check_history.ps1` y `check_archive.ps1`. Sus resultados de §4 se mantienen.
+
+## 6. Pendiente
+
+- MNE-10: F-01 (ceros estructurales y supresión excesiva), resolución definitiva de DV-M09-01 (N_val, RB-17), protección frente a la reconstrucción mediante totales, intervalos y tablas relacionadas, y PA-23.
 - MNE-11: D-19, la exclusión de retiros en `snapshot.freeze` (y la comprobación de funciones en `withdrawal`).
 - No bloqueante: la comparación PRH-5 cubre `snapshot.rows`, no sales, cabeceras, versiones ni contadores.
 - La huella del preregistro corresponde al borrador v0.1.

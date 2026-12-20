@@ -18,7 +18,7 @@ from types import MappingProxyType
 from ..domain.catalog import Catalog, syn_cat_v1
 from ..domain.instrument import instrument_from_payload
 from ..domain.rules import require_derivable
-from .disclosure import K_THRESHOLD, Ledger, Suppression, suppress
+from .disclosure import K_THRESHOLD, Ledger, LedgerError, Suppression, suppress
 from .snapshot import (
     CounterValue,
     Snapshot,
@@ -29,6 +29,7 @@ from .snapshot import (
     ordered_rows,
     validate,
 )
+from .structural import Cond, ZeroProver, derived_in, negate, zero_proof
 from .tables import (
     Builder,
     Row,
@@ -42,6 +43,7 @@ from .tables import (
     t11,
     t14,
     t15,
+    value_in,
 )
 from .universe import synthetic_universe
 
@@ -68,6 +70,11 @@ DECLARATIONS: Mapping[str, object] = {
         "Sin representatividad: no se pondera ni se generaliza a la población ecuatoriana.",
     ],
     "desviaciones_del_preregistro": "Ninguna desviación registrada (DV-nn).",
+    "desviaciones_provisionales": [
+        "DV-M09-01 (RB-17, provisional y exclusiva de R0/S0; 024-E.6): esta salida no declara "
+        "el tamaño N_val, porque la supresión complementaria lo suprime (F-01). RB-17 no se "
+        "declara satisfecha. Su resolución definitiva corresponde a MNE-10.",
+    ],
     "empirico_y_experimental": (
         "Todas las salidas son descriptivas y empíricas sobre la instantánea. No hay resultados "
         "experimentales: APOLLO (RF-39) queda fuera de este protocolo."
@@ -78,13 +85,15 @@ DECLARATIONS: Mapping[str, object] = {
         "cualquier combinación lineal de las relaciones registradas (totales, tablas, geografías "
         "anidadas, igualdades por definición, invariantes de contadores y análisis de "
         "sensibilidad); no consideran las cotas por no negatividad (divulgación por intervalos).",
-        "Una igualdad se trata como igualdad por definición si se cumple también sobre un "
-        "universo sintético determinista de respuestas válidas; una combinación válida que ese "
-        "universo no contenga podría tomarse por imposible (riesgo residual, MNE-10).",
-        "Los ceros fijados por definición (por ejemplo, NAp de una configuración siempre "
-        "aplicable) figuran como suprimidos, pero su valor se conoce sin la publicación (F-01, "
-        "limitación provisional de R0/S0; tratamiento en MNE-10). Por la regla de compañera "
-        "arrastran a N_val, de modo que esta salida no declara el tamaño que exige RB-17.",
+        "Las igualdades entre recuentos que se cumplen en los datos y en un universo sintético "
+        "determinista de respuestas válidas se registran como relaciones adicionales: solo "
+        "amplían la supresión. Ninguna igualdad observada exime de la auditoría; solo los "
+        "ceros por definición demostrados por enumeración exhaustiva de las reglas del "
+        "instrumento. Ante cualquier otra celda fijada por las relaciones, no se publica nada.",
+        "Los ceros por definición (por ejemplo, NAp de una configuración siempre aplicable) "
+        "figuran como suprimidos, pero su valor se conoce sin la publicación (F-01, limitación "
+        "provisional de R0/S0; tratamiento en MNE-10). Por la regla de compañera arrastran a "
+        "N_val, de modo que esta salida no declara el tamaño que exige RB-17 (DV-M09-01).",
         "No protege frente a la comparación con publicaciones sucesivas de otras instantáneas.",
         "El criterio de divulgación de atributos (regla 4) depende de PA-23 (MNE-10) y no se "
         "aplica en esta versión de análisis.",
@@ -129,8 +138,10 @@ def _catalog_for(snapshot: Snapshot) -> Catalog:
     return catalog
 
 
-def _mirror(ledger: Ledger, prefix: str, excluded_prefix: str) -> None:
-    """main = sensitivity subset + excluded subset, for every cell the subset analysis shows."""
+def _mirror(ledger: Ledger, prefix: str, excluded_prefix: str, excluded: Cond) -> None:
+    """main = sensitivity subset + excluded subset, for every cell the subset analysis shows.
+
+    The excluded cell is defined as the main cell restricted to the excluded records."""
     for key in sorted(k for k in ledger.cells if k.startswith(prefix)):
         main = key[len(prefix) :]
         if main not in ledger.cells:
@@ -141,6 +152,8 @@ def _mirror(ledger: Ledger, prefix: str, excluded_prefix: str) -> None:
             ledger.cells[main] - ledger.cells[key],
             None if rows[0] is None or rows[1] is None else rows[0] - rows[1],
         )
+        if main in ledger.definitions and rows[0] is not None and rows[1] is not None:
+            ledger.definitions.setdefault(rest, (*ledger.definitions[main], excluded))
         ledger.constrain(main, [key, rest])
 
 
@@ -195,15 +208,21 @@ def build_tables(
         [r for r in records if not b.d(r).IL1],
         [r for r in records if r.get("V04") != "paid_internship"],
     )
+    # Definitions of the subsets and of the excluded records (024-E.6, ``structural.py``).
+    internship = value_in("V04", ["paid_internship"])
+    kept = (derived_in("IL1", [False]), negate(internship))
+    dropped = (derived_in("IL1", [True]), internship)
     sensitivity: list[tuple[str, str, list[Table]]] = []
-    for (sa_id, title), subset in zip(SENSITIVITY, subsets, strict=True):
+    for (sa_id, title), subset, keep, drop in zip(SENSITIVITY, subsets, kept, dropped, strict=True):
         prefix = sa_id.replace("-", "") + ":"
         sa_tables = [
-            t02(b, prefix, subset),
-            contingency_table(b, "T-03", "E1 por modalidad", "V05", "V04", prefix, subset),
-            t08(b, prefix, subset),
+            t02(b, prefix, subset, (keep,)),
+            contingency_table(
+                b, "T-03", "E1 por modalidad", "V05", "V04", prefix, subset, where=(keep,)
+            ),
+            t08(b, prefix, subset, (keep,)),
         ]
-        _mirror(ledger, prefix, sa_id.replace("-", "") + "x:")
+        _mirror(ledger, prefix, sa_id.replace("-", "") + "x:", drop)
         # Protocol §15.2 rule 3 ("nivel superior"): a sensitivity analysis is published whole
         # or omitted, so that a small excluded subset never drags suppression into the main
         # tables cell by cell.
@@ -213,7 +232,17 @@ def build_tables(
         sensitivity.append((sa_id, title, sa_tables))
     if definitional is not None:
         ledger.register_identities(definitional)
+    prover = ZeroProver(items, catalog, _proof_versions(snapshot, versions))
+    ledger.zero_proof = zero_proof(prover, ledger.definitions, ledger.cells)
     return tables, sensitivity
+
+
+def _proof_versions(snapshot: Snapshot, versions: Sequence[str]) -> list[str]:
+    """Versions whose valid records the proofs enumerate: those analysed or, without rows,
+    the instrument version whose items are used (``instrument_items``)."""
+    if versions:
+        return sorted(versions)
+    return [v.code for v in snapshot.versions if v.kind == "instrument"][:1]
 
 
 def definitional_rows(snapshot: Snapshot) -> Mapping[str, frozenset[int]]:
@@ -225,7 +254,8 @@ def definitional_rows(snapshot: Snapshot) -> Mapping[str, frozenset[int]]:
     that is not zero in the snapshot is never taken for a zero by definition (024-E.5
     SDC-6). Depends only on the instrument, catalogue and versions; cached. Never output.
     """
-    versions = tuple(sorted({row.instrument_version for row in snapshot.rows}))
+    used = sorted({row.instrument_version for row in snapshot.rows})
+    versions = tuple(_proof_versions(snapshot, used))
     refs = tuple(v for v in snapshot.versions if v.kind != "instrument" or v.code in versions)
     return _universe_rows(refs, versions)
 
@@ -372,7 +402,11 @@ def analyse_traced(
         )
     except ValueError as error:
         raise AnalysisError(str(error)) from None
-    result = suppress(ledger)
+    try:
+        result = suppress(ledger)
+    except LedgerError as error:
+        # Fail closed (024-E.6): a cell the audit cannot protect is never published.
+        raise AnalysisError(str(error)) from None
     render = _Render(ledger, result)
     snap_fp = fingerprint(snapshot)
     document = {
@@ -498,6 +532,8 @@ def render_markdown(document: Mapping[str, object], document_fingerprint: str) -
         "- Fechas: apertura {apertura_campana}, plazo {plazo_campana}, congelamiento "
         "{congelamiento}.".format(**declarations["fechas"]),
         f"- Desviaciones: {declarations['desviaciones_del_preregistro']}",
+        "- Desviaciones provisionales:",
+        *[f"  - {s}" for s in declarations["desviaciones_provisionales"]],
         f"- Empírico y experimental: {declarations['empirico_y_experimental']}",
         f"- SA-03: {declarations['sa03']}.",
         "- Sesgos:",
