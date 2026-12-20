@@ -75,6 +75,11 @@ class SnapshotReader:
         self._engine.dispose()
 
     def load(self, code: str) -> Snapshot:
+        return self.load_with_campaign(code)[0]
+
+    def load_with_campaign(self, code: str) -> tuple[Snapshot, tuple[str, ...]]:
+        """The snapshot and the codes of every other snapshot of its campaign, read in the
+        same transaction (MNE-10: successive publications are audited together)."""
         try:
             with self._engine.connect() as connection, connection.begin():
                 for statement in _ANALYST_LIMITS:
@@ -82,9 +87,33 @@ class SnapshotReader:
                 # The revision is checked by the startup gate that precedes this command; the
                 # analyst cannot read ``ops`` (each snapshot also records r0003 by CHECK).
                 verify_database_identity(connection, "research_analyst")
-                return read_snapshot(connection, code)
+                snapshot = read_snapshot(connection, code)
+                return snapshot, campaign_snapshots(connection, snapshot.campaign, code)
         except SQLAlchemyError:
             raise ResearchStorageError("Falló la lectura de la instantánea") from None
+
+    def load_many(self, codes: tuple[str, ...]) -> tuple[Snapshot, ...]:
+        try:
+            with self._engine.connect() as connection, connection.begin():
+                for statement in _ANALYST_LIMITS:
+                    connection.exec_driver_sql(statement)
+                verify_database_identity(connection, "research_analyst")
+                return tuple(read_snapshot(connection, code) for code in codes)
+        except SQLAlchemyError:
+            raise ResearchStorageError("Falló la lectura de la instantánea") from None
+
+
+def campaign_snapshots(connection: Connection, campaign: str, excluded: str) -> tuple[str, ...]:
+    return tuple(
+        row.code
+        for row in connection.execute(
+            text("""
+            SELECT code FROM snapshot.snapshots
+            WHERE campaign = :campaign AND code <> :code ORDER BY frozen_on, row_count, code
+            """),
+            {"campaign": campaign, "code": excluded},
+        )
+    )
 
 
 def read_snapshot(connection: Connection, code: str) -> Snapshot:

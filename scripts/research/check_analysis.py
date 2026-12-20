@@ -184,13 +184,21 @@ def main() -> None:
     checks += 1
 
     # Consistency of the engine's own audit; the independent audit is check_disclosure.py.
+    # MNE-10: cells never shown are unknowns too; constants (structural zeros) are published.
+    hidden = result.suppressed | ledger.hidden
+    protected = result.suppressed | ledger.guarded
     expect(
         "auditoría lineal (relaciones explícitas)",
-        determined(ledger, result.suppressed, explicit_only=True),
+        determined(ledger, hidden, explicit_only=True) & protected,
         frozenset(),
     )
     expect(
-        "auditoría lineal (con identidades)", determined(ledger, result.suppressed), result.a_priori
+        "auditoría lineal (con identidades)", determined(ledger, hidden) & protected, frozenset()
+    )
+    expect(
+        "INT-1 en las celdas primarias",
+        sorted(key for key in result.primary if not result.intervals[key].wide(ledger.k)),
+        [],
     )
     again = analyse(snap, protocol_fingerprint="0" * 64, preregistration_fingerprint="1" * 64)
     expect("reproducibilidad JSON", again.document, report.document)

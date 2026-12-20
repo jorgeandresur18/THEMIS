@@ -35,6 +35,9 @@ OUTCOMES: tuple[tuple[str, str, str], ...] = (
 LEGAL_HE4 = ("V04", "V06a", "V06b", "V06c")
 FACTUAL_HE4 = ("V07", "V08")
 HE4_MIN_BASE = 20  # PP-12, proposed and not ratified: declared in the output
+# Outcomes whose homogeneity in a group is an attribute disclosure (protocol §15.2 rule 4,
+# ATR-1): affiliation states and trajectory (E1 to E4) and the configurations CD-1 to CD-5.
+SENSITIVE_OUTCOMES = frozenset({"V05", "V06a", "V06b", "V06c", "CD1", "CD2", "CD3", "CD4", "CD5"})
 
 
 @dataclass
@@ -43,6 +46,9 @@ class Row:
     counts: dict[str, str] = field(default_factory=dict)
     base: str | None = None
     ratios: dict[str, tuple[str, str]] = field(default_factory=dict)
+    # Sensitive outcome of a group row and the cells of its substantive values (ATR-1, PA-23).
+    outcome: str | None = None
+    values: tuple[str, ...] = ()
 
 
 @dataclass
@@ -328,6 +334,9 @@ class Builder:
             *[s for s in UNKNOWN if s in block.roles],
         ]
         row = Row(label, {c: block[c] for c in cols if c in block.roles}, block["N_apl"])
+        if var in SENSITIVE_OUTCOMES and not item.territorial and not item.multi:
+            row.outcome = var
+            row.values = tuple(block[c] for c in item.codes)
         if positive is not None:
             row.ratios["principal"] = (block[positive], block["N_apl"])
             row.ratios["secundaria"] = (block[positive], block["N_sus"])
@@ -346,6 +355,9 @@ class Builder:
             if extra in block.roles:
                 counts[extra] = block[extra]
         row = Row(label, counts, block["N_apl"])
+        if block.variable in SENSITIVE_OUTCOMES:
+            row.outcome = block.variable
+            row.values = (block[V], block[F])
         row.ratios["principal"] = (block[V], block["N_apl"])
         row.ratios["secundaria"] = (block[V], block["N_det"])
         if sa03:

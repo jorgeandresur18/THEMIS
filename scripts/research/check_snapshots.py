@@ -20,7 +20,8 @@ from typing import Any
 
 import psycopg
 
-from themis.research.analysis.report import analyse
+from themis.research.analysis.reidentification import assess
+from themis.research.analysis.report import AnalysisError, Previous, analyse
 from themis.research.analysis.snapshot import CounterValue, Snapshot, SnapshotRow, validate
 from themis.research.domain.instrument import INSTRUMENT_VERSION
 from themis.research.intake.manifest import build_manifest
@@ -34,7 +35,7 @@ PINNED = load_inventory_manifest(Path("/research/anchors.json"))[0]
 REASON = "SYN-REASON-snapshots"
 CAMPAIGN = "SYN-CAMP-REF-M09"
 SNAP = "SYN-SNAP-REF-M09"
-FP = {"protocol_fingerprint": "c" * 64, "preregistration_fingerprint": "d" * 64}
+FP: dict[str, Any] = {"protocol_fingerprint": "c" * 64, "preregistration_fingerprint": "d" * 64}
 TECHNICAL = ("K01", "K02", "M01a", "M01b")
 
 
@@ -393,8 +394,43 @@ class Snapshots(unittest.TestCase):
             sql("admin", "DROP TABLE withdrawal.syn_fixture")
         self.assertEqual(freeze(other, "SYN-SNAP-m09-withdrawal"), 0)
         empty = load("SYN-SNAP-m09-withdrawal")
-        document = json.loads(analyse(empty, **FP).document)
-        self.assertEqual(document["declaraciones"]["tamano_N_val"], "suprimido")
+        validate(empty)
+        # MNE-10 (RB-17): N_val = 0 cannot be declared safely, so nothing is published.
+        with self.assertRaises(AnalysisError):
+            analyse(empty, **FP)
+
+    def test_10_successive_publications_are_audited_together(self) -> None:
+        # A second freeze of the paused campaign (MNE-10): the reader lists the other
+        # snapshots of the campaign, and the joint audit reproduces the first publication.
+        second = "SYN-SNAP-REF-M10b"
+        self.assertEqual(freeze(CAMPAIGN, second), 404)
+        reader = SnapshotReader.disposable(os.environ["RESEARCH_DB_ANALYST_PASSWORD"])
+        try:
+            current, others = reader.load_with_campaign(second)
+            (earlier,) = reader.load_many(others)
+        finally:
+            reader.close()
+        self.assertEqual(others, (SNAP,))
+        first = analyse(earlier, **FP)
+        joint = analyse(current, previous=[Previous(earlier, first.document)], **FP)
+        manifest = json.loads(joint.document)["manifiesto"]
+        self.assertEqual(
+            manifest["publicaciones_previas"],
+            [{"instantanea": SNAP, "huella_sha256": first.document_fingerprint}],
+        )
+        # The same responses: the joint audit changes nothing in the tables.
+        ours, theirs = comparable(joint.document), comparable(first.document)
+        ours.pop("divulgacion")
+        theirs.pop("divulgacion")
+        self.assertEqual(diff(ours, theirs)[:10], [])
+        with self.assertRaises(AnalysisError):  # a document that was not published from it
+            analyse(current, previous=[Previous(earlier, first.document + b" ")], **FP)
+
+    def test_11_pa23_assessment_runs_on_the_frozen_snapshot(self) -> None:
+        assessment = assess(load(SNAP))
+        combos = assessment["combinaciones"]
+        assert isinstance(combos, list)
+        self.assertTrue(all(c["respuestas"] <= 404 for c in combos))
 
 
 if __name__ == "__main__":

@@ -1,37 +1,38 @@
-"""MNE-09: independent disclosure checker (ADR-0024, 024-E.5; conditions 2 and 3 of 024-E.4).
+"""MNE-10: independent disclosure checker (ADR-0024, ADR-0025; 024-E.5, 024-E.6, 024-E.7).
 
 It does not reuse the engine's audit. The attacker it models knows only what the published
-JSON document shows: counts, the ``n``/``d`` of every proportion and, for "n.c.", a null base.
+documents show: counts, the ``n``/``d`` of every proportion and, for "n.c.", a null base.
 Its relations are built here:
 - the explicit relations the engine declares, each one checked on the rows it counts;
-- its own identities: record counts over the same rows of the snapshot *and* of the synthetic
-  universe of valid records (`definitional_rows`) are equal (equalities by definition, for
-  example CD-3 V and the T-03 crossing cell, the skip patterns, the sensitivity subsets); an
-  equality of the snapshot alone is a coincidence the attacker cannot know (024-E.5 SDC-6);
+- its own complete identities (``own_identities``): every linear relation between record
+  counts that holds on every row of the snapshot and of the synthetic universe of valid
+  records. Computed as the column space of the signatures (modulo 2**31 - 1, pivot on the
+  largest key, never the engine's prime, order or code), each non-pivot cell written as a
+  combination of the pivots;
 - its own counter invariants: totals by version, CNT-06 = N_val + CNT-10 and, when it holds,
   CNT-01 = sum of CNT-01c.
-Elimination is modular (prime 2**61 - 1), not over fractions as in the engine. A hidden cell
-is disclosed if the visible values fix it, unless it is a zero by definition (F-01), which
-anyone knows. Zeros by definition are decided here by a catalogue of the instrument's rules
-(``rule_zeros``, 024-E.6), a method distinct from the engine's exhaustive enumeration
-(``structural.py``); an equality observed on data or on the universe never proves one. Every
-cell the engine exempts, and every cell fixed by the relations alone, must be in it. With the
-explicit and counter relations alone no hidden cell may be fixed.
+A hidden secret cell (below k or shown as suppressed) must not be fixed by the visible values.
+The only zeros shown are structural: each one must be in a catalogue of the instrument's rules
+(``rule_zeros``, a method distinct from the engine's enumeration). Each cell the document shows
+as suppressed below k must come with an INT-1 certificate the checker verifies on its own
+relations: two integer, non-negative solutions, moving only hidden cells, at least k apart.
 
-Runs on the MNE-08 reference dataset and on reconstruction variants: withdrawals (CNT-10 > 0),
-an empty category, two channels. Then a universe too small to contain every valid combination:
-the engine must refuse to publish rather than exempt a zero it cannot prove. Synthetic data
-only. Exit code 0 only if nothing leaks.
+Scenarios: the MNE-08 reference dataset; withdrawals (CNT-10 > 0); an empty category; two
+channels; two successive publications of one campaign (300 then 433 responses), audited
+together; a universe too small to contain every valid combination. Then mutations of the
+engine the checker must detect: no identities, no INT-1, a data zero taken as structural.
+Synthetic data only. Exit code 0 only if nothing leaks and every mutation is detected.
 """
 
 from __future__ import annotations
 
 import json
 import sys
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import replace
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 _HERE = Path(__file__).resolve()
 if not TYPE_CHECKING and len(_HERE.parents) > 2 and (_HERE.parents[2] / "apps/api/src").is_dir():
@@ -45,11 +46,14 @@ if not TYPE_CHECKING and len(_HERE.parents) > 2 and (_HERE.parents[2] / "apps/ap
 from build_reference_batch import reference_records  # noqa: E402
 from check_analysis import reference_snapshot  # noqa: E402
 
+from themis.research.analysis import disclosure as engine_disclosure  # noqa: E402
 from themis.research.analysis import report as engine  # noqa: E402
 from themis.research.analysis.report import (  # noqa: E402
+    N_VAL,
     NOT_CALCULABLE,
     SUPPRESSED,
     AnalysisError,
+    Previous,
     Trace,
     analyse_traced,
     definitional_rows,
@@ -57,16 +61,15 @@ from themis.research.analysis.report import (  # noqa: E402
 from themis.research.analysis.snapshot import CounterValue, Snapshot, instrument_items  # noqa: E402
 from themis.research.domain.catalog import parent_from_code, syn_cat_v1  # noqa: E402
 
-PRIME = (1 << 61) - 1
+PRIME = (1 << 31) - 1  # not the engine's prime
+FP: dict[str, Any] = {"protocol_fingerprint": "0" * 64, "preregistration_fingerprint": "1" * 64}
 
 
-def traced(snapshot: Snapshot) -> Trace:
-    return analyse_traced(
-        snapshot, protocol_fingerprint="0" * 64, preregistration_fingerprint="1" * 64
-    )
+def traced(snapshot: Snapshot, previous: Sequence[Previous] = ()) -> Trace:
+    return analyse_traced(snapshot, previous=previous, **FP)
 
 
-Relation = dict[str, int]  # cell -> coefficient (mod PRIME), sum == 0
+Relation = dict[str, int]  # cell -> integer coefficient, sum(c * cell) == 0
 
 
 class Leak(AssertionError):
@@ -85,16 +88,13 @@ def _at(document: object, path: Sequence[object]) -> object:
     return node
 
 
-def secret_cells(trace: Trace) -> set[str]:
-    """Cells that must not be recoverable: those the document shows as suppressed and every
-    count below k (protocol §15.2 rules 2 and 3), shown or not."""
+def suppressed_positions(trace: Trace) -> set[str]:
     document = json.loads(trace.report.document)
-    k = document["manifiesto"]["umbral_k"]
-    secret = {key for key, n in trace.ledger.cells.items() if n < k}
-    for path, key, den in trace.positions:
-        if den is None and _at(document, path) == SUPPRESSED:
-            secret.add(key)
-    return secret
+    return {
+        key
+        for path, key, den in trace.positions
+        if den is None and _at(document, path) == SUPPRESSED
+    }
 
 
 def visible_values(trace: Trace) -> dict[str, int]:
@@ -123,11 +123,18 @@ def visible_values(trace: Trace) -> dict[str, int]:
     return shown
 
 
+def _own(cells: Mapping[str, object]) -> list[str]:
+    return [key for key in cells if "#" not in key]
+
+
 def explicit_relations(trace: Trace) -> list[Relation]:
+    """The engine's explicit relations of one publication, checked on the rows they count."""
     ledger = trace.ledger
     rows = ledger.members
     out: list[Relation] = []
-    for total, parts in ledger.constraints[: ledger.explicit]:
+    for total, parts in ledger.constraints:
+        if "#" in total or any("#" in p for p in parts):
+            continue  # links between publications: rebuilt here (``joint``)
         if total in rows and all(p in rows for p in parts):
             union: set[int] = set()
             for p in parts:
@@ -138,24 +145,74 @@ def explicit_relations(trace: Trace) -> list[Relation]:
                 raise Leak(f"relación {total}: las partes no cubren el total")
         relation: Relation = {total: 1}
         for p in parts:
-            relation[p] = (relation.get(p, 0) - 1) % PRIME
+            relation[p] = relation.get(p, 0) - 1
         out.append({k: v for k, v in relation.items() if v})
     return out
 
 
-def identities(trace: Trace, universe: Mapping[str, frozenset[int]]) -> list[Relation]:
-    groups: dict[tuple[frozenset[int], frozenset[int]], list[str]] = {}
-    for key, rows in trace.ledger.members.items():
-        groups.setdefault((rows, universe.get(key, frozenset())), []).append(key)
+def own_identities(
+    cells: Sequence[str], sources: Iterable[Mapping[str, frozenset[int]]]
+) -> list[Relation]:
+    """Complete identities between record counts: every count vector of valid records lies in
+    the span of the signatures (the set of counts each record is in). With a fully reduced
+    basis of that span pivoted on cells, each non-pivot cell equals a fixed combination of the
+    pivot cells. Modular arithmetic; coefficients lifted to least absolute value and then
+    checked exactly on every signature."""
+    wanted = set(cells)
+    signatures: set[frozenset[str]] = set()
+    for source in sources:
+        by_row: dict[int, set[str]] = {}
+        for key, rows in source.items():
+            if key in wanted:
+                for row in rows:
+                    by_row.setdefault(row, set()).add(key)
+        signatures |= {frozenset(found) for found in by_row.values()}
+    basis: dict[str, dict[str, int]] = {}
+    for signature in sorted(signatures, key=sorted):
+        vector = dict.fromkeys(signature, 1)
+        for pivot in [c for c in vector if c in basis]:  # reduced basis: one pass suffices
+            factor = vector.get(pivot, 0)
+            if factor:
+                for c, v in basis[pivot].items():
+                    value = (vector.get(c, 0) - factor * v) % PRIME
+                    if value:
+                        vector[c] = value
+                    else:
+                        vector.pop(c, None)
+        if not vector:
+            continue
+        pivot = max(vector)
+        inverse = pow(vector[pivot], PRIME - 2, PRIME)
+        vector = {c: v * inverse % PRIME for c, v in vector.items()}
+        for other in basis.values():
+            factor = other.get(pivot, 0)
+            if factor:
+                for c, v in vector.items():
+                    value = (other.get(c, 0) - factor * v) % PRIME
+                    if value:
+                        other[c] = value
+                    else:
+                        other.pop(c, None)
+        basis[pivot] = vector
+
+    def lift(value: int) -> int:
+        return value if value <= PRIME // 2 else value - PRIME
+
     out: list[Relation] = []
-    for keys in groups.values():
-        keys.sort(reverse=True)
-        out.extend({keys[i]: 1, keys[i + 1]: PRIME - 1} for i in range(len(keys) - 1))
+    for cell in sorted(wanted - set(basis)):
+        relation: Relation = {cell: 1}
+        for pivot, vector in basis.items():
+            if cell in vector:
+                relation[pivot] = -lift(vector[cell])
+        out.append(relation)
+    for signature in signatures:
+        for relation in out:
+            if sum(c for k, c in relation.items() if k in signature):
+                raise Leak("identidad propia no exacta: elevar los coeficientes falló")
     return out
 
 
-def counter_relations(trace: Trace, snapshot: Snapshot) -> list[Relation]:
-    cells = trace.ledger.cells
+def counter_relations(cells: Mapping[str, int], snapshot: Snapshot) -> list[Relation]:
     versions = sorted({row.instrument_version for row in snapshot.rows})
     out: list[Relation] = []
 
@@ -166,7 +223,7 @@ def counter_relations(trace: Trace, snapshot: Snapshot) -> list[Relation]:
                 raise Leak(f"invariante de contadores falso: {total}")
             relation: Relation = {total: 1}
             for p in members:
-                relation[p] = (relation.get(p, 0) - 1) % PRIME
+                relation[p] = relation.get(p, 0) - 1
             out.append(relation)
 
     tags = {
@@ -177,7 +234,7 @@ def counter_relations(trace: Trace, snapshot: Snapshot) -> list[Relation]:
     for tag in sorted(tags):
         rel(f"cnt|{tag}|total", [f"cnt|{tag}|{v}" for v in (*versions, "residual")])
     channels = sorted({k.split("|")[2] for k in cells if k.startswith("cnt|CNT-01c|")})
-    for col, n_key in [*((v, f"M01a={v}|n") for v in versions), ("total", "all|n")]:
+    for col, n_key in [*((v, f"M01a={v}|n") for v in versions), ("total", N_VAL)]:
         rel(f"cnt|CNT-06|{col}", [n_key, f"cnt|CNT-10|{col}"])
         by_channel = [f"cnt|CNT-01c|{ch}|{col}" for ch in channels]
         if f"cnt|CNT-01|{col}" in cells and cells[f"cnt|CNT-01|{col}"] == sum(
@@ -191,7 +248,7 @@ def fixed(relations: Sequence[Relation], unknown: set[str]) -> set[str]:
     """Unknown cells fixed by the relations once every other cell is known (modular RREF)."""
     pivots: dict[str, dict[str, int]] = {}
     for relation in relations:
-        row = {k: v for k, v in relation.items() if k in unknown}
+        row = {k: v % PRIME for k, v in relation.items() if k in unknown and v % PRIME}
         for col in sorted((c for c in row if c in pivots), reverse=True):
             factor = row.get(col, 0)
             if factor:
@@ -200,7 +257,7 @@ def fixed(relations: Sequence[Relation], unknown: set[str]) -> set[str]:
                 row = {c: v for c, v in row.items() if v}
         if not row:
             continue
-        pivot = max(row)  # the engine takes the smallest key
+        pivot = max(row)  # the engine takes another pivot
         inverse = pow(row[pivot], PRIME - 2, PRIME)
         row = {c: v * inverse % PRIME for c, v in row.items()}
         for other in pivots.values():
@@ -223,7 +280,7 @@ def fixed(relations: Sequence[Relation], unknown: set[str]) -> set[str]:
 #   NAp only if an input is; CD-1 reads V04, V10, V11; CD-2 also V08; CD-3 V04 and V05; CD-5
 #   V13 (never NAp) and V06a; CD-4 is NAp exactly when V06a = no. CD-3 = AND(V04 is a dependent
 #   contract, V05 = no), and AND is F as soon as one input is F.
-# Anything else is not proven here: a cell outside the catalogue keeps no exemption.
+# Anything else is not proven here: a zero outside the catalogue may not be shown.
 
 UNKNOWN_STATES = frozenset({"NS", "PNR", "OM", "AB"})
 OTHER = "<otro valor sustantivo>"  # territorial values that are not item codes
@@ -375,82 +432,154 @@ class Rules:
 
 def rule_zeros(trace: Trace, snapshot: Snapshot) -> set[str]:
     rules = Rules(snapshot)
-    zeros = {key for key in trace.ledger.members if rules.is_zero(key)}
+    zeros = {key for key in _own(trace.ledger.members) if rules.is_zero(key)}
     wrong = [key for key in zeros if trace.ledger.cells[key]]
     if wrong:
         raise Leak(f"regla del catálogo contradicha por los datos: {sorted(wrong)[:6]}")
     return zeros
 
 
-def check(trace: Trace, snapshot: Snapshot) -> dict[str, int]:
-    """Raise Leak if the published document discloses a hidden cell; return a summary."""
-    shown = visible_values(trace)
-    secret = secret_cells(trace)
-    exposed = secret & set(shown)
-    if exposed:
-        raise Leak(f"celdas secretas mostradas: {sorted(exposed)[:6]}")
-    hidden = set(trace.ledger.cells) - set(shown)
-    explicit = explicit_relations(trace) + counter_relations(trace, snapshot)
-    universe = definitional_rows(snapshot)
-    structural = rule_zeros(trace, snapshot)
-    full = explicit + identities(trace, universe)
-    leaks = fixed(explicit, hidden) & secret
+# ---- the attacker of one or several publications -----------------------------------------
+
+
+@dataclass
+class Attacker:
+    cells: dict[str, int] = field(default_factory=dict)
+    relations: list[Relation] = field(default_factory=list)
+    explicit: list[Relation] = field(default_factory=list)  # without the identities
+    visible: dict[str, int] = field(default_factory=dict)
+    secret: set[str] = field(default_factory=set)
+    # Cells shown as suppressed below k: each needs a verified INT-1 certificate.
+    certify: set[str] = field(default_factory=set)
+    structural: set[str] = field(default_factory=set)
+
+    def add(self, prefix: str, trace: Trace, snapshot: Snapshot) -> tuple[list[str], int]:
+        """The publication of ``trace`` under ``prefix``; returns its record cells and k."""
+        k = int(json.loads(trace.report.document)["manifiesto"]["umbral_k"])
+        cells = {key: trace.ledger.cells[key] for key in _own(trace.ledger.cells)}
+        records = sorted(key for key in cells if key in trace.ledger.members)
+        for key, n in cells.items():
+            self.cells[prefix + key] = n
+        explicit = explicit_relations(trace) + counter_relations(cells, snapshot)
+        self.explicit += [{prefix + c: v for c, v in r.items()} for r in explicit]
+        shown = visible_values(trace)
+        self.visible |= {prefix + key: v for key, v in shown.items()}
+        structural = rule_zeros(trace, snapshot)
+        self.structural |= {prefix + key for key in structural}
+        zeros_shown = {key for key, v in shown.items() if v == 0} - structural
+        if zeros_shown:
+            raise Leak(f"ceros publicados que no son estructurales: {sorted(zeros_shown)[:6]}")
+        if trace.result.constants - structural:
+            extra = sorted(trace.result.constants - structural)[:6]
+            raise Leak(f"el motor declara constantes que no son ceros por definición: {extra}")
+        small = {key for key, n in cells.items() if n < k} - structural
+        suppressed = suppressed_positions(trace)
+        self.secret |= {prefix + key for key in small | suppressed}
+        self.certify |= {prefix + key for key in suppressed if cells[key] < k}
+        exposed = (small | suppressed) & set(shown)
+        if exposed:
+            raise Leak(f"celdas secretas mostradas: {sorted(exposed)[:6]}")
+        return records, k
+
+
+def _identities(
+    attacker: Attacker,
+    prefixes: Sequence[str],
+    trace: Trace,
+    records: Sequence[str],
+    snapshot: Snapshot,
+) -> None:
+    data = {key: trace.ledger.members[key] for key in records}
+    basis = own_identities(records, (data, definitional_rows(snapshot)))
+    for prefix in prefixes:
+        attacker.relations += [{prefix + c: v for c, v in r.items()} for r in basis]
+
+
+def single(trace: Trace, snapshot: Snapshot) -> Attacker:
+    attacker = Attacker()
+    records, _ = attacker.add("", trace, snapshot)
+    _identities(attacker, [""], trace, records, snapshot)
+    attacker.relations += attacker.explicit
+    return attacker
+
+
+def joint(trace: Trace, snapshot: Snapshot, earlier_trace: Trace, earlier: Snapshot) -> Attacker:
+    """Two publications: the earlier rows are a sub-multiset of the current ones. Counts of
+    both, and of the responses added in between (``diff0#``), satisfy every identity; each
+    current count is the earlier one plus the added one. The added responses are a group:
+    their counts below k are secret (except N_val, published twice) when it is not empty."""
+    attacker = Attacker()
+    records, k = attacker.add("", trace, snapshot)
+    earlier_records, _ = attacker.add("prev0#", earlier_trace, earlier)
+    if earlier_records != records:
+        raise Leak("escenario no soportado: las publicaciones tienen recuentos distintos")
+    _identities(attacker, ["", "prev0#", "diff0#"], trace, records, snapshot)
+    added = attacker.cells[N_VAL] - attacker.cells["prev0#" + N_VAL]
+    for key in records:
+        diff = attacker.cells[key] - attacker.cells["prev0#" + key]
+        if diff < 0:
+            raise Leak(f"{key}: un recuento disminuye entre publicaciones")
+        attacker.cells["diff0#" + key] = diff
+        attacker.explicit.append({key: 1, "prev0#" + key: -1, "diff0#" + key: -1})
+        if added and diff < k and key != N_VAL:
+            attacker.secret.add("diff0#" + key)
+            attacker.certify.add("diff0#" + key)
+    attacker.relations += attacker.explicit
+    return attacker
+
+
+def verify_certificates(attacker: Attacker, trace: Trace, hidden: set[str]) -> int:
+    """Each cell shown as suppressed below k has two integer, non-negative solutions of the
+    attacker's relations, moving only hidden cells, at least k apart (INT-1)."""
+    k = trace.ledger.k
+    index: dict[str, list[Relation]] = {}
+    for relation in attacker.relations:
+        for key in relation:
+            index.setdefault(key, []).append(relation)
+    checked = 0
+    for key in sorted(attacker.certify):
+        certificate = trace.result.intervals.get(key)
+        if certificate is None:
+            raise Leak(f"{key}: suprimida bajo k sin certificado INT-1")
+        values = []
+        for point in (certificate.low_point, certificate.high_point):
+            if not set(point) <= hidden:
+                raise Leak(f"{key}: el certificado mueve celdas visibles")
+            if any(attacker.cells[c] + d < 0 for c, d in point.items()):
+                raise Leak(f"{key}: el certificado tiene recuentos negativos")
+            touched = {id(r): r for c in point for r in index.get(c, [])}
+            for relation in touched.values():
+                if sum(v * point.get(c, 0) for c, v in relation.items()):
+                    raise Leak(f"{key}: el certificado incumple una relación")
+            values.append(attacker.cells[key] + point.get(key, 0))
+        if values[1] - values[0] < k:
+            raise Leak(f"{key}: intervalo {values} menor que k")
+        checked += 1
+    return checked
+
+
+def check(attacker: Attacker, trace: Trace) -> dict[str, int]:
+    """Raise Leak if the published documents disclose a secret cell; return a summary."""
+    hidden = set(attacker.cells) - set(attacker.visible)
+    leaks = fixed(attacker.explicit, hidden) & attacker.secret
     if leaks:
         raise Leak(f"recuperables con las relaciones explícitas: {sorted(leaks)[:6]}")
-    leaks = (fixed(full, hidden) & secret) - structural
+    leaks = fixed(attacker.relations, hidden) & attacker.secret
     if leaks:
         raise Leak(f"recuperables con las identidades: {sorted(leaks)[:6]}")
-    alone = fixed(full, set(trace.ledger.cells))
-    if alone - structural:
-        raise Leak(f"fijadas por las relaciones sin ser ceros por definición: {sorted(alone)[:6]}")
-    if trace.result.a_priori - structural:
-        extra = sorted(trace.result.a_priori - structural)[:6]
-        raise Leak(f"el motor exceptúa celdas que no son ceros por definición: {extra}")
+    certified = verify_certificates(attacker, trace, hidden)
     return {
-        "visibles": len(shown),
-        "secretas": len(secret),
-        "ceros_por_definicion": len(structural),
-        "fijadas_sin_publicar": len(alone),
-        "exentas_por_el_motor": len(trace.result.a_priori),
+        "visibles": len(attacker.visible),
+        "secretas": len(attacker.secret),
+        "ceros_estructurales_publicados": sum(
+            1 for key, v in attacker.visible.items() if v == 0 and key in attacker.structural
+        ),
+        "certificados_INT1_verificados": certified,
+        "relaciones": len(attacker.relations),
     }
 
 
-def small_universe(base: Snapshot) -> None:
-    """A universe of 300 records misses valid combinations, so coincidences look like
-    definitions. The engine must refuse to publish (024-E.6); the old rule (exempt a zero
-    that the universe does not contain) must be caught by this checker."""
-    namespace = vars(engine)  # patched in memory only, restored below
-    original = {name: namespace[name] for name in ("synthetic_universe", "zero_proof")}
-
-    def tiny(items: object, catalog: object, versions: object) -> object:
-        return original["synthetic_universe"](items, catalog, versions, size=300)
-
-    def old_rule(
-        prover: object, definitions: Mapping[str, object], cells: Mapping[str, int]
-    ) -> Callable[[str], bool]:
-        universe = definitional_rows(base)  # a record count empty in the data and the universe
-        return lambda key: key in definitions and cells.get(key) == 0 and not universe.get(key)
-
-    namespace["synthetic_universe"] = tiny
-    engine._universe_rows.cache_clear()
-    try:
-        try:
-            traced(base)
-        except AnalysisError as error:
-            print(f"universo de 300 registros: el motor no publica nada ({error})")
-        else:
-            raise Leak("universo de 300 registros: el motor publicó sin poder demostrar los ceros")
-        namespace["zero_proof"] = old_rule
-        trace = traced(base)
-        try:
-            check(trace, base)
-        except Leak as error:
-            print(f"mutación (exención por el universo, SDC-6): detectada ({error})")
-        else:
-            raise Leak("mutación (exención por el universo, SDC-6): no detectada")
-    finally:
-        namespace.update(original)
-        engine._universe_rows.cache_clear()
+# ---- scenarios ---------------------------------------------------------------------------
 
 
 def variants(base: Snapshot) -> dict[str, Snapshot]:
@@ -493,13 +622,114 @@ def variants(base: Snapshot) -> dict[str, Snapshot]:
     }
 
 
+def earlier_freeze(base: Snapshot, size: int) -> Snapshot:
+    """The same campaign frozen in a pause, with the first ``size`` responses."""
+    version = base.rows[0].instrument_version
+    rows = tuple(sorted(base.rows, key=lambda r: r.sort_key)[:size])
+    return replace(
+        base,
+        code=base.code + "-previa",
+        campaign_status="paused",
+        frozen_on="2026-12-10",
+        rows=rows,
+        counters=(
+            CounterValue("CNT-01", version, None, size + 50),
+            CounterValue("CNT-01c", version, "CH-01", size + 50),
+            CounterValue("CNT-02", version, None, size + 30),
+            CounterValue("CNT-06", version, None, size),
+        ),
+    )
+
+
+def successive(base: Snapshot) -> tuple[Trace, Attacker]:
+    earlier = earlier_freeze(base, 300)
+    first = traced(earlier)
+    print(f"publicación previa (300): sin fugas; {check(single(first, earlier), first)}")
+    trace = traced(base, [Previous(earlier, first.report.document)])
+    return trace, joint(trace, base, first, earlier)
+
+
+@contextmanager
+def patched(target: object, name: str, value: object) -> Iterator[None]:
+    original = getattr(target, name)
+    setattr(target, name, value)
+    engine._universe_rows.cache_clear()
+    try:
+        yield
+    finally:
+        setattr(target, name, original)
+        engine._universe_rows.cache_clear()
+
+
+def small_universe(base: Snapshot) -> None:
+    """A universe of 300 records misses valid combinations, so coincidences look like
+    identities: they may only add suppression. The engine either refuses or publishes a
+    document that leaks nothing against the complete identities."""
+    original: Callable[..., Any] = vars(engine)["synthetic_universe"]
+
+    def tiny(items: object, catalog: object, versions: object) -> object:
+        return original(items, catalog, versions, size=300)
+
+    with patched(engine, "synthetic_universe", tiny):
+        try:
+            trace = traced(base)
+        except AnalysisError as error:
+            print(f"universo de 300 registros: el motor no publica nada ({error})")
+            return
+    summary = check(single(trace, base), trace)  # complete identities restored
+    print(f"universo de 300 registros: publicado sin fugas; {summary}")
+
+
+def mutations(base: Snapshot) -> None:
+    """Engine faults the checker must catch."""
+
+    def data_zero_rule(
+        prover: object, definitions: Mapping[str, object], cells: Mapping[str, int]
+    ) -> Callable[[str], bool]:
+        return lambda key: key in definitions and cells.get(key) == 0  # any zero of the data
+
+    def no_identities(self: object, universe: object) -> None:
+        del self, universe
+
+    def fake_intervals(
+        ledger: Any, hidden: Iterable[str], targets: Iterable[str]
+    ) -> dict[str, Any]:
+        k = ledger.k
+        return {t: engine_disclosure.Interval(0, k, {}, {}) for t in targets}
+
+    cases: list[tuple[str, object, str, object]] = [
+        ("ceros de los datos como estructurales", engine, "zero_proof", data_zero_rule),
+        (
+            "sin identidades completas",
+            engine_disclosure.Ledger,
+            "register_identities",
+            no_identities,
+        ),
+        ("certificados INT-1 falsos", engine_disclosure, "intervals", fake_intervals),
+    ]
+    for name, target, attribute, value in cases:
+        with patched(target, attribute, value):
+            try:
+                trace = traced(base)
+            except AnalysisError as error:
+                raise Leak(f"mutación «{name}»: el motor no publicó ({error})") from None
+        try:
+            check(single(trace, base), trace)
+        except Leak as error:
+            print(f"mutación «{name}»: detectada ({str(error)[:120]})")
+        else:
+            raise Leak(f"mutación «{name}»: no detectada")
+
+
 def main() -> None:
     base = reference_snapshot(reference_records())
     for name, snap in variants(base).items():
         trace = traced(snap)
-        summary = check(trace, snap)
-        print(f"{name}: sin fugas; {summary}")
+        print(f"{name}: sin fugas; {check(single(trace, snap), trace)}")
+    trace, attacker = successive(base)
+    print(f"publicaciones sucesivas (300 y 433): sin fugas; {check(attacker, trace)}")
     small_universe(base)
+    mutations(base)
     print("Verificador independiente de divulgación: conforme.")
 
 

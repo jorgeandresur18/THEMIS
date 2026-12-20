@@ -9,6 +9,8 @@ Suppression is applied before anything is rendered (protocol §13.8). No microda
 from __future__ import annotations
 
 import hashlib
+import json
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_EVEN, Decimal
@@ -18,7 +20,14 @@ from types import MappingProxyType
 from ..domain.catalog import Catalog, syn_cat_v1
 from ..domain.instrument import instrument_from_payload
 from ..domain.rules import require_derivable
-from .disclosure import K_THRESHOLD, Ledger, LedgerError, Suppression, suppress
+from .disclosure import (
+    K_THRESHOLD,
+    Ledger,
+    LedgerError,
+    ProtectedSuppressed,
+    Suppression,
+    suppress,
+)
 from .snapshot import (
     CounterValue,
     Snapshot,
@@ -47,7 +56,9 @@ from .tables import (
 )
 from .universe import synthetic_universe
 
-ANALYSIS_VERSION = "SYN-ANALYSIS-S0-v0.1"
+ANALYSIS_VERSION = "SYN-ANALYSIS-S0-v0.2"
+N_VAL = "all|n"
+NO_N_VAL = "N_val no puede declararse de forma segura: no se publica nada"
 SUPPRESSED = "suprimido"
 NOT_CALCULABLE = "n.c."
 SA03_LABEL = "límites bajo supuestos extremos; no es estimación"
@@ -70,33 +81,43 @@ DECLARATIONS: Mapping[str, object] = {
         "Sin representatividad: no se pondera ni se generaliza a la población ecuatoriana.",
     ],
     "desviaciones_del_preregistro": "Ninguna desviación registrada (DV-nn).",
-    "desviaciones_provisionales": [
-        "DV-M09-01 (RB-17, provisional y exclusiva de R0/S0; 024-E.6): esta salida no declara "
-        "el tamaño N_val, porque la supresión complementaria lo suprime (F-01). RB-17 no se "
-        "declara satisfecha. Su resolución definitiva corresponde a MNE-10.",
-    ],
+    "desviaciones_provisionales": (
+        "Ninguna. DV-M09-01 queda resuelta en MNE-10: toda salida declara N_val; si no puede "
+        "publicarse de forma segura, no se publica ninguna salida (RB-17)."
+    ),
+    "ceros_publicados": (
+        "Todo 0 publicado es un cero estructural: ninguna respuesta válida puede cumplir la "
+        "definición de la celda, según la enumeración exhaustiva de las reglas del instrumento. "
+        "Los ceros de los datos se suprimen."
+    ),
     "empirico_y_experimental": (
         "Todas las salidas son descriptivas y empíricas sobre la instantánea. No hay resultados "
         "experimentales: APOLLO (RF-39) queda fuera de este protocolo."
     ),
     "riesgo_residual": [
         "Cumplir el umbral k no garantiza la anonimización (protocolo §15.2, regla 7).",
-        "La supresión complementaria y la auditoría exacta impiden recalcular una celda con "
-        "cualquier combinación lineal de las relaciones registradas (totales, tablas, geografías "
-        "anidadas, igualdades por definición, invariantes de contadores y análisis de "
-        "sensibilidad); no consideran las cotas por no negatividad (divulgación por intervalos).",
-        "Las igualdades entre recuentos que se cumplen en los datos y en un universo sintético "
-        "determinista de respuestas válidas se registran como relaciones adicionales: solo "
-        "amplían la supresión. Ninguna igualdad observada exime de la auditoría; solo los "
-        "ceros por definición demostrados por enumeración exhaustiva de las reglas del "
-        "instrumento. Ante cualquier otra celda fijada por las relaciones, no se publica nada.",
-        "Los ceros por definición (por ejemplo, NAp de una configuración siempre aplicable) "
-        "figuran como suprimidos, pero su valor se conoce sin la publicación (F-01, limitación "
-        "provisional de R0/S0; tratamiento en MNE-10). Por la regla de compañera arrastran a "
-        "N_val, de modo que esta salida no declara el tamaño que exige RB-17 (DV-M09-01).",
-        "No protege frente a la comparación con publicaciones sucesivas de otras instantáneas.",
-        "El criterio de divulgación de atributos (regla 4) depende de PA-23 (MNE-10) y no se "
-        "aplica en esta versión de análisis.",
+        "La auditoría exacta impide recalcular una celda suprimida con cualquier combinación "
+        "lineal de las relaciones explícitas (totales, tablas, geografías anidadas, contadores "
+        "y análisis de sensibilidad) y de todas las identidades entre recuentos que se cumplen "
+        "en los datos y en un universo sintético determinista de respuestas válidas. Esas "
+        "identidades incluyen todas las identidades por definición; una coincidencia del "
+        "universo solo amplía la supresión.",
+        "Auditoría de intervalos (INT-1): para cada celda con supresión primaria existen dos "
+        "soluciones enteras y no negativas de todas las relaciones, con los mismos valores "
+        "publicados, en que la celda difiere al menos en k. Un lector no puede descartar que "
+        "una celda pequeña suprimida alcance k, ni concluir que todas o casi todas las "
+        "respuestas de un grupo comparten un valor (divulgación de atributos, ATR-1). No "
+        "considera restricciones distintas de las relaciones lineales, la no negatividad y la "
+        "integralidad de las celdas.",
+        "Los recuentos que el documento nunca muestra (subconjuntos excluidos, partes de "
+        "anidamientos y complementos) y son menores que k no pueden recalcularse con exactitud, "
+        "pero no se someten a la auditoría de intervalos.",
+        "Las publicaciones previas de la misma campaña que se declaran se auditan junto con "
+        "esta salida; no se protege frente a publicaciones no declaradas ni frente a las de "
+        "otras campañas.",
+        "Las tablas preregistradas cruzan como máximo un resultado con una variable de "
+        "agrupación o territorial; la evaluación de combinaciones de cuasi-identificadores de "
+        "PA-23 es interna y no forma parte de esta salida.",
     ],
     "no_ejecutado": [
         "SA-04: requiere la revisión antiabuso aprobada (RL-09, CP-17, PP-10).",
@@ -109,6 +130,87 @@ DECLARATIONS: Mapping[str, object] = {
 
 class AnalysisError(ValueError):
     """The analysis cannot run on this snapshot; nothing is produced."""
+
+
+@dataclass(frozen=True)
+class Previous:
+    """A previous publication of the same campaign: its frozen snapshot and the JSON document
+    that was published from it (MNE-10, successive publications)."""
+
+    snapshot: Snapshot
+    document: bytes
+
+
+def _row_bag(snapshot: Snapshot) -> Counter[tuple[str, str, bytes]]:
+    return Counter(
+        (row.instrument_version, row.consent_version, dumps(dict(row.answers)))
+        for row in snapshot.rows
+    )
+
+
+def _check_nested(current: Snapshot, earlier: Snapshot) -> None:
+    """A previous publication must be an earlier freeze of the same campaign whose responses
+    are all still in this one (no withdrawal exists before MNE-11)."""
+    if earlier.campaign != current.campaign or earlier.code == current.code:
+        raise AnalysisError("la publicación previa no es de otra instantánea de la campaña")
+    if earlier.frozen_on > current.frozen_on:
+        raise AnalysisError("la publicación previa es posterior a esta instantánea")
+    if _row_bag(earlier) - _row_bag(current):
+        raise AnalysisError("publicaciones no anidadas: la previa tiene respuestas ausentes")
+
+
+def _merge_previous(ledger: Ledger, index: int, earlier: Trace, same_rows: bool) -> None:
+    """Joint audit (protocol §15.2 rule 3, PA-20): the cells of a previous publication enter
+    the ledger with their relations, as *known* if that publication showed them and hidden
+    otherwise; the difference between both publications of every cell is a hidden cell, and
+    sensitive below k (except N_val): nothing suppressed now or then may be recovered, and
+    no small group of responses added between them may be isolated. With the same responses
+    (``same_rows``), the differences of record counts are known zeros."""
+    prev, result = earlier.ledger, earlier.result
+    own = [key for key in prev.cells if "#" not in key]
+    shown = {key for _, key, _ in earlier.positions}
+    shown |= {den for _, _, den in earlier.positions if den is not None}
+    prefix, delta = f"prev{index}#", f"diff{index}#"
+    for key in own:
+        ledger.cell(prefix + key, prev.cells[key])
+    for total, parts in prev.constraints:
+        if "#" not in total and all("#" not in p for p in parts):
+            ledger.constrain(prefix + total, [prefix + p for p in parts])
+    for relation in prev.identities:
+        if all("#" not in key for key in relation):
+            ledger.relate({prefix + key: c for key, c in relation.items()})
+    known = {prefix + k for k in own if (k in shown and k not in result.suppressed)}
+    known |= {prefix + k for k in own if k in result.constants}
+    hidden = {prefix + k for k in own} - known
+    guarded = {prefix + k for k in own if k in result.suppressed or k in prev.guarded}
+    sensitive = {prefix + k for k in own if k in result.primary or k in prev.sensitive}
+    constants: set[str] = set()
+    for key in own:
+        if key not in ledger.cells:
+            continue
+        diff = ledger.cells[key] - prev.cells[key]
+        if diff < 0:
+            raise AnalysisError("publicaciones no anidadas: un recuento disminuye")
+        cell = ledger.cell(delta + key, diff)
+        ledger.constrain(key, [prefix + key, cell])
+        if (key in ledger.constants and key in result.constants) or (
+            same_rows and key in ledger.members
+        ):
+            # Zero by definition: structural in both, or no response added in between (the
+            # difference concerns nobody, so it is a known 0).
+            if diff:
+                raise AnalysisError("diferencia no nula en una celda constante")
+            constants.add(cell)
+            continue
+        hidden.add(cell)
+        if diff < ledger.k and key != N_VAL:
+            guarded.add(cell)
+            sensitive.add(cell)
+    ledger.constants |= constants
+    ledger.known |= known
+    ledger.hidden |= hidden - known
+    ledger.guarded |= guarded
+    ledger.sensitive |= sensitive
 
 
 @dataclass(frozen=True)
@@ -230,11 +332,74 @@ def build_tables(
         for table in sa_tables:
             table.group = sa_id
         sensitivity.append((sa_id, title, sa_tables))
-    if definitional is not None:
-        ledger.register_identities(definitional)
     prover = ZeroProver(items, catalog, _proof_versions(snapshot, versions))
     ledger.zero_proof = zero_proof(prover, ledger.definitions, ledger.cells)
+    # Structural zeros (MNE-10, F-01, O-E6-1): known to anyone, published as 0.
+    ledger.constants = frozenset(
+        key for key, n in ledger.cells.items() if n == 0 and ledger.zero_proof(key)
+    )
+    ledger.protected = frozenset({N_VAL})
+    # Cells the document never shows (excluded subsets, nesting parts, complements) are
+    # unknowns, never "published" (MNE-10): the small ones must stay undetermined. INT-1
+    # applies to the cells the document shows as suppressed (``suppress``).
+    unseen = frozenset(ledger.cells) - _rendered(tables, sensitivity) - ledger.constants
+    ledger.hidden = unseen
+    ledger.guarded = frozenset(key for key in unseen if ledger.cells[key] < ledger.k)
+    if definitional is not None:
+        ledger.register_identities(definitional)
     return tables, sensitivity
+
+
+def homogeneous_groups(
+    tables: Sequence[Table],
+    sensitivity: Sequence[tuple[str, str, list[Table]]],
+    ledger: Ledger,
+    result: Suppression,
+) -> int:
+    """ATR-1 (protocol §15.2 rule 4, PA-23): a published group row of a sensitive outcome in
+    which fewer than k substantive responses differ from the dominant value is homogeneous.
+    Each one must hide its minority, and INT-1 must prove for each minority cell an upper
+    bound of at least k: nobody can tell that all or almost all share the value. Returns the
+    number of homogeneous groups; fails closed if one is not protected."""
+    found = 0
+    published = [
+        t
+        for t in [*tables, *(t for _, _, group in sensitivity for t in group)]
+        if t.group is None or t.group not in result.omitted_groups
+    ]
+    for table in published:
+        for row in table.rows:
+            if row.outcome is None or not row.values:
+                continue
+            counts = [ledger.cells[key] for key in row.values]
+            dominant = max(range(len(counts)), key=lambda i: (counts[i], -i))
+            minority = [k for i, k in enumerate(row.values) if i != dominant]
+            if sum(counts) == 0 or sum(ledger.cells[k] for k in minority) >= ledger.k:
+                continue
+            found += 1
+            for key in minority:
+                if key in result.constants:
+                    continue  # nobody can be in it, by definition
+                interval = result.intervals.get(key)
+                if not result.hidden(key) or interval is None or interval.high < ledger.k:
+                    raise AnalysisError(f"grupo homogéneo sin proteger: {table.id} {row.label}")
+    return found
+
+
+def _rendered(
+    tables: Sequence[Table], sensitivity: Sequence[tuple[str, str, list[Table]]]
+) -> set[str]:
+    """Ledger cells that some position of the document shows (``_Render``)."""
+    shown = {N_VAL}
+    for table in [*tables, *(t for _, _, group in sensitivity for t in group)]:
+        for row in table.rows:
+            shown.update(row.counts.values())
+            if row.base is not None:
+                shown.add(row.base)
+            for num, den in row.ratios.values():
+                shown.update((num, den))
+        shown.update(key for _, key in table.notes)
+    return shown
 
 
 def _proof_versions(snapshot: Snapshot, versions: Sequence[str]) -> list[str]:
@@ -376,13 +541,43 @@ def analyse(
     protocol_fingerprint: str,
     preregistration_fingerprint: str,
     k: int = K_THRESHOLD,
+    previous: Sequence[Previous] = (),
 ) -> Report:
     return analyse_traced(
         snapshot,
         protocol_fingerprint=protocol_fingerprint,
         preregistration_fingerprint=preregistration_fingerprint,
         k=k,
+        previous=previous,
     ).report
+
+
+def _reproduce(previous: Sequence[Previous]) -> list[Trace]:
+    """Recompute every previous publication, oldest first, each with the ones before it. Its
+    bytes must be the published ones: otherwise what was published is not known exactly
+    (another analysis version, another protocol) and nothing is published now."""
+    traces: list[Trace] = []
+    for index, earlier in enumerate(previous):
+        try:
+            manifest = json.loads(earlier.document)["manifiesto"]
+            protocol = str(manifest["protocolo_huella_sha256"])
+            preregistration = str(manifest["preregistro_huella_sha256"])
+            threshold = int(manifest["umbral_k"])
+        except (ValueError, KeyError, TypeError):
+            raise AnalysisError("documento previo ilegible") from None
+        trace = analyse_traced(
+            earlier.snapshot,
+            protocol_fingerprint=protocol,
+            preregistration_fingerprint=preregistration,
+            k=threshold,
+            previous=previous[:index],
+        )
+        if trace.report.document != earlier.document:
+            raise AnalysisError(
+                "la publicación previa no se reproduce con esta versión de análisis"
+            )
+        traces.append(trace)
+    return traces
 
 
 def analyse_traced(
@@ -391,8 +586,13 @@ def analyse_traced(
     protocol_fingerprint: str,
     preregistration_fingerprint: str,
     k: int = K_THRESHOLD,
+    previous: Sequence[Previous] = (),
 ) -> Trace:
     validate(snapshot)
+    for earlier in previous:
+        validate(earlier.snapshot)
+        _check_nested(snapshot, earlier.snapshot)
+    earlier_traces = _reproduce(previous)
     catalog = _catalog_for(snapshot)
     records = [{**row.answers, "M01a": row.instrument_version} for row in ordered_rows(snapshot)]
     ledger = Ledger(k)
@@ -400,13 +600,24 @@ def analyse_traced(
         tables, sensitivity = build_tables(
             ledger, records, snapshot, catalog, definitional_rows(snapshot)
         )
+        own = (len(ledger.cells), ledger.explicit, len(ledger.identities), ledger.constants)
+        for index, (trace, earlier) in enumerate(zip(earlier_traces, previous, strict=True)):
+            same = _row_bag(earlier.snapshot) == _row_bag(snapshot)
+            _merge_previous(ledger, index, trace, same)
     except ValueError as error:
         raise AnalysisError(str(error)) from None
     try:
         result = suppress(ledger)
+    except ProtectedSuppressed:
+        raise AnalysisError(NO_N_VAL) from None
     except LedgerError as error:
         # Fail closed (024-E.6): a cell the audit cannot protect is never published.
         raise AnalysisError(str(error)) from None
+    if result.hidden(N_VAL):
+        # RB-17 (MNE-10, resolves DV-M09-01): every output declares N_val; an output that
+        # cannot declare it safely is not produced.
+        raise AnalysisError(NO_N_VAL)
+    homogeneous = homogeneous_groups(tables, sensitivity, ledger, result)
     render = _Render(ledger, result)
     snap_fp = fingerprint(snapshot)
     document = {
@@ -429,14 +640,23 @@ def analyse_traced(
             ],
             "protocolo_huella_sha256": protocol_fingerprint,
             "preregistro_huella_sha256": preregistration_fingerprint,
+            "publicaciones_previas": [
+                {
+                    "instantanea": earlier.snapshot.code,
+                    "huella_sha256": hashlib.sha256(earlier.document).hexdigest(),
+                }
+                for earlier in previous
+            ],
             "umbral_k": k,
             "supresion_complementaria": (
-                "menor celda compañera (024-E.3) con auditoría lineal exacta (ADR-0024)"
+                "menor celda compañera (024-E.3; N_val en último lugar) con auditoría lineal "
+                "exacta sobre las identidades completas y auditoría de intervalos INT-1 "
+                "(ADR-0024, ADR-0025)"
             ),
         },
         "declaraciones": {
             **DECLARATIONS,
-            "tamano_N_val": render.count("all|n", ("declaraciones", "tamano_N_val")),
+            "tamano_N_val": render.count(N_VAL, ("declaraciones", "tamano_N_val")),
             "fechas": {
                 "apertura_campana": snapshot.campaign_opens_on,
                 "plazo_campana": snapshot.campaign_deadline_on,
@@ -457,11 +677,20 @@ def analyse_traced(
             for s, (sa_id, title, sa_tables) in enumerate(sensitivity)
         ],
         "divulgacion": {
-            "celdas": len(ledger.cells),
-            "relaciones": len(ledger.constraints),
+            "celdas": own[0],
+            "relaciones_explicitas": own[1],
+            "identidades": own[2],
+            "ceros_estructurales": len(own[3]),
+            # With previous publications, the audit also covers their cells, relations and
+            # the differences between them (MNE-10): these are the totals audited.
+            "auditoria_conjunta": {
+                "celdas": len(ledger.cells),
+                "relaciones": ledger.relation_count(),
+            },
             "supresion_primaria": len(result.primary),
+            "supresion_por_intervalos": len(result.by_intervals),
             "supresion_total": len(result.suppressed),
-            "suprimidas_fijadas_por_las_relaciones": len(result.a_priori),
+            "grupos_homogeneos_protegidos": homogeneous,
             "tablas_omitidas": sorted(result.omitted_groups),
         },
     }
@@ -532,8 +761,8 @@ def render_markdown(document: Mapping[str, object], document_fingerprint: str) -
         "- Fechas: apertura {apertura_campana}, plazo {plazo_campana}, congelamiento "
         "{congelamiento}.".format(**declarations["fechas"]),
         f"- Desviaciones: {declarations['desviaciones_del_preregistro']}",
-        "- Desviaciones provisionales:",
-        *[f"  - {s}" for s in declarations["desviaciones_provisionales"]],
+        f"- Desviaciones provisionales: {declarations['desviaciones_provisionales']}",
+        f"- Ceros publicados: {declarations['ceros_publicados']}",
         f"- Empírico y experimental: {declarations['empirico_y_experimental']}",
         f"- SA-03: {declarations['sa03']}.",
         "- Sesgos:",
@@ -552,6 +781,14 @@ def render_markdown(document: Mapping[str, object], document_fingerprint: str) -
         f"- Preregistro: `{manifest['preregistro_huella_sha256']}`",
         f"- Umbral k = {manifest['umbral_k']}; supresión complementaria: "
         f"{manifest['supresion_complementaria']}",
+        "- Publicaciones previas auditadas en conjunto: "
+        + (
+            ", ".join(
+                f"{p['instantanea']} `{p['huella_sha256']}`"
+                for p in manifest["publicaciones_previas"]
+            )
+            or "ninguna"
+        ),
         *[f"- {v['tipo']}: {v['codigo']} `{v['huella']}`" for v in manifest["versiones"]],
         "",
         "## Tablas preregistradas",
@@ -573,8 +810,12 @@ def render_markdown(document: Mapping[str, object], document_fingerprint: str) -
     lines += [
         "## Control de divulgación",
         "",
-        f"- Celdas: {disclosure['celdas']}; relaciones: {disclosure['relaciones']}.",
-        f"- Supresión primaria: {disclosure['supresion_primaria']}; total suprimido: "
+        f"- Celdas: {disclosure['celdas']}; relaciones explícitas: "
+        f"{disclosure['relaciones_explicitas']}; identidades: {disclosure['identidades']}.",
+        f"- Ceros estructurales publicados: {disclosure['ceros_estructurales']}; grupos "
+        f"homogéneos protegidos (ATR-1): {disclosure['grupos_homogeneos_protegidos']}.",
+        f"- Supresión primaria: {disclosure['supresion_primaria']}; por intervalos: "
+        f"{disclosure['supresion_por_intervalos']}; total suprimido: "
         f"{disclosure['supresion_total']}.",
         f"- Tablas omitidas: {', '.join(disclosure['tablas_omitidas']) or 'ninguna'}.",
     ]

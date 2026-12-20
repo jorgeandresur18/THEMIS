@@ -1,32 +1,52 @@
-"""Disclosure control for aggregated outputs (RF-38, RNF-17, protocol §15.2, ADR-0024).
+"""Disclosure control for aggregated outputs (RF-38, RNF-17, protocol §15.2, ADR-0024, ADR-0025).
 
 Every number that an output shows, or that can be derived exactly from what it shows, is a
-*cell* with a count. Exact additive relations between cells are *constraints* (``total =
-sum of parts``): table margins, rows and columns, the same quantity in several tables, nested
-geographies (canton, province, region), structural equivalences and the difference between a
-main analysis and a sensitivity analysis on a subset. Cells that are never shown but are
-derivable by difference (for example the excluded subset of SA-01) are cells too.
+*cell* with a count. Exact linear relations between cells are known to the attacker:
+- *explicit* relations (``total = sum of parts``): table margins, rows and columns, the same
+  quantity in several tables, nested geographies, counters and the difference between a main
+  analysis and a sensitivity analysis on a subset;
+- *identities* (``identities.py``, MNE-10): a complete basis of the integer relations between
+  record counts that hold on every row of the data and of a synthetic universe of valid
+  records. They include every identity by definition (sums by skips, configurations,
+  equivalent geographies) and, at most, coincidences of the sample, which only add
+  suppression.
+
+The attacker also knows, without the publication:
+- *constants*: structural zeros, record counts that no valid record can satisfy, proven by
+  exhaustive enumeration of the instrument's rules (``structural.py``). They are published as
+  0 and are never suppressed nor companions (024-E.6 O-E6-1, F-01);
+- *known* cells: values of previous publications of the same campaign (``report.py``).
 
 Rules (k = 10, D-23):
-1. Primary suppression: every cell with ``n < k`` (also 0 on a positive base).
+1. Primary suppression: every cell with ``n < k`` (also 0 on a positive base), except the
+   constants.
 2. Complementary suppression (author's decision 024-E.3, "smallest companion cell"): while a
-   constraint has exactly one suppressed member, suppress its smallest unsuppressed member
-   (ties: fewer relations, then key). Iterate to a fixed point.
+   relation has exactly one hidden member, suppress its smallest eligible member (ties: fewer
+   relations, then key). The protected cells (``N_val``, RB-17) are chosen last. Iterate to a
+   fixed point.
 3. All-or-nothing groups (T-12, T-13, SA-01, SA-02): if any member is suppressed, the whole
    group is omitted, then step 2 runs again.
-4. Exact audit: no suppressed cell may be determined by a linear combination of the
-   relations (reduced row echelon form over fractions); each determined cell gets one more
-   complementary suppression from its witness and steps 2 to 4 repeat. Two passes: (a) with
-   the identities of ``register_identities`` too; (b) with the explicit relations only. A
-   cell fixed by the relations alone (no published value can be suppressed to protect it)
-   is exempt only if ``zero_proof`` proves it a zero by definition from the instrument's
-   rules (``structural.py``, F-01, known to anyone). Otherwise the audit fails closed
-   (``LedgerError``) and nothing is published (024-E.6, SDC-6).
+4. Exact audit: no hidden cell may be determined by a linear combination of the relations
+   (reduced row echelon form over fractions). Each determined cell gets one more
+   complementary suppression from its witness, and steps 2 to 4 repeat. Two passes: (a) all
+   relations; (b) explicit relations only. A cell fixed by the relations, the constants and
+   the known cells alone (no eligible cell to suppress) fails closed (``LedgerError``):
+   nothing is published.
+5. Interval audit INT-1 (MNE-10): for every sensitive cell (primary, and the sensitive cells
+   of the joint audit), two integer, non-negative solutions of every relation with the same
+   published values must exist in which the cell differs by at least ``k``. They are built
+   along directions of the null space (``intervals``); they bound from inside the interval the
+   attacker can deduce. If they do not exist, the smallest eligible neighbour is suppressed
+   and steps 2 to 5 repeat; if there is none, the analysis fails closed. Consequence: an
+   attacker can never rule out that a suppressed small cell is at least ``k``, so a group in
+   which all but fewer than ``k`` share a value (attribute disclosure, ATR-1) is never
+   revealed as such.
 
-Not covered, and declared as residual risk (protocol §15.2 rule 7): bounds from
-non-negativity and integrality (interval disclosure), relations that are not registered,
-attribute disclosure (PA-23, MNE-10) and comparison with other published snapshots.
-``scripts/research/check_disclosure.py`` audits the published document independently.
+Not covered, and declared as residual risk (protocol §15.2 rule 7): bounds that need more than
+linear relations, non-negativity and integrality of the cells (for example, the existence of
+a set of records with the published margins), relations that are not registered and
+publications of other campaigns. ``scripts/research/check_disclosure.py`` audits the published
+document independently.
 """
 
 from __future__ import annotations
@@ -34,31 +54,59 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from fractions import Fraction
+from math import lcm
 from typing import Any
 
+from .identities import identity_basis
+
 K_THRESHOLD = 10
+MAX_ROUNDS = 400  # safety bound of the suppression loop (fails closed beyond it)
 
 
 class LedgerError(ValueError):
-    """An inconsistent ledger: the same cell registered with two different counts."""
+    """An inconsistent ledger, or a cell no suppression can protect: nothing is published."""
+
+
+class ProtectedSuppressed(LedgerError):
+    """A protected cell (N_val, RB-17) had to be suppressed: nothing is published. Suppression
+    only grows, so the audit stops as soon as it happens."""
+
+
+Relation = Mapping[str, int]
 
 
 @dataclass
 class Ledger:
     k: int = K_THRESHOLD
     cells: dict[str, int] = field(default_factory=dict)
+    # Explicit relations ``total = sum(parts)``.
     constraints: list[tuple[str, tuple[str, ...]]] = field(default_factory=list)
+    # Complete identities between record counts (``identities.py``), ``sum(c * cell) = 0``.
+    identities: list[Relation] = field(default_factory=list)
     groups: dict[str, set[str]] = field(default_factory=dict)
     # Rows (by position in the ordered snapshot) that a record count counts; counters of
-    # admission have none. Used to register equalities by definition (ADR-0024, SDC-2).
+    # admission have none.
     members: dict[str, frozenset[int]] = field(default_factory=dict)
-    explicit: int | None = None  # number of explicit relations, once identities are added
     # Definition of each record count (``structural.Where``, built by ``tables.py``).
     definitions: dict[str, tuple[Any, ...]] = field(default_factory=dict)
-    # Whether a cell is a zero by definition proven from the instrument's rules (024-E.6).
-    # Without it no cell is exempt from the audit.
+    # Whether a cell is a zero by definition proven from the instrument's rules.
     zero_proof: Callable[[str], bool] | None = None
+    # Structural zeros: published as 0, never suppressed (``report.build_tables``).
+    constants: frozenset[str] = frozenset()
+    # Cells whose value the attacker already knows (previous publications): never suppressed.
+    known: frozenset[str] = frozenset()
+    # Cells never published (previous suppressions, differences between publications).
+    hidden: frozenset[str] = frozenset()
+    # Hidden cells that must stay undetermined, and those that also need INT-1.
+    guarded: frozenset[str] = frozenset()
+    sensitive: frozenset[str] = frozenset()
+    # Cells chosen last as companions (N_val, RB-17).
+    protected: frozenset[str] = frozenset()
     _seen: set[tuple[str, tuple[str, ...]]] = field(default_factory=set, repr=False)
+
+    @property
+    def explicit(self) -> int:
+        return len(self.constraints)
 
     def cell(self, key: str, n: int, members: frozenset[int] | None = None) -> str:
         if n < 0:
@@ -73,28 +121,22 @@ class Ledger:
                 raise LedgerError(f"celda {key} registrada con dos conjuntos de filas")
         return key
 
-    def register_identities(self, definitional: Mapping[str, frozenset[int]]) -> None:
-        """Record ``a = b`` for the record counts that *may* be equal by definition.
+    def register_identities(self, universe: Mapping[str, frozenset[int]]) -> None:
+        """Register a complete basis of the identities between record counts that hold on
+        these rows and on ``universe`` (rows of each count over a synthetic universe of valid
+        records, ``universe.py``). Every identity by definition holds on both, so it is in
+        the span; a coincidence of the sample only adds suppression (``identities.py``)."""
+        for relation in identity_basis(self.members, universe):
+            self.relate(relation)
 
-        An attacker knows the equalities that hold for every valid set of answers (a
-        configuration state and a crossing cell, a skip pattern, a sensitivity subset and a
-        main category). Each of them holds on these rows and on ``definitional``, the rows of
-        each count over a synthetic universe of valid records (``universe.py``), so every
-        such equality is registered. The converse is not proven: a pair equal on both may
-        still be a coincidence. Registering it only adds a relation, and therefore
-        suppression, never an exemption: exemptions need ``zero_proof`` (024-E.6). A
-        coincidence of these data alone (typically two zeros) is not registered (024-E.5
-        SDC-6). The relations registered before are the *explicit* ones (``suppress``).
-        """
-        self.explicit = len(self.constraints)
-        by_rows: dict[tuple[frozenset[int], frozenset[int]], list[str]] = {}
-        empty: frozenset[int] = frozenset()
-        for key in sorted(self.members):
-            rows = (self.members[key], definitional.get(key, empty))
-            by_rows.setdefault(rows, []).append(key)
-        for keys in by_rows.values():
-            for other in keys[1:]:
-                self.constrain(keys[0], [other])
+    def relate(self, relation: Relation) -> None:
+        """Record ``sum(c * cell) = 0`` and check it against the registered counts."""
+        if any(key not in self.cells for key in relation):
+            raise LedgerError("identidad con celdas no registradas")
+        if sum(c * self.cells[key] for key, c in relation.items()):
+            raise LedgerError("identidad incoherente con los recuentos")
+        if relation:
+            self.identities.append(dict(relation))
 
     def constrain(self, total: str, parts: Iterable[str]) -> None:
         """Record ``total = sum(parts)`` and check it against the registered counts."""
@@ -111,14 +153,20 @@ class Ledger:
     def all_or_nothing(self, group: str, keys: Iterable[str]) -> None:
         self.groups.setdefault(group, set()).update(keys)
 
+    def relation_count(self, explicit_only: bool = False) -> int:
+        return self.explicit if explicit_only else self.explicit + len(self.identities)
+
 
 @dataclass(frozen=True)
 class Suppression:
     primary: frozenset[str]
     suppressed: frozenset[str]
     omitted_groups: frozenset[str]
-    # Suppressed cells fixed by the relations alone, without any published value.
-    a_priori: frozenset[str] = frozenset()
+    constants: frozenset[str] = frozenset()
+    # INT-1 certificate of each sensitive cell (``Interval``).
+    intervals: Mapping[str, Interval] = field(default_factory=dict)
+    # Additional suppressions made by INT-1.
+    by_intervals: frozenset[str] = frozenset()
 
     def hidden(self, key: str) -> bool:
         return key in self.suppressed
@@ -129,7 +177,10 @@ Witness = dict[int, Fraction]
 
 
 def _signed(ledger: Ledger, index: int) -> Vector:
-    """Relation ``index`` as ``total - sum(parts) = 0`` over every cell."""
+    """Relation ``index`` as ``sum(c * cell) = 0`` over every cell."""
+    if index >= ledger.explicit:
+        relation = ledger.identities[index - ledger.explicit]
+        return {key: Fraction(c) for key, c in relation.items() if c}
     total, parts = ledger.constraints[index]
     row: Vector = {total: Fraction(1)}
     for part in parts:
@@ -148,34 +199,34 @@ def _subtract(
             target.pop(key, None)
 
 
-def witnesses(
-    ledger: Ledger, suppressed: Iterable[str], explicit_only: bool = False
-) -> dict[str, Witness]:
-    """Suppressed cells fixed by a linear combination of the relations, with that combination.
-
-    Published values only shift the right-hand side, so a suppressed cell ``x`` is determined
-    iff the unit vector of ``x`` lies in the row space of the relations restricted to the
-    suppressed cells: in reduced row echelon form, a pivot row with a single entry. Each pivot
-    row carries the coefficients of the original relations it comes from (its witness).
-    Non-negativity and integrality (interval disclosure) are not considered.
-    """
-    hidden = set(suppressed)
+def _echelon(
+    ledger: Ledger,
+    hidden: set[str],
+    explicit_only: bool,
+    track: bool,
+    largest: bool = False,
+) -> dict[str, tuple[Vector, Witness]]:
+    """Reduced row echelon form of the relations restricted to the hidden cells (published,
+    constant and known cells only shift the right-hand side). With ``track``, each pivot row
+    carries the coefficients of the original relations it comes from (its witness). The pivot
+    of a row is its smallest key or, with ``largest``, its largest count (then key): the
+    small cells stay free, so their directions of change move cells with room to move.
+    Whether a cell is determined does not depend on this choice."""
+    cells = ledger.cells
     pivots: dict[str, tuple[Vector, Witness]] = {}
     where: dict[str, set[str]] = {}  # column -> pivots whose row contains it
-    count = len(ledger.constraints)
-    if explicit_only and ledger.explicit is not None:
-        count = ledger.explicit
-    for index in range(count):
+    for index in range(ledger.relation_count(explicit_only)):
         row = {k: v for k, v in _signed(ledger, index).items() if k in hidden}
-        origin: Witness = {index: Fraction(1)}
+        origin: Witness = {index: Fraction(1)} if track else {}
         for col in [c for c in row if c in pivots]:
             factor = row.get(col)
             if factor:
                 _subtract(row, pivots[col][0], factor)
-                _subtract(origin, pivots[col][1], factor)
+                if track:
+                    _subtract(origin, pivots[col][1], factor)
         if not row:
             continue
-        pivot = min(row)
+        pivot = max(row, key=lambda c: (cells[c], c)) if largest else min(row)
         scale = row[pivot]
         row = {c: v / scale for c, v in row.items()}
         origin = {i: v / scale for i, v in origin.items()}
@@ -184,7 +235,8 @@ def witnesses(
             factor = target[pivot]
             before = set(target)
             _subtract(target, row, factor)
-            _subtract(target_origin, origin, factor)
+            if track:
+                _subtract(target_origin, origin, factor)
             for col in before - set(target):
                 where[col].discard(owner)
             for col in set(target) - before:
@@ -193,6 +245,19 @@ def witnesses(
         for col in row:
             if col != pivot:
                 where.setdefault(col, set()).add(pivot)
+    return pivots
+
+
+def witnesses(
+    ledger: Ledger, suppressed: Iterable[str], explicit_only: bool = False
+) -> dict[str, Witness]:
+    """Hidden cells fixed by a linear combination of the relations, with that combination.
+
+    Published values only shift the right-hand side, so a hidden cell ``x`` is determined iff
+    the unit vector of ``x`` lies in the row space of the relations restricted to the hidden
+    cells: in reduced row echelon form, a pivot row with a single entry.
+    """
+    pivots = _echelon(ledger, set(suppressed), explicit_only, True)
     return {p: origin for p, (row, origin) in pivots.items() if len(row) == 1}
 
 
@@ -209,57 +274,427 @@ def _combination(ledger: Ledger, witness: Witness) -> Vector:
     return combined
 
 
+def directions(ledger: Ledger, hidden: Iterable[str]) -> list[dict[str, int]]:
+    """Integer basis of the changes of the hidden cells that keep every relation and every
+    published value: one direction per free column of the echelon form."""
+    pivots = _echelon(ledger, set(hidden), False, False, largest=True)
+    by_free: dict[str, dict[str, Fraction]] = {}
+    for pivot, (row, _) in pivots.items():
+        for col, value in row.items():
+            if col != pivot:
+                by_free.setdefault(col, {col: Fraction(1)})[pivot] = -value
+    for col in set(hidden) - set(pivots) - set(by_free):
+        by_free[col] = {col: Fraction(1)}  # in no relation: free on its own
+    out: list[dict[str, int]] = []
+    for free in sorted(by_free):
+        vector = by_free[free]
+        scale = lcm(*(v.denominator for v in vector.values()))
+        out.append({k: int(v * scale) for k, v in sorted(vector.items())})
+    return out
+
+
+def _step(point: Mapping[str, int], direction: Mapping[str, int], sign: int) -> int | None:
+    """Largest integer ``t >= 0`` with ``point + sign * t * direction >= 0`` (None: unbounded)."""
+    best: int | None = None
+    for key, d in direction.items():
+        d *= sign
+        if d < 0:
+            bound = point[key] // -d
+            best = bound if best is None else min(best, bound)
+    return best
+
+
+MAX_MOVES = 200  # moves per search; beyond it the search stops where it is (conservative)
+
+
+Point = dict[str, int]  # change of each hidden cell from the data (non-zero entries only)
+
+
+def _delta(view: Mapping[str, int], cells: Mapping[str, int]) -> Point:
+    return {key: view[key] - cells[key] for key in sorted(view) if view[key] != cells[key]}
+
+
+def _extreme(
+    cells: Mapping[str, int],
+    target: str,
+    by_cell: Mapping[str, list[dict[str, int]]],
+    sign: int,
+    enough: int,
+) -> tuple[int, Point]:
+    """Integer search from the data: move along the directions that change ``target`` in the
+    direction ``sign`` while every cell stays non-negative. When a direction is blocked by a
+    cell at its bound, a *helper* direction that does not change ``target`` may raise that
+    cell first. Stops once ``target`` has moved by ``enough``. Returns the value reached and
+    the point (its change from the data). Every point visited is an integer, non-negative
+    solution of every relation with the same published values."""
+
+    class _View(dict[str, int]):
+        def __missing__(self, key: str) -> int:
+            return cells[key]
+
+    view = _View()
+    start = cells[target]
+    moves = by_cell.get(target, [])
+
+    def apply(direction: Mapping[str, int], orientation: int, t: int) -> None:
+        for key, value in direction.items():
+            view[key] = view[key] + orientation * t * value
+
+    for _ in range(MAX_MOVES):
+        moved = False
+        for direction in moves:
+            orientation = sign if direction[target] > 0 else -sign
+            t = _step(view, direction, orientation)
+            if t is None:  # unbounded: go just far enough
+                t = -(-(enough - abs(view[target] - start)) // abs(direction[target]))
+            if t > 0:
+                apply(direction, orientation, t)
+                if abs(view[target] - start) >= enough:
+                    return view[target], _delta(view, cells)
+                moved = True
+                continue
+            blockers = sorted(
+                key
+                for key, value in direction.items()
+                if value * orientation < 0 and view[key] < -value * orientation
+            )
+            for blocker in blockers:
+                for helper in by_cell.get(blocker, []):
+                    if target in helper:
+                        continue
+                    lift = 1 if helper[blocker] > 0 else -1
+                    step = _step(view, helper, lift)
+                    if step is None:
+                        step = -direction[blocker] * orientation
+                    if step > 0:
+                        apply(helper, lift, step)
+                        moved = True
+                        break
+                if moved:
+                    break
+        if not moved:
+            break
+    return view[target], _delta(view, cells)
+
+
+MAX_PIVOTS = 5000  # per linear program; beyond it the program stops where it is
+
+
+Number = int | Fraction  # exact; integers stay ``int``, which is much faster than ``Fraction``
+
+
+def _norm(value: Number) -> Number:
+    if type(value) is int or value.denominator != 1:
+        return value
+    return int(value)
+
+
+def _abs(value: Number) -> Number:
+    return -value if value < 0 else value
+
+
+def _div(a: Number, b: Number) -> Number:
+    if type(a) is int and type(b) is int:
+        return a // b if a % b == 0 else Fraction(a, b)
+    return _norm(Fraction(a) / b)
+
+
+@dataclass
+class _Tableau:
+    """Simplex dictionary ``x[p] = beta - sum(matrix[p][f] * x[f])`` of the relations among
+    the hidden cells. Every pivot rewrites it into an equivalent system, so one tableau serves
+    every linear program of an ``intervals`` call, each starting again from the data."""
+
+    matrix: dict[str, dict[str, Number]]
+    column: dict[str, set[str]]
+
+    @classmethod
+    def of(cls, rows: Mapping[str, Mapping[str, Fraction]]) -> _Tableau:
+        matrix = {p: {f: _norm(v) for f, v in row.items() if f != p} for p, row in rows.items()}
+        column: dict[str, set[str]] = {}
+        for p, row in matrix.items():
+            for f in row:
+                column.setdefault(f, set()).add(p)
+        return cls(matrix, column)
+
+
+def _simplex(
+    tableau: _Tableau,
+    cells: Mapping[str, int],
+    target: str,
+    sign: int,
+    enough: int,
+) -> dict[str, Number]:
+    """Exact linear program ``max sign * x[target]`` over the non-negative solutions of the
+    relations restricted to the hidden cells, from the data (a feasible point).
+
+    Non-basic variables of the tableau may sit anywhere above 0 (reduced-gradient form) and
+    enter or leave as in the bounded simplex. Bland's rule (smallest key) prevents cycling.
+    Stops early once the target has moved by ``enough`` (also along an unbounded ray). Returns
+    the point reached (the cells that changed, with their new value): a non-negative solution
+    of every relation with the same published values, not necessarily integer (``intervals``
+    checks it)."""
+    matrix, column = tableau.matrix, tableau.column
+    value: dict[str, Number] = {}
+
+    def val(key: str) -> Number:
+        found = value.get(key)
+        return cells[key] if found is None else found
+
+    start = val(target)
+    for _ in range(MAX_PIVOTS):
+        objective: dict[str, Number]
+        if target in matrix:
+            objective = {f: -sign * v for f, v in matrix[target].items()}
+        else:
+            objective = {target: sign}
+        entering = None
+        for key in sorted(objective):
+            gain = objective[key]
+            if gain > 0 or (gain < 0 and val(key) > 0):
+                entering = key
+                break
+        if entering is None:
+            return value
+        move = 1 if objective[entering] > 0 else -1
+        limit: Number | None = val(entering) if move < 0 else None
+        leaving = entering
+        for basic in sorted(column.get(entering, ())):
+            rate = -matrix[basic][entering] * move
+            if rate < 0:
+                bound = _div(val(basic), -rate)
+                if limit is None or bound < limit:
+                    limit, leaving = bound, basic
+        if limit is None:  # unbounded ray: go just far enough
+            speed = _abs(objective[entering])
+            limit = _div(enough - _abs(val(target) - start), speed)
+            leaving = entering
+        value[entering] = _norm(val(entering) + move * limit)
+        for basic in column.get(entering, ()):
+            value[basic] = _norm(val(basic) - matrix[basic][entering] * move * limit)
+        if leaving != entering:
+            _pivot(matrix, column, entering, leaving)
+        if _abs(val(target) - start) >= enough:
+            return value
+    return value
+
+
+def _pivot(
+    matrix: dict[str, dict[str, Number]],
+    column: dict[str, set[str]],
+    entering: str,
+    leaving: str,
+) -> None:
+    """Exchange a non-basic variable for a basic one in the dictionary."""
+    row = matrix.pop(leaving)
+    for f in row:
+        column[f].discard(leaving)
+    a = row.pop(entering)
+    new = {f: _div(v, a) for f, v in row.items()}
+    new[leaving] = _div(1, a)
+    for other in sorted(column.get(entering, set()) - {leaving}):
+        target = matrix[other]
+        m = target.pop(entering)
+        for f, v in new.items():
+            updated = target.get(f, 0) - m * v
+            if updated:
+                if f not in target:
+                    column.setdefault(f, set()).add(other)
+                target[f] = updated if type(updated) is int else _norm(updated)
+            elif f in target:
+                del target[f]
+                column[f].discard(other)
+    column.pop(entering, None)
+    matrix[entering] = new
+    for f in new:
+        column.setdefault(f, set()).add(entering)
+
+
+def _integral(point: Mapping[str, Number], cells: Mapping[str, int]) -> Point | None:
+    """The point as an integer change from the data, or None if it is not integer."""
+    if any(v.denominator != 1 for v in point.values()):
+        return None
+    return {key: int(v) - cells[key] for key, v in sorted(point.items()) if int(v) != cells[key]}
+
+
+@dataclass(frozen=True)
+class Interval:
+    """INT-1 certificate of a cell: two integer, non-negative solutions of every relation with
+    the same published values (their changes from the data), where the cell takes ``low`` and
+    ``high``. ``high - low`` bounds from inside the interval the attacker can deduce."""
+
+    low: int
+    high: int
+    low_point: Point
+    high_point: Point
+
+    def wide(self, k: int) -> bool:
+        return self.high - self.low >= k
+
+
+def intervals(ledger: Ledger, hidden: Iterable[str], targets: Iterable[str]) -> dict[str, Interval]:
+    """INT-1 certificate of each target (``Interval``). First an integer search along the
+    directions (``_extreme``); if it does not reach a width of ``k``, the exact linear program
+    (``_simplex``), whose point counts only if it is integer (an attacker may use integrality).
+    Both stop once the width reaches ``k``, which is all INT-1 asks."""
+    wanted = sorted(set(targets))
+    hidden_set = set(hidden)
+    cells = ledger.cells
+    k = ledger.k
+    by_cell: dict[str, list[dict[str, int]]] = {}
+    for direction in directions(ledger, hidden_set):
+        for key in direction:
+            by_cell.setdefault(key, []).append(direction)
+    tableau: _Tableau | None = None
+    out: dict[str, Interval] = {}
+    for target in wanted:
+        start = cells[target]
+        high, high_point = _extreme(cells, target, by_cell, 1, k)
+        low, low_point = start, Point()
+        if high - start < k:
+            low, low_point = _extreme(cells, target, by_cell, -1, k - (high - start))
+        if high - low < k:
+            if tableau is None:
+                echelon = _echelon(ledger, hidden_set, False, False, largest=True)
+                tableau = _Tableau.of({p: row for p, (row, _) in echelon.items()})
+            for sign in (1, -1):
+                point = _integral(_simplex(tableau, cells, target, sign, k), cells)
+                if point is None:
+                    continue
+                reached = start + point.get(target, 0)
+                if sign > 0 and reached > high:
+                    high, high_point = reached, point
+                elif sign < 0 and reached < low:
+                    low, low_point = reached, point
+        out[target] = Interval(low, high, low_point, high_point)
+    return out
+
+
 def suppress(ledger: Ledger) -> Suppression:
     cells: Mapping[str, int] = ledger.cells
-    primary = frozenset(key for key, n in cells.items() if n < ledger.k)
+    fixed = ledger.constants | ledger.known
+    eligible = frozenset(cells) - fixed - ledger.hidden
+    primary = frozenset(key for key in eligible if cells[key] < ledger.k)
     suppressed = set(primary)
     omitted: set[str] = set()
-    relations = [tuple(dict.fromkeys((total, *parts))) for total, parts in ledger.constraints]
-    rank = _ranking(ledger, relations)
-    a_priori: set[str] = set()
-    while True:
-        _fixpoint(ledger, relations, suppressed, omitted, rank)
-        # Targeted complement: the witness combination recovers the cell from published
-        # cells; suppressing the smallest of those (see ``_ranking``) breaks that combination.
-        # Two audits: (1) every relation, identities included; (2) the explicit relations
-        # alone. A combination without published cells fixes the cell by the relations alone,
-        # which no suppression can change. Only a zero by definition proven from the
-        # instrument's rules (``zero_proof``) stays suppressed as is: anyone knows it. Any
-        # other such cell is uncertain (an identity may be a coincidence), so the audit fails
-        # closed instead of exempting it (024-E.6).
+    relations = [
+        tuple(k for k in _signed(ledger, i) if k not in fixed)
+        for i in range(ledger.relation_count())
+    ]
+    rank = _ranking(ledger, relations, _protected(ledger.protected, relations))
+    neighbours: dict[str, set[str]] = {}
+    for members in relations:
+        for member in members:
+            neighbours.setdefault(member, set()).update(members)
+    sensitive_now = set(ledger.sensitive)
+    by_intervals: set[str] = set()
+    # INT-1 certificates stay valid as suppression grows: published values only disappear,
+    # so every solution found remains a solution (the attacker's interval only widens).
+    result: dict[str, Interval] = {}
+    for _ in range(MAX_ROUNDS):
+        _fixpoint(ledger, relations, suppressed, omitted, rank, eligible)
+        if ledger.protected & suppressed:
+            raise ProtectedSuppressed(
+                f"celda protegida suprimida: {sorted(ledger.protected & suppressed)}"
+            )
+        hidden = suppressed | ledger.hidden
+        guarded = suppressed | ledger.guarded
         added: set[str] = set()
-        a_priori.clear()
         for explicit_only in (False, True):
-            for cell, witness in sorted(witnesses(ledger, suppressed, explicit_only).items()):
+            found = witnesses(ledger, hidden, explicit_only)
+            for cell, witness in sorted(found.items()):
+                if cell not in guarded:
+                    continue  # a difference between publications that is not sensitive
                 combined = _combination(ledger, witness)
                 if added & set(combined):
                     continue  # already broken by an addition of this round
-                candidates = sorted(rank[k] for k in combined if k not in suppressed)
-                if candidates:
-                    added.add(candidates[0][2])
-                elif explicit_only:
-                    raise LedgerError(f"celda {cell} fijada por las relaciones explícitas")
-                elif ledger.zero_proof is not None and ledger.zero_proof(cell):
-                    a_priori.add(cell)
-                else:
+                candidates = sorted(rank[k] for k in combined if k in eligible - suppressed)
+                if not candidates:
                     raise LedgerError(
-                        f"celda {cell} fijada por las relaciones sin ser un cero demostrado "
-                        "por las reglas del instrumento"
+                        f"celda {cell} fijada por las relaciones y los valores conocidos"
                     )
+                added.add(candidates[0][-1])
+        if added:
+            suppressed |= added
+            continue
+        pending = {
+            t for t in primary | sensitive_now if not (t in result and result[t].wide(ledger.k))
+        }
+        if pending:
+            result.update(intervals(ledger, hidden, pending))
+        for cell in sorted(pending):
+            if result[cell].wide(ledger.k):
+                continue
+            candidates = _nearest(cell, neighbours, hidden, eligible - suppressed, rank)
+            if not candidates:
+                raise LedgerError(f"celda {cell} acotada en un intervalo menor que k")
+            added.add(candidates[0][-1])
         if not added:
-            break
+            return Suppression(
+                primary,
+                frozenset(suppressed),
+                frozenset(omitted),
+                ledger.constants,
+                result,
+                frozenset(by_intervals),
+            )
+        by_intervals |= added
         suppressed |= added
-    return Suppression(primary, frozenset(suppressed), frozenset(omitted), frozenset(a_priori))
+    raise LedgerError("la supresión no converge")
 
 
-def _ranking(ledger: Ledger, relations: list[tuple[str, ...]]) -> dict[str, tuple[int, int, str]]:
-    """Order of companion cells: the smallest count (author's rule, 024-E.3); among equal
-    counts, the cell in fewer relations, which drags less suppression with it; then the key."""
+def _nearest(
+    cell: str,
+    neighbours: Mapping[str, set[str]],
+    hidden: set[str],
+    available: frozenset[str],
+    rank: Mapping[str, tuple[bool, int, int, str]],
+) -> list[tuple[bool, int, int, str]]:
+    """Eligible cells closest to ``cell`` through relations among hidden cells, ranked: the
+    first layer of a breadth-first walk that contains any. Suppressing one of them adds a
+    direction of change around ``cell``."""
+    seen = {cell}
+    layer = [cell]
+    while layer:
+        reached: set[str] = set()
+        for key in layer:
+            reached |= neighbours.get(key, set())
+        reached -= seen
+        found = sorted(rank[k] for k in reached if k in available)
+        if found:
+            return found
+        seen |= reached
+        layer = sorted(k for k in reached if k in hidden)
+    return []
+
+
+def _protected(seed: frozenset[str], relations: list[tuple[str, ...]]) -> frozenset[str]:
+    """The protected cells and every cell tied to one of them by a relation with two unknown
+    members (for example N_val by version with a single version): suppressing one would
+    force suppressing the other."""
+    out = set(seed)
+    pairs = [members for members in relations if len(members) == 2]
+    changed = True
+    while changed:
+        changed = False
+        for a, b in pairs:
+            if (a in out) != (b in out):
+                out |= {a, b}
+                changed = True
+    return frozenset(out)
+
+
+def _ranking(
+    ledger: Ledger, relations: list[tuple[str, ...]], protected: frozenset[str]
+) -> dict[str, tuple[bool, int, int, str]]:
+    """Order of companion cells: protected cells last (RB-17); then the smallest count
+    (author's rule, 024-E.3); among equal counts, the cell in fewer relations, which drags
+    less suppression with it; then the key."""
     degree = dict.fromkeys(ledger.cells, 0)
     for members in relations:
         for member in members:
             degree[member] += 1
-    return {key: (n, degree[key], key) for key, n in ledger.cells.items()}
+    return {key: (key in protected, n, degree[key], key) for key, n in ledger.cells.items()}
 
 
 def _fixpoint(
@@ -267,19 +702,24 @@ def _fixpoint(
     relations: list[tuple[str, ...]],
     suppressed: set[str],
     omitted: set[str],
-    rank: Mapping[str, tuple[int, int, str]],
+    rank: Mapping[str, tuple[bool, int, int, str]],
+    eligible: frozenset[str],
 ) -> None:
     while True:
         changed = False
         for members in relations:
-            inside = [m for m in members if m in suppressed]
-            if len(inside) == 1:
-                candidates = sorted(rank[m] for m in members if m not in suppressed)
+            inside = [m for m in members if m in suppressed or m in ledger.hidden]
+            # Only a cell that must stay undetermined calls for a companion: a difference
+            # between publications of at least k may be known.
+            if len(inside) == 1 and (inside[0] in suppressed or inside[0] in ledger.guarded):
+                candidates = sorted(
+                    rank[m] for m in members if m in eligible and m not in suppressed
+                )
                 if candidates:
-                    suppressed.add(candidates[0][2])
+                    suppressed.add(candidates[0][-1])
                     changed = True
         for name in sorted(ledger.groups):
-            keys = ledger.groups[name]
+            keys = ledger.groups[name] & eligible
             if name not in omitted and keys & suppressed:
                 omitted.add(name)
                 suppressed |= keys

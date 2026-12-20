@@ -281,8 +281,8 @@ class ReportTest(unittest.TestCase):
     def test_no_published_count_is_below_k_and_no_floats(self) -> None:
         for key, value in walk(self.document["tablas"] + self.document["sensibilidad"]):
             self.assertNotIsInstance(value, float, key)
-            if isinstance(value, int) and not isinstance(value, bool):
-                self.assertGreaterEqual(value, 10, key)
+            if isinstance(value, int) and not isinstance(value, bool) and value != 0:
+                self.assertGreaterEqual(value, 10, key)  # zeros: structural constants (below)
 
     def test_proportions_need_both_terms_and_null_bases_are_not_calculable(self) -> None:
         seen = set()
@@ -306,14 +306,40 @@ class ReportTest(unittest.TestCase):
         build_tables(ledger, records, self.snap, CATALOG, universe)
         result = suppress(ledger)
         self.assertLessEqual(result.primary, result.suppressed)
-        self.assertEqual(determined(ledger, result.suppressed, explicit_only=True), frozenset())
-        # With the identities, only cells fixed by the relations alone remain, and each one is
-        # a zero by definition proven from the instrument's rules (F-01, 024-E.6).
-        self.assertEqual(determined(ledger, result.suppressed), result.a_priori)
+        self.assertGreater(ledger.explicit, 0)
+        self.assertGreater(len(ledger.identities), 0)
+        hidden = result.suppressed | ledger.hidden
+        for explicit_only in (True, False):
+            found = determined(ledger, hidden, explicit_only=explicit_only)
+            self.assertEqual(found & (result.suppressed | ledger.guarded), frozenset())
+        # MNE-10 (O-E6-1, F-01): structural zeros are published constants, proven from the
+        # instrument's rules, never suppressed; no other zero is exempt.
         assert ledger.zero_proof is not None
-        self.assertTrue(result.a_priori)
-        self.assertTrue(all(ledger.zero_proof(k) for k in result.a_priori))
-        self.assertGreater(ledger.explicit or 0, 0)
+        self.assertTrue(result.constants)
+        for key in result.constants:
+            self.assertEqual(ledger.cells[key], 0)
+            self.assertTrue(ledger.zero_proof(key))
+        self.assertEqual(result.constants & result.suppressed, frozenset())
+        # INT-1: each primary cell admits two solutions at least k apart.
+        for key in result.primary:
+            self.assertTrue(result.intervals[key].wide(ledger.k), key)
+        # Each certificate is two integer, non-negative solutions of every relation that only
+        # move hidden cells.
+        relations = [
+            {total: 1, **{p: -1 for p in parts}} for total, parts in ledger.constraints
+        ] + list(ledger.identities)
+        for key in result.primary:
+            interval = result.intervals[key]
+            for value, point in (
+                (interval.low, interval.low_point),
+                (interval.high, interval.high_point),
+            ):
+                self.assertLessEqual(set(point), hidden, key)
+                self.assertEqual(ledger.cells[key] + point.get(key, 0), value)
+                self.assertTrue(all(ledger.cells[c] + d >= 0 for c, d in point.items()))
+                for relation in relations:
+                    if relation.keys() & point.keys():
+                        self.assertEqual(sum(c * point.get(m, 0) for m, c in relation.items()), 0)
 
     def test_definitions_select_exactly_the_rows_of_their_counts(self) -> None:
         # 024-E.6: the proofs rest on the definitions; each must select the rows it counts.
@@ -393,24 +419,47 @@ class ReportTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertFalse(prover.impossible(where))
 
-    def test_an_unproven_cell_fixed_by_the_relations_fails_closed(self) -> None:
-        # 024-E.6: a valid combination that the synthetic universe happens to miss looks like
-        # a zero by definition (empty in the data and in the universe). It is not proven, so
-        # the audit must refuse to publish instead of exempting it.
-        ledger = Ledger(k=1)
-        data = {"t": {1, 2}, "a": {1, 2}, "miss": set(), "z": set()}
-        for key, rows in data.items():
-            ledger.cell(key, len(rows), frozenset(rows))
-        ledger.constrain("t", ["a", "miss"])
-        ledger.register_identities({"t": frozenset({1}), "a": frozenset({1})})
-        self.assertIn(("miss", ("z",)), set(ledger.constraints[ledger.explicit :]))
+    def test_a_cell_fixed_by_known_values_fails_closed_and_constants_are_published(self) -> None:
+        # MNE-10: only constants proven from the rules are exempt. A small cell fixed by the
+        # relations and values the attacker already knows has no protection: nothing is
+        # published (it used to be exempted as "a priori", 024-E.6).
+        def ledger_with(**sets: frozenset[str]) -> Ledger:
+            ledger = Ledger(k=1)
+            for key, n in (("t", 2), ("a", 2), ("miss", 0)):
+                ledger.cell(key, n)
+            ledger.constrain("t", ["a", "miss"])
+            for name, value in sets.items():
+                setattr(ledger, name, value)
+            return ledger
+
         with self.assertRaises(LedgerError):
-            suppress(ledger)  # no proof at all
-        ledger.zero_proof = lambda key: key == "z"
-        with self.assertRaises(LedgerError):
-            suppress(ledger)  # z is proven, miss is not
-        ledger.zero_proof = lambda key: key in ("z", "miss")
-        self.assertEqual(suppress(ledger).a_priori, {"miss", "z"})
+            suppress(ledger_with(known=frozenset({"t", "a"})))
+        result = suppress(ledger_with(constants=frozenset({"miss"})))
+        self.assertEqual(result.suppressed, frozenset())
+        self.assertEqual(result.constants, {"miss"})
+        # Without the proof, miss is a primary zero with a companion.
+        result = suppress(ledger_with())
+        self.assertEqual(result.primary, {"miss"})
+        self.assertEqual(len(result.suppressed), 2)
+
+    def test_identities_are_a_complete_integer_basis_verified_on_every_row(self) -> None:
+        from themis.research.analysis.identities import IdentityError, identity_basis
+
+        data = {"t": frozenset({1, 2, 3}), "a": frozenset({1}), "b": frozenset({2, 3})}
+        data |= {"c": frozenset({1, 2, 3}), "d": frozenset({2, 3})}
+        universe = {"t": frozenset({7, 8}), "a": frozenset({7}), "b": frozenset({8})}
+        universe |= {"c": frozenset({7, 8}), "d": frozenset({8})}
+        basis = identity_basis(data, universe)
+        # t = a + b, t = c, b = d: rank 2 over five cells leaves three independent identities.
+        self.assertEqual(len(basis), 3)
+        for relation in basis:
+            for rows in (data, universe):
+                for row in {r for s in rows.values() for r in s}:
+                    self.assertEqual(sum(c for k, c in relation.items() if row in rows[k]), 0)
+        # A coincidence of the data that the universe breaks is not an identity.
+        universe_d = {**universe, "d": frozenset({9})}
+        self.assertEqual(len(identity_basis(data, universe_d)), 2)
+        self.assertTrue(issubclass(IdentityError, ValueError))
 
     def test_a_zero_of_the_data_is_not_taken_for_a_zero_by_definition(self) -> None:
         # 024-E.5 SDC-6 (reviewer's counterexample): base = sus + unk, sus = yes + no,
@@ -453,22 +502,18 @@ class ReportTest(unittest.TestCase):
             for total, parts in relations:
                 ledger.constrain(name[total], [name[p] for p in parts])
             ledger.register_identities({name[k]: frozenset(v) for k, v in universe.items()})
-            identities = {(a, *b) for a, b in ledger.constraints[ledger.explicit :]}
-            self.assertIn(tuple(sorted((name["no"], name["no2"]))), identities)
-            self.assertNotIn(tuple(sorted((name["yes"], name["z"]))), identities)
-            z = name["z"]
-            ledger.zero_proof = lambda key, z=z: key == z  # z = 0 is proven by the rules
+            # no = no2 by definition is in the span of the identities; the relations alone
+            # do not give it.
+            pair = {name["no"], name["yes"]}
+            self.assertIn(name["no"], determined(ledger, pair))
+            self.assertNotIn(name["no"], determined(ledger, pair, explicit_only=True))
+            ledger.constants = frozenset({name["z"]})  # z = 0 is proven by the rules
             result = suppress(ledger)
-            self.assertEqual(result.a_priori, {name["z"]})
-            # The attacker knows the explicit relations and every identity by definition.
-            attacker = Ledger(k=1)
-            for key, rows in data.items():
-                attacker.cell(name[key], len(rows))
-            for total, parts in relations:
-                attacker.constrain(name[total], [name[p] for p in parts])
-            for a, b in (("no", "no2"), ("Zm", "Zn")):
-                attacker.constrain(name[a], [name[b]])
-            self.assertEqual(determined(attacker, result.suppressed), {name["z"]})
+            self.assertNotIn(name["z"], result.suppressed)
+            self.assertIn(name["yes"], result.primary)  # a zero of the data is not exempt
+            # The attacker knows the relations, every identity and the constants.
+            self.assertEqual(determined(ledger, result.suppressed), frozenset())
+            self.assertTrue(result.intervals[name["yes"]].wide(1))
 
     def test_output_has_no_row_level_identifiers(self) -> None:
         text = self.report.document.decode("utf-8") + self.report.markdown.decode("utf-8")
@@ -516,19 +561,23 @@ class ReportTest(unittest.TestCase):
 
         trace = self.traced(self.snap)
         ledger = trace.ledger
-        identities = set(ledger.constraints[ledger.explicit :])
         universe = definitional_rows(self.snap)
         by_rows: dict[tuple[frozenset[int], frozenset[int]], list[str]] = {}
         for key, rows in ledger.members.items():
             by_rows.setdefault((rows, universe.get(key, frozenset())), []).append(key)
-        for keys in by_rows.values():
-            hidden = {trace.result.hidden(k) for k in keys}
-            self.assertEqual(len(hidden), 1, keys[:4])
-            keys.sort()
-            for other in keys[1:]:
-                self.assertTrue(
-                    (keys[0], (other,)) in identities or (keys[0], (other,)) in ledger.constraints
-                )
+        twins = [sorted(keys) for keys in by_rows.values() if len(keys) > 1]
+        self.assertTrue(twins)
+        # Each equality by definition is in the span of the identities alone: hiding one cell
+        # of every class of twins, each one is fixed by its published twin.
+        only_identities = Ledger(ledger.k, dict(ledger.cells), identities=ledger.identities)
+        first = {keys[0] for keys in twins}
+        self.assertEqual(determined(only_identities, first), first)
+        # And twins share their fate in the document: no suppressed cell has a published twin.
+        shown = {key for _, key, _ in trace.positions}
+        shown |= {den for _, _, den in trace.positions if den is not None}
+        for keys in twins:
+            visible = [k for k in keys if k in shown]
+            self.assertEqual(len({trace.result.hidden(k) for k in visible}), min(len(visible), 1))
         # CD-3 = dependent contract and E1 by definition (SDC-2).
         self.assertEqual(
             ledger.members["all|CD3|V"], ledger.members["V04=dependent_contract|V05|no"]
@@ -587,26 +636,97 @@ class ReportTest(unittest.TestCase):
 
     def test_small_snapshot_suppresses_everything_below_k(self) -> None:
         small = snapshot(synthetic_answers(9, 12))
-        document = json.loads(run(small).document)
-        # F-01 (accepted for R0/S0): NAp(CD-1) is a primary zero and N_apl(CD-1) = N_val by
-        # definition, so the companion rule suppresses N_val.
-        self.assertEqual(document["declaraciones"]["tamano_N_val"], SUPPRESSED)
+        # MNE-10 (RB-17, resolves DV-M09-01): NAp(CD-1) is now a published structural zero,
+        # so N_val no longer falls as a companion of it. N_val is declared or nothing is.
+        try:
+            document = json.loads(run(small).document)
+        except AnalysisError as error:
+            self.assertIn("N_val", str(error))
+            return
+        self.assertEqual(document["declaraciones"]["tamano_N_val"], 12)
+        zeros = 0
         for key, value in walk(document["tablas"]):
             if isinstance(value, int) and not isinstance(value, bool):
-                self.assertGreaterEqual(value, 10, key)
+                if value == 0:
+                    zeros += 1  # only proven structural zeros are shown as 0
+                else:
+                    self.assertGreaterEqual(value, 10, key)
 
-    def test_empty_snapshot_is_analysed_with_everything_suppressed(self) -> None:
-        # snapshot.freeze copies the campaign's versions (S0 v0.2 here).
+    def test_reference_n_val_is_declared_and_zeros_shown_are_structural(self) -> None:
+        self.assertEqual(self.document["declaraciones"]["tamano_N_val"], len(self.answers))
+        self.assertIsInstance(self.document["declaraciones"]["desviaciones_provisionales"], str)
+        trace = self.traced(self.snap)
+        for path, key, _ in trace.positions:
+            node: Any = self.document
+            for step in path:
+                node = node[step]
+            if node == 0:
+                self.assertIn(key, trace.result.constants, path)
+
+    def test_empty_snapshot_publishes_nothing(self) -> None:
+        # N_val = 0 cannot be declared safely (RB-17): nothing is published (MNE-10).
         campaign = tuple(v for v in versions() if v.code != "SYN-INSTR-S0-v0.1")
-        empty = snapshot([], counters=(), versions=campaign)
-        document = json.loads(run(empty).document)
-        self.assertEqual(document["declaraciones"]["tamano_N_val"], SUPPRESSED)
-        for _, value in walk(document["tablas"]):
-            self.assertFalse(isinstance(value, int) and not isinstance(value, bool))
+        with self.assertRaises(AnalysisError):
+            run(snapshot([], counters=(), versions=campaign))
         # Without rows the items come from the first instrument version (S0 v0.1), which the
         # validator cannot represent: no zero can be proven, so nothing is published (024-E.6).
         with self.assertRaises(AnalysisError):
             run(snapshot([], counters=()))
+
+    def test_previous_publications_must_be_nested_freezes_of_the_campaign(self) -> None:
+        from themis.research.analysis.report import Previous
+
+        earlier = replace(self.snap, code="SYN-SNAP-before", frozen_on="2026-12-10")
+        earlier = replace(earlier, rows=earlier.rows[:300], campaign_status="paused")
+        stray = replace(earlier.rows[0], answers=synthetic_answers(77, 1)[0])
+        cases = {
+            "otra campaña": replace(earlier, campaign="SYN-CAMP-other"),
+            "misma instantánea": replace(earlier, code=self.snap.code),
+            "posterior": replace(earlier, frozen_on="2027-01-01"),
+            "no anidada": replace(earlier, rows=(stray, *earlier.rows[1:])),
+        }
+        for name, case in cases.items():
+            validate(case)
+            with self.subTest(name), self.assertRaisesRegex(AnalysisError, "previa|anidadas"):
+                analyse(
+                    self.snap,
+                    protocol_fingerprint="a" * 64,
+                    preregistration_fingerprint="b" * 64,
+                    previous=[Previous(case, b"{}")],
+                )
+        with self.assertRaises(AnalysisError):  # unreadable previous document
+            analyse(
+                self.snap,
+                protocol_fingerprint="a" * 64,
+                preregistration_fingerprint="b" * 64,
+                previous=[Previous(earlier, b"{}")],
+            )
+        self.assertEqual(self.document["manifiesto"]["publicaciones_previas"], [])
+
+    def test_pa23_assessment_is_aggregated_and_internal(self) -> None:
+        from themis.research.analysis.reidentification import COMBINATIONS, assess, render
+
+        assessment = assess(self.snap)
+        body, markdown = render(assessment)
+        self.assertEqual(
+            render(assess(replace(self.snap, rows=self.snap.rows[::-1]))), (body, markdown)
+        )
+        combos = assessment["combinaciones"]
+        assert isinstance(combos, list)
+        self.assertEqual([c["id"] for c in combos], [c.id for c in COMBINATIONS])
+        for combo in combos:
+            sizes = combo["clases_por_tamano"]
+            self.assertEqual(sum(sizes.values()), combo["clases"])
+            self.assertLessEqual(
+                combo["respuestas_unicas"], combo["respuestas_en_clases_menores_que_k"]
+            )
+            self.assertLessEqual(combo["respuestas_en_clases_menores_que_k"], combo["respuestas"])
+        text = body.decode("utf-8") + markdown.decode("utf-8")
+        for row in self.snap.rows:
+            self.assertNotIn(row.sort_key, text)
+        for code in sorted(CATALOG.region_mapping):
+            self.assertNotIn(code, text)  # no class value is reported, only aggregates
+        self.assertIn("SINTÉTICOS", text)
 
     def test_he4_uses_the_minimum_base_and_exact_fractions(self) -> None:
         def state(ns: int, pnr: int, base: int) -> tuple[int, int, int, bool, bool]:
