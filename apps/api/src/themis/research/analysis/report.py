@@ -109,6 +109,12 @@ DECLARATIONS: Mapping[str, object] = {
         "respuestas de un grupo comparten un valor (divulgación de atributos, ATR-1). No "
         "considera restricciones distintas de las relaciones lineales, la no negatividad y la "
         "integralidad de las celdas.",
+        "INT-1 no garantiza que un lector no pueda probar que una celda suprimida es al menos "
+        "1 (presencia), y no modela la existencia de un conjunto de registros con los márgenes "
+        "publicados (cotas de Fréchet): el intervalo real de un lector puede ser más estrecho; "
+        "la protección de atributos (ATR-1) está sujeta a esa misma limitación.",
+        "El estado HE-4 de T-11 (coherente, no coherente, mixto, no evaluable) se publica sin "
+        "supresión y no entra en la auditoría de intervalos (base mínima 20).",
         "Los recuentos que el documento nunca muestra (subconjuntos excluidos, partes de "
         "anidamientos y complementos) y son menores que k no pueden recalcularse con exactitud, "
         "pero no se someten a la auditoría de intervalos.",

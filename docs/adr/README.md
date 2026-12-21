@@ -37,6 +37,7 @@ Un ADR *Aceptado* no se edita: para cambiarlo se crea uno nuevo que lo sustituya
 | [0022](0022-armonizacion-contadores-admision.md) | Armonización de los contadores y de la admisión del dominio B | **Aceptado exclusivamente para R0/S0** por [acta 024-C.10](../HERMES-ADR-0022-ACCEPTANCE.md); sustituido parcialmente por ADR-0023 (lista de códigos de §6 y AC22-05, casilla de CNT-13 y AC22-09; PCB-05 a PCB-07 y PCB-11) | PROP-CNT-01, PROP-CNT-02, V-02 |
 | [0023](0023-importacion-atomica-lotes-canal-c.md) | Importación atómica de lotes del canal C en el dominio B (HER-05) | **Aceptado exclusivamente para R0/S0** (revisión 4) por [acta 024-D.7](../HERMES-HER-05-DESIGN-ACCEPTANCE.md) | PROP-CNT-03, DA-01 a DA-09, complemento S0 v0.4 |
 | [0024](0024-analisis-descriptivo-instantaneas-supresion.md) | Análisis descriptivo sobre instantáneas congeladas con supresión (MNE-09) | **Aceptado exclusivamente para R0/S0** (024-E.6, [acta](../MNEMOSYNE-MNE-09-CLOSURE.md)) | 024-E.3 §7, protocolo §13 y §15.2 |
+| [0025](0025-reconstruccion-intervalos-publicaciones-sucesivas.md) | Protección frente a la reconstrucción, intervalos y publicaciones sucesivas (MNE-10) | **Propuesto** (024-E.7); sustituiría parcialmente a ADR-0024 (D9-03 puntos 4, 5, 7 y 8; D9-05) | CM-01 a CM-10, F-01, O-E6-1, O-E6-2, DV-M09-01 |
 
 ## Plantilla
 

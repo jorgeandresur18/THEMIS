@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -469,8 +470,10 @@ class Attacker:
         zeros_shown = {key for key, v in shown.items() if v == 0} - structural
         if zeros_shown:
             raise Leak(f"ceros publicados que no son estructurales: {sorted(zeros_shown)[:6]}")
-        if trace.result.constants - structural:
-            extra = sorted(trace.result.constants - structural)[:6]
+        # A difference between publications is a constant only if its cell is structural.
+        claimed = {key for key in trace.result.constants if "#" not in key}
+        if claimed - structural:
+            extra = sorted(claimed - structural)[:6]
             raise Leak(f"el motor declara constantes que no son ceros por definición: {extra}")
         small = {key for key, n in cells.items() if n < k} - structural
         suppressed = suppressed_positions(trace)
@@ -515,13 +518,18 @@ def joint(trace: Trace, snapshot: Snapshot, earlier_trace: Trace, earlier: Snaps
         raise Leak("escenario no soportado: las publicaciones tienen recuentos distintos")
     _identities(attacker, ["", "prev0#", "diff0#"], trace, records, snapshot)
     added = attacker.cells[N_VAL] - attacker.cells["prev0#" + N_VAL]
+    # A difference is a constant only if its cell is structural or no response was added.
+    for key in trace.result.constants:
+        if key.startswith("diff0#") and added and key[len("diff0#") :] not in attacker.structural:
+            raise Leak(f"el motor declara constante una diferencia no nula: {key}")
     for key in records:
         diff = attacker.cells[key] - attacker.cells["prev0#" + key]
         if diff < 0:
             raise Leak(f"{key}: un recuento disminuye entre publicaciones")
         attacker.cells["diff0#" + key] = diff
         attacker.explicit.append({key: 1, "prev0#" + key: -1, "diff0#" + key: -1})
-        if added and diff < k and key != N_VAL:
+        # The difference of a structural zero is a known 0, not a secret.
+        if added and diff < k and key != N_VAL and key not in attacker.structural:
             attacker.secret.add("diff0#" + key)
             attacker.certify.add("diff0#" + key)
     attacker.relations += attacker.explicit
@@ -545,6 +553,8 @@ def verify_certificates(attacker: Attacker, trace: Trace, hidden: set[str]) -> i
         for point in (certificate.low_point, certificate.high_point):
             if not set(point) <= hidden:
                 raise Leak(f"{key}: el certificado mueve celdas visibles")
+            if any(type(d) is not int for d in point.values()):
+                raise Leak(f"{key}: el certificado no es entero")
             if any(attacker.cells[c] + d < 0 for c, d in point.items()):
                 raise Leak(f"{key}: el certificado tiene recuentos negativos")
             touched = {id(r): r for c in point for r in index.get(c, [])}
@@ -558,16 +568,30 @@ def verify_certificates(attacker: Attacker, trace: Trace, hidden: set[str]) -> i
     return checked
 
 
+_CLOCK = [time.perf_counter()]
+
+
+def _phase(name: str) -> None:
+    """Progress on stderr with the seconds since the previous mark (runs are long)."""
+    now = time.perf_counter()
+    print(f"  [{now - _CLOCK[0]:.0f} s] {name}", file=sys.stderr, flush=True)
+    _CLOCK[0] = now
+
+
 def check(attacker: Attacker, trace: Trace) -> dict[str, int]:
     """Raise Leak if the published documents disclose a secret cell; return a summary."""
     hidden = set(attacker.cells) - set(attacker.visible)
+    _phase("explícitas")
     leaks = fixed(attacker.explicit, hidden) & attacker.secret
     if leaks:
         raise Leak(f"recuperables con las relaciones explícitas: {sorted(leaks)[:6]}")
+    _phase("identidades")
     leaks = fixed(attacker.relations, hidden) & attacker.secret
     if leaks:
         raise Leak(f"recuperables con las identidades: {sorted(leaks)[:6]}")
+    _phase("certificados")
     certified = verify_certificates(attacker, trace, hidden)
+    _phase("fin")
     return {
         "visibles": len(attacker.visible),
         "secretas": len(attacker.secret),
@@ -645,8 +669,11 @@ def successive(base: Snapshot) -> tuple[Trace, Attacker]:
     earlier = earlier_freeze(base, 300)
     first = traced(earlier)
     print(f"publicación previa (300): sin fugas; {check(single(first, earlier), first)}")
+    _phase("auditoría conjunta del motor")
     trace = traced(base, [Previous(earlier, first.report.document)])
-    return trace, joint(trace, base, first, earlier)
+    _phase("atacante conjunto")
+    attacker = joint(trace, base, first, earlier)
+    return trace, attacker
 
 
 @contextmanager
@@ -692,7 +719,7 @@ def mutations(base: Snapshot) -> None:
         del self, universe
 
     def fake_intervals(
-        ledger: Any, hidden: Iterable[str], targets: Iterable[str]
+        ledger: Any, hidden: Iterable[str], targets: Iterable[str], budget: object = None
     ) -> dict[str, Any]:
         k = ledger.k
         return {t: engine_disclosure.Interval(0, k, {}, {}) for t in targets}

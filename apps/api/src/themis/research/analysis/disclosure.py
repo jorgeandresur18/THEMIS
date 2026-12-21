@@ -167,6 +167,8 @@ class Suppression:
     intervals: Mapping[str, Interval] = field(default_factory=dict)
     # Additional suppressions made by INT-1.
     by_intervals: frozenset[str] = frozenset()
+    # Work spent by the audit (``MAX_AUDIT_WORK``).
+    work: int = 0
 
     def hidden(self, key: str) -> bool:
         return key in self.suppressed
@@ -320,6 +322,7 @@ def _extreme(
     by_cell: Mapping[str, list[dict[str, int]]],
     sign: int,
     enough: int,
+    budget: _Budget,
 ) -> tuple[int, Point]:
     """Integer search from the data: move along the directions that change ``target`` in the
     direction ``sign`` while every cell stays non-negative. When a direction is blocked by a
@@ -341,6 +344,7 @@ def _extreme(
             view[key] = view[key] + orientation * t * value
 
     for _ in range(MAX_MOVES):
+        budget.spend()
         moved = False
         for direction in moves:
             orientation = sign if direction[target] > 0 else -sign
@@ -378,6 +382,21 @@ def _extreme(
 
 
 MAX_PIVOTS = 5000  # per linear program; beyond it the program stops where it is
+# Work of one audit (``suppress``): simplex pivots plus rounds of the integer search. Beyond it
+# the audit fails closed: a deterministic bound (counted in steps, never in seconds), which can
+# only prevent a publication, never weaken a control.
+MAX_AUDIT_WORK = 60000
+
+
+@dataclass
+class _Budget:
+    left: int
+    spent: int = 0
+
+    def spend(self) -> None:
+        self.spent += 1
+        if self.spent > self.left:
+            raise LedgerError("auditoría de intervalos fuera del presupuesto de trabajo")
 
 
 Number = int | Fraction  # exact; integers stay ``int``, which is much faster than ``Fraction``
@@ -424,6 +443,7 @@ def _simplex(
     target: str,
     sign: int,
     enough: int,
+    budget: _Budget,
 ) -> dict[str, Number]:
     """Exact linear program ``max sign * x[target]`` over the non-negative solutions of the
     relations restricted to the hidden cells, from the data (a feasible point).
@@ -472,6 +492,7 @@ def _simplex(
         value[entering] = _norm(val(entering) + move * limit)
         for basic in column.get(entering, ()):
             value[basic] = _norm(val(basic) - matrix[basic][entering] * move * limit)
+        budget.spend()
         if leaving != entering:
             _pivot(matrix, column, entering, leaving)
         if _abs(val(target) - start) >= enough:
@@ -532,7 +553,12 @@ class Interval:
         return self.high - self.low >= k
 
 
-def intervals(ledger: Ledger, hidden: Iterable[str], targets: Iterable[str]) -> dict[str, Interval]:
+def intervals(
+    ledger: Ledger,
+    hidden: Iterable[str],
+    targets: Iterable[str],
+    budget: _Budget | None = None,
+) -> dict[str, Interval]:
     """INT-1 certificate of each target (``Interval``). First an integer search along the
     directions (``_extreme``); if it does not reach a width of ``k``, the exact linear program
     (``_simplex``), whose point counts only if it is integer (an attacker may use integrality).
@@ -541,26 +567,51 @@ def intervals(ledger: Ledger, hidden: Iterable[str], targets: Iterable[str]) -> 
     hidden_set = set(hidden)
     cells = ledger.cells
     k = ledger.k
+    budget = _Budget(MAX_AUDIT_WORK) if budget is None else budget
     by_cell: dict[str, list[dict[str, int]]] = {}
     for direction in directions(ledger, hidden_set):
         for key in direction:
             by_cell.setdefault(key, []).append(direction)
     tableau: _Tableau | None = None
     out: dict[str, Interval] = {}
+    # Every point found is a solution for every cell it moves (same hidden cells, same
+    # published values), and the data are a solution too: the largest and smallest change of
+    # each cell over the points found so far certify it without a new search.
+    up: dict[str, tuple[int, Point]] = {}
+    down: dict[str, tuple[int, Point]] = {}
+
+    def record(point: Point) -> None:
+        for key, d in point.items():
+            if d > up.get(key, (0, point))[0]:
+                up[key] = (d, point)
+            elif d < down.get(key, (0, point))[0]:
+                down[key] = (d, point)
+
     for target in wanted:
         start = cells[target]
-        high, high_point = _extreme(cells, target, by_cell, 1, k)
-        low, low_point = start, Point()
-        if high - start < k:
-            low, low_point = _extreme(cells, target, by_cell, -1, k - (high - start))
+        (rise, high_point), (fall, low_point) = up.get(target, (0, {})), down.get(target, (0, {}))
+        high, low = start + rise, start + fall
+        if high - low < k:
+            high, high_point = max(
+                (high, high_point),
+                _extreme(cells, target, by_cell, 1, k, budget),
+                key=lambda p: p[0],
+            )
+            record(high_point)
+        if high - low < k:
+            found = _extreme(cells, target, by_cell, -1, k - (high - low), budget)
+            record(found[1])
+            if found[0] < low:
+                low, low_point = found
         if high - low < k:
             if tableau is None:
                 echelon = _echelon(ledger, hidden_set, False, False, largest=True)
                 tableau = _Tableau.of({p: row for p, (row, _) in echelon.items()})
             for sign in (1, -1):
-                point = _integral(_simplex(tableau, cells, target, sign, k), cells)
+                point = _integral(_simplex(tableau, cells, target, sign, k, budget), cells)
                 if point is None:
                     continue
+                record(point)
                 reached = start + point.get(target, 0)
                 if sign > 0 and reached > high:
                     high, high_point = reached, point
@@ -591,6 +642,7 @@ def suppress(ledger: Ledger) -> Suppression:
     # INT-1 certificates stay valid as suppression grows: published values only disappear,
     # so every solution found remains a solution (the attacker's interval only widens).
     result: dict[str, Interval] = {}
+    budget = _Budget(MAX_AUDIT_WORK)
     for _ in range(MAX_ROUNDS):
         _fixpoint(ledger, relations, suppressed, omitted, rank, eligible)
         if ledger.protected & suppressed:
@@ -621,7 +673,7 @@ def suppress(ledger: Ledger) -> Suppression:
             t for t in primary | sensitive_now if not (t in result and result[t].wide(ledger.k))
         }
         if pending:
-            result.update(intervals(ledger, hidden, pending))
+            result.update(intervals(ledger, hidden, pending, budget))
         for cell in sorted(pending):
             if result[cell].wide(ledger.k):
                 continue
@@ -637,6 +689,7 @@ def suppress(ledger: Ledger) -> Suppression:
                 ledger.constants,
                 result,
                 frozenset(by_intervals),
+                budget.spent,
             )
         by_intervals |= added
         suppressed |= added

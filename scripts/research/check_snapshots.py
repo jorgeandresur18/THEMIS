@@ -418,11 +418,14 @@ class Snapshots(unittest.TestCase):
             manifest["publicaciones_previas"],
             [{"instantanea": SNAP, "huella_sha256": first.document_fingerprint}],
         )
-        # The same responses: the joint audit changes nothing in the tables.
+        # The same responses: the joint audit may only hide more (its interval search is
+        # conservative on the duplicated system), never show what the first one hid.
         ours, theirs = comparable(joint.document), comparable(first.document)
         ours.pop("divulgacion")
         theirs.pop("divulgacion")
-        self.assertEqual(diff(ours, theirs)[:10], [])
+        changes = diff(ours, theirs)
+        self.assertTrue(all(mine == "suprimido" for _, mine, _ in changes), changes[:5])
+        print(f"auditoría conjunta con las mismas respuestas: {len(changes)} supresiones más")
         with self.assertRaises(AnalysisError):  # a document that was not published from it
             analyse(current, previous=[Previous(earlier, first.document + b" ")], **FP)
 

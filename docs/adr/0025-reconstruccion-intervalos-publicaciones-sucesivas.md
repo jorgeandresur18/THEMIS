@@ -55,6 +55,8 @@ Para cada celda que el documento muestra suprimida con `n < k` (las primarias y,
 - Los certificados siguen siendo válidos al crecer la supresión: un valor publicado solo puede desaparecer.
 - Los certificados quedan en la traza, y el verificador independiente los comprueba con sus propias relaciones.
 - La búsqueda es heurística: puede no encontrar un certificado que existe. Ese error es conservador (más supresión o ninguna publicación), nunca una fuga.
+- Toda solución entera encontrada certifica también las demás celdas que mueve: el conjunto oculto es el mismo.
+- **Presupuesto de trabajo** (`MAX_AUDIT_WORK` = 60 000 pivotes y rondas de búsqueda por auditoría): si se agota, la auditoría falla cerrada. Se cuenta en pasos, no en segundos, así que el resultado es reproducible. La referencia usa 2 370 y la auditoría conjunta 300 → 433 usa 28 676.
 
 ### D10-05. N_val declarado (RB-17; resuelve DV-M09-01)
 - N_val (`all|n`) es una celda **protegida**: se elige la última como compañera. También se protegen las celdas unidas a ella por una relación de dos incógnitas (por ejemplo, N_val por versión cuando hay una sola versión), porque suprimir una obligaría a suprimir la otra.
@@ -119,6 +121,7 @@ Incluye además la exposición de cada tabla. No devuelve filas ni valores de cl
 | CM-07 | Auditoría conjunta de publicaciones anidadas; diferencias sensibles bajo k; reproducción byte a byte; declaración de toda instantánea de la campaña | D10-07 |
 | CM-08 | Combinaciones QC-01 a QC-09 y métricas de PA-23; evaluación interna, nunca publicada | D10-08 |
 | CM-09 | Las salidas de `SYN-ANALYSIS-S0-v0.1` no se reproducen con v0.2: no pueden usarse como publicaciones previas | D10-07, D10-09 |
+| CM-10 | Presupuesto de trabajo determinista de la auditoría (60 000 pasos); agotado, no se publica nada | D10-04 |
 
 Decisiones del responsable que esta propuesta no toma (PA-23): conservar, agregar o retirar V16 y V02 en las tablas, y los umbrales de riesgo aceptables antes de R1. Véase [la implementación de MNE-10](../MNEMOSYNE-MNE-10-IMPLEMENTATION.md).
 
@@ -132,7 +135,7 @@ Decisiones del responsable que esta propuesta no toma (PA-23): conservar, agrega
 ## Consecuencias
 - N_val se declara en la referencia (433) y en sus variantes.
 - Utilidad: se miden antes y después sobre las mismas instantáneas sintéticas en la implementación.
-- El coste de la auditoría crece: unos 30 s en la referencia y bastante más en la auditoría conjunta.
+- El coste de la auditoría crece: unos 25 s en la referencia (11 s en MNE-09) y unos 7 a 9 minutos en la auditoría conjunta de dos publicaciones. Una instantánea de 12 respuestas agota el presupuesto en unos 9 minutos y no publica nada.
 - Las salidas cambian de bytes respecto a MNE-09; la versión de análisis lo refleja.
 
 ## Riesgo residual (declarado en cada salida)
@@ -142,6 +145,6 @@ Decisiones del responsable que esta propuesta no toma (PA-23): conservar, agrega
 - ATR-1 solo para los resultados sensibles enumerados.
 
 ## Validación pendiente
-- Aceptación expresa del responsable de CM-01 a CM-09.
+- Aceptación expresa del responsable de CM-01 a CM-10.
 - Decisiones de PA-23 sobre las variables territoriales antes de R1.
 - Ninguna de estas medidas autoriza R1 ni datos reales.

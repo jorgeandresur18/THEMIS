@@ -108,10 +108,11 @@ def run_assessment(args: argparse.Namespace) -> None:
     finally:
         reader.close()
     body, markdown = render(assess(snapshot))
-    args.out.mkdir(parents=True, exist_ok=True)
+    internal = args.out / "interno-no-publicar"
+    internal.mkdir(parents=True, exist_ok=True)
     targets = (
-        (args.out / f"{args.code}-PA23-interno.json", body),
-        (args.out / f"{args.code}-PA23-interno.md", markdown),
+        (internal / f"{args.code}-PA23-interno.json", body),
+        (internal / f"{args.code}-PA23-interno.md", markdown),
     )
     for path, _ in targets:
         if path.exists():

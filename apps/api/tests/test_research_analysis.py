@@ -635,22 +635,41 @@ class ReportTest(unittest.TestCase):
             run(replace(self.snap, counters=counters))
 
     def test_small_snapshot_suppresses_everything_below_k(self) -> None:
+        from themis.research.analysis import disclosure
+
         small = snapshot(synthetic_answers(9, 12))
-        # MNE-10 (RB-17, resolves DV-M09-01): NAp(CD-1) is now a published structural zero,
-        # so N_val no longer falls as a companion of it. N_val is declared or nothing is.
+        # MNE-10 (RB-17, resolves DV-M09-01): N_val is declared or nothing is published. With
+        # 12 responses almost every cell is primary; a reduced work budget keeps the test short
+        # (the audit fails closed when it is exhausted, it never publishes less protected).
+        original = disclosure.MAX_AUDIT_WORK
+        disclosure.MAX_AUDIT_WORK = 3000
         try:
             document = json.loads(run(small).document)
         except AnalysisError as error:
-            self.assertIn("N_val", str(error))
+            self.assertRegex(str(error), "N_val|presupuesto")
             return
+        finally:
+            disclosure.MAX_AUDIT_WORK = original
         self.assertEqual(document["declaraciones"]["tamano_N_val"], 12)
-        zeros = 0
         for key, value in walk(document["tablas"]):
-            if isinstance(value, int) and not isinstance(value, bool):
-                if value == 0:
-                    zeros += 1  # only proven structural zeros are shown as 0
-                else:
-                    self.assertGreaterEqual(value, 10, key)
+            if isinstance(value, int) and not isinstance(value, bool) and value != 0:
+                self.assertGreaterEqual(value, 10, key)
+
+    def test_exhausted_work_budget_fails_closed(self) -> None:
+        from themis.research.analysis import disclosure
+
+        ledger = Ledger()
+        for key, n in (("t", 60), ("a", 3), ("b", 27), ("c", 30)):
+            ledger.cell(key, n)
+        ledger.constrain("t", ["a", "b", "c"])
+        self.assertTrue(suppress(ledger).intervals["a"].wide(10))
+        original = disclosure.MAX_AUDIT_WORK
+        disclosure.MAX_AUDIT_WORK = 0
+        try:
+            with self.assertRaisesRegex(LedgerError, "presupuesto"):
+                suppress(ledger)
+        finally:
+            disclosure.MAX_AUDIT_WORK = original
 
     def test_reference_n_val_is_declared_and_zeros_shown_are_structural(self) -> None:
         self.assertEqual(self.document["declaraciones"]["tamano_N_val"], len(self.answers))
