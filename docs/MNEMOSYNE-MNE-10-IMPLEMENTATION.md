@@ -1,6 +1,6 @@
 # MNEMOSYNE MNE-10: registro de implementación (R0/S0)
 
-- **Estado:** implementado en la rama `work/mne-10-r0`, **sin integrar en `main` y pendiente de aceptación** (PROMPT 024-E.7). [ADR-0025](adr/0025-reconstruccion-intervalos-publicaciones-sucesivas.md) *Propuesto*, criterios CM-01 a CM-10.
+- **Estado:** **cerrado técnicamente para R0/S0** e integrado en `main` (024-E.8, [acta](MNEMOSYNE-MNE-10-CLOSURE.md)). [ADR-0025](adr/0025-reconstruccion-intervalos-publicaciones-sucesivas.md) *Aceptado* solo para R0/S0, criterios CM-01 a CM-10. Las limitaciones pendientes están en el acta (§4).
 - **Ámbito:** exclusivamente R0/S0 y datos sintéticos. Sin cambios de esquema, dependencias, DEV ni DEMO. MNE-11 no iniciado. Puertas B y B-R cerradas.
 - **Base:** `main` = `da63098` (cierre de MNE-09).
 

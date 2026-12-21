@@ -1,6 +1,6 @@
 # ADR-0025: Protección frente a la reconstrucción, intervalos y publicaciones sucesivas (MNE-10)
 
-- **Estado:** **Propuesto** (024-E.7). Exclusivamente para R0/S0. Requiere la aceptación expresa del responsable; hasta entonces el código vive en la rama `work/mne-10-r0`, sin integrar en `main`. No autoriza MNE-11, R1, datos reales, rutas de API ni publicación alguna.
+- **Estado:** **Aceptado exclusivamente para R0/S0** (024-E.8, criterios CM-01 a CM-10; [acta de cierre de MNE-10](../MNEMOSYNE-MNE-10-CLOSURE.md)). No autoriza MNE-11, R1, datos reales, rutas de API ni publicación de producción alguna.
 - **Ámbito:** exclusivamente R0/S0 y datos sintéticos. Puertas B y B-R cerradas.
 - **Fecha:** 2026-12-20.
 - **Decisores:** Ing. Jorge Andrés Urgilés (responsable). Redactado con asistencia de IA.

@@ -45,6 +45,14 @@ Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado, R1
 
 Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado, R1 y datos reales no autorizados; RF-42 parcial; Puertas B y B-R cerradas.
 
+**Actualización 024-E.8 (prevalece sobre las anteriores en lo relativo a MNE-10):** **MNE-10 está cerrado técnicamente, exclusivamente para R0/S0** ([acta](docs/MNEMOSYNE-MNE-10-CLOSURE.md)), e integrado en `main`. [ADR-0025](docs/adr/0025-reconstruccion-intervalos-publicaciones-sucesivas.md) está aceptado solo para R0/S0 (CM-01 a CM-10).
+- **Control de divulgación:** identidades completas, ceros estructurales publicados, N_val declarado o ninguna salida (RB-17; DV-M09-01 resuelta), certificados INT-1, ATR-1 y auditoría conjunta de publicaciones sucesivas. Se conservan el fallo cerrado y el presupuesto de trabajo (`MAX_AUDIT_WORK`).
+- **PA-23:** solo evaluación interna sintética (`assess`), nunca publicada.
+- **Limitaciones (acta §4):** auditoría verificada solo con una publicación previa (LIM-M10-1); registro fiable de publicaciones obligatorio antes de R1 (LIM-M10-2).
+- **Sin autorizar:** MNE-11, R1, datos reales y publicaciones de producción.
+
+Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF-42 parcial; Puertas B y B-R cerradas.
+
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.
 
 ## 3. Jerarquía de fuentes
