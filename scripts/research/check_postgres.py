@@ -53,7 +53,12 @@ def send(
     fields = (campaign, digest, consent, CONSENT_VERSION, version)
     if value_invalid:
         return sql("app", "SELECT admission.reject_invalid(%s,%s,%s,%s,%s)", *fields)[0][0]
-    return sql("app", "SELECT admission.admit(%s,%s,%s,%s,%s,%s)", *fields, Jsonb(ANSWER))[0][0]
+    return sql(
+        "app",
+        "SELECT admission.admit(%s,%s,%s,%s,%s,%s, sha256(uuid_send(gen_random_uuid())))",
+        *fields,
+        Jsonb(ANSWER),
+    )[0][0]
 
 
 def transition(campaign: str, action: str) -> None:
@@ -161,7 +166,8 @@ class AdmissionIntegration(unittest.TestCase):
         prefill = sql(
             "app",
             """SELECT admission.admit(
-                %s, sha256(convert_to('SYN-K02-prefill-' || n, 'UTF8')), true, %s, %s, %s
+                %s, sha256(convert_to('SYN-K02-prefill-' || n, 'UTF8')), true, %s, %s, %s,
+                    sha256(uuid_send(gen_random_uuid()))
             ) FROM generate_series(1, 499) AS series(n)""",
             campaign,
             CONSENT_VERSION,

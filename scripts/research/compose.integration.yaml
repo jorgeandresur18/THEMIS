@@ -34,7 +34,7 @@ services:
 
   research-gate:
     <<: *runner
-    profiles: [integration, integration-extended, integration-resumption, integration-batches, integration-snapshots, intake, form, analysis]
+    profiles: [integration, integration-extended, integration-resumption, integration-batches, integration-snapshots, intake, form, analysis, integration-withdrawal]
     environment:
       PYTHONPATH: /research/src
       RESEARCH_STARTUP_MODE: synthetic_test
@@ -46,7 +46,7 @@ services:
 
   research-storage-ready:
     <<: *runner
-    profiles: [integration, integration-extended, integration-resumption, integration-batches, integration-snapshots, intake, form]
+    profiles: [integration, integration-extended, integration-resumption, integration-batches, integration-snapshots, intake, form, integration-withdrawal]
     environment:
       PYTHONPATH: /research/src
       RESEARCH_STARTUP_MODE: synthetic_test
@@ -269,3 +269,32 @@ services:
       research-storage-ready:
         condition: service_completed_successfully
     command: ["python", "-B", "/research/check_snapshots.py"]
+
+  # MNE-11 integration (ADR-0026): withdrawal codes on both channels, requests, application,
+  # freeze, publication registry and the joint audit of successive publications. The
+  # bootstrap secret is a fixture for owner-level mutation attempts only.
+  research-integration-withdrawal:
+    <<: *runner
+    profiles: [integration-withdrawal]
+    environment:
+      PYTHONPATH: /research/src:/research/mnemosyne:/research
+      RESEARCH_INTEGRATION_MODE: synthetic_test
+      RESEARCH_DB_ADMIN_PASSWORD: ${RESEARCH_DB_ADMIN_PASSWORD:?}
+      RESEARCH_DB_APP_PASSWORD: ${RESEARCH_DB_APP_PASSWORD:?}
+      RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?}
+      RESEARCH_DB_APPROVER_PASSWORD: ${RESEARCH_DB_APPROVER_PASSWORD:?}
+      RESEARCH_DB_ANALYST_PASSWORD: ${RESEARCH_DB_ANALYST_PASSWORD:?}
+      RESEARCH_DB_BACKUP_PASSWORD: ${RESEARCH_DB_BACKUP_PASSWORD:?}
+      RESEARCH_DB_IMPORTER_PASSWORD: ${RESEARCH_DB_IMPORTER_PASSWORD:?}
+      RESEARCH_WITHDRAWAL_HEAVY: ${RESEARCH_WITHDRAWAL_HEAVY:-0}
+    volumes:
+      - ../../apps/api/src:/research/src:ro
+      - ../../research/mnemosyne:/research/mnemosyne:ro
+      - ./check_withdrawal.py:/research/check_withdrawal.py:ro
+      - ./analyse_snapshot.py:/research/analyse_snapshot.py:ro
+      - ./build_reference_batch.py:/research/build_reference_batch.py:ro
+      - ../../docs/HERMES-RESEARCH-ANCHORS.json:/research/anchors.json:ro
+    depends_on:
+      research-storage-ready:
+        condition: service_completed_successfully
+    command: ["python", "-B", "/research/check_withdrawal.py"]

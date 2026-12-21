@@ -1,0 +1,754 @@
+"""MNE-11 integration checks of the synthetic withdrawal with a code on PostgreSQL 17 (CASA).
+
+Run in a disposable project migrated to r0004_withdrawal and provisioned, through the
+``integration-withdrawal`` profile. Evaluated operations use the operational roles (app
+requests, operator applies and freezes, analyst registers publications, importer loads the
+MNE-08 reference batch); ``research_admin`` is only a fixture for owner-level reads and
+mutation attempts. The journal of this battery is a temporary file: the real one-shot
+``research-withdraw`` service is exercised on its own project by the runner. Campaigns are
+named ``SYN-CAMP-m11-*`` so that an earlier synthetic history (PRH-4) does not interfere.
+``RESEARCH_WITHDRAWAL_HEAVY=1`` adds the joint audit of a second publication after
+withdrawals (minutes). ADR-0026, ADR-0021 §8. Synthetic data only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import tempfile
+import threading
+import unittest
+from concurrent.futures import Future, ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+import psycopg
+from psycopg.types.json import Jsonb
+from themis.research.admission.service import FormService, GlobalLimiter
+from themis.research.analysis.report import AnalysisError, analyse
+from themis.research.domain.instrument import (
+    CONSENT_VERSION,
+    INSTRUMENT_VERSION,
+    ITEM_BY_VAR,
+)
+from themis.research.domain.withdrawal_codes import (
+    canonical_code,
+    code_digest,
+    new_code,
+)
+from themis.research.intake.manifest import build_manifest
+from themis.research.intake.service import import_batch
+from themis.research.lifecycle.inventory_manifest import load_inventory_manifest
+from themis.research.lifecycle.journal import InvalidJournal
+from themis.research.storage.batches import PostgresBatchStorage
+from themis.research.storage.postgres import (
+    PostgresSubmissionStorage,
+    ResearchStorageError,
+)
+from themis.research.storage.snapshots import SnapshotFreezer, SnapshotReader
+from themis.research.withdrawal.journal_file import FileJournal
+from themis.research.withdrawal.postgres import PostgresWithdrawals
+from themis.research.withdrawal.service import process
+
+PINNED = load_inventory_manifest(Path("/research/anchors.json"))[0]
+REASON = "SYN-REASON-withdrawal"
+REF = "SYN-CAMP-m11-ref"
+FORM = "SYN-CAMP-m11-form"
+FP: dict[str, Any] = {
+    "protocol_fingerprint": "c" * 64,
+    "preregistration_fingerprint": "d" * 64,
+}
+ANSWER: dict[str, object] = dict.fromkeys(ITEM_BY_VAR, "AB")
+ANSWER.update(V16="SE", V06b="SE", V06c="SE")
+ENV = "SYN-ENV-m11"
+WORK = Path(tempfile.mkdtemp(prefix="syn-m11-"))
+
+
+def connect(role: str) -> psycopg.Connection[tuple[Any, ...]]:
+    return psycopg.connect(
+        host="research-db",
+        dbname="themis_research_test",
+        user=f"research_{role}",
+        password=os.environ[f"RESEARCH_DB_{role.upper()}_PASSWORD"],
+    )
+
+
+def sql(role: str, statement: str, *args: object) -> list[tuple[Any, ...]]:
+    with connect(role) as connection, connection.cursor() as cursor:
+        cursor.execute(statement, args)
+        return cursor.fetchall() if cursor.description else []
+
+
+def transition(campaign: str, action: str) -> None:
+    sql(
+        "operator",
+        "SELECT admission.request_transition(%s,%s,%s)",
+        campaign,
+        action,
+        REASON,
+    )
+    sql(
+        "approver",
+        "SELECT admission.approve_transition(%s,%s,%s)",
+        campaign,
+        action,
+        REASON,
+    )
+    sql(
+        "operator",
+        "SELECT admission.apply_transition(%s,%s,%s)",
+        campaign,
+        action,
+        REASON,
+    )
+
+
+def configure(name: str) -> str:
+    sql(
+        "operator",
+        "SELECT admission.configure_campaign(%s,"
+        " (clock_timestamp() AT TIME ZONE 'America/Guayaquil')::date,"
+        " %s::instrument.synthetic_code[])",
+        name,
+        [INSTRUMENT_VERSION],
+    )
+    transition(name, "opening")
+    return name
+
+
+def pause(campaign: str) -> None:
+    sql("operator", "SELECT admission.pause_campaign(%s, 'pause')", campaign)
+
+
+def freeze(campaign: str, code: str) -> int:
+    freezer = SnapshotFreezer.disposable(os.environ["RESEARCH_DB_OPERATOR_PASSWORD"])
+    try:
+        return freezer.freeze(campaign, code)
+    finally:
+        freezer.close()
+
+
+def counters(campaign: str) -> dict[str, int]:
+    rows = sql(
+        "backup",
+        "SELECT code, sum(value)::integer FROM admission.counters"
+        " WHERE campaign = %s AND channel IS NULL GROUP BY code",
+        campaign,
+    )
+    return {code: value for code, value in rows}
+
+
+def stored(campaign: str) -> int:
+    return int(
+        sql(
+            "backup",
+            "SELECT count(*) FROM corpus.responses WHERE campaign = %s",
+            campaign,
+        )[0][0]
+    )
+
+
+def coded(campaign: str) -> int:
+    return int(
+        sql(
+            "admin",
+            "SELECT count(*) FROM withdrawal.codes w JOIN corpus.responses r USING (response_id)"
+            " WHERE r.campaign = %s",
+            campaign,
+        )[0][0]
+    )
+
+
+def admit_raw(campaign: str, key: str, withdrawal: bytes | None) -> str:
+    return str(
+        sql(
+            "app",
+            "SELECT admission.admit(%s, %s, true, %s, %s, %s, %s)",
+            campaign,
+            hashlib.sha256(key.encode()).digest(),
+            CONSENT_VERSION,
+            INSTRUMENT_VERSION,
+            Jsonb(ANSWER),
+            withdrawal,
+        )[0][0]
+    )
+
+
+def request(code: str) -> str:
+    return str(sql("app", "SELECT withdrawal.request(%s)", code_digest(code))[0][0])
+
+
+def new_journal(name: str) -> FileJournal:
+    path = WORK / f"{name}.jsonl"
+    path.write_bytes(b"")
+    return FileJournal(path, environment=ENV)
+
+
+def run_withdrawals(journal: FileJournal) -> tuple[int, int, int]:
+    database = PostgresWithdrawals.disposable(
+        os.environ["RESEARCH_DB_OPERATOR_PASSWORD"]
+    )
+    try:
+        report = process(database, journal)
+    finally:
+        database.close()
+    return report.reconciled, report.applied, report.absent
+
+
+def form_service(campaign: str) -> tuple[FormService, PostgresSubmissionStorage]:
+    storage = PostgresSubmissionStorage.disposable(
+        os.environ["RESEARCH_DB_APP_PASSWORD"]
+    )
+    service = FormService(
+        storage,
+        storage.anchored_versions(PINNED),
+        campaign,
+        GlobalLimiter(concurrency=8, rate=1000.0, burst=1000),
+    )
+    return service, storage
+
+
+class Withdrawal(unittest.TestCase):
+    codes: list[str]
+    journal: FileJournal
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if os.environ.get("RESEARCH_INTEGRATION_MODE") != "synthetic_test":
+            raise RuntimeError("Se requiere un perfil científico desechable explícito")
+        identity = sql(
+            "admin",
+            """SELECT current_database(), session_user,
+                current_setting('server_version_num')::integer / 10000,
+                (SELECT version_num FROM ops.alembic_version)""",
+        )[0]
+        if identity != (
+            "themis_research_test",
+            "research_admin",
+            17,
+            "r0004_withdrawal",
+        ):
+            raise RuntimeError("Identidad o revisión de PostgreSQL no autorizada")
+        if sql(
+            "admin",
+            "SELECT count(*) FROM admission.campaigns WHERE code LIKE 'SYN-CAMP-m11-%%'",
+        )[0][0]:
+            raise RuntimeError("Se requiere un perfil sin campañas MNE-11 anteriores")
+        sql(
+            "admin", "DELETE FROM withdrawal.failed_attempts"
+        )  # fixture: no earlier failures
+        import build_reference_batch as ref
+
+        configure(REF)
+        data = ref.transform(ref.reference_records())
+        manifest = build_manifest(
+            data,
+            campaign=REF,
+            batch_code=ref.BATCH,
+            instrument_version=INSTRUMENT_VERSION,
+            columns=ref.COLUMNS,
+        )
+        delivered: list[tuple[int, str]] = []
+        storage = PostgresBatchStorage.disposable(
+            os.environ["RESEARCH_DB_IMPORTER_PASSWORD"]
+        )
+        try:
+            report = import_batch(
+                storage,
+                storage.anchored_versions(PINNED),
+                campaign=REF,
+                manifest_bytes=manifest,
+                data=data,
+                deliver=delivered.extend,
+            )
+        finally:
+            storage.close()
+        if (report.result, report.admitted_rows) != ("admitted", 404):
+            raise RuntimeError(f"Lote de referencia no admitido: {report.result}")
+        cls.codes = sorted({code for _, code in delivered})
+        cls.journal = new_journal("battery")
+
+    # --- Channel C ---------------------------------------------------------------------
+    def test_01_batch_codes_one_per_response_only_digests_stored(self) -> None:
+        self.assertEqual(len(self.codes), 404)
+        self.assertTrue(all(canonical_code(c) == c for c in self.codes))
+        self.assertEqual(coded(REF), 404)
+        digests = {
+            bytes(d)
+            for (d,) in sql(
+                "admin",
+                "SELECT w.code_digest FROM withdrawal.codes w"
+                " JOIN corpus.responses r USING (response_id) WHERE r.campaign = %s",
+                REF,
+            )
+        }
+        self.assertEqual(digests, {code_digest(c) for c in self.codes})
+        tables = sql(
+            "admin",
+            """SELECT format('%%I.%%I', table_schema, table_name)
+            FROM information_schema.tables WHERE table_schema IN
+            ('instrument','admission','corpus','audit','ops','withdrawal','snapshot','aggregate')
+            AND table_type = 'BASE TABLE'""",
+        )
+        sample = self.codes[0]
+        for (table,) in tables:
+            found = sql(
+                "admin",
+                f"SELECT count(*) FROM {table} AS t WHERE t::text LIKE %s OR t::text LIKE %s",
+                f"%{sample}%",
+                f"%{sample.removeprefix('SYN-RET-')[:19]}%",
+            )
+            self.assertEqual(
+                found, [(0,)], table
+            )  # never the code itself (ADR-0021 §8.1)
+
+    # --- Channel A ---------------------------------------------------------------------
+    def test_02_form_code_once_and_uniform_requests(self) -> None:
+        configure(FORM)
+        service, storage = form_service(FORM)
+        try:
+            key = "SYN-K02-m11-form-1"
+            outcome, code = service.submit(
+                key=key,
+                consent_affirmed=True,
+                consent_version=CONSENT_VERSION,
+                instrument_version=INSTRUMENT_VERSION,
+                answers=ANSWER,
+            )
+            self.assertEqual(outcome, "admitted")
+            assert code is not None
+            again = service.submit(
+                key=key,
+                consent_affirmed=True,
+                consent_version=CONSENT_VERSION,
+                instrument_version=INSTRUMENT_VERSION,
+                answers=ANSWER,
+            )
+            self.assertEqual(
+                again, ("duplicate", None)
+            )  # the code is never shown again
+            self.assertEqual(coded(FORM), 1)
+            # One answer whatever the code: requested, repeated, unknown (not an oracle).
+            unknown = new_code()
+            for value in (code, code.lower().replace("-", " "), unknown, code):
+                self.assertEqual(service.withdraw(value), "received")
+            self.assertEqual(service.withdraw("SYN-RET-0000"), "malformed")
+            requested = sql(
+                "admin",
+                "SELECT w.requested FROM withdrawal.codes w"
+                " JOIN corpus.responses r USING (response_id) WHERE r.campaign = %s",
+                FORM,
+            )
+            self.assertEqual(requested, [(True,)])
+            self.assertEqual(
+                sql(
+                    "admin",
+                    "SELECT coalesce(sum(failures), 0)::integer FROM withdrawal.failed_attempts",
+                ),
+                [(1,)],  # only the unknown code counts as a failure
+            )
+        finally:
+            storage.close()
+
+    def test_03_no_response_without_a_fresh_code(self) -> None:
+        before = counters(FORM).get("CNT-09", 0)
+        taken = code_digest(self.codes[0])
+        self.assertEqual(admit_raw(FORM, "SYN-K02-m11-nocode", None), "invalid")
+        self.assertEqual(admit_raw(FORM, "SYN-K02-m11-short", b"\x00" * 31), "invalid")
+        self.assertEqual(admit_raw(FORM, "SYN-K02-m11-reused", taken), "invalid")
+        self.assertEqual(counters(FORM).get("CNT-09", 0), before + 3)
+        self.assertEqual(stored(FORM), 1)
+
+    # --- Application, freeze, journal ----------------------------------------------------
+    def test_04_pending_withdrawal_blocks_the_freeze_until_applied(self) -> None:
+        pause(FORM)
+        with self.assertRaises(ResearchStorageError):
+            freeze(FORM, "SYN-SNAP-m11-form")
+        before = counters(FORM)
+        self.assertEqual(run_withdrawals(self.journal), (0, 1, 0))
+        after = counters(FORM)
+        self.assertEqual(after.get("CNT-10", 0), before.get("CNT-10", 0) + 1)
+        self.assertEqual(after.get("CNT-06"), before.get("CNT-06"))  # C_g unchanged
+        self.assertEqual((stored(FORM), coded(FORM)), (0, 0))
+        self.assertEqual(
+            [e.state for e in self.journal.entries()], ["intent", "applied"]
+        )
+        self.assertEqual(
+            sql(
+                "backup",
+                "SELECT count(*) FROM audit.events WHERE action = 'apply_withdrawal'"
+                " AND object_code = %s",
+                FORM,
+            ),
+            [(1,)],
+        )
+        self.assertEqual(freeze(FORM, "SYN-SNAP-m11-form"), 0)
+        self.assertEqual(run_withdrawals(self.journal), (0, 0, 0))  # idempotent
+
+    def test_05_applied_code_cannot_be_reused_or_replayed(self) -> None:
+        ((sequence, campaign),) = sql(
+            "admin",
+            "SELECT sequence, campaign FROM withdrawal.applied_entries WHERE campaign = %s",
+            FORM,
+        )
+        self.assertEqual(campaign, FORM)
+        operator = PostgresWithdrawals.disposable(
+            os.environ["RESEARCH_DB_OPERATOR_PASSWORD"]
+        )
+        try:
+            applied = self.journal.entries()[-1].response_digest
+            self.assertEqual(operator.apply(applied, sequence), "already_applied")
+            self.assertEqual(operator.apply("ab" * 32, 999), "absent")
+            # A second journal reusing a sequence of this database is refused (fail closed).
+            victim = self._request_ref(self.codes[-1])
+            with self.assertRaises(ResearchStorageError):
+                operator.apply(victim, sequence)
+            with self.assertRaises(
+                InvalidJournal
+            ):  # the same digest twice in one journal
+                journal = new_journal("dup")
+                journal.append(victim, "intent")
+                journal.append(victim, "intent")
+        finally:
+            operator.close()
+        self.assertEqual(run_withdrawals(self.journal), (0, 1, 0))
+        self.assertEqual(stored(REF), 403)
+
+    def _request_ref(self, code: str) -> str:
+        self.assertEqual(request(code), "received")
+        pending = {
+            d
+            for (d,) in sql(
+                "operator", "SELECT response_digest FROM withdrawal.pending()"
+            )
+        }
+        self.assertEqual(len(pending), 1)
+        return str(pending.pop())
+
+    def test_06_withdrawal_after_a_freeze_only_affects_future_snapshots(self) -> None:
+        pause(REF)
+        self.assertEqual(freeze(REF, "SYN-SNAP-m11-s1"), 403)
+        first = self._snapshot_state("SYN-SNAP-m11-s1")
+        for code in self.codes[:3]:
+            self.assertEqual(request(code), "received")
+        with self.assertRaises(ResearchStorageError):
+            freeze(REF, "SYN-SNAP-m11-s2")
+        self.assertEqual(run_withdrawals(self.journal), (0, 3, 0))
+        for code in self.codes[
+            :3
+        ]:  # requesting an applied code again: same answer, no effect
+            self.assertEqual(request(code), "received")
+        self.assertEqual(
+            sql("operator", "SELECT count(*) FROM withdrawal.pending()"), [(0,)]
+        )
+        self.assertEqual(
+            self._snapshot_state("SYN-SNAP-m11-s1"), first
+        )  # rows, salt intact
+        self.assertEqual(freeze(REF, "SYN-SNAP-m11-s2"), 400)
+        reader = SnapshotReader.disposable(os.environ["RESEARCH_DB_ANALYST_PASSWORD"])
+        try:
+            s2 = reader.load("SYN-SNAP-m11-s2")
+        finally:
+            reader.close()
+        values = {
+            c.code: c.value
+            for c in s2.counters
+            if c.channel is None and c.instrument_version
+        }
+        self.assertEqual((values["CNT-06"], values["CNT-10"]), (404, 4))
+        self.assertEqual(len(s2.rows), values["CNT-06"] - values["CNT-10"])
+
+    def _snapshot_state(self, code: str) -> tuple[object, ...]:
+        return tuple(
+            sql(
+                "admin",
+                """SELECT (SELECT md5(string_agg(encode(sort_key, 'hex') || answers::text, '|'
+                                  ORDER BY sort_key)) FROM snapshot.rows WHERE snapshot = %s),
+                          (SELECT md5(salt) FROM snapshot.salts WHERE snapshot = %s),
+                          (SELECT row_count FROM snapshot.snapshots WHERE code = %s)""",
+                code,
+                code,
+                code,
+            )[0]
+        )
+
+    # --- Registry of publications ----------------------------------------------------------
+    def test_07_publication_registry(self) -> None:
+        import analyse_snapshot as command
+
+        reader = SnapshotReader.disposable(os.environ["RESEARCH_DB_ANALYST_PASSWORD"])
+        try:
+            s1 = reader.load("SYN-SNAP-m11-s1")
+        finally:
+            reader.close()
+        report = analyse(s1, **FP)
+        document, markdown = WORK / "s1.json", WORK / "s1.md"
+        document.write_bytes(report.document)
+        markdown.write_bytes(report.markdown)
+        tampered = WORK / "s1-tampered.md"
+        tampered.write_bytes(report.markdown + b" ")
+        args = argparse.Namespace(
+            code="SYN-SNAP-m11-s1", document=document, previous=[]
+        )
+        with self.assertRaises(ValueError):  # the Markdown must be the derived one
+            command.run_publication(argparse.Namespace(**vars(args), markdown=tampered))
+        self.assertEqual(
+            sql("analyst", "SELECT count(*) FROM snapshot.publications"), [(0,)]
+        )
+        command.run_publication(argparse.Namespace(**vars(args), markdown=markdown))
+        published = sql(
+            "analyst",
+            "SELECT snapshot, position, document_fingerprint, previous_fingerprints"
+            " FROM snapshot.publications WHERE campaign = %s",
+            REF,
+        )
+        self.assertEqual(
+            published, [("SYN-SNAP-m11-s1", 1, report.document_fingerprint, [])]
+        )
+        with self.assertRaises(ValueError):  # already published
+            command.run_publication(argparse.Namespace(**vars(args), markdown=markdown))
+        # The next analysis must supply exactly the registered publications.
+        for supplied in ([], [markdown]):
+            with self.subTest(len(supplied)), self.assertRaises(ValueError):
+                command.run_analysis(
+                    argparse.Namespace(
+                        code="SYN-SNAP-m11-s2",
+                        previous=supplied,
+                        protocol=document,
+                        preregistration=document,
+                        out=WORK / "never",
+                    )
+                )
+        self.assertFalse((WORK / "never").exists())
+        # The database refuses a publication not audited with every registered one.
+        refused: tuple[tuple[str, tuple[object, ...]], ...] = (
+            ("analyst", ("SYN-SNAP-m11-s2", "e" * 64, "f" * 64, [])),
+            ("analyst", ("SYN-SNAP-m11-s2", "e" * 64, "f" * 64, ["0" * 64])),
+            (
+                "analyst",
+                (
+                    "SYN-SNAP-m11-s2",
+                    report.document_fingerprint,
+                    "f" * 64,
+                    [report.document_fingerprint],
+                ),
+            ),  # same document twice
+            ("analyst", ("SYN-SNAP-m11-missing", "e" * 64, "f" * 64, [])),
+            (
+                "analyst",
+                ("SYN-SNAP-m11-s2", "E" * 64, "f" * 64, [report.document_fingerprint]),
+            ),
+        )
+        for role, values in refused:
+            with self.subTest(str(values[1])[:4]), self.assertRaises(psycopg.Error):
+                sql(role, "SELECT snapshot.record_publication(%s, %s, %s, %s)", *values)
+        for role in ("app", "operator", "approver", "importer", "backup"):
+            with (
+                self.subTest(role),
+                self.assertRaises(psycopg.errors.InsufficientPrivilege),
+            ):
+                sql(
+                    role,
+                    "SELECT snapshot.record_publication(%s, %s, %s, %s)",
+                    "SYN-SNAP-m11-s2",
+                    "e" * 64,
+                    "f" * 64,
+                    [report.document_fingerprint],
+                )
+        for statement in (
+            "UPDATE snapshot.publications SET position = 9",
+            "DELETE FROM snapshot.publications",
+        ):
+            with self.subTest(statement), self.assertRaises(psycopg.Error):
+                sql("admin", statement)  # immutable even for the owner fixture
+        self.assertEqual(len(sql("analyst", "SELECT 1 FROM snapshot.publications")), 1)
+
+    @unittest.skipUnless(
+        os.environ.get("RESEARCH_WITHDRAWAL_HEAVY") == "1", "auditoría pesada"
+    )
+    def test_08_second_publication_after_withdrawals_is_audited_jointly(self) -> None:
+        import analyse_snapshot as command
+
+        reader = SnapshotReader.disposable(os.environ["RESEARCH_DB_ANALYST_PASSWORD"])
+        try:
+            s2, publications = reader.load_with_campaign("SYN-SNAP-m11-s2")
+            (s1,) = reader.load_many(("SYN-SNAP-m11-s1",))
+        finally:
+            reader.close()
+        self.assertEqual([p.snapshot for p in publications], ["SYN-SNAP-m11-s1"])
+        from themis.research.analysis.report import Previous
+
+        first = (WORK / "s1.json").read_bytes()
+        try:
+            report = analyse(s2, previous=[Previous(s1, first)], **FP)
+        except AnalysisError as error:  # fail closed is an accepted outcome; reported
+            print(f"segunda publicación no publicable (cierre seguro): {error}")
+            return
+        document, markdown = WORK / "s2.json", WORK / "s2.md"
+        document.write_bytes(report.document)
+        markdown.write_bytes(report.markdown)
+        command.run_publication(
+            argparse.Namespace(
+                code="SYN-SNAP-m11-s2",
+                document=document,
+                markdown=markdown,
+                previous=[WORK / "s1.json"],
+            )
+        )
+        self.assertEqual(
+            sql(
+                "analyst",
+                "SELECT position, previous_fingerprints FROM snapshot.publications"
+                " WHERE snapshot = 'SYN-SNAP-m11-s2'",
+            ),
+            [(2, [hashlib.sha256(first).hexdigest()])],
+        )
+        print("segunda publicación registrada tras retiros")
+
+    # --- Concurrency -----------------------------------------------------------------------
+    def test_09_requests_admissions_and_application_concurrently(self) -> None:
+        name = configure("SYN-CAMP-m11-race")
+        service, storage = form_service(name)
+        codes: list[str] = []
+        lock = threading.Lock()
+
+        def admit(i: int) -> None:
+            outcome, code = service.submit(
+                key=f"SYN-K02-m11-race-{i}",
+                consent_affirmed=True,
+                consent_version=CONSENT_VERSION,
+                instrument_version=INSTRUMENT_VERSION,
+                answers=ANSWER,
+            )
+            assert outcome == "admitted" and code is not None
+            with lock:
+                codes.append(code)
+
+        try:
+            with ThreadPoolExecutor(8) as pool:
+                list(pool.map(admit, range(40)))
+            with ThreadPoolExecutor(8) as pool:
+                futures: list[Future[object]] = [
+                    pool.submit(admit, i) for i in range(40, 70)
+                ]
+                futures += [pool.submit(service.withdraw, c) for c in codes[:20]]
+                for future in futures:
+                    future.result()
+        finally:
+            storage.close()
+        self.assertEqual(run_withdrawals(self.journal), (0, 20, 0))
+        values = counters(name)
+        self.assertEqual((values["CNT-06"], values.get("CNT-10")), (70, 20))
+        self.assertEqual((stored(name), coded(name)), (50, 50))
+        # A request racing a freeze: either the freeze is refused or it sees the response.
+        pause(name)
+        with ThreadPoolExecutor(2) as pool:
+            requested = pool.submit(request, codes[20])
+            frozen = pool.submit(lambda: _try_freeze(name, "SYN-SNAP-m11-race"))
+            self.assertEqual(requested.result(), "received")
+            rows = frozen.result()
+        self.assertIn(rows, (None, 50))
+        self.assertEqual(run_withdrawals(self.journal), (0, 1, 0))
+        self.assertEqual(stored(name), 49)
+
+    # --- Privileges --------------------------------------------------------------------------
+    def test_10_only_the_intended_roles_reach_withdrawals(self) -> None:
+        denied = (
+            ("app", "SELECT * FROM withdrawal.pending()"),
+            ("app", "SELECT withdrawal.apply('" + "ab" * 32 + "', 1)"),
+            ("operator", "SELECT withdrawal.request(sha256('x'))"),
+            ("analyst", "SELECT withdrawal.request(sha256('x'))"),
+            ("importer", "SELECT * FROM withdrawal.pending()"),
+            ("backup", "SELECT withdrawal.apply('" + "ab" * 32 + "', 1)"),
+            ("analyst", "SELECT * FROM withdrawal.codes"),
+        )
+        for role, statement in denied:
+            with (
+                self.subTest(role=role, statement=statement[:30]),
+                self.assertRaises(psycopg.errors.InsufficientPrivilege),
+            ):
+                sql(role, statement)
+        for statement in (
+            "UPDATE withdrawal.applied_entries SET campaign = campaign",
+            "DELETE FROM withdrawal.applied_entries",
+        ):
+            with self.subTest(statement), self.assertRaises(psycopg.Error):
+                sql("admin", statement)
+
+    # --- Anti-abuse (last: it fills the hourly bucket) ---------------------------------------
+    def test_99_failed_requests_are_throttled_globally(self) -> None:
+        sql("admin", "DELETE FROM withdrawal.failed_attempts")
+        answers = {request(new_code()) for _ in range(100)}
+        self.assertEqual(answers, {"received"})
+        self.assertEqual(request(new_code()), "throttled")
+        self.assertEqual(request(self.codes[10]), "throttled")  # before any lookup
+        service, storage = form_service(REF)
+        try:
+            self.assertEqual(service.withdraw(self.codes[10]), "throttled")
+        finally:
+            storage.close()
+        self.assertEqual(
+            sql("operator", "SELECT count(*) FROM withdrawal.pending()"), [(0,)]
+        )
+        sql("admin", "DELETE FROM withdrawal.failed_attempts")  # fixture cleanup
+
+
+def _try_freeze(campaign: str, code: str) -> int | None:
+    try:
+        return freeze(campaign, code)
+    except ResearchStorageError:
+        return None
+
+
+SERVICE = "SYN-CAMP-m11-service"
+
+
+def prepare_service() -> None:
+    """Fresh project for the real ``research-withdraw`` service: one admitted response with a
+    requested withdrawal and one that stays. Prints counts only."""
+    configure(SERVICE)
+    service, storage = form_service(SERVICE)
+    try:
+        codes = []
+        for i in range(2):
+            outcome, code = service.submit(
+                key=f"SYN-K02-m11-service-{i}",
+                consent_affirmed=True,
+                consent_version=CONSENT_VERSION,
+                instrument_version=INSTRUMENT_VERSION,
+                answers=ANSWER,
+            )
+            assert outcome == "admitted" and code is not None
+            codes.append(code)
+        assert service.withdraw(codes[0]) == "received"
+    finally:
+        storage.close()
+    pending = sql("operator", "SELECT count(*) FROM withdrawal.pending()")[0][0]
+    print(f"preparado: respuestas={stored(SERVICE)} pendientes={pending}")
+
+
+def verify_service() -> None:
+    values = counters(SERVICE)
+    state = (
+        stored(SERVICE),
+        coded(SERVICE),
+        values.get("CNT-06"),
+        values.get("CNT-10"),
+        sql("operator", "SELECT count(*) FROM withdrawal.pending()")[0][0],
+        sql("admin", "SELECT count(*) FROM withdrawal.applied_entries")[0][0],
+    )
+    if state != (1, 1, 2, 1, 0, 1):
+        raise SystemExit(f"estado inesperado tras el servicio: {state}")
+    print("servicio verificado: respuestas=1 CNT-06=2 CNT-10=1 pendientes=0")
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["prepare-service"]:
+        prepare_service()
+    elif sys.argv[1:] == ["verify-service"]:
+        verify_service()
+    else:
+        unittest.main(verbosity=2)

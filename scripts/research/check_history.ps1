@@ -8,9 +8,10 @@
 # never touches DEV, DEMO or any domain A resource.
 # MNE-09 (ADR-0024): -E1Revision r0002_batch_intake runs the same stages for r0002 -> r0003
 # (E1 = an r0002 commit such as 8e8b4b2); the default keeps the HER-05 path r0001 -> head.
+# MNE-11 (ADR-0026): -E1Revision r0003_snapshots runs r0003 -> r0004 (E1 = 5580b50).
 param(
     [Parameter(Mandatory = $true)][string]$E1Commit,
-    [ValidateSet('r0001_scientific_storage', 'r0002_batch_intake')][string]$E1Revision = 'r0001_scientific_storage',
+    [ValidateSet('r0001_scientific_storage', 'r0002_batch_intake', 'r0003_snapshots')][string]$E1Revision = 'r0001_scientific_storage',
     [string]$Prefix = 'themis-research-prh',
     [string]$Environment = 'SYN-CASA-PRH'
 )
@@ -64,10 +65,11 @@ UNION ALL SELECT 'counters', md5(string_agg(campaign || coalesce(instrument_vers
 UNION ALL SELECT 'keys', count(*)::text FROM admission.submission_keys
 UNION ALL SELECT 'revision', version_num FROM ops.alembic_version
 UNION ALL SELECT 'batches', CASE WHEN to_regclass('admission.batches') IS NULL THEN 'absent' ELSE 'present' END
-UNION ALL SELECT 'snapshots', CASE WHEN to_regclass('snapshot.rows') IS NULL THEN 'absent' ELSE (xpath('/row/c/text()', query_to_xml('SELECT count(*) || ''/'' || coalesce(md5(string_agg(encode(sort_key, ''hex'') || answers::text, ''|'' ORDER BY snapshot, sort_key)), ''none'') AS c FROM snapshot.rows', false, true, '')))[1]::text END;
+UNION ALL SELECT 'snapshots', CASE WHEN to_regclass('snapshot.rows') IS NULL THEN 'absent' ELSE (xpath('/row/c/text()', query_to_xml('SELECT count(*) || ''/'' || coalesce(md5(string_agg(encode(sort_key, ''hex'') || answers::text, ''|'' ORDER BY snapshot, sort_key)), ''none'') AS c FROM snapshot.rows', false, true, '')))[1]::text END
+UNION ALL SELECT 'withdrawal', CASE WHEN to_regclass('withdrawal.codes') IS NULL THEN 'absent' ELSE (xpath('/row/c/text()', query_to_xml('SELECT (SELECT count(*) FROM withdrawal.codes) || ''/'' || (SELECT count(*) FROM withdrawal.applied_entries) || ''/'' || (SELECT count(*) FROM snapshot.publications) AS c', false, true, '')))[1]::text END;
 '@
-$next = @{ 'r0001_scientific_storage' = 'r0002_batch_intake'; 'r0002_batch_intake' = 'r0003_snapshots' }[$E1Revision]
-$feature = @{ 'r0001_scientific_storage' = 'batches'; 'r0002_batch_intake' = 'snapshots' }[$E1Revision]
+$next = @{ 'r0001_scientific_storage' = 'r0002_batch_intake'; 'r0002_batch_intake' = 'r0003_snapshots'; 'r0003_snapshots' = 'r0004_withdrawal' }[$E1Revision]
+$feature = @{ 'r0001_scientific_storage' = 'batches'; 'r0002_batch_intake' = 'snapshots'; 'r0003_snapshots' = 'withdrawal' }[$E1Revision]
 $e2Head = ((Get-Content (Join-Path $repo 'apps/api/src/themis/research/domain/schema.py') -Raw) -replace '(?s).*SCHEMA_REVISION = "([^"]+)".*', '$1')
 function Parity([string]$Container, [string]$Database) {
     $parity | docker exec -i $Container psql -XAtq -U research_admin -d $Database
@@ -137,7 +139,7 @@ try {
     $defaults | docker exec -i "$src-research-db-1" psql -XAtq -v ON_ERROR_STOP=1 -U research_admin -d themis_research_test 2>&1 | Out-Null
     $ok = $ok -and $LASTEXITCODE -eq 0
     $ok = $ok -and (Compose $repo $src $base @('--profile', 'migration', 'run', '--rm', '--no-deps', 'research-migrate')) -eq 0
-    $suite = if ($feature -eq 'batches') { 'research-integration-batches' } else { 'research-integration-snapshots' }
+    $suite = "research-integration-$feature"
     $ok = $ok -and (Compose $repo $src $base @('--profile', "integration-$feature", 'run', '--rm', $suite)) -eq 0
     $r = Archive $repo @('backup')
     $b1 = ($r.out | Select-Object -Last 1)

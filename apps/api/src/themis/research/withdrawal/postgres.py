@@ -1,0 +1,56 @@
+"""SQLAlchemy Core adapter of the withdrawal operator; connects only as research_operator."""
+
+from __future__ import annotations
+
+from typing import cast
+
+from sqlalchemy import Engine, text
+from sqlalchemy.exc import SQLAlchemyError
+
+from ..storage.postgres import ResearchStorageError
+from ..storage.snapshots import operator_engine
+from ..storage.version_gate import verify_database_identity
+from .service import ApplyResult
+
+_APPLY_RESULTS = frozenset({"applied", "already_applied", "absent"})
+_LIMITS = (
+    "SET LOCAL lock_timeout = '5s'",
+    "SET LOCAL statement_timeout = '30s'",
+)
+
+
+class PostgresWithdrawals:
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    @classmethod
+    def disposable(cls, password: str) -> PostgresWithdrawals:
+        return cls(operator_engine(password))
+
+    def close(self) -> None:
+        self._engine.dispose()
+
+    def pending(self) -> tuple[str, ...]:
+        try:
+            with self._engine.begin() as connection:
+                verify_database_identity(connection, "research_operator")
+                rows = connection.execute(text("SELECT response_digest FROM withdrawal.pending()"))
+                return tuple(str(row.response_digest) for row in rows)
+        except SQLAlchemyError:
+            raise ResearchStorageError("Falló la lectura de retiros solicitados") from None
+
+    def apply(self, response_digest: str, sequence: int) -> ApplyResult:
+        try:
+            with self._engine.begin() as connection:
+                verify_database_identity(connection, "research_operator")
+                for statement in _LIMITS:
+                    connection.exec_driver_sql(statement)
+                result = connection.execute(
+                    text("SELECT withdrawal.apply(:digest, :sequence)"),
+                    {"digest": response_digest, "sequence": sequence},
+                ).scalar_one()
+        except SQLAlchemyError:
+            raise ResearchStorageError("Falló la aplicación del retiro") from None
+        if result not in _APPLY_RESULTS:
+            raise ResearchStorageError("Resultado científico no reconocido")
+        return cast(ApplyResult, result)

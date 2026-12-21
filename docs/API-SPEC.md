@@ -248,5 +248,14 @@ Dominio B (ADR-0021 §3, §10). Etiqueta OpenAPI propia `research`; sus esquemas
 
 `submission_key` es la K02 (`SYN-K02-` y 32 hexadecimales) generada por el navegador y repetida solo al reintentar el mismo envío; se guarda únicamente su SHA-256. Errores: 403 origen, 413 tamaño, 415 formato, 422 sobre inválido (no llega a la base), 429 capacidad global (`Retry-After`), 503 almacenamiento no disponible. El cliente trata 429/503 como resultado incierto y reintenta con la misma K02.
 
+**MNE-11 (024-E.9, [ADR-0026](adr/0026-retiro-sintetico-con-codigo.md) *Propuesto*; solo R0/S0):**
+
+| Método | Ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| POST | `/v1/research/s0/submissions` | (sin cambios) | `{result, withdrawal_code}`: el código de retiro (`SYN-RET-…`) solo cuando este envío guardó la respuesta (`admitted`); en cualquier otro caso, `null` |
+| POST | `/v1/research/s0/withdrawals` | `{code}` (máx. 128 caracteres; se ignoran mayúsculas, espacios y guiones) | `{result}`: `received` (exista o no el código, ya pedido o ya aplicado), `malformed` (forma o grupo de control erróneos, decidido sin consultar la base) o `throttled` (límite global de solicitudes fallidas por hora) |
+
+Mismas protecciones que el envío (origen, formato, tamaño, capacidad global, `no-store`). El código solo viaja en el cuerpo; nunca en la URL ni en registros. La solicitud no depende del estado de la campaña: el retiro se aplica con el comando local del operador antes del siguiente congelamiento.
+
 ## 13. Rutas excluidas (por diseño)
 No existen: búsquedas masivas o exportación del directorio, consulta de afiliación individual, rankings, listas, publicación de expedientes, endpoints de captura remota ni conectores institucionales.

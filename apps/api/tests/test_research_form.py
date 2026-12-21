@@ -21,6 +21,7 @@ from themis.core.main import create_app
 from themis.research.admission.service import Busy, FormService, GlobalLimiter
 from themis.research.admission.settings import FormSettings, credential_violations
 from themis.research.domain.instrument import CONSENT_VERSION, INSTRUMENT_VERSION, ITEM_BY_VAR
+from themis.research.domain.withdrawal_codes import canonical_code, code_digest, new_code
 from themis.research.storage.postgres import PostgresSubmissionStorage, ResearchStorageError
 from themis.research.storage.submissions import Submission, SubmissionResult
 
@@ -44,6 +45,8 @@ class FakeStorage:
         self.status, self.result = status, result
         self.events: list[tuple[str, str, str, str | None]] = []
         self.calls: list[tuple[str, Submission, Mapping[str, object] | None]] = []
+        self.withdrawals: list[bytes] = []
+        self.withdrawal_result = "received"
 
     def record_event(
         self, campaign: str, instrument: str, code: str, channel: str | None = None
@@ -67,6 +70,10 @@ class FakeStorage:
     def reject_invalid(self, submission: Submission) -> SubmissionResult:
         self.calls.append(("reject_invalid", submission, None))
         return "invalid"
+
+    def request_withdrawal(self, code_digest: bytes) -> str:
+        self.withdrawals.append(code_digest)
+        return self.withdrawal_result
 
 
 @pytest.fixture
@@ -213,10 +220,43 @@ def test_submission_validates_and_sends_only_the_key_digest(versions: Any) -> No
         instrument_version=INSTRUMENT_VERSION,
         answers=answers(),
     )
-    assert result == "admitted"
+    outcome, code = result
+    assert outcome == "admitted"
     route, envelope, sent = storage.calls[0]
     assert (route, envelope.campaign, sent) == ("admit", "SYN-CAMP-form", answers())
     assert envelope.digest is not None and KEY.encode() not in envelope.digest
+    # MNE-11: the code is returned once; only its digest went to the storage.
+    assert code is not None and canonical_code(code) == code
+    assert envelope.withdrawal_digest == code_digest(code)
+
+
+def test_withdrawal_code_only_when_this_attempt_stored_the_response(versions: Any) -> None:
+    storage = FakeStorage(result="duplicate")
+    service = FormService(storage, versions, "SYN-CAMP-form")
+    outcome, code = service.submit(
+        key=KEY,
+        consent_affirmed=True,
+        consent_version=CONSENT_VERSION,
+        instrument_version=INSTRUMENT_VERSION,
+        answers=answers(),
+    )
+    assert (outcome, code) == ("duplicate", None)
+    assert storage.calls[0][1].withdrawal_digest is not None
+
+
+def test_withdrawal_requests_are_uniform_and_typos_stay_local(versions: Any) -> None:
+    storage = FakeStorage()
+    service = FormService(storage, versions, "SYN-CAMP-form")
+    code = new_code()
+    assert service.withdraw(code) == "received"
+    assert service.withdraw(code.upper().replace("-", " ")) == "received"
+    assert storage.withdrawals == [code_digest(code), code_digest(code)]
+    typo = code[:-1] + ("0" if code[-1] != "0" else "1")
+    for bad in (typo, "SYN-RET-", "x" * 200, code + "00"):
+        assert service.withdraw(bad) == "malformed"
+    assert len(storage.withdrawals) == 2  # malformed codes never reach the database
+    storage.withdrawal_result = "throttled"
+    assert service.withdraw(code) == "throttled"
 
 
 def test_limiter_is_global_and_bounded() -> None:
@@ -306,9 +346,19 @@ def test_opening_events_and_submission(app: Any, client: TestClient, versions: A
     }
     assert post(client, "events", {"event": "consent_accepted"}).json() == {"recorded": True}
     assert post(client, "events", {"event": "other"}).status_code == 422
-    assert post(client, "submissions", body()).json() == {"result": "admitted"}
+    admitted = post(client, "submissions", body()).json()
+    assert admitted["result"] == "admitted"
+    assert canonical_code(admitted["withdrawal_code"]) == admitted["withdrawal_code"]
     storage.result = "duplicate"
-    assert post(client, "submissions", body()).json() == {"result": "duplicate"}
+    assert post(client, "submissions", body()).json() == {
+        "result": "duplicate",
+        "withdrawal_code": None,
+    }
+    assert post(client, "withdrawals", {"code": admitted["withdrawal_code"]}).json() == {
+        "result": "received"
+    }
+    assert post(client, "withdrawals", {"code": "SYN-RET-0000"}).json() == {"result": "malformed"}
+    assert post(client, "withdrawals", {"code": "x", "extra": 1}).status_code == 422
     storage.status = "not_open"
     assert post(client, "opening", {}).json() == {
         "status": "unavailable",
@@ -366,6 +416,7 @@ def test_application_logs_carry_no_keys_codes_or_values(
         post(client, "submissions", body())
         post(client, "submissions", body(answers={"V01": "SYN-marker"}))
         post(client, "submissions", body(submission_key="SYN-K02-bad"))
+        post(client, "withdrawals", {"code": new_code()})
     text = "\n".join(record.getMessage() for record in caplog.records)
     assert "/v1/research/s0/submissions" in text  # the request log exists
     assert not FORBIDDEN.search(text), "forbidden pattern in the application log"

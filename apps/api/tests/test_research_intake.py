@@ -244,11 +244,25 @@ class ContentTest(unittest.TestCase):
         row = verdict.rows[0]
         self.assertEqual(
             set(row),
-            {"k02_digest", "consent_affirmed", "consent_version", "instrument_version", "answers"},
+            {
+                "k02_digest",
+                "consent_affirmed",
+                "consent_version",
+                "instrument_version",
+                "answers",
+                "withdrawal_digest",
+            },
         )
         self.assertEqual(row["k02_digest"], hashlib.sha256(b"SYN-K02-1").hexdigest())
         self.assertIs(row["consent_affirmed"], True)
         self.assertEqual(set(row["answers"]), set(VARIABLES))
+        # MNE-11: one withdrawal code per K02, shared by its copies; only its digest is sent.
+        (first, code), (second, again) = verdict.codes
+        self.assertEqual((first, second, code), (1, 2, again))
+        self.assertEqual(row["withdrawal_digest"], hashlib.sha256(code.encode()).hexdigest())
+        self.assertEqual(verdict.rows[1]["withdrawal_digest"], row["withdrawal_digest"])
+        other = self.verdict([answer_row("SYN-K02-1"), answer_row("SYN-K02-2")])
+        self.assertNotEqual(other.codes[0][1], other.codes[1][1])
 
     def test_v13_sets_are_sent_as_lists(self) -> None:
         verdict = self.verdict([answer_row("SYN-K02-1", V13="ss_contribution+other_explained")])

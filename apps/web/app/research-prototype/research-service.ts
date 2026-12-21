@@ -10,9 +10,10 @@ const METADATA = new Set(["K02", "M01a", "M01b"]);
 export type FormEvent = "consent_accepted" | "consent_declined" | "ended_by_f1" | "ended_by_f2";
 export type Opening = { readonly status: "open" | "unavailable" | "uncertain" };
 export type LiveOutcome =
-  | { readonly status: "admitted"; readonly duplicate: boolean }
+  | { readonly status: "admitted"; readonly duplicate: boolean; readonly code: string | null }
   | { readonly status: "rejected" }
   | { readonly status: "uncertain" };
+export type WithdrawalOutcome = "received" | "malformed" | "throttled" | "uncertain";
 
 type Fetch = typeof fetch;
 
@@ -83,14 +84,34 @@ export function createResearchService(fetcher: Fetch = globalThis.fetch.bind(glo
       // 4xx: el sobre no cruzó a la base; comprobado que no se guardó.
       if (!response.ok) return { status: "rejected" };
       try {
-        const { result } = (await response.json()) as { result?: string };
-        if (result === "admitted") return { status: "admitted", duplicate: false };
-        if (result === "duplicate") return { status: "admitted", duplicate: true };
+        const { result, withdrawal_code: code } = (await response.json()) as {
+          result?: string;
+          withdrawal_code?: string | null;
+        };
+        // MNE-11: el código llega una sola vez, solo si este envío guardó la respuesta.
+        if (result === "admitted") {
+          return { status: "admitted", duplicate: false, code: typeof code === "string" ? code : null };
+        }
+        if (result === "duplicate") return { status: "admitted", duplicate: true, code: null };
         if (result !== undefined && REJECTED.has(result)) return { status: "rejected" };
       } catch {
         // Respuesta ilegible: resultado incierto.
       }
       return { status: "uncertain" };
+    },
+
+    /** MNE-11: la respuesta es la misma exista o no el código; el código solo viaja en el cuerpo. */
+    async withdraw(code: string): Promise<WithdrawalOutcome> {
+      try {
+        const response = await post(fetcher, "withdrawals", { code });
+        if (response.status === 422) return "malformed";
+        if (!response.ok) return "uncertain";
+        const { result } = (await response.json()) as { result?: string };
+        if (result === "received" || result === "malformed" || result === "throttled") return result;
+      } catch {
+        // Sin conexión o respuesta ilegible: resultado incierto.
+      }
+      return "uncertain";
     },
   };
 }

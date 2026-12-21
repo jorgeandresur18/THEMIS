@@ -18,6 +18,9 @@ class ImportReport:
     admitted_rows: int | None = None
     duplicate_rows: int | None = None
     dry_run: bool = False
+    # MNE-11: (row position, code) of the codes registered with the admitted rows. Never
+    # rendered or logged: the command writes them once to a receipt for their delivery.
+    withdrawal_codes: tuple[tuple[int, str], ...] = ()
 
     @property
     def accepted(self) -> bool:

@@ -26,6 +26,15 @@
 - `snapshot.freeze(campaña, código)` congela una campaña en pausa o cerrada, todo o nada, y se niega si `withdrawal` contiene objetos.
 - `aggregate` sigue sin usar. Detalle en [ADR-0024 D9-02](adr/0024-analisis-descriptivo-instantaneas-supresion.md#d9-02-migración-r0003_snapshots).
 
+**024-E.9 - MNE-11, migración `r0004_withdrawal` (implementada, sin cierre; [ADR-0026](adr/0026-retiro-sintetico-con-codigo.md) *Propuesto*):**
+- `withdrawal.codes (code_digest PK, response_id UNIQUE → corpus.responses ON DELETE CASCADE, requested)`: la huella SHA-256 del código es el único vínculo seudónimo y desaparece con la respuesta. El código nunca se guarda.
+- `withdrawal.applied_entries (sequence PK, campaign)`, inmutable: secuencias del diario ya aplicadas, sin K01 ni huella de respuesta.
+- `withdrawal.failed_attempts (window_start PK, failures)`: cubo horario global de solicitudes fallidas, sin IP, dispositivo ni código.
+- `snapshot.publications (snapshot PK, campaign, position, document_fingerprint UNIQUE, markdown_fingerprint, previous_fingerprints, recorded_on, actor)`, inmutable: registro de publicaciones; `previous_fingerprints` son todas las publicaciones previas de la campaña, en orden.
+- `admission.admit` pasa a 7 parámetros (huella del código). `admit_batch` exige `withdrawal_digest` por fila y devuelve `coded_digests`. Nuevas funciones: `withdrawal.request`, `withdrawal.pending`, `withdrawal.apply` y `snapshot.record_publication`.
+- `snapshot.freeze` se niega con retiros solicitados sin aplicar y escribe `schema_revision = 'r0004_withdrawal'`. Acciones de auditoría nuevas: `apply_withdrawal` y `record_publication`.
+- Las respuestas anteriores a r0004 no tienen código. Sin bajada: se revierte restaurando un respaldo previo.
+
 ---
 
 ## 1. Convenciones

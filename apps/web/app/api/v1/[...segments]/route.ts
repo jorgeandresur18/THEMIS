@@ -15,7 +15,9 @@ const financeRoutes: [RegExp, string[]][] = [
   [new RegExp(`^cases/${uuid}/payments/${uuid}/void$`, "i"), ["POST"]],
   [new RegExp(`^cases/${uuid}/payments/${uuid}/allocations$`, "i"), ["PUT"]],
 ];
-const researchRoutes = new Set(["research/s0/opening", "research/s0/events", "research/s0/submissions"]);
+const researchRoutes = new Set([
+  "research/s0/opening", "research/s0/events", "research/s0/submissions", "research/s0/withdrawals",
+]);
 const periodCollection = new RegExp(`^cases/${uuid}/(?:work-periods|affiliation-periods)$`, "i");
 const periodDetail = new RegExp(`^cases/${uuid}/(?:work-periods|affiliation-periods)/${uuid}$`, "i");
 

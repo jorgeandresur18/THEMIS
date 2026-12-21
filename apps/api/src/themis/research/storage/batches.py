@@ -114,14 +114,20 @@ class PostgresBatchTransaction:
         if not isinstance(result, dict) or result.get("result") not in DECISION_RESULTS:
             raise ResearchStorageError("Resultado científico no reconocido")
         admitted, duplicates = result.get("admitted_rows"), result.get("duplicate_rows")
+        coded = result.get("coded_digests", [])
         if result["result"] == "admitted" and not (
-            type(admitted) is int and type(duplicates) is int
+            type(admitted) is int
+            and type(duplicates) is int
+            and isinstance(coded, list)
+            and all(isinstance(d, str) for d in coded)
+            and len(set(coded)) == len(coded) == admitted
         ):
             raise ResearchStorageError("Resultado científico no reconocido")
         return Decision(
             cast(str, result["result"]),
             cast(int | None, admitted),
             cast(int | None, duplicates),
+            frozenset(cast(list[str], coded)),
         )
 
 

@@ -1,4 +1,4 @@
-"""MNE-10: independent disclosure checker (ADR-0024, ADR-0025; 024-E.5, 024-E.6, 024-E.7).
+"""MNE-10/MNE-11: independent disclosure checker (ADR-0024 to ADR-0026; 024-E.5 to 024-E.9).
 
 It does not reuse the engine's audit. The attacker it models knows only what the published
 documents show: counts, the ``n``/``d`` of every proportion and, for "n.c.", a null base.
@@ -17,26 +17,42 @@ The only zeros shown are structural: each one must be in a catalogue of the inst
 as suppressed below k must come with an INT-1 certificate the checker verifies on its own
 relations: two integer, non-negative solutions, moving only hidden cells, at least k apart.
 
+Successive publications (MNE-11): for every pair of publications a < b the checker finds
+the withdrawn responses itself (multiset difference of the rows) and builds its own groups:
+``diff`` (added) without withdrawals; otherwise ``stay``, ``wd`` (withdrawn) and ``add``, with
+``prev = stay + wd`` and ``cur = stay + add``, the identities on each group, counters that only
+grow and, by version, ``diff CNT-10 = wd(n) + tr`` and ``diff CNT-06 = add(n) + tr``. Withdrawn
+and added groups below k are secret (except N_val and N by version, published by counters).
+
 Scenarios: the MNE-08 reference dataset; withdrawals (CNT-10 > 0); an empty category; two
 channels; two successive publications of one campaign (300 then 433 responses), audited
-together; a universe too small to contain every valid combination. Then mutations of the
-engine the checker must detect: no identities, no INT-1, a data zero taken as structural.
+together; withdrawals only between two publications; three publications with withdrawals and
+additions; a universe too small to contain every valid combination. Then mutations of the
+engine the checker must detect: no identities, no INT-1, a data zero taken as structural,
+withdrawn groups not protected.
 Synthetic data only. Exit code 0 only if nothing leaks and every mutation is detected.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 _HERE = Path(__file__).resolve()
-if not TYPE_CHECKING and len(_HERE.parents) > 2 and (_HERE.parents[2] / "apps/api/src").is_dir():
+if (
+    not TYPE_CHECKING
+    and len(_HERE.parents) > 2
+    and (_HERE.parents[2] / "apps/api/src").is_dir()
+):
     ROOT = _HERE.parents[2]
     sys.path[:0] = [
         str(ROOT / "apps/api/src"),
@@ -59,11 +75,19 @@ from themis.research.analysis.report import (  # noqa: E402
     analyse_traced,
     definitional_rows,
 )
-from themis.research.analysis.snapshot import CounterValue, Snapshot, instrument_items  # noqa: E402
+from themis.research.analysis.snapshot import (  # noqa: E402
+    CounterValue,
+    Snapshot,
+    instrument_items,
+    ordered_rows,
+)
 from themis.research.domain.catalog import parent_from_code, syn_cat_v1  # noqa: E402
 
 PRIME = (1 << 31) - 1  # not the engine's prime
-FP: dict[str, Any] = {"protocol_fingerprint": "0" * 64, "preregistration_fingerprint": "1" * 64}
+FP: dict[str, Any] = {
+    "protocol_fingerprint": "0" * 64,
+    "preregistration_fingerprint": "1" * 64,
+}
 
 
 def traced(snapshot: Snapshot, previous: Sequence[Previous] = ()) -> Trace:
@@ -171,7 +195,9 @@ def own_identities(
     basis: dict[str, dict[str, int]] = {}
     for signature in sorted(signatures, key=sorted):
         vector = dict.fromkeys(signature, 1)
-        for pivot in [c for c in vector if c in basis]:  # reduced basis: one pass suffices
+        for pivot in [
+            c for c in vector if c in basis
+        ]:  # reduced basis: one pass suffices
             factor = vector.get(pivot, 0)
             if factor:
                 for c, v in basis[pivot].items():
@@ -370,7 +396,9 @@ class Rules:
         if scope.startswith("T13:"):
             body = scope[len("T13:") :]
             if body.startswith("V16=") and body.endswith("&other"):
-                if self.other_province_is_impossible(body[len("V16=") : -len("&other")]):
+                if self.other_province_is_impossible(
+                    body[len("V16=") : -len("&other")]
+                ):
                     return None
             return allowed
         if "=" in scope:
@@ -385,12 +413,16 @@ class Rules:
                     restrict(var, {OTHER})
         return allowed
 
-    def configuration_states(self, name: str, allowed: Mapping[str, set[str]]) -> set[str]:
+    def configuration_states(
+        self, name: str, allowed: Mapping[str, set[str]]
+    ) -> set[str]:
         def values(var: str) -> set[str]:
             return allowed.get(var, self.everything(var))
 
         states = {"V", "F", "I", "NAp"}
-        if name in NAP_INPUTS and not any(values(v) & {"NA", "SE"} for v in NAP_INPUTS[name]):
+        if name in NAP_INPUTS and not any(
+            values(v) & {"NA", "SE"} for v in NAP_INPUTS[name]
+        ):
             states.discard("NAp")
         if name == "CD3" and (
             values("V05") <= {"yes"}
@@ -422,7 +454,9 @@ class Rules:
         var, role = rest[0], "|".join(rest[1:])
         if var in CONFIG_ROLES or var.startswith("CD"):
             accepted = CONFIG_ROLES.get(role)
-            return accepted is not None and not accepted & self.configuration_states(var, allowed)
+            return accepted is not None and not accepted & self.configuration_states(
+                var, allowed
+            )
         if var not in self.items:
             return False
         accepted_values = self.role_values(var, role)
@@ -454,7 +488,9 @@ class Attacker:
     certify: set[str] = field(default_factory=set)
     structural: set[str] = field(default_factory=set)
 
-    def add(self, prefix: str, trace: Trace, snapshot: Snapshot) -> tuple[list[str], int]:
+    def add(
+        self, prefix: str, trace: Trace, snapshot: Snapshot
+    ) -> tuple[list[str], int]:
         """The publication of ``trace`` under ``prefix``; returns its record cells and k."""
         k = int(json.loads(trace.report.document)["manifiesto"]["umbral_k"])
         cells = {key: trace.ledger.cells[key] for key in _own(trace.ledger.cells)}
@@ -469,12 +505,16 @@ class Attacker:
         self.structural |= {prefix + key for key in structural}
         zeros_shown = {key for key, v in shown.items() if v == 0} - structural
         if zeros_shown:
-            raise Leak(f"ceros publicados que no son estructurales: {sorted(zeros_shown)[:6]}")
+            raise Leak(
+                f"ceros publicados que no son estructurales: {sorted(zeros_shown)[:6]}"
+            )
         # A difference between publications is a constant only if its cell is structural.
         claimed = {key for key in trace.result.constants if "#" not in key}
         if claimed - structural:
             extra = sorted(claimed - structural)[:6]
-            raise Leak(f"el motor declara constantes que no son ceros por definición: {extra}")
+            raise Leak(
+                f"el motor declara constantes que no son ceros por definición: {extra}"
+            )
         small = {key for key, n in cells.items() if n < k} - structural
         suppressed = suppressed_positions(trace)
         self.secret |= {prefix + key for key in small | suppressed}
@@ -506,32 +546,147 @@ def single(trace: Trace, snapshot: Snapshot) -> Attacker:
     return attacker
 
 
-def joint(trace: Trace, snapshot: Snapshot, earlier_trace: Trace, earlier: Snapshot) -> Attacker:
-    """Two publications: the earlier rows are a sub-multiset of the current ones. Counts of
-    both, and of the responses added in between (``diff0#``), satisfy every identity; each
-    current count is the earlier one plus the added one. The added responses are a group:
-    their counts below k are secret (except N_val, published twice) when it is not empty."""
-    attacker = Attacker()
-    records, k = attacker.add("", trace, snapshot)
-    earlier_records, _ = attacker.add("prev0#", earlier_trace, earlier)
-    if earlier_records != records:
-        raise Leak("escenario no soportado: las publicaciones tienen recuentos distintos")
-    _identities(attacker, ["", "prev0#", "diff0#"], trace, records, snapshot)
-    added = attacker.cells[N_VAL] - attacker.cells["prev0#" + N_VAL]
-    # A difference is a constant only if its cell is structural or no response was added.
-    for key in trace.result.constants:
-        if key.startswith("diff0#") and added and key[len("diff0#") :] not in attacker.structural:
-            raise Leak(f"el motor declara constante una diferencia no nula: {key}")
+_VERSION_N = re.compile(r"M01a=[^|]*\|n")
+
+
+def withdrawn_positions(earlier: Snapshot, current: Snapshot) -> frozenset[int]:
+    """Rows of ``earlier`` (by position in its canonical order) absent from ``current``.
+    Equal rows are interchangeable for every count, so any choice among them gives the same
+    groups; the checker takes the first ones."""
+
+    def key(row: Any) -> tuple[str, str, str]:
+        return (
+            row.instrument_version,
+            row.consent_version,
+            json.dumps(dict(row.answers), sort_keys=True, ensure_ascii=False),
+        )
+
+    surplus = Counter(key(r) for r in earlier.rows) - Counter(
+        key(r) for r in current.rows
+    )
+    chosen: list[int] = []
+    for position, row in enumerate(ordered_rows(earlier)):
+        if surplus[key(row)] > 0:
+            surplus[key(row)] -= 1
+            chosen.append(position)
+    return frozenset(chosen)
+
+
+def _pair(
+    attacker: Attacker,
+    tag: str,
+    earlier: tuple[Snapshot, Trace, str],
+    later: tuple[Snapshot, Trace, str],
+    records: Sequence[str],
+    k: int,
+) -> list[str]:
+    """Groups between two publications; returns the prefixes the identities apply to."""
+    (snap_a, trace_a, pa), (snap_b, trace_b, pb) = earlier, later
+    cells = attacker.cells
+    withdrawn = withdrawn_positions(snap_a, snap_b)
+
+    def secret(cell: str, key: str, value: int, exempt: bool) -> None:
+        if 0 < value < k and not exempt and pb + key not in attacker.structural:
+            attacker.secret.add(cell)
+            attacker.certify.add(cell)
+
+    if not withdrawn:
+        added = cells[pb + N_VAL] - cells[pa + N_VAL]
+        for key in records:
+            diff = cells[pb + key] - cells[pa + key]
+            if diff < 0:
+                raise Leak(f"{key}: un recuento disminuye entre publicaciones")
+            cells[f"diff{tag}#{key}"] = diff
+            attacker.explicit.append(
+                {pb + key: 1, pa + key: -1, f"diff{tag}#{key}": -1}
+            )
+            if added:
+                secret(f"diff{tag}#{key}", key, diff, key == N_VAL)
+        return [f"diff{tag}#"]
+    members = trace_a.ledger.members
     for key in records:
-        diff = attacker.cells[key] - attacker.cells["prev0#" + key]
+        wd = len(members[key] & withdrawn)
+        stay = cells[pa + key] - wd
+        add = cells[pb + key] - stay
+        if add < 0:
+            raise Leak(f"{key}: faltan respuestas retiradas entre publicaciones")
+        for kind, value in (("stay", stay), ("wd", wd), ("add", add)):
+            cells[f"{kind}{tag}#{key}"] = value
+        attacker.explicit.append(
+            {pa + key: 1, f"stay{tag}#{key}": -1, f"wd{tag}#{key}": -1}
+        )
+        attacker.explicit.append(
+            {pb + key: 1, f"stay{tag}#{key}": -1, f"add{tag}#{key}": -1}
+        )
+        exempt = key == N_VAL or _VERSION_N.fullmatch(key) is not None
+        secret(f"wd{tag}#{key}", key, wd, exempt)
+        secret(f"add{tag}#{key}", key, add, exempt)
+    own_a = set(_own(trace_a.ledger.cells))
+    for key in _own(trace_b.ledger.cells):
+        if not key.startswith("cnt|") or key not in own_a:
+            continue
+        diff = cells[pb + key] - cells[pa + key]
         if diff < 0:
-            raise Leak(f"{key}: un recuento disminuye entre publicaciones")
-        attacker.cells["diff0#" + key] = diff
-        attacker.explicit.append({key: 1, "prev0#" + key: -1, "diff0#" + key: -1})
-        # The difference of a structural zero is a known 0, not a secret.
-        if added and diff < k and key != N_VAL and key not in attacker.structural:
-            attacker.secret.add("diff0#" + key)
-            attacker.certify.add("diff0#" + key)
+            raise Leak(f"{key}: un contador disminuye entre publicaciones")
+        cells[f"diff{tag}#{key}"] = diff
+        attacker.explicit.append({pb + key: 1, pa + key: -1, f"diff{tag}#{key}": -1})
+    for key in records:
+        match = re.fullmatch(r"M01a=(.*)\|n", key)
+        if match is None:
+            continue
+        version = match.group(1)
+        withdrawals = f"diff{tag}#cnt|CNT-10|{version}"
+        saved = f"diff{tag}#cnt|CNT-06|{version}"
+        if withdrawals not in cells or saved not in cells:
+            raise Leak(f"{version}: contadores de retiro ausentes entre publicaciones")
+        transient = cells[withdrawals] - cells[f"wd{tag}#{key}"]
+        if transient < 0:
+            raise Leak(f"{version}: retiros sin reflejo en CNT-10")
+        cells[f"tr{tag}#{version}"] = transient
+        attacker.explicit.append(
+            {withdrawals: 1, f"wd{tag}#{key}": -1, f"tr{tag}#{version}": -1}
+        )
+        attacker.explicit.append(
+            {saved: 1, f"add{tag}#{key}": -1, f"tr{tag}#{version}": -1}
+        )
+    return [f"stay{tag}#", f"wd{tag}#", f"add{tag}#"]
+
+
+def chain(publications: Sequence[tuple[Snapshot, Trace]]) -> Attacker:
+    """Every publication of a campaign, oldest first; the last one is being published. The
+    pair cells between two earlier publications a < b are named ``<kind><a>_<b>#``, between an
+    earlier one and the last ``<kind><a>#`` (the engine's names, so that its certificates can
+    be checked); their values and secrecy are the checker's own."""
+    attacker = Attacker()
+    last = len(publications) - 1
+    tagged = [
+        (snap, trace, "" if i == last else f"prev{i}#")
+        for i, (snap, trace) in enumerate(publications)
+    ]
+    records: list[str] | None = None
+    k = 0
+    for snap, trace, prefix in tagged:
+        own, k_own = attacker.add(prefix, trace, snap)
+        if records is None:
+            records, k = own, k_own
+        elif own != records or k_own != k:
+            raise Leak(
+                "escenario no soportado: las publicaciones tienen recuentos distintos"
+            )
+    assert records is not None
+    prefixes = [prefix for _, _, prefix in tagged]
+    for b in range(1, last + 1):
+        for a in range(b):
+            tag = f"{a}" if b == last else f"{a}_{b}"
+            prefixes += _pair(attacker, tag, tagged[a], tagged[b], records, k)
+    snapshot, trace = publications[-1]
+    # A constant between publications must be a structural zero or a group known empty.
+    for key in trace.result.constants:
+        if "#" in key and not key.startswith("prev"):
+            base = key.split("#", 1)[1]
+            if base not in attacker.structural and attacker.cells.get(key, 0):
+                raise Leak(f"el motor declara constante una diferencia no nula: {key}")
+    _identities(attacker, prefixes, trace, records, snapshot)
     attacker.relations += attacker.explicit
     return attacker
 
@@ -596,7 +751,9 @@ def check(attacker: Attacker, trace: Trace) -> dict[str, int]:
         "visibles": len(attacker.visible),
         "secretas": len(attacker.secret),
         "ceros_estructurales_publicados": sum(
-            1 for key, v in attacker.visible.items() if v == 0 and key in attacker.structural
+            1
+            for key, v in attacker.visible.items()
+            if v == 0 and key in attacker.structural
         ),
         "certificados_INT1_verificados": certified,
         "relaciones": len(attacker.relations),
@@ -613,7 +770,11 @@ def variants(base: Snapshot) -> dict[str, Snapshot]:
     def counters(
         *extra: CounterValue, saved: int, opened: Sequence[CounterValue] = ()
     ) -> tuple[CounterValue, ...]:
-        kept = [c for c in base.counters if c.code not in {"CNT-06", *(o.code for o in opened)}]
+        kept = [
+            c
+            for c in base.counters
+            if c.code not in {"CNT-06", *(o.code for o in opened)}
+        ]
         return (*kept, *opened, CounterValue("CNT-06", version, None, saved), *extra)
 
     sizes: dict[str, int] = {}
@@ -668,12 +829,78 @@ def earlier_freeze(base: Snapshot, size: int) -> Snapshot:
 def successive(base: Snapshot) -> tuple[Trace, Attacker]:
     earlier = earlier_freeze(base, 300)
     first = traced(earlier)
-    print(f"publicación previa (300): sin fugas; {check(single(first, earlier), first)}")
+    print(
+        f"publicación previa (300): sin fugas; {check(single(first, earlier), first)}"
+    )
     _phase("auditoría conjunta del motor")
     trace = traced(base, [Previous(earlier, first.report.document)])
     _phase("atacante conjunto")
-    attacker = joint(trace, base, first, earlier)
+    attacker = chain([(earlier, first), (base, trace)])
     return trace, attacker
+
+
+def freeze_of(
+    base: Snapshot, code: str, day: str, rows: Sequence[Any], withdrawn: int
+) -> Snapshot:
+    """A freeze of the campaign with ``rows`` and ``withdrawn`` withdrawals so far."""
+    version = base.rows[0].instrument_version
+    saved = len(rows) + withdrawn
+    return replace(
+        base,
+        code=code,
+        campaign_status="paused",
+        frozen_on=day,
+        rows=tuple(rows),
+        counters=(
+            CounterValue("CNT-01", version, None, saved + 50),
+            CounterValue("CNT-01c", version, "CH-01", saved + 50),
+            CounterValue("CNT-02", version, None, saved + 30),
+            CounterValue("CNT-06", version, None, saved),
+            CounterValue("CNT-10", version, None, withdrawn),
+        ),
+    )
+
+
+def withdrawal_scenarios(base: Snapshot) -> dict[str, list[Snapshot]]:
+    """Withdrawals only (300 -> 296), and three publications with withdrawals and additions
+    (300 -> 296 + 80 -> 373 + 57 = 430, the last 3 withdrawn after the second freeze)."""
+    rows = sorted(base.rows, key=lambda r: r.sort_key)
+    first = rows[:300]
+    gone = {3, 17, 50, 120}
+    second = [r for i, r in enumerate(first) if i not in gone]
+    p1 = freeze_of(base, base.code + "-r1", "2026-12-08", first, 0)
+    only = freeze_of(base, base.code + "-r2", "2026-12-12", second, 4)
+    grown = [*second, *rows[300:380]]
+    p2 = freeze_of(base, base.code + "-r2b", "2026-12-12", grown, 4)
+    later = {
+        5,
+        210,
+        330,
+    }  # positions in ``rows``: two from the first freeze, one added after
+    third = [r for r in grown if rows.index(r) not in later] + rows[380:]
+    p3 = replace(
+        freeze_of(base, base.code + "-r3", base.frozen_on, third, 7),
+        campaign_status=base.campaign_status,
+    )
+    return {
+        "solo retiros (300 y 296)": [p1, only],
+        "tres publicaciones con retiros": [p1, p2, p3],
+    }
+
+
+def run_chain(snapshots: Sequence[Snapshot]) -> tuple[Trace, Attacker]:
+    traces: list[Trace] = []
+    for i, snap in enumerate(snapshots):
+        _phase(f"publicación {i + 1} de {len(snapshots)}")
+        previous = [
+            Previous(s, t.report.document)
+            for s, t in zip(snapshots, traces, strict=False)
+        ]
+        traces.append(
+            analyse_traced(snap, previous=previous, _earlier=tuple(traces), **FP)
+        )
+    _phase("atacante conjunto")
+    return traces[-1], chain(list(zip(snapshots, traces, strict=True)))
 
 
 @contextmanager
@@ -713,13 +940,18 @@ def mutations(base: Snapshot) -> None:
     def data_zero_rule(
         prover: object, definitions: Mapping[str, object], cells: Mapping[str, int]
     ) -> Callable[[str], bool]:
-        return lambda key: key in definitions and cells.get(key) == 0  # any zero of the data
+        return lambda key: (
+            key in definitions and cells.get(key) == 0
+        )  # any zero of the data
 
     def no_identities(self: object, universe: object) -> None:
         del self, universe
 
     def fake_intervals(
-        ledger: Any, hidden: Iterable[str], targets: Iterable[str], budget: object = None
+        ledger: Any,
+        hidden: Iterable[str],
+        targets: Iterable[str],
+        budget: object = None,
     ) -> dict[str, Any]:
         k = ledger.k
         return {t: engine_disclosure.Interval(0, k, {}, {}) for t in targets}
@@ -739,13 +971,45 @@ def mutations(base: Snapshot) -> None:
             try:
                 trace = traced(base)
             except AnalysisError as error:
-                raise Leak(f"mutación «{name}»: el motor no publicó ({error})") from None
+                raise Leak(
+                    f"mutación «{name}»: el motor no publicó ({error})"
+                ) from None
+        _detected(name, partial(_check_single, trace, base))
+
+
+def _check_single(trace: Trace, snapshot: Snapshot) -> dict[str, int]:
+    return check(single(trace, snapshot), trace)
+
+
+def _detected(name: str, verify: Callable[[], object]) -> None:
+    try:
+        verify()
+    except Leak as error:
+        print(f"mutación «{name}»: detectada ({str(error)[:120]})")
+    else:
+        raise Leak(f"mutación «{name}»: no detectada")
+
+
+def withdrawal_mutation(snapshots: Sequence[Snapshot]) -> None:
+    """MNE-11: the engine stops protecting withdrawn groups; the checker must see the leak."""
+    original: Callable[..., None] = vars(engine)["_group"]
+
+    def careless(
+        ledger: Any, cell: str, value: int, key: str, constant: bool, **kw: Any
+    ) -> None:
+        if cell.startswith("wd"):
+            ledger.hidden |= {cell}
+            return
+        original(ledger, cell, value, key, constant, **kw)
+
+    with patched(engine, "_group", careless):
         try:
-            check(single(trace, base), trace)
-        except Leak as error:
-            print(f"mutación «{name}»: detectada ({str(error)[:120]})")
-        else:
-            raise Leak(f"mutación «{name}»: no detectada")
+            trace, attacker = run_chain(snapshots)
+        except AnalysisError as error:
+            raise Leak(
+                f"mutación «retirados sin proteger»: el motor no publicó ({error})"
+            ) from None
+    _detected("retirados sin proteger", lambda: check(attacker, trace))
 
 
 def main() -> None:
@@ -755,8 +1019,17 @@ def main() -> None:
         print(f"{name}: sin fugas; {check(single(trace, snap), trace)}")
     trace, attacker = successive(base)
     print(f"publicaciones sucesivas (300 y 433): sin fugas; {check(attacker, trace)}")
+    scenarios = withdrawal_scenarios(base)
+    for name, snapshots in scenarios.items():
+        try:
+            trace, attacker = run_chain(snapshots)
+        except AnalysisError as error:  # failing closed publishes nothing: no leak
+            print(f"{name}: el motor no publica nada ({error})")
+            continue
+        print(f"{name}: sin fugas; {check(attacker, trace)}")
     small_universe(base)
     mutations(base)
+    withdrawal_mutation(scenarios["solo retiros (300 y 296)"])
     print("Verificador independiente de divulgación: conforme.")
 
 

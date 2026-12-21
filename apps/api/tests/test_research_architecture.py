@@ -102,6 +102,25 @@ class ResearchArchitectureTest(unittest.TestCase):
             for imported in imports(path):
                 self.assertFalse(imported.startswith("themis.hermes"), str(path.relative_to(SRC)))
 
+    def test_research_withdrawal_uses_only_its_journal_storage_and_domain(self) -> None:
+        # MNE-11 (ADR-0026): no web framework and no application domain; only the operator
+        # adapter reaches the database driver.
+        for path in (RESEARCH / "withdrawal").rglob("*.py"):
+            for imported in imports(path):
+                self.assertTrue(
+                    imported.partition(".")[0] in sys.stdlib_module_names
+                    or (path.name == "postgres.py" and imported.startswith("sqlalchemy"))
+                    or imported.startswith(
+                        (
+                            "themis.research.domain.",
+                            "themis.research.lifecycle.journal",
+                            "themis.research.storage.",
+                            "themis.research.withdrawal.",
+                        )
+                    ),
+                    f"{path.relative_to(SRC)}: {imported}",
+                )
+
     def test_research_storage_does_not_import_application_domains(self) -> None:
         for path in (RESEARCH / "storage").rglob("*.py"):
             for imported in imports(path):

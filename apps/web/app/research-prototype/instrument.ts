@@ -267,9 +267,11 @@ export const CONSENT_PARAGRAPHS: readonly string[] = [
 ];
 // D-19 sigue pendiente. El prototipo muestra la variante B porque la variante A exige el
 // código de retiro (K04, MNE-11), que no está autorizado.
-export const WITHDRAWAL_VARIANT = "B";
+// MNE-11 (024-E.8): D-19 aceptada solo para el entorno sintético con código de retiro, variante A
+// del consentimiento S0 v0.1 §1 con sus marcadores pendientes (sin aprobación jurídica ni ética).
+export const WITHDRAWAL_VARIANT = "A";
 export const WITHDRAWAL_PARAGRAPH =
-  "Puede retirarse antes del envío saliendo sin enviar. Tras un envío aceptado no recibirá un código para encontrar esa respuesta. Con el diseño propuesto, el estudio no podrá localizarla a petición suya por su nombre u otros datos de identidad. Ello no limita los derechos que le correspondan: para consultas o solicitudes use [canal y procedimiento aprobados tras revisión jurídica].";
+  "Si envía su respuesta y el envío es aceptado, recibirá un código aleatorio para guardarlo usted. Ese código permite encontrar su respuesta; si otra persona lo consigue, podría interferir con su retiro. Guárdelo en privado. Para solicitar el retiro, use [canal aprobado] con ese código hasta [fecha o criterio preciso de congelamiento del conjunto y forma de consultarlo]. Antes de ese límite, si el código es válido, se eliminarán la respuesta y los datos no agrupados que se hayan obtenido de ella; [tratamiento aprobado para respaldos]. Si pierde el código, el cuestionario no ofrece una forma de recuperarlo por nombre. Después del congelamiento se aplica [límite y vía de atención aprobados]; los resultados agrupados ya publicados no se volverán a calcular por este mecanismo. Consulte [canal aprobado] si tiene preguntas sobre sus derechos.";
 export const C1_PROMPT = "Leí o escuché la información. ¿Acepta participar en este estudio?";
 export const C1_OPTIONS: readonly Option[] = [
   { code: "accept", label: "Acepto participar" },
@@ -287,6 +289,16 @@ export const MESSAGES = {
     "Si se acepta el envío, quedará guardado aunque haya dejado algunas o todas las preguntas sobre el trabajo sin responder. ¿Quiere enviar ahora?",
   rejected: "Su envío no se guardó. [Motivo general aprobado, sin copiar respuestas ni datos técnicos]",
   uncertain: "No pudimos confirmar si su envío quedó guardado.",
-  admitted:
-    "Gracias por participar. Recibimos sus respuestas. No hay código de retiro para localizar este envío. Si tiene dudas sobre el uso de los datos o sus derechos, consulte [contacto aprobado].",
+  // Variante A (consentimiento §2): el código se muestra una sola vez, solo si este envío
+  // guardó la respuesta.
+  admitted: "Gracias por participar. Recibimos sus respuestas.",
+  withdrawalCode:
+    "Guárdelo en privado. Puede usarlo en [canal aprobado] hasta [límite anunciado]. Si tiene dudas, consulte [contacto aprobado].",
+  withdrawalCodeShownBefore:
+    "Su respuesta ya estaba guardada. El código de retiro se mostró con la primera confirmación y no puede volver a mostrarse.",
+  withdrawalReceived:
+    "Solicitud recibida. Si el código es válido y la respuesta aún existe, se eliminará antes del próximo congelamiento. Por privacidad, esta página no indica si el código existe.",
+  withdrawalMalformed: "El código no tiene el formato esperado. Revise que lo copió completo.",
+  withdrawalBusy: "El servicio está ocupado. Intente de nuevo más tarde.",
+  withdrawalUncertain: "No pudimos confirmar la solicitud. Puede repetirla con el mismo código.",
 } as const;

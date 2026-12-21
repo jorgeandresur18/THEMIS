@@ -17,7 +17,7 @@ from themis.core.problems import Problem, problem
 
 from ..storage.postgres import ResearchStorageError
 from ..storage.submissions import SubmissionResult
-from .service import Busy, FormEvent, FormService
+from .service import Busy, FormEvent, FormService, WithdrawalResult
 
 MAX_BODY = 16 * 1024
 _Code = Annotated[str, StringConstraints(min_length=1, max_length=64)]
@@ -52,6 +52,17 @@ class ResearchSubmissionRequest(BaseModel):
 
 class ResearchSubmissionResult(BaseModel):
     result: SubmissionResult
+    # MNE-11: shown once, only when this request stored the response; never logged.
+    withdrawal_code: str | None = None
+
+
+class ResearchWithdrawalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+
+
+class ResearchWithdrawalResult(BaseModel):
+    result: WithdrawalResult
 
 
 _ERRORS: dict[int | str, dict[str, object]] = {
@@ -131,7 +142,18 @@ def submission(
     )
     if isinstance(result, JSONResponse):
         return result
-    return ResearchSubmissionResult(result=result)
+    outcome, code = result
+    return ResearchSubmissionResult(result=outcome, withdrawal_code=code)
+
+
+@router.post("/withdrawals", response_model=ResearchWithdrawalResult)
+def withdrawal(
+    request: Request, body: ResearchWithdrawalRequest, service: Guarded
+) -> ResearchWithdrawalResult | JSONResponse:
+    result = _call(request, lambda: service.withdraw(body.code))
+    if isinstance(result, JSONResponse):
+        return result
+    return ResearchWithdrawalResult(result=result)
 
 
 def refused_handler(request: Request, exc: Exception) -> JSONResponse:

@@ -1,9 +1,11 @@
 """MNE-09 integration checks of frozen snapshots and their analysis on PostgreSQL 17 (CASA).
 
-Run in a fresh disposable project migrated to r0003_snapshots and provisioned, through the
+Run in a fresh disposable project migrated to the head (r0004_withdrawal since MNE-11) and
+provisioned, through the
 ``integration-snapshots`` profile. Evaluated operations use the operational roles (operator
 freezes, analyst reads, importer loads the MNE-08 reference batch); ``research_admin`` is only
-a fixture to try mutations as the owner and to place an object in ``withdrawal``. ADR-0024,
+a fixture to try mutations as the owner. A requested withdrawal blocks the freeze (ADR-0026).
+ADR-0024,
 ADR-0021 §6.1 (AC-25) and negative test 5. Synthetic data only.
 """
 
@@ -23,7 +25,8 @@ import psycopg
 from themis.research.analysis.reidentification import assess
 from themis.research.analysis.report import AnalysisError, Previous, analyse
 from themis.research.analysis.snapshot import CounterValue, Snapshot, SnapshotRow, validate
-from themis.research.domain.instrument import INSTRUMENT_VERSION
+from themis.research.domain.instrument import CONSENT_VERSION, INSTRUMENT_VERSION
+from themis.research.domain.withdrawal_codes import code_digest, new_code
 from themis.research.intake.manifest import build_manifest
 from themis.research.intake.service import import_batch
 from themis.research.lifecycle.inventory_manifest import load_inventory_manifest
@@ -144,7 +147,7 @@ class Snapshots(unittest.TestCase):
                 current_setting('server_version_num')::integer / 10000,
                 (SELECT version_num FROM ops.alembic_version)""",
         )[0]
-        if identity != ("themis_research_test", "research_admin", 17, "r0003_snapshots"):
+        if identity != ("themis_research_test", "research_admin", 17, "r0004_withdrawal"):
             raise RuntimeError("Identidad o revisión de PostgreSQL no autorizada")
         if snapshot_count():
             raise RuntimeError("Se requiere un perfil sin instantáneas anteriores")
@@ -293,7 +296,7 @@ class Snapshots(unittest.TestCase):
             "backup",
             "SELECT campaign_status, row_count, schema_revision, frozen_on FROM snapshot.snapshots",
         )
-        self.assertEqual(header, [("paused", 404, "r0003_snapshots", today())])
+        self.assertEqual(header, [("paused", 404, "r0004_withdrawal", today())])
 
     def test_05_analysis_of_the_database_snapshot_equals_the_reference(self) -> None:
         snap = load(SNAP)
@@ -351,7 +354,8 @@ class Snapshots(unittest.TestCase):
             "SELECT * FROM snapshot.salts",
             "SELECT * FROM ops.alembic_version",
             "SELECT * FROM audit.events",
-            "SELECT admission.admit('SYN-CAMP-x', sha256('x'), true, 'SYN-C', 'SYN-I', '{}')",
+            "SELECT admission.admit('SYN-CAMP-x', sha256('x'), true, 'SYN-C', 'SYN-I', '{}',"
+            " sha256(uuid_send(gen_random_uuid())))",
             "SELECT snapshot.freeze('SYN-CAMP-x', 'SYN-SNAP-x')",
         ):
             with self.subTest(statement), self.assertRaises(psycopg.errors.InsufficientPrivilege):
@@ -383,15 +387,27 @@ class Snapshots(unittest.TestCase):
         )
         self.assertEqual(public, [(0,)])
 
-    def test_09_a_withdrawal_object_blocks_the_freeze_until_reviewed(self) -> None:
+    def test_09_a_requested_withdrawal_blocks_the_freeze_until_applied(self) -> None:
+        # MNE-11 (ADR-0026): replaces the r0003 rule on objects in the reserved schema.
         other = configure("SYN-CAMP-m09-withdrawal")
+        code = new_code()
+        admitted = sql(
+            "app",
+            "SELECT admission.admit(%s, sha256('SYN-K02-m11'), true, %s, %s, '{}', %s)",
+            other,
+            CONSENT_VERSION,
+            INSTRUMENT_VERSION,
+            code_digest(code),
+        )
+        self.assertEqual(admitted, [("admitted",)])
+        self.assertEqual(
+            sql("app", "SELECT withdrawal.request(%s)", code_digest(code)), [("received",)]
+        )
         sql("operator", "SELECT admission.pause_campaign(%s, 'pause')", other)
-        sql("admin", "CREATE TABLE withdrawal.syn_fixture (x int)")
-        try:
-            with self.assertRaises(ResearchStorageError):
-                freeze(other, "SYN-SNAP-m09-withdrawal")
-        finally:
-            sql("admin", "DROP TABLE withdrawal.syn_fixture")
+        with self.assertRaises(ResearchStorageError):
+            freeze(other, "SYN-SNAP-m09-withdrawal")
+        ((pending,),) = sql("operator", "SELECT response_digest FROM withdrawal.pending()")
+        self.assertEqual(sql("operator", "SELECT withdrawal.apply(%s, 1)", pending), [("applied",)])
         self.assertEqual(freeze(other, "SYN-SNAP-m09-withdrawal"), 0)
         empty = load("SYN-SNAP-m09-withdrawal")
         validate(empty)
@@ -406,11 +422,11 @@ class Snapshots(unittest.TestCase):
         self.assertEqual(freeze(CAMPAIGN, second), 404)
         reader = SnapshotReader.disposable(os.environ["RESEARCH_DB_ANALYST_PASSWORD"])
         try:
-            current, others = reader.load_with_campaign(second)
-            (earlier,) = reader.load_many(others)
+            current, publications = reader.load_with_campaign(second)
+            (earlier,) = reader.load_many((SNAP,))
         finally:
             reader.close()
-        self.assertEqual(others, (SNAP,))
+        self.assertEqual(publications, ())  # MNE-11: nothing registered as published here
         first = analyse(earlier, **FP)
         joint = analyse(current, previous=[Previous(earlier, first.document)], **FP)
         manifest = json.loads(joint.document)["manifiesto"]

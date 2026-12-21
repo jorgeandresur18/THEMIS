@@ -7,13 +7,14 @@ its explicit affirmation and its syntax. Errors carry positions and rules, never
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
 from ..domain.catalog import syn_cat_v1
 from ..domain.instrument import STATE_CODES, Item, VersionEntry
 from ..domain.rules import Rejection, validate_record
+from ..domain.withdrawal_codes import code_digest, new_code
 from .manifest import BatchManifest
 from .parser import ParsedBatch, RowError, k02_digest
 
@@ -47,6 +48,9 @@ class ContentVerdict:
     ok: bool
     errors: tuple[RowError, ...]
     rows: tuple[dict[str, object], ...]  # payload for admit_batch; empty if not ok
+    # MNE-11: (row position, withdrawal code); every copy of one K02 shares its code. Only
+    # the codes the database registers are delivered (ImportReport.withdrawal_codes).
+    codes: tuple[tuple[int, str], ...] = ()
 
 
 def _answers(record: Mapping[str, str], items: Mapping[str, Item]) -> dict[str, object]:
@@ -58,11 +62,16 @@ def _answers(record: Mapping[str, str], items: Mapping[str, Item]) -> dict[str, 
 
 
 def validate_content(
-    parsed: ParsedBatch, manifest: BatchManifest, version: VersionSpec
+    parsed: ParsedBatch,
+    manifest: BatchManifest,
+    version: VersionSpec,
+    new_codes: Callable[[], str] = new_code,
 ) -> ContentVerdict:
     errors: list[RowError] = []
     rows: list[dict[str, object]] = []
     seen: dict[str, tuple[str, ...]] = {}
+    codes: dict[str, str] = {}
+    positions: list[tuple[int, str]] = []
     registry = {version.code: version.entry}
     for position, record in parsed.records():
         key = record["K02"]
@@ -92,6 +101,8 @@ def validate_content(
         except Rejection as rejection:
             errors.append(RowError(f"E-07 {rejection.rule}", position))
             continue
+        code = codes.setdefault(key, new_codes())
+        positions.append((position, code))
         rows.append(
             {
                 "k02_digest": k02_digest(key).hex(),
@@ -99,8 +110,9 @@ def validate_content(
                 "consent_version": record["M01b"],
                 "instrument_version": version.code,
                 "answers": {k: list(v) if isinstance(v, tuple) else v for k, v in answers.items()},
+                "withdrawal_digest": code_digest(code).hex(),
             }
         )
     if errors:
         return ContentVerdict(False, tuple(errors[:MAX_REPORTED_ERRORS]), ())
-    return ContentVerdict(True, (), tuple(rows))
+    return ContentVerdict(True, (), tuple(rows), tuple(positions))

@@ -127,6 +127,7 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   const [gate] = useState(() => createSubmissionGate<SubmissionRecord>(newSubmissionKey));
   const [admittedRecord, setAdmittedRecord] = useState<SubmissionRecord | null>(null);
   const [duplicate, setDuplicate] = useState(false);
+  const [withdrawalCode, setWithdrawalCode] = useState<string | null>(null);
   const [askExit, setAskExit] = useState(false);
   const [choice, setChoice] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -165,6 +166,7 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
     setPayload(null);
     setAdmittedRecord(null);
     setDuplicate(false);
+    setWithdrawalCode(null);
     setAskExit(false);
     setChoice(null);
     setError("");
@@ -177,7 +179,10 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
     if (research) {
       void research.submit(record).then((outcome) => {
         gate.end();
-        if (outcome.status === "admitted") setDuplicate(outcome.duplicate);
+        if (outcome.status === "admitted") {
+          setDuplicate(outcome.duplicate);
+          setWithdrawalCode(outcome.code);
+        }
         setPhase(outcome.status);
       });
       return;
@@ -293,9 +298,16 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   if (phase === "admitted") {
     return frame("Envío recibido", <>
       <p role="status" className={styles.lead}><Rich text={MESSAGES.admitted} /></p>
+      {withdrawalCode && <div className={styles.callout}>
+        <p>Su código de retiro es:</p>
+        <p><code className={styles.withdrawalCode} translate="no">{withdrawalCode}</code></p>
+        <p><Rich text={MESSAGES.withdrawalCode} /></p>
+        <p>Esta pantalla no se puede recuperar: anote el código antes de cerrarla. Puede usarlo en <a href="/research/retiro">la página de retiro</a>.</p>
+      </div>}
       {duplicate && <p className={styles.callout}>{live
-        ? "Su reintento correspondía al mismo envío, que ya estaba guardado. No se duplicó."
+        ? `Su reintento correspondía al mismo envío, que ya estaba guardado. No se duplicó. ${MESSAGES.withdrawalCodeShownBefore}`
         : "Demostración: el reintento usó la misma clave de envío y el servicio simulado lo reconoció como el mismo envío, sin duplicarlo."}</p>}
+      {!live && !duplicate && <p className={styles.callout}>Demostración: el servicio simulado no emite códigos de retiro.</p>}
     </>, undefined, true);
   }
   if (phase === "rejected") {

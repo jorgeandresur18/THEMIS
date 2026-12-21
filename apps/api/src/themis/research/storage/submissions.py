@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from ..domain.catalog import syn_cat_v1
 from ..domain.rules import Rejection, validate_record
+from ..domain.withdrawal_codes import code_digest, new_code
 from .versions import AnchoredInstrument
 
 SubmissionResult = Literal[
@@ -36,6 +37,8 @@ class Submission:
     consent_affirmed: bool
     consent_version: str | None
     instrument_version: str | None
+    # MNE-11: digest of a fresh withdrawal code, stored only together with an admission.
+    withdrawal_digest: bytes | None = None
 
 
 class SubmissionStorage(Protocol):
@@ -68,14 +71,54 @@ def submit(
     answers: object,
 ) -> SubmissionResult:
     """Pass only validated answers to persistence; the database decides precedence."""
+    return submit_with_code(
+        storage,
+        versions=versions,
+        campaign=campaign,
+        k02=k02,
+        consent_affirmed=consent_affirmed,
+        consent_version=consent_version,
+        instrument_version=instrument_version,
+        answers=answers,
+    )[0]
+
+
+def submit_with_code(
+    storage: SubmissionStorage,
+    *,
+    versions: VersionResolver,
+    campaign: object,
+    k02: object,
+    consent_affirmed: object,
+    consent_version: object,
+    instrument_version: object,
+    answers: object,
+    codes: Callable[[], str] = new_code,
+) -> tuple[SubmissionResult, str | None]:
+    """As ``submit``; a fresh withdrawal code goes with every attempt (only its digest
+    crosses the boundary) and is returned only if this attempt stored the response (D-19).
+    A retry that finds the response already stored gets ``duplicate`` and no new code."""
     key = synthetic_code(k02)
+    code = codes()
     submission = Submission(
         synthetic_code(campaign),
         hashlib.sha256(key.encode("ascii")).digest() if key is not None else None,
         consent_affirmed is True,
         synthetic_code(consent_version),
         synthetic_code(instrument_version),
+        code_digest(code),
     )
+    result = _submit(storage, versions, submission, key, answers)
+    return result, code if result == "admitted" else None
+
+
+def _submit(
+    storage: SubmissionStorage,
+    versions: VersionResolver,
+    submission: Submission,
+    key: str | None,
+    answers: object,
+) -> SubmissionResult:
     # Only an approved version anchored at startup is validated; anything else reaches the
     # database without answers, which applies the admission matrix (CNT-09 or precedence).
     instrument = versions.resolve(submission.instrument_version)

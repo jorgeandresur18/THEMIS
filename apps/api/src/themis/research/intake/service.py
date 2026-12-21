@@ -13,6 +13,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Protocol
 
+from ..domain.withdrawal_codes import code_digest
 from .manifest import BatchManifest, ManifestRejected, read_manifest, verify_file
 from .parser import ParsedBatch, RowError, StructureRejected, parse_structure
 from .report import ImportReport
@@ -24,6 +25,7 @@ class Decision:
     result: str
     admitted_rows: int | None = None
     duplicate_rows: int | None = None
+    coded_digests: frozenset[str] = frozenset()  # MNE-11: withdrawal digests registered
 
 
 class BatchTransaction(Protocol):
@@ -53,8 +55,13 @@ class RetryRequired(RuntimeError):
     """The decision found the campaign in a state the call did not account for (NC-09)."""
 
 
+class CodesMismatch(RuntimeError):
+    """The database registered withdrawal codes the import cannot deliver (rolled back)."""
+
+
 Parser = Callable[[bytes, BatchManifest, Sequence[str]], ParsedBatch]
 Validator = Callable[[ParsedBatch, BatchManifest, VersionSpec], ContentVerdict]
+Deliver = Callable[[tuple[tuple[int, str], ...]], None]
 
 
 def _keys_only(digests: Sequence[bytes]) -> list[dict[str, object]]:
@@ -71,14 +78,17 @@ def import_batch(
     dry_run: bool = False,
     parse: Parser = parse_structure,
     validate: Validator = validate_content,
+    deliver: Deliver = lambda codes: None,
 ) -> ImportReport:
+    """``deliver`` receives the withdrawal codes of the admitted rows inside the transaction,
+    before its commit (MNE-11); an exception there rolls the whole import back."""
     try:
         manifest = read_manifest(manifest_bytes, campaign=campaign)
         verify_file(manifest, data)  # N0
     except ManifestRejected:
         return ImportReport("manifest_rejected", dry_run=dry_run)
     try:
-        return _run(storage, versions, manifest, data, dry_run, parse, validate)
+        return _run(storage, versions, manifest, data, dry_run, parse, validate, deliver)
     except RetryRequired:
         return ImportReport("retry_required", dry_run=dry_run)
 
@@ -91,6 +101,7 @@ def _run(
     dry_run: bool,
     parse: Parser,
     validate: Validator,
+    deliver: Deliver,
 ) -> ImportReport:
     with storage.transaction(dry_run=dry_run) as tx:
 
@@ -99,15 +110,30 @@ def _run(
             structure_ok: bool | None,
             content_ok: bool | None,
             errors: tuple[RowError, ...] = (),
+            codes: tuple[tuple[int, str], ...] = (),
         ) -> ImportReport:
             decision = tx.decide(manifest, rows, structure_ok=structure_ok, content_ok=content_ok)
             if decision.result == "retry_required":
                 raise RetryRequired()  # leaves the transaction rolled back
+            registered = tuple(
+                (position, code)
+                for position, code in codes
+                if code_digest(code).hex() in decision.coded_digests
+            )
+            if decision.result == "admitted" and len({code for _, code in registered}) != len(
+                decision.coded_digests
+            ):
+                # Every registered code must be deliverable; otherwise roll back (nothing kept).
+                raise CodesMismatch("Códigos de retiro registrados sin correspondencia")
+            if registered and not dry_run:
+                # Before the commit: if the codes cannot be delivered, nothing is admitted.
+                deliver(registered)
             return ImportReport(
                 decision.result,
                 errors if decision.result == "invalid" else (),
                 decision.admitted_rows,
                 decision.duplicate_rows,
+                withdrawal_codes=registered,
             )
 
         status = tx.status(manifest)  # N0, under the campaign lock
@@ -141,5 +167,5 @@ def _run(
                 "admitted" if verdict.ok else "invalid", verdict.errors, dry_run=True
             )
         if verdict.ok:
-            return decide(verdict.rows, True, True)
+            return decide(verdict.rows, True, True, codes=verdict.codes)
         return decide(_keys_only(digests), True, False, verdict.errors)

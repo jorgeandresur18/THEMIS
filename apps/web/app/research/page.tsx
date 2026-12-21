@@ -39,7 +39,8 @@ export default function ResearchPage() {
             marcadores pendientes. Puertas B y B-R cerradas.</p>
           <p>
             Instrumento {INSTRUMENT_VERSION} (no congelado para R1) · Texto {CONSENT_VERSION},
-            variante de retiro {WITHDRAWAL_VARIANT} (D-19 pendiente) · Catálogo {CATALOG_VERSION} sintético
+            variante de retiro {WITHDRAWAL_VARIANT} (D-19 aceptada solo para el entorno sintético) ·{" "}
+            <Link href="/research/retiro" prefetch={false}>Retirar una respuesta</Link> · Catálogo {CATALOG_VERSION} sintético
           </p>
         </details>
       </main>

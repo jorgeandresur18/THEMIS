@@ -98,7 +98,7 @@ def admit(name: str, key: str, *, affirmed: bool = True) -> object:
     digest = hashlib.sha256(key.encode("ascii")).digest()
     return sql(
         "app",
-        "SELECT admission.admit(%s,%s,%s,%s,%s,%s)",
+        "SELECT admission.admit(%s,%s,%s,%s,%s,%s, sha256(uuid_send(gen_random_uuid())))",
         name,
         digest,
         affirmed,
@@ -112,7 +112,8 @@ def prefill(name: str, count: int) -> None:
     rows = sql(
         "app",
         """SELECT admission.admit(
-            %s, sha256(convert_to('SYN-K02-prefill-' || n, 'UTF8')), true, %s, %s, %s
+            %s, sha256(convert_to('SYN-K02-prefill-' || n, 'UTF8')), true, %s, %s, %s,
+                sha256(uuid_send(gen_random_uuid()))
         ) FROM generate_series(1, %s) AS series(n)""",
         name,
         CONSENT_VERSION,
@@ -248,8 +249,8 @@ class BatchIntake(unittest.TestCase):
                 current_setting('server_version_num')::integer / 10000,
                 (SELECT version_num FROM ops.alembic_version)""",
         )[0]
-        # MNE-09: the head is r0003_snapshots; batch intake is unchanged by it.
-        if identity != ("themis_research_test", "research_admin", 17, "r0003_snapshots"):
+        # MNE-11: the head is r0004_withdrawal; every admitted row carries a code digest.
+        if identity != ("themis_research_test", "research_admin", 17, "r0004_withdrawal"):
             raise RuntimeError("Identidad o revisión de PostgreSQL no autorizada")
         if sql("backup", "SELECT EXISTS (SELECT FROM admission.batches)")[0][0]:
             raise RuntimeError("Se requiere un perfil sin lotes de pruebas anteriores")
@@ -626,7 +627,8 @@ class BatchIntake(unittest.TestCase):
             "SELECT * FROM corpus.responses",
             "SELECT * FROM admission.batches",
             "SELECT * FROM audit.events",
-            "SELECT admission.admit('SYN-CAMP-x', sha256('x'), true, 'SYN-C', 'SYN-I', '{}')",
+            "SELECT admission.admit('SYN-CAMP-x', sha256('x'), true, 'SYN-C', 'SYN-I', '{}',"
+            " sha256(uuid_send(gen_random_uuid())))",
             "SELECT admission.increment_by('SYN-CAMP-x', NULL, 'CNT-19', 1)",
         ):
             with self.subTest(statement), self.assertRaises(psycopg.errors.InsufficientPrivilege):

@@ -8,6 +8,8 @@ in a read-only transaction. Rows are read in the order of their salted key, neve
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from sqlalchemy import URL, Connection, Engine, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import NullPool
@@ -32,6 +34,19 @@ def _engine(role: str, password: str) -> Engine:
         database="themis_research_test",
     )
     return create_engine(url, hide_parameters=True, poolclass=NullPool)
+
+
+def operator_engine(password: str) -> Engine:
+    return _engine("research_operator", password)
+
+
+@dataclass(frozen=True)
+class Publication:
+    """One entry of the immutable publication registry (r0004, MNE-11)."""
+
+    snapshot: str
+    position: int
+    document_fingerprint: str
 
 
 class SnapshotFreezer:
@@ -77,20 +92,38 @@ class SnapshotReader:
     def load(self, code: str) -> Snapshot:
         return self.load_with_campaign(code)[0]
 
-    def load_with_campaign(self, code: str) -> tuple[Snapshot, tuple[str, ...]]:
-        """The snapshot and the codes of every other snapshot of its campaign, read in the
-        same transaction (MNE-10: successive publications are audited together)."""
+    def load_with_campaign(self, code: str) -> tuple[Snapshot, tuple[Publication, ...]]:
+        """The snapshot and the registered publications of its campaign, in their order,
+        read in the same transaction (MNE-11: the registry, not the operator, says what was
+        published; every publication is audited together with this one)."""
         try:
             with self._engine.connect() as connection, connection.begin():
                 for statement in _ANALYST_LIMITS:
                     connection.exec_driver_sql(statement)
                 # The revision is checked by the startup gate that precedes this command; the
-                # analyst cannot read ``ops`` (each snapshot also records r0003 by CHECK).
+                # analyst cannot read ``ops`` (each snapshot also records its revision by CHECK).
                 verify_database_identity(connection, "research_analyst")
                 snapshot = read_snapshot(connection, code)
-                return snapshot, campaign_snapshots(connection, snapshot.campaign, code)
+                return snapshot, campaign_publications(connection, snapshot.campaign)
         except SQLAlchemyError:
             raise ResearchStorageError("Falló la lectura de la instantánea") from None
+
+    def record_publication(
+        self, code: str, document: str, markdown: str, previous: tuple[str, ...]
+    ) -> int:
+        """Register a verified publication; the database refuses it unless ``previous`` is
+        exactly the registered publications of the campaign, in order."""
+        try:
+            with self._engine.begin() as connection:
+                verify_database_identity(connection, "research_analyst")
+                return int(
+                    connection.execute(
+                        text("SELECT snapshot.record_publication(:code, :doc, :md, :previous)"),
+                        {"code": code, "doc": document, "md": markdown, "previous": list(previous)},
+                    ).scalar_one()
+                )
+        except SQLAlchemyError:
+            raise ResearchStorageError("Falló el registro de la publicación") from None
 
     def load_many(self, codes: tuple[str, ...]) -> tuple[Snapshot, ...]:
         try:
@@ -103,15 +136,15 @@ class SnapshotReader:
             raise ResearchStorageError("Falló la lectura de la instantánea") from None
 
 
-def campaign_snapshots(connection: Connection, campaign: str, excluded: str) -> tuple[str, ...]:
+def campaign_publications(connection: Connection, campaign: str) -> tuple[Publication, ...]:
     return tuple(
-        row.code
+        Publication(row.snapshot, int(row.position), str(row.document_fingerprint))
         for row in connection.execute(
             text("""
-            SELECT code FROM snapshot.snapshots
-            WHERE campaign = :campaign AND code <> :code ORDER BY frozen_on, row_count, code
+            SELECT snapshot, position, document_fingerprint FROM snapshot.publications
+            WHERE campaign = :campaign ORDER BY position
             """),
-            {"campaign": campaign, "code": excluded},
+            {"campaign": campaign},
         )
     )
 

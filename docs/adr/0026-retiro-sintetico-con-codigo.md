@@ -1,0 +1,102 @@
+# ADR-0026: Retiro sintético con código, registro de publicaciones y auditoría conjunta con retiros (MNE-11)
+
+- **Estado:** **Propuesto** (024-E.9). Pendiente de verificación independiente y de aceptación por el responsable. No autoriza R1, datos reales, HER-07, el selector de empleador ni publicación de producción alguna.
+- **Ámbito:** exclusivamente R0/S0 y datos sintéticos. Puertas B y B-R cerradas.
+- **Fecha:** 2026-12-20.
+- **Decisores:** Ing. Jorge Andrés Urgilés (responsable). Redactado con asistencia de IA.
+- **Requisitos relacionados:** RF-31, RF-38; RNF-17, RNF-19; RB-21; PA-20, PA-22; ERS §1 (vínculo seudónimo del código); OV-07-09 y OV-07-12; D-19; limitaciones LIM-M10-1 y LIM-M10-2 del [acta de cierre de MNE-10](../MNEMOSYNE-MNE-10-CLOSURE.md).
+- **Relación con otros ADR:** desarrolla [ADR-0021](0021-almacenamiento-cientifico-independiente.md) §8 (código, diario, operación de retiro) sin editarlo. **Sustituye parcialmente**, sin editar su texto aceptado:
+  - a [ADR-0023](0023-importacion-atomica-lotes-canal-c.md) §5: cada fila admitida de un lote lleva la huella de su código (D11-03);
+  - a [ADR-0024](0024-analisis-descriptivo-instantaneas-supresion.md) D9-02: `snapshot.freeze` se niega mientras haya retiros solicitados sin aplicar (D11-05) y desaparece la regla sobre objetos en el esquema `withdrawal`, cuya revisión ADR-0024 trasladó a MNE-11;
+  - a [ADR-0025](0025-reconstruccion-intervalos-publicaciones-sucesivas.md) D10-07: la auditoría conjunta admite retiros entre publicaciones y certifica de nuevo los grupos entre publicaciones anteriores (D11-07), y la declaración de instantáneas no publicadas se sustituye por el registro (D11-06).
+
+  Respeta ADR-0008, ADR-0010, ADR-0013 y ADR-0022. Ninguna dependencia ni extensión nueva: solo biblioteca estándar (`secrets`, `hashlib`, `fcntl`).
+
+## Contexto
+
+En 024-E.8 el responsable aceptó, solo para el entorno sintético:
+- **D-19:** retiro con un código aleatorio (variante A del consentimiento S0 v0.1 §1, con sus marcadores pendientes);
+- un retiro posterior a un congelamiento excluye la respuesta de las instantáneas futuras y **no** altera los agregados ya publicados (RB-21); las sales de las instantáneas se conservan;
+- controles contra el abuso y la reutilización de códigos;
+- un registro inmutable de publicaciones (LIM-M10-2);
+- protección estadística frente a la divulgación por retiros y publicaciones sucesivas (LIM-M10-1 y su extensión a los retiros).
+
+Hasta MNE-10, `admission.admit` no generaba códigos, `snapshot.freeze` se negaba ante cualquier objeto del esquema `withdrawal` y la auditoría conjunta exigía instantáneas anidadas (sin retiros).
+
+## Decisión
+
+### D11-01. Código de retiro (`domain/withdrawal_codes.py`)
+- Formato `SYN-RET-` + 8 grupos de 4 dígitos hexadecimales (128 bits de `secrets`) + 1 grupo de control de 16 bits (primeros 4 hexadecimales de `sha256` del cuerpo). El prefijo `SYN` marca el código como sintético (RB-14).
+- `canonical_code` acepta mayúsculas, espacios, guiones y la omisión del prefijo, y rechaza localmente un código con el grupo de control erróneo (`malformed`). Así un error de tecleo nunca llega a la base ni cuenta como intento fallido.
+- Solo `code_digest = sha256(código ASCII canónico)` cruza la frontera de la base (ADR-0021 §8.1). El código no se registra, no se guarda y no aparece en registros.
+
+### D11-02. Canal A
+- Cada intento de envío genera un código nuevo; su huella viaja con el envío. El código se devuelve **una sola vez**, solo si ese intento guardó la respuesta (`admitted`). Un reintento que encuentra la respuesta ya guardada recibe `duplicate` sin código (limitación declarada: quien pierde la primera confirmación no recupera el código).
+- `admission.admit` pasa a tener 7 parámetros (el 7.º, la huella). Sin huella de 32 bytes, o con una huella ya registrada, el resultado es `invalid` (CNT-09) y no se guarda nada. La respuesta y su código se guardan en la misma transacción o ninguno.
+- `POST /v1/research/s0/withdrawals` (anónima, same-origin, mismas protecciones que el envío) responde `received` exista o no el código, se haya pedido ya o se haya aplicado ya; `malformed` si la forma o el control fallan; `throttled` si se superó el límite global. Es independiente del estado de la campaña.
+- La web muestra el código en la confirmación y ofrece `/research/retiro`. El código solo viaja en el cuerpo de una solicitud same-origin; ni cookies ni almacenamiento del navegador ni URL.
+
+### D11-03. Canal C
+- `validate_content` asigna un código por K02 distinto (las copias idénticas comparten el código); cada fila lleva `withdrawal_digest`.
+- `admission.admit_batch` exige la huella en cada fila, la registra para las filas nuevas y devuelve `coded_digests`. Una huella ya registrada es un rechazo de contenido.
+- `import_batch` entrega los códigos de las filas admitidas **dentro** de la transacción, antes de confirmarla: si la entrega falla, no se admite nada. El comando local exige `--codes-out`, un archivo nuevo (`fila,codigo_retiro`) que nunca se sobrescribe; un desacuerdo entre los códigos entregados y los registrados (`CodesMismatch`) revierte la importación.
+
+### D11-04. Solicitud y aplicación (ADR-0021 §8.3)
+- `withdrawal.request(huella)` (research_app): bloquea la fila de la campaña, marca `requested` y responde `received`. Un código desconocido suma un fallo al cubo horario global `withdrawal.failed_attempts` (sin IP, dispositivo, código ni persona). Con 100 fallos en la hora, **toda** solicitud responde `throttled` antes de buscar el código.
+- `withdrawal.pending()` (research_operator) devuelve `sha256(response_id)`, nunca K01. `withdrawal.apply(huella, secuencia)` (research_operator), en una transacción:
+  - borra la respuesta y, en cascada, su código;
+  - incrementa CNT-10 sin modificar `C_g` (CNT-06);
+  - registra la secuencia en `withdrawal.applied_entries` (inmutable) y el evento `apply_withdrawal`.
+
+  Devuelve `already_applied` si la secuencia ya está aplicada y la respuesta no existe, y `absent` si no hay respuesta. Falla si la secuencia ya está aplicada a otra respuesta (un segundo diario sobre la misma base) o si el retiro no fue solicitado.
+- **Comando del operador** `scripts/research/withdraw.py` (servicio de un solo uso `research-withdraw`, perfil `withdraw`): el único, junto con su auxiliar, que monta el volumen del diario. Sin capacidades, de solo lectura y sin nuevos privilegios; usa `root` solo para escribir en el diario que creó el auxiliar.
+  1. Reconcilia primero las intenciones abiertas.
+  2. Para cada retiro pendiente: intención en el diario (con `flock`, cadena verificada antes de cada escritura y `fsync`), aplicación en la base y `applied` en el diario.
+  3. Si un retiro pendiente ya figura en el diario (por ejemplo, tras una restauración no verificada), falla cerrado sin borrar nada.
+
+  Imprime solo recuentos.
+
+### D11-05. Congelamiento
+`snapshot.freeze` se niega mientras la campaña tenga retiros solicitados sin aplicar. Así cada instantánea excluye todo retiro solicitado antes de ella y cumple `CNT-06 = filas + CNT-10`. Las instantáneas ya congeladas, sus filas y sus sales **no cambian** con un retiro posterior (D-19 en 024-E.8; RB-21). La nueva revisión `r0004_withdrawal` queda en el encabezado de las instantáneas nuevas.
+
+### D11-06. Registro inmutable de publicaciones (LIM-M10-2)
+- `snapshot.publications` guarda, por instantánea publicada: campaña, posición, huellas del JSON y del Markdown, huellas de las publicaciones previas (en orden), fecha y actor. Es inmutable y el analista solo puede leerla.
+- `snapshot.record_publication` (solo research_analyst) acepta la publicación solo si `previous` coincide exactamente, en orden, con todas las publicaciones registradas de la campaña. Bloquea la campaña, de modo que dos publicaciones no compiten.
+- `analyse_snapshot.py analyse` toma las publicaciones previas **del registro**: hay que aportar exactamente sus documentos. Desaparece `--unpublished`: lo no registrado no se publicó.
+- `analyse_snapshot.py publish` registra solo lo verificado. Reproduce byte a byte el documento desde la instantánea congelada, con el protocolo, el prerregistro y el umbral que declara su manifiesto y con la auditoría conjunta de todas las publicaciones registradas, y exige que el Markdown sea el derivado. Si algo no coincide, no se registra nada.
+
+### D11-07. Auditoría conjunta con retiros (protocolo §15.2, PA-20; LIM-M10-1)
+Sin retiros entre dos publicaciones se conserva el modelo de MNE-10 (`clave = previa + diff`). Con retiros, para cada recuento por filas:
+- `previa = stay + wd` y `actual = stay + add`;
+- `wd` (respuestas retiradas) satisface todas las relaciones de la publicación previa, porque se cumplen fila a fila y, por tanto, sobre cualquier subconjunto. Por diferencia, también las satisfacen `stay` y `add`;
+- los contadores solo crecen (`clave = previa + diff`). Además, por versión: `diff CNT-10 = wd(n) + tr` y `diff CNT-06 = add(n) + tr`, con `tr` las respuestas admitidas y retiradas entre ambas;
+- las celdas `wd` y `add` con `0 < n < k` son **sensibles**: ninguna puede aislarse por diferencia, salvo N_val y `M01a=v|n`, que ya publican los contadores. `stay` queda oculta, pero no es sensible: no forma un grupo propio.
+
+Además, cada publicación previa se importa con **todo** su libro: sus celdas propias como `prev{i}#…` y sus celdas entre publicaciones anteriores como `{tipo}{a}_{i}#…`, todavía sensibles. Así los grupos entre cualquier par de publicaciones anteriores se certifican de nuevo frente a la actual (resuelve LIM-M10-1 para tres o más publicaciones). Las trazas previas se calculan una sola vez y se reutilizan (coste lineal, no exponencial). Antes de reproducir nada, una comprobación barata exige que, por versión, las respuestas que salen queden cubiertas por el aumento de CNT-10 y las que entran por el de CNT-06.
+
+Se conservan el fallo cerrado y el presupuesto `MAX_AUDIT_WORK`: si no se puede certificar, no se publica. Sin retiros, el formato del documento, `ANALYSIS_VERSION` y las huellas de `check_analysis` no cambian.
+
+### D11-08. Esquema `r0004_withdrawal`
+- Precondiciones: revisión exacta `r0003_snapshots`, solo `plpgsql` y el esquema reservado `withdrawal` vacío.
+- Acciones de auditoría nuevas: `apply_withdrawal` y `record_publication`.
+- `CHECK` de revisión de instantáneas: `r0003_snapshots` o `r0004_withdrawal`.
+- Las respuestas anteriores a r0004 no tienen código y no pueden retirarse por este mecanismo (solo afecta a perfiles sintéticos desechables).
+- Sin bajada: la reversión es la restauración de un respaldo previo (PRH-6).
+
+## Consecuencias
+
+- Se cumple PA-22 en el entorno sintético: el código localiza la respuesta y nada más. El vínculo seudónimo `code_digest → response_id` desaparece con la respuesta.
+- La restauración reaplica el diario como en HER-04. El borrado en cascada elimina también el código. La restauración no repone `applied_entries`: un retiro reaplicado responde `absent` si se reconcilia de nuevo.
+- **Riesgos residuales (R0/S0), de resolución obligatoria antes de R1:**
+  - **RR-M11-1:** las filas de las instantáneas ya congeladas conservan copias no agregadas (sin K01 y con orden salado) de respuestas retiradas después. Es lo que se decidió para el entorno sintético. Para R1 requiere revisión jurídica (ADR-0021 §8.3, «derivados no agregados») y una regla de conservación.
+  - **RR-M11-2:** el límite global de solicitudes fallidas permite que un tercero bloquee los retiros durante una hora (denegación de servicio sin divulgación). Es aceptable en R0; R1 requiere otro control.
+  - **RR-M11-3:** quien pierde la primera confirmación no recupera el código (D11-02).
+  - **RR-M11-4:** el canal y el plazo del retiro, y el tratamiento de los respaldos, siguen como marcadores del consentimiento (sin aprobación jurídica ni ética).
+  - **RR-M11-5:** la auditoría conjunta con retiros es heurística como en MNE-10: puede suprimir más de lo necesario o no publicar, nunca publicar menos protegido.
+
+## Alternativas consideradas
+
+- **Recalcular las instantáneas congeladas tras un retiro:** descartada por D-19 (024-E.8). Cambiaría agregados publicados y abriría la divulgación por diferencia exacta.
+- **Límite de intentos por IP o dispositivo:** descartado, porque identificaría a personas (OV-07-12).
+- **Declarar las publicaciones a mano (MNE-10):** sustituido por el registro. Una declaración errónea anulaba la auditoría conjunta (LIM-M10-2).
+- **Generar el código en SQL (`pgcrypto`):** descartado. AC-10 prohíbe extensiones y ADR-0021 §8.1 fija `secrets`.

@@ -3,7 +3,8 @@
 # their manifests. Both are external: they are created once by `archive.py init`, never by
 # Compose, never removed by `down -v`, and their absence makes every archive operation fail
 # closed. Neither is mounted in research-db, research-restore-db or any domain A service; the
-# journal volume is only mounted in research-lifecycle.
+# journal volume is only mounted in research-lifecycle and, since MNE-11, in the one-shot
+# research-withdraw command.
 # O-1 (HER-05 stage E1): the names come from RESEARCH_LIFECYCLE_VOLUME and
 # RESEARCH_BACKUP_VOLUME, which archive.py sets from its arguments. The defaults are the HER-04
 # names, so existing evidence is still reachable and is never reinitialized.
@@ -25,6 +26,32 @@ services:
     network_mode: none
     volumes:
       - research-lifecycle-data:/var/lib/research-lifecycle
+
+  # MNE-11 (ADR-0026): the withdrawal command, as research_operator, with the journal volume and
+  # the scientific backend only. Root without capabilities, to append to the journal that the
+  # helper created; read-only image, no new privileges, nothing of domain A.
+  research-withdraw:
+    image: themis-api:test
+    pull_policy: never
+    profiles: [withdraw]
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    labels:
+      themis.domain: research
+    environment:
+      PYTHONPATH: /research/src
+      PYTHONDONTWRITEBYTECODE: "1"
+      RESEARCH_WITHDRAW_MODE: synthetic_test
+      RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?}
+    networks: [research-backend]
+    volumes:
+      - ../../apps/api/src:/research/src:ro
+      - ./withdraw.py:/research/withdraw.py:ro
+      - research-lifecycle-data:/var/lib/research-lifecycle
+    entrypoint: ["python", "-B", "/research/withdraw.py"]
 
   research-backup-store:
     <<: *helper

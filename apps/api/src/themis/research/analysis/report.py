@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -154,69 +155,216 @@ def _row_bag(snapshot: Snapshot) -> Counter[tuple[str, str, bytes]]:
     )
 
 
-def _check_nested(current: Snapshot, earlier: Snapshot) -> None:
-    """A previous publication must be an earlier freeze of the same campaign whose responses
-    are all still in this one (no withdrawal exists before MNE-11)."""
+def _check_successive(current: Snapshot, earlier: Snapshot) -> None:
+    """A previous publication must be an earlier freeze of the same campaign. Its responses
+    are those still in this one plus those withdrawn in between (MNE-11)."""
     if earlier.campaign != current.campaign or earlier.code == current.code:
         raise AnalysisError("la publicación previa no es de otra instantánea de la campaña")
     if earlier.frozen_on > current.frozen_on:
         raise AnalysisError("la publicación previa es posterior a esta instantánea")
-    if _row_bag(earlier) - _row_bag(current):
-        raise AnalysisError("publicaciones no anidadas: la previa tiene respuestas ausentes")
+    # Cheap coherence before any reproduction: by version, the responses that left must be
+    # covered by the growth of CNT-10 and those that arrived by the growth of CNT-06.
+    left = _row_bag(earlier) - _row_bag(current)
+    arrived = _row_bag(current) - _row_bag(earlier)
+    for version in {v for v, _, _ in left} | {v for v, _, _ in arrived}:
+        gone = sum(n for (v, _, _), n in left.items() if v == version)
+        new = sum(n for (v, _, _), n in arrived.items() if v == version)
+        if gone > _growth(earlier, current, "CNT-10", version) or new > _growth(
+            earlier, current, "CNT-06", version
+        ):
+            raise AnalysisError("publicaciones no anidadas: respuestas sin retiro o admisión")
 
 
-def _merge_previous(ledger: Ledger, index: int, earlier: Trace, same_rows: bool) -> None:
-    """Joint audit (protocol §15.2 rule 3, PA-20): the cells of a previous publication enter
-    the ledger with their relations, as *known* if that publication showed them and hidden
-    otherwise; the difference between both publications of every cell is a hidden cell, and
-    sensitive below k (except N_val): nothing suppressed now or then may be recovered, and
-    no small group of responses added between them may be isolated. With the same responses
-    (``same_rows``), the differences of record counts are known zeros."""
+def _growth(earlier: Snapshot, current: Snapshot, code: str, version: str) -> int:
+    def total(snapshot: Snapshot) -> int:
+        return sum(
+            c.value for c in snapshot.counters if c.code == code and c.instrument_version == version
+        )
+
+    return total(current) - total(earlier)
+
+
+def withdrawn_rows(earlier: Snapshot, current: Snapshot) -> frozenset[int]:
+    """Positions (in ``ordered_rows(earlier)``) of the earlier responses absent from the
+    current snapshot: the multiset difference. Identical answers are interchangeable for every
+    count, so any choice among equal rows gives the same counts (the smallest positions)."""
+    surplus = _row_bag(earlier) - _row_bag(current)
+    chosen: list[int] = []
+    for position, row in enumerate(ordered_rows(earlier)):
+        key = (row.instrument_version, row.consent_version, dumps(dict(row.answers)))
+        if surplus[key] > 0:
+            surplus[key] -= 1
+            chosen.append(position)
+    return frozenset(chosen)
+
+
+# Kinds of cells between two publications a < b: ``diff`` = b - a when nothing was withdrawn;
+# otherwise ``stay`` (responses in both), ``wd`` (withdrawn), ``add`` (added) and ``tr``
+# (admitted and withdrawn in between, by version). In the ledger of publication b they are
+# ``<kind><a>#key``; imported into a later ledger, ``<kind><a>_<b>#key``.
+_PAIR = re.compile(r"(diff|stay|wd|add|tr)(\d+)(?:_(\d+))?#(.*)", re.DOTALL)
+
+
+def _rename(key: str, index: int) -> str:
+    """The name in this ledger of a cell of the ledger of previous publication ``index``."""
+    if "#" not in key:
+        return f"prev{index}#{key}"
+    if key.startswith("prev"):
+        return key  # a publication before ``index``: imported with its own name already
+    match = _PAIR.fullmatch(key)
+    if match is None:
+        raise AnalysisError("celda de una publicación previa no reconocida")
+    kind, a, b, rest = match.groups()
+    return key if b is not None else f"{kind}{a}_{index}#{rest}"
+
+
+def _import_previous(ledger: Ledger, index: int, earlier: Trace) -> None:
+    """Joint audit (protocol §15.2 rule 3, PA-20): every cell of a previous publication enters
+    the ledger with every relation, as *known* if that publication showed it and hidden
+    otherwise. Its own cells between earlier publications enter too, still sensitive, so the
+    groups between any two earlier publications are certified again against this one
+    (MNE-11, LIM-M10-1); cells of earlier publications were imported with their own index."""
     prev, result = earlier.ledger, earlier.result
-    own = [key for key in prev.cells if "#" not in key]
     shown = {key for _, key, _ in earlier.positions}
     shown |= {den for _, _, den in earlier.positions if den is not None}
-    prefix, delta = f"prev{index}#", f"diff{index}#"
-    for key in own:
-        ledger.cell(prefix + key, prev.cells[key])
+    names = {key: _rename(key, index) for key in prev.cells}
+    fresh = {
+        key
+        for key, name in names.items()
+        if name.startswith(f"prev{index}#") or name.split("#", 1)[0].endswith(f"_{index}")
+    }
+    for key, name in names.items():
+        ledger.cell(name, prev.cells[key])  # an earlier publication's cell must coincide
     for total, parts in prev.constraints:
-        if "#" not in total and all("#" not in p for p in parts):
-            ledger.constrain(prefix + total, [prefix + p for p in parts])
+        if total in fresh or any(p in fresh for p in parts):
+            ledger.constrain(names[total], [names[p] for p in parts])
     for relation in prev.identities:
-        if all("#" not in key for key in relation):
-            ledger.relate({prefix + key: c for key, c in relation.items()})
-    known = {prefix + k for k in own if (k in shown and k not in result.suppressed)}
-    known |= {prefix + k for k in own if k in result.constants}
-    hidden = {prefix + k for k in own} - known
-    guarded = {prefix + k for k in own if k in result.suppressed or k in prev.guarded}
-    sensitive = {prefix + k for k in own if k in result.primary or k in prev.sensitive}
-    constants: set[str] = set()
+        if any(key in fresh for key in relation):
+            ledger.relate({names[key]: c for key, c in relation.items()})
+    own = {key for key in fresh if "#" not in key}
+    pairs = fresh - own
+    known = {names[k] for k in own if (k in shown and k not in result.suppressed)}
+    known |= {names[k] for k in own if k in result.constants}
+    ledger.constants |= {names[k] for k in pairs if k in prev.constants}
+    ledger.known |= known
+    ledger.hidden |= {names[k] for k in fresh if k not in prev.constants} - known
+    ledger.guarded |= {names[k] for k in own if k in result.suppressed or k in prev.guarded}
+    ledger.guarded |= {names[k] for k in pairs if k in prev.guarded}
+    ledger.sensitive |= {names[k] for k in own if k in result.primary or k in prev.sensitive}
+    ledger.sensitive |= {names[k] for k in pairs if k in prev.sensitive}
+
+
+_VERSION_N = re.compile(r"M01a=[^|]*\|n")
+
+
+def _group(
+    ledger: Ledger, cell: str, value: int, key: str, constant: bool, *, totals: bool = False
+) -> None:
+    """A group of responses between two publications: hidden, and sensitive below k
+    (except N_val, whose differences the publications themselves show, and, with
+    ``totals``, N_val by version, which CNT-06 and CNT-10 already publish)."""
+    if constant:
+        if value:
+            raise AnalysisError("diferencia no nula en una celda constante")
+        ledger.constants |= {cell}
+        return
+    ledger.hidden |= {cell}
+    exempt = key == N_VAL or (totals and _VERSION_N.fullmatch(key) is not None)
+    if 0 < value < ledger.k and not exempt:
+        ledger.guarded |= {cell}
+        ledger.sensitive |= {cell}
+
+
+def _relate_previous(
+    ledger: Ledger,
+    index: int,
+    earlier: Trace,
+    withdrawn: frozenset[int],
+    same_rows: bool,
+    versions: Sequence[str],
+) -> None:
+    """The groups of responses between previous publication ``index`` and this one.
+
+    Nothing withdrawn: ``key = prev + diff`` with ``diff`` the responses added (MNE-10); with
+    the same responses, the differences of record counts are known zeros. Withdrawals
+    (MNE-11): ``prev = stay + wd`` and ``key = stay + add`` for every record count; ``wd``
+    satisfies every relation of the previous publication (they hold row by row, so on any
+    subset of responses), and so do ``stay`` and ``add`` by difference. Counters only grow:
+    ``key = prev + diff``; besides, per version, ``diff CNT-10 = wd(n) + tr`` and ``diff CNT-06
+    = add(n) + tr``, with ``tr`` the responses admitted and withdrawn in between. Withdrawn
+    and added groups below k are sensitive: neither may be isolated by difference."""
+    prev, result = earlier.ledger, earlier.result
+    own = [key for key in prev.cells if "#" not in key]
+    p = f"prev{index}#"
+    if not withdrawn:
+        for key in own:
+            if key not in ledger.cells:
+                continue
+            diff = ledger.cells[key] - prev.cells[key]
+            if diff < 0:
+                raise AnalysisError("publicaciones no anidadas: un recuento disminuye")
+            cell = ledger.cell(f"diff{index}#{key}", diff)
+            ledger.constrain(key, [p + key, cell])
+            constant = (key in ledger.constants and key in result.constants) or (
+                same_rows and key in ledger.members
+            )
+            _group(ledger, cell, diff, key, constant)
+        return
+    records = [key for key in own if key in prev.members]
     for key in own:
+        if key in prev.members:
+            continue
+        if not key.startswith("cnt|"):
+            raise AnalysisError("celda sin filas entre publicaciones con retiros")
         if key not in ledger.cells:
             continue
         diff = ledger.cells[key] - prev.cells[key]
         if diff < 0:
-            raise AnalysisError("publicaciones no anidadas: un recuento disminuye")
-        cell = ledger.cell(delta + key, diff)
-        ledger.constrain(key, [prefix + key, cell])
-        if (key in ledger.constants and key in result.constants) or (
-            same_rows and key in ledger.members
-        ):
-            # Zero by definition: structural in both, or no response added in between (the
-            # difference concerns nobody, so it is a known 0).
-            if diff:
-                raise AnalysisError("diferencia no nula en una celda constante")
-            constants.add(cell)
-            continue
-        hidden.add(cell)
-        if diff < ledger.k and key != N_VAL:
-            guarded.add(cell)
-            sensitive.add(cell)
-    ledger.constants |= constants
-    ledger.known |= known
-    ledger.hidden |= hidden - known
-    ledger.guarded |= guarded
-    ledger.sensitive |= sensitive
+            raise AnalysisError("un contador disminuye entre publicaciones")
+        cell = ledger.cell(f"diff{index}#{key}", diff)
+        ledger.constrain(key, [p + key, cell])
+        ledger.hidden |= {cell}
+    for key in records:
+        constant = key in result.constants and (key not in ledger.cells or key in ledger.constants)
+        wd = len(prev.members[key] & withdrawn)
+        stay = prev.cells[key] - wd
+        ledger.cell(f"stay{index}#{key}", stay)
+        ledger.cell(f"wd{index}#{key}", wd)
+        ledger.constrain(p + key, [f"stay{index}#{key}", f"wd{index}#{key}"])
+        _group(ledger, f"wd{index}#{key}", wd, key, constant, totals=True)
+        # The responses present in both are not a group of their own: hidden, not sensitive.
+        _group(ledger, f"stay{index}#{key}", stay, N_VAL, constant)
+        if key in ledger.cells:
+            add = ledger.cells[key] - stay
+            if add < 0:
+                raise AnalysisError("publicaciones incoherentes: faltan respuestas retiradas")
+            ledger.cell(f"add{index}#{key}", add)
+            ledger.constrain(key, [f"stay{index}#{key}", f"add{index}#{key}"])
+            _group(ledger, f"add{index}#{key}", add, key, constant, totals=True)
+    kept = set(records)
+    for total, parts in prev.constraints:
+        if total in kept and all(q in kept for q in parts):
+            ledger.constrain(f"wd{index}#{total}", [f"wd{index}#{q}" for q in parts])
+    for relation in prev.identities:
+        if all(key in kept for key in relation):
+            ledger.relate({f"wd{index}#{key}": c for key, c in relation.items()})
+    for version in versions:
+        n, withdrawals, saved = (
+            f"M01a={version}|n",
+            f"diff{index}#cnt|CNT-10|{version}",
+            f"diff{index}#cnt|CNT-06|{version}",
+        )
+        if f"wd{index}#{n}" not in ledger.cells:
+            continue  # a version without responses in the previous publication
+        if not {f"add{index}#{n}", withdrawals, saved} <= ledger.cells.keys():
+            raise AnalysisError("contadores de retiro ausentes entre publicaciones")
+        transient = ledger.cells[withdrawals] - ledger.cells[f"wd{index}#{n}"]
+        if transient < 0:
+            raise AnalysisError("retiros sin reflejo en CNT-10 entre publicaciones")
+        cell = ledger.cell(f"tr{index}#{version}", transient)
+        ledger.constrain(withdrawals, [f"wd{index}#{n}", cell])
+        ledger.constrain(saved, [f"add{index}#{n}", cell])
+        ledger.hidden |= {cell}
 
 
 @dataclass(frozen=True)
@@ -561,7 +709,8 @@ def analyse(
 def _reproduce(previous: Sequence[Previous]) -> list[Trace]:
     """Recompute every previous publication, oldest first, each with the ones before it. Its
     bytes must be the published ones: otherwise what was published is not known exactly
-    (another analysis version, another protocol) and nothing is published now."""
+    (another analysis version, another protocol) and nothing is published now. Each earlier
+    trace is computed once and reused by the later ones (linear, not exponential, cost)."""
     traces: list[Trace] = []
     for index, earlier in enumerate(previous):
         try:
@@ -577,6 +726,7 @@ def _reproduce(previous: Sequence[Previous]) -> list[Trace]:
             preregistration_fingerprint=preregistration,
             k=threshold,
             previous=previous[:index],
+            _earlier=tuple(traces),
         )
         if trace.report.document != earlier.document:
             raise AnalysisError(
@@ -593,12 +743,15 @@ def analyse_traced(
     preregistration_fingerprint: str,
     k: int = K_THRESHOLD,
     previous: Sequence[Previous] = (),
+    _earlier: Sequence[Trace] | None = None,
 ) -> Trace:
     validate(snapshot)
     for earlier in previous:
         validate(earlier.snapshot)
-        _check_nested(snapshot, earlier.snapshot)
-    earlier_traces = _reproduce(previous)
+        _check_successive(snapshot, earlier.snapshot)
+    earlier_traces = list(_earlier) if _earlier is not None else _reproduce(previous)
+    if len(earlier_traces) != len(previous):
+        raise AnalysisError("publicaciones previas sin reproducir")
     catalog = _catalog_for(snapshot)
     records = [{**row.answers, "M01a": row.instrument_version} for row in ordered_rows(snapshot)]
     ledger = Ledger(k)
@@ -607,9 +760,21 @@ def analyse_traced(
             ledger, records, snapshot, catalog, definitional_rows(snapshot)
         )
         own = (len(ledger.cells), ledger.explicit, len(ledger.identities), ledger.constants)
+        versions = sorted(
+            key.removeprefix("cnt|CNT-10|")
+            for key in ledger.cells
+            if key.startswith("cnt|CNT-10|") and key not in ("cnt|CNT-10|total",)
+        )
         for index, (trace, earlier) in enumerate(zip(earlier_traces, previous, strict=True)):
-            same = _row_bag(earlier.snapshot) == _row_bag(snapshot)
-            _merge_previous(ledger, index, trace, same)
+            _import_previous(ledger, index, trace)
+            _relate_previous(
+                ledger,
+                index,
+                trace,
+                withdrawn_rows(earlier.snapshot, snapshot),
+                _row_bag(earlier.snapshot) == _row_bag(snapshot),
+                versions,
+            )
     except ValueError as error:
         raise AnalysisError(str(error)) from None
     try:

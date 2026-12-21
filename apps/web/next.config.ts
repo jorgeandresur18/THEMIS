@@ -21,6 +21,14 @@ const config: NextConfig = {
         { key: "X-Robots-Tag", value: "noindex, nofollow" },
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
       ],
+    }, {
+      // Retiro con código (MNE-11): sin caché ni indexación; el código nunca va en la URL.
+      source: "/research/retiro",
+      headers: [
+        { key: "Cache-Control", value: "no-store" },
+        { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+      ],
     }];
   },
 };

@@ -58,6 +58,18 @@
 
 > **MNE-10 (024-E.7; cerrado técnicamente para R0/S0 en 024-E.8, [acta](MNEMOSYNE-MNE-10-CLOSURE.md); [ADR-0025](adr/0025-reconstruccion-intervalos-publicaciones-sucesivas.md) *Aceptado* solo para R0/S0. Antes de R1: registro fiable de publicaciones, LIM-M10-2):** identidades completas entre recuentos; los ceros estructurales se publican como constantes; N_val se declara o no se publica nada; cada celda suprimida menor que k tiene un certificado INT-1 de anchura al menos k; grupos homogéneos protegidos (ATR-1); las publicaciones previas de la campaña se auditan junto con la nueva y toda instantánea de la campaña debe declararse. La auditoría tiene un presupuesto de trabajo determinista: si se agota, no se publica nada. La evaluación PA-23 es interna y nunca se publica. Riesgo residual: cotas no lineales, recuentos nunca mostrados menores que k sin INT-1, publicaciones no declaradas o de otras campañas.
 
+> **MNE-11 (024-E.9; implementado en `work/mne-11-r0`, sin cierre; [ADR-0026](adr/0026-retiro-sintetico-con-codigo.md) *Propuesto*; solo R0/S0):**
+> - **Código:** 128 bits de `secrets` más un grupo de control de 16 bits. Solo su SHA-256 llega a la base, y desaparece con la respuesta. Se muestra una vez y nunca se registra ni se guarda en el navegador.
+> - **Solicitud:** respuesta uniforme (`received`) exista o no el código. Límite global de 100 solicitudes fallidas por hora, sin identificar personas: al superarlo, toda solicitud responde `throttled` antes de buscar el código. Una huella ya registrada no puede guardar otra respuesta.
+> - **Aplicación:** solo `research_operator`, con el diario del dominio B (intención sincronizada antes de borrar, cadena verificada, reconciliación idempotente y fallo cerrado ante un desacuerdo entre base y diario). El congelamiento se niega con retiros pendientes. Las instantáneas ya congeladas no cambian (D-19, RB-21).
+> - **Publicaciones:** registro inmutable. Solo se registra lo reproducido byte a byte y auditado con todas las publicaciones previas, incluidos los grupos retirados y añadidos entre ellas.
+>
+> Riesgos residuales antes de R1:
+> - copias no agregadas de respuestas retiradas en instantáneas anteriores (RR-M11-1);
+> - bloqueo temporal por el límite global (RR-M11-2);
+> - código no recuperable (RR-M11-3);
+> - canal y plazo de retiro sin aprobación jurídica (RR-M11-4).
+
 > Los valores concretos (parámetros de hash, duraciones, límites) son **propuestas** que se verificarán en ATLAS contra la documentación vigente de las bibliotecas elegidas y las guías de referencia. Este documento no afirma conformidad con ninguna norma.
 
 ---

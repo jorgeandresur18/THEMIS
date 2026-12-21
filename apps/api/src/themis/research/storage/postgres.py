@@ -14,11 +14,17 @@ from .submissions import Submission, SubmissionResult, synthetic_code
 from .versions import AnchoredVersions
 
 _ADMIT = text(
-    "SELECT admission.admit(:campaign, :digest, :affirmed, :consent, :instrument, :answers)"
+    "SELECT admission.admit(:campaign, :digest, :affirmed, :consent, :instrument, :answers,"
+    " :withdrawal)"
 ).bindparams(
     bindparam("digest", type_=LargeBinary),
     bindparam("answers", type_=JSONB(none_as_null=True)),
+    bindparam("withdrawal", type_=LargeBinary),
 )
+_REQUEST_WITHDRAWAL = text("SELECT withdrawal.request(:digest)").bindparams(
+    bindparam("digest", type_=LargeBinary)
+)
+WITHDRAWAL_RESULTS = frozenset({"received", "throttled", "invalid"})
 _REJECT_INVALID = text(
     "SELECT admission.reject_invalid(:campaign, :digest, :affirmed, :consent, :instrument)"
 ).bindparams(bindparam("digest", type_=LargeBinary))
@@ -80,7 +86,12 @@ class PostgresSubmissionStorage:
     ) -> SubmissionResult:
         parameters = self._parameters(submission)
         parameters["answers"] = dict(answers) if answers is not None else None
+        parameters["withdrawal"] = submission.withdrawal_digest
         return cast(SubmissionResult, self._execute(_ADMIT, parameters, _RESULTS))
+
+    def request_withdrawal(self, code_digest: bytes) -> str:
+        """MNE-11: the same answer for any code; the database never says whether it exists."""
+        return self._execute(_REQUEST_WITHDRAWAL, {"digest": code_digest}, WITHDRAWAL_RESULTS)
 
     def reject_invalid(self, submission: Submission) -> SubmissionResult:
         return cast(

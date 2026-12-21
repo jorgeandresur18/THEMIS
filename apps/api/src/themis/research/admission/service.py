@@ -14,9 +14,16 @@ from contextlib import contextmanager
 from typing import Literal, Protocol
 
 from ..domain.instrument import CONSENT_VERSION, INSTRUMENT_VERSION
-from ..storage.submissions import SubmissionResult, SubmissionStorage, VersionResolver, submit
+from ..domain.withdrawal_codes import canonical_code, code_digest
+from ..storage.submissions import (
+    SubmissionResult,
+    SubmissionStorage,
+    VersionResolver,
+    submit_with_code,
+)
 
 CHANNEL_A = "CH-01"
+WithdrawalResult = Literal["received", "throttled", "malformed"]
 FormEvent = Literal["consent_accepted", "consent_declined", "ended_by_f1", "ended_by_f2"]
 EVENT_COUNTERS: Mapping[FormEvent, str] = {
     "consent_accepted": "CNT-02",
@@ -33,6 +40,10 @@ class FormStorage(SubmissionStorage, Protocol):
 
     def record_opening(self, campaign: str, instrument: str, channel: str) -> str:
         """CNT-01 and CNT-01c atomically: both counted or neither (V-08)."""
+        ...
+
+    def request_withdrawal(self, code_digest: bytes) -> str:
+        """``received`` for any well-formed code, ``throttled`` past the global limit."""
         ...
 
 
@@ -113,9 +124,10 @@ class FormService:
         consent_version: str,
         instrument_version: str,
         answers: Mapping[str, object],
-    ) -> SubmissionResult:
+    ) -> tuple[SubmissionResult, str | None]:
+        """The result and, only if this attempt stored the response, its withdrawal code."""
         with self._limiter.slot():
-            return submit(
+            return submit_with_code(
                 self._storage,
                 versions=self._versions,
                 campaign=self._campaign,
@@ -125,6 +137,18 @@ class FormService:
                 instrument_version=instrument_version,
                 answers=dict(answers),
             )
+
+    def withdraw(self, code: str) -> WithdrawalResult:
+        """MNE-11 (D-19, RB-21). A code with a wrong shape or check group is ``malformed``
+        (a typing error, decided locally); any other code gets ``received``, whether or not
+        it exists, was already requested or was already applied. Independent of the campaign
+        status: a participant may withdraw while the campaign is paused or closed."""
+        canonical = canonical_code(code)
+        if canonical is None:
+            return "malformed"
+        with self._limiter.slot():
+            result = self._storage.request_withdrawal(code_digest(canonical))
+        return "throttled" if result == "throttled" else "received"
 
     @staticmethod
     def served_versions() -> tuple[str, str]:

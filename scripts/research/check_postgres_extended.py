@@ -64,7 +64,7 @@ def send(
 ) -> object:
     return sql(
         "app",
-        "SELECT admission.admit(%s,%s,%s,%s,%s,%s)",
+        "SELECT admission.admit(%s,%s,%s,%s,%s,%s, sha256(uuid_send(gen_random_uuid())))",
         campaign,
         digest(key),
         consent,
@@ -220,7 +220,8 @@ class ExtendedAdmission(unittest.TestCase):
         result = sql(
             "app",
             """SELECT admission.admit(
-                %s, sha256(convert_to('SYN-K02-limit-' || n, 'UTF8')), true, %s, %s, %s
+                %s, sha256(convert_to('SYN-K02-limit-' || n, 'UTF8')), true, %s, %s, %s,
+                    sha256(uuid_send(gen_random_uuid()))
             ) FROM generate_series(1, 500) AS series(n)""",
             name,
             CONSENT_VERSION,
@@ -486,7 +487,8 @@ class ExtendedAdmission(unittest.TestCase):
             connection.isolation_level = psycopg.IsolationLevel.SERIALIZABLE
             with self.assertRaises(psycopg.errors.RaiseException):
                 connection.execute(
-                    "SELECT admission.admit(%s,%s,true,%s,%s,%s)",
+                    "SELECT admission.admit(%s,%s,true,%s,%s,%s,"
+                    " sha256(uuid_send(gen_random_uuid())))",
                     (
                         name,
                         digest("SYN-K02-iso"),
@@ -517,7 +519,8 @@ class Privileges(unittest.TestCase):
             SELECT n.nspname || '.' || p.proname, r.rolname
             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
             CROSS JOIN pg_roles r
-            WHERE n.nspname IN ('instrument', 'admission', 'ops', 'snapshot', 'aggregate')
+            WHERE n.nspname IN ('instrument', 'admission', 'ops', 'snapshot', 'aggregate',
+                                'withdrawal')
               AND r.rolname IN ('research_app', 'research_operator', 'research_approver',
                                 'research_analyst', 'research_backup', 'research_importer')
               AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
@@ -528,6 +531,12 @@ class Privileges(unittest.TestCase):
             {
                 # MNE-09 (ADR-0024): only the operator freezes a snapshot.
                 ("snapshot.freeze", "research_operator"),
+                # MNE-11 (ADR-0026): the form requests a withdrawal; only the operator lists
+                # and applies them; only the analyst registers a verified publication.
+                ("withdrawal.request", "research_app"),
+                ("withdrawal.pending", "research_operator"),
+                ("withdrawal.apply", "research_operator"),
+                ("snapshot.record_publication", "research_analyst"),
                 # HER-05 (ADR-0023 §7, AC23-08): batch functions only for the importer.
                 ("admission.batch_status", "research_importer"),
                 ("admission.batch_capacity", "research_importer"),
@@ -552,7 +561,8 @@ class Privileges(unittest.TestCase):
             "admin",
             """SELECT count(*) FROM pg_proc p
             JOIN pg_namespace n ON n.oid = p.pronamespace
-            WHERE n.nspname IN ('instrument', 'admission', 'ops', 'snapshot', 'aggregate')
+            WHERE n.nspname IN ('instrument', 'admission', 'ops', 'snapshot', 'aggregate',
+                                'withdrawal')
               AND has_function_privilege('public', p.oid, 'EXECUTE')""",
         )
         self.assertEqual(public, [(0,)])
@@ -582,6 +592,8 @@ class Privileges(unittest.TestCase):
                     # salts have no grant (read only through ownership, pg_read_all_data or
                     # the superuser, 024-E.4 DB-2).
                     ("snapshot.counters", "research_analyst", "SELECT"),
+                    # MNE-11: the registry of publications is read by the analyst only.
+                    ("snapshot.publications", "research_analyst", "SELECT"),
                     ("snapshot.rows", "research_analyst", "SELECT"),
                     ("snapshot.snapshots", "research_analyst", "SELECT"),
                     ("snapshot.versions", "research_analyst", "SELECT"),
@@ -597,7 +609,8 @@ class Privileges(unittest.TestCase):
             "INSERT INTO admission.submission_keys (campaign, digest) "
             "VALUES ('SYN-CAMP-x', sha256('x'))",
             "DELETE FROM corpus.responses",
-            "SELECT admission.admit('SYN-CAMP-x', sha256('x'), true, 'SYN-C', 'SYN-I', '{}')",
+            "SELECT admission.admit('SYN-CAMP-x', sha256('x'), true, 'SYN-C', 'SYN-I', '{}',"
+            " sha256(uuid_send(gen_random_uuid())))",
             "CREATE TABLE ops.syn_backup_write (x int)",
         ):
             with (
@@ -618,7 +631,8 @@ class Privileges(unittest.TestCase):
             ("app", "SELECT * FROM admission.submission_keys"),
             (
                 "operator",
-                "SELECT admission.admit('SYN-CAMP-x', sha256('x'), true, 'SYN-C', 'SYN-I', '{}')",
+                "SELECT admission.admit('SYN-CAMP-x', sha256('x'), true, 'SYN-C', 'SYN-I', '{}',"
+                " sha256(uuid_send(gen_random_uuid())))",
             ),
             ("operator", "SELECT * FROM corpus.responses"),
             ("operator", "SELECT instrument.approve_version('SYN-INSTR-S0-v0.2')"),
@@ -633,7 +647,8 @@ class Privileges(unittest.TestCase):
             # ADR-0021 negative test 5 and ADR-0024: the analyst never admits nor freezes.
             (
                 "analyst",
-                "SELECT admission.admit('SYN-CAMP-x', sha256('x'), true, 'SYN-C', 'SYN-I', '{}')",
+                "SELECT admission.admit('SYN-CAMP-x', sha256('x'), true, 'SYN-C', 'SYN-I', '{}',"
+                " sha256(uuid_send(gen_random_uuid())))",
             ),
             ("analyst", "SELECT snapshot.freeze('SYN-CAMP-x', 'SYN-SNAP-x')"),
             ("analyst", "SELECT * FROM snapshot.salts"),
@@ -742,7 +757,7 @@ def call(
     if path == "admit":
         return sql(
             "app",
-            "SELECT admission.admit(%s,%s,%s,%s,%s,%s)",
+            "SELECT admission.admit(%s,%s,%s,%s,%s,%s, sha256(uuid_send(gen_random_uuid())))",
             name,
             digest(key),
             affirmed,
@@ -779,7 +794,8 @@ def build(state: str, versions: tuple[str, ...] = (INSTRUMENT_VERSION,)) -> str:
         sql(
             "app",
             """SELECT admission.admit(
-                %s, sha256(convert_to('SYN-K02-c3-fill-' || n, 'UTF8')), true, %s, %s, %s
+                %s, sha256(convert_to('SYN-K02-c3-fill-' || n, 'UTF8')), true, %s, %s, %s,
+                    sha256(uuid_send(gen_random_uuid()))
             ) FROM generate_series(1, 500) AS series(n)""",
             name,
             CONSENT_VERSION,
@@ -1059,7 +1075,8 @@ class HarmonizedMatrix(unittest.TestCase):
         sql(
             "app",
             """SELECT admission.admit(
-                %s, sha256(convert_to('SYN-K02-c3-mix-fill-' || n, 'UTF8')), true, %s, %s, %s
+                %s, sha256(convert_to('SYN-K02-c3-mix-fill-' || n, 'UTF8')), true, %s, %s, %s,
+                    sha256(uuid_send(gen_random_uuid()))
             ) FROM generate_series(1, 495) AS series(n)""",
             name,
             CONSENT_VERSION,
@@ -1527,6 +1544,31 @@ class SchemaAndIsolation(unittest.TestCase):
                     "code",
                     "channel",
                     "value",
+                    "dataset_kind",
+                )
+            ),
+            # MNE-11 (ADR-0026): the code digest is the only link to a response and goes
+            # with it; applied journal sequences and failure counts carry no participant data.
+            *(
+                f"withdrawal.codes.{c}"
+                for c in ("code_digest", "response_id", "requested", "dataset_kind")
+            ),
+            *(f"withdrawal.applied_entries.{c}" for c in ("sequence", "campaign", "dataset_kind")),
+            *(
+                f"withdrawal.failed_attempts.{c}"
+                for c in ("window_start", "failures", "dataset_kind")
+            ),
+            *(
+                f"snapshot.publications.{c}"
+                for c in (
+                    "snapshot",
+                    "campaign",
+                    "position",
+                    "document_fingerprint",
+                    "markdown_fingerprint",
+                    "previous_fingerprints",
+                    "recorded_on",
+                    "actor",
                     "dataset_kind",
                 )
             ),

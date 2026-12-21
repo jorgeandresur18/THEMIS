@@ -142,7 +142,7 @@ Las secciones 1 a 5 conservan la trazabilidad heredada. Esta sección traza los 
 | RF-32 | Prototipo R0 · canal R1 | Formulario propio | PA-24; CP-05, CP-17 | HER-06, MNE-14 |
 | RF-33, RF-34 | R0 | HERMES, importación de investigación | PA-18 | HER-05 |
 | RF-35 | R0 | Almacenamiento separado (ADR-0021 §2 a §4, §9 y §10; AC-01 a AC-04, AC-10; aceptado R0/S0; implementado y verificado en local en 024-C.12 a 024-C.16.2 y cerrado técnicamente para R0/S0 en 024-C.17) | PA-19 | HER-04 ([acta de cierre](HERMES-HER-04-CLOSURE.md)) |
-| RF-36 | Sintético R0 · real R1 | Retiro (diseño del diario y de la restauración en ADR-0021 §8; AC-11, AC-26) | PA-22 | MNE-11 (no autorizado); infraestructura del diario y compuerta en HER-04 (A-2 incluida): volúmenes `research-lifecycle-data` y `research-backup` y `check_archive.ps1` (024-C.15; A-2 acreditado en 024-C.16; HER-04 cerrado para R0/S0 en 024-C.17) |
+| RF-36 | Sintético R0 · real R1 | Retiro (diseño del diario y de la restauración en ADR-0021 §8; AC-11, AC-26) | PA-22 | MNE-11 (024-E.9, implementado sin cierre en `work/mne-11-r0`; [ADR-0026](adr/0026-retiro-sintetico-con-codigo.md) *Propuesto*: código, solicitud, aplicación con diario, congelamiento, registro de publicaciones; `test_research_withdrawal.py`, `check_withdrawal.py`); infraestructura del diario y compuerta en HER-04 (A-2 incluida): volúmenes `research-lifecycle-data` y `research-backup` y `check_archive.ps1` (024-C.15; A-2 acreditado en 024-C.16; HER-04 cerrado para R0/S0 en 024-C.17) |
 | RF-37, RF-41 | R0 | Análisis, preregistro y manifiesto | PA-21 | MNE-05, MNE-09 |
 | RF-38 | R0 | Agregación con supresión | PA-20 | MNE-09 |
 | RF-39 | R0 experimental | APOLLO investigación | PA-25 (tras APO-07 y APO-08) | APO-08 |

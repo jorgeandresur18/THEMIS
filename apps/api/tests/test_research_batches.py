@@ -43,12 +43,28 @@ class BatchTransactionTest(unittest.TestCase):
         self.assertEqual(connection.execute.call_args.args[1]["k02"], [b"\x00" * 32])
 
     def test_decision_shape_is_checked(self) -> None:
-        tx, _ = transaction({"result": "admitted", "admitted_rows": 1, "duplicate_rows": 0})
+        admitted = {
+            "result": "admitted",
+            "admitted_rows": 1,
+            "duplicate_rows": 0,
+            "coded_digests": ["11" * 32],
+        }
+        tx, _ = transaction(admitted)
         decision = tx.decide(
             MANIFEST, [{"k02_digest": "00" * 32}], structure_ok=True, content_ok=True
         )
         self.assertEqual((decision.result, decision.admitted_rows), ("admitted", 1))
-        for bad in ({"result": "admitted"}, {"result": "SYN-unknown"}, "admitted", None):
+        self.assertEqual(decision.coded_digests, frozenset({"11" * 32}))
+        for bad in (
+            {"result": "admitted"},
+            {"result": "SYN-unknown"},
+            "admitted",
+            None,
+            # MNE-11: one registered code per admitted row, no more, no fewer, no repeats.
+            {**admitted, "coded_digests": []},
+            {**admitted, "coded_digests": ["11" * 32, "11" * 32]},
+            {**admitted, "coded_digests": "11" * 32},
+        ):
             tx, _ = transaction(bad)
             with self.subTest(bad=bad), self.assertRaises(ResearchStorageError):
                 tx.decide(MANIFEST, None, structure_ok=None, content_ok=None)

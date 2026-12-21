@@ -72,6 +72,23 @@
 - `check_disclosure.py` reescrito: identidades propias (otro primo y otro pivote), ceros publicados contra su catálogo de reglas, verificación independiente de los certificados, dos publicaciones sucesivas y tres mutaciones del motor que debe detectar.
 - PostgreSQL 17.12: `check_snapshots.py` pruebas 10 (dos congelamientos de una campaña en pausa, auditoría conjunta) y 11 (PA-23 sobre la instantánea de la base).
 
+**024-E.9 - MNE-11, implementado sin cierre ([ADR-0026](adr/0026-retiro-sintetico-con-codigo.md) *Propuesto*; [registro](MNEMOSYNE-MNE-11-IMPLEMENTATION.md)):**
+- Unitarias `test_research_withdrawal.py`: códigos aleatorios, canónicos y con control (más del 99,9 % de errores de un carácter detectados); el orden diario → base → diario; la reconciliación tras un fallo antes o después de borrar, sin contar dos veces CNT-10; el fallo cerrado ante un retiro pendiente ya registrado; y el diario en archivo (cadena, entorno, duplicados y ausencia).
+- `test_research_form.py`, `test_research_intake.py` y `test_research_batches.py`: el código se entrega una sola vez, solo con `admitted`; las solicitudes son uniformes y los errores de tecleo no llegan a la base; un código por K02 en el canal C; forma de `coded_digests`. Contrato OpenAPI regenerado.
+- `test_research_analysis.py`: tres publicaciones con retiros y altas, más la comprobación barata de coherencia con CNT-06 y CNT-10 antes de reproducir.
+- `check_disclosure.py`: atacante de n publicaciones con grupos propios (`stay`, `wd`, `add`, `tr`) y retiros hallados por diferencia de multiconjuntos; escenarios «solo retiros» y «tres publicaciones con retiros»; mutación «retirados sin proteger».
+- PostgreSQL 17.12, `check_withdrawal.py`:
+  - códigos de los canales A y C, y solo huellas en la base;
+  - respuestas uniformes, reutilización de códigos y envío sin código;
+  - congelamiento negado con retiros pendientes;
+  - retiro posterior a un congelamiento sin tocar sus filas ni su sal;
+  - secuencias del diario reutilizadas;
+  - registro de publicaciones (comando `publish`, orden, inmutabilidad y privilegios);
+  - concurrencia de admisiones, solicitudes, aplicación y congelamiento;
+  - límite global.
+
+  Además, el servicio real `research-withdraw` sobre un volumen de diario nuevo. Baterías anteriores adaptadas a r0004: `check_postgres*.py`, `check_batches.py`, `check_snapshots.py` (la prueba 09 pasa a ser el bloqueo por retiro pendiente), `check_gate.ps1` (T10c, r0003 como cabecera anterior) y `check_history.ps1` (ruta r0003 → r0004).
+
 ---
 
 ## 1. Objetivos

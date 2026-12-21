@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import unittest
 from collections.abc import Mapping
+from dataclasses import replace
 
 from test_research_versions import TEST_CODE, full_inventory, resolver
 
@@ -69,7 +70,9 @@ class SubmitTest(unittest.TestCase):
         self.send(self.answers, affirmed=False)
         self.send({**self.answers, "V08": "SYN-marker"}, affirmed=False)
         first, second = self.storage.calls
-        self.assertEqual(second, ("reject_invalid", first[1], None))
+        # Every attempt carries its own fresh withdrawal code digest (MNE-11).
+        envelope = replace(first[1], withdrawal_digest=second[1].withdrawal_digest)
+        self.assertEqual(second, ("reject_invalid", envelope, None))
         self.assertFalse(second[1].consent_affirmed)
 
     def test_malformed_versions_are_reduced_without_preempting_database_precedence(self) -> None:

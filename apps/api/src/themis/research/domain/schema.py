@@ -2,4 +2,4 @@
 
 from __future__ import annotations
 
-SCHEMA_REVISION = "r0003_snapshots"
+SCHEMA_REVISION = "r0004_withdrawal"

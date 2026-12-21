@@ -247,6 +247,9 @@
 .error, .example, .callout { margin: calc(var(--u) * 1.5) 0; padding: var(--u) calc(var(--u) * 1.5); border-left: var(--u) solid var(--control); background: var(--raised); }
 .error { display: flex; gap: var(--u); align-items: baseline; border-color: var(--accent); font-weight: 600; }
 .errorIcon { color: var(--accent); }
+/* MNE-11: código de retiro, legible y seleccionable de una vez. */
+.withdrawalCode { display: inline-block; padding: calc(var(--u) / 2) var(--u); border: 2px solid var(--control); background: var(--canvas); font-family: ui-monospace, monospace; font-size: 1.05rem; letter-spacing: .04em; user-select: all; overflow-wrap: anywhere; }
+.withdrawalInput { width: 100%; max-width: 40rem; min-height: 2.875rem; padding: var(--u); border: 2px solid var(--control); background: var(--canvas); color: var(--text); font-family: ui-monospace, monospace; font-size: 1rem; }
 
 /* ---- consentimiento, guía y revisión ---- */
 .pendingLegend { margin: 0 0 calc(var(--u) * 2); font-size: .875rem; color: var(--muted); }
