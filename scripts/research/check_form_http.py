@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import secrets
 import sys
 import urllib.error
@@ -27,8 +28,10 @@ from themis.research.domain.instrument import (  # noqa: E402
     INSTRUMENT_VERSION,
     ITEM_BY_VAR,
 )
+from themis.research.domain.withdrawal_codes import new_code  # noqa: E402
 
 FAILURES: list[str] = []
+CODE = re.compile(r"SYN-RET(-[0-9a-f]{4}){9}")
 
 
 def check(name: str, ok: bool) -> None:
@@ -111,8 +114,20 @@ def main_checks(port: int) -> None:
     check("unknown event refused", request(port, "events", {"event": "other"})[0] == 422)
 
     key = new_key()
-    check("admitted", result(port, submission(key)) == (200, "admitted"))
-    check("same key retry is duplicate", result(port, submission(key)) == (200, "duplicate"))
+    status, _, payload = request(port, "submissions", submission(key))
+    code = payload.get("withdrawal_code") if isinstance(payload, dict) else None
+    check("admitted", status == 200 and payload.get("result") == "admitted")
+    # MNE-11 (ADR-0026 D11-02): the withdrawal code is shown once, only with ``admitted``.
+    check(
+        "admitted carries a SYN-RET code",
+        isinstance(code, str) and CODE.fullmatch(code) is not None,
+    )
+    status, _, payload = request(port, "submissions", submission(key))
+    check(
+        "same key retry is duplicate, without a code",
+        status == 200 and payload == {"result": "duplicate", "withdrawal_code": None},
+    )
+    withdrawal_checks(port, code if isinstance(code, str) else "")
     check(
         "invalid answer code",
         result(port, submission(new_key(), answers={**answers(), "V01": "SYN-X"}))
@@ -132,7 +147,8 @@ def main_checks(port: int) -> None:
         in {(200, "invalid")},
     )
     check(
-        "malformed key refused before storage", result(port, submission("SYN-K02-short"))[0] == 422
+        "malformed key refused before storage",
+        result(port, submission("SYN-K02-short"))[0] == 422,
     )
     check(
         "foreign origin refused",
@@ -140,9 +156,50 @@ def main_checks(port: int) -> None:
     )
     check("GET not routed", request(port, "opening", method="GET")[0] == 404)
     check(
-        "oversize refused", request(port, "submissions", b"{" + b" " * (17 * 1024) + b"}")[0] == 413
+        "oversize refused",
+        request(port, "submissions", b"{" + b" " * (17 * 1024) + b"}")[0] == 413,
     )
     check("other research path not routed", request(port, "admin", {})[0] == 404)
+
+
+def withdrawal(port: int, body: object, origin: str | None = None) -> tuple[int, object]:
+    status, headers, payload = request(port, "withdrawals", body, origin=origin)
+    if "set-cookie" in headers or headers.get("cache-control") != "no-store":
+        return -1, None
+    return status, payload.get("result") if isinstance(payload, dict) else None
+
+
+def withdrawal_checks(port: int, code: str) -> None:
+    """MNE-11: uniform answers whether the code exists, was requested or is unknown; local
+    refusal of a mistyped code; same-origin only. Codes are never printed."""
+    check(
+        "withdrawal of the issued code is received",
+        withdrawal(port, {"code": code}) == (200, "received"),
+    )
+    check(
+        "repeated request is received",
+        withdrawal(port, {"code": code}) == (200, "received"),
+    )
+    loose = code.lower().replace("-", " ")
+    check(
+        "lower case, spaces, no prefix accepted",
+        withdrawal(port, {"code": loose[8:]})[1] == "received",
+    )
+    unknown = new_code()
+    check(
+        "unknown well-formed code is received too",
+        withdrawal(port, {"code": unknown}) == (200, "received"),
+    )
+    typo = code[:-1] + ("0" if code[-1] != "0" else "1")
+    check(
+        "wrong check group is malformed",
+        withdrawal(port, {"code": typo}) == (200, "malformed"),
+    )
+    check("extra field refused", withdrawal(port, {"code": code, "x": 1})[0] == 422)
+    check(
+        "foreign origin refused",
+        withdrawal(port, {"code": code}, origin="http://evil.invalid")[0] == 403,
+    )
 
 
 def outage(port: int, key_file: Path) -> None:
@@ -155,7 +212,8 @@ def outage(port: int, key_file: Path) -> None:
 def retry(port: int, key_file: Path) -> None:
     key = key_file.read_text(encoding="ascii").strip()
     check(
-        "retry with the same key after outage", result(port, submission(key)) == (200, "admitted")
+        "retry with the same key after outage",
+        result(port, submission(key)) == (200, "admitted"),
     )
     check("second retry is duplicate", result(port, submission(key)) == (200, "duplicate"))
 
@@ -174,10 +232,15 @@ def run() -> int:
             "paused campaign is unavailable",
             status == 200
             and payload
-            == {"status": "unavailable", "instrument_version": None, "consent_version": None},
+            == {
+                "status": "unavailable",
+                "instrument_version": None,
+                "consent_version": None,
+            },
         )
         check(
-            "paused campaign refuses", result(args.port, submission(new_key())) == (200, "paused")
+            "paused campaign refuses",
+            result(args.port, submission(new_key())) == (200, "paused"),
         )
     elif args.key_file is None:
         parser.error("--key-file required")

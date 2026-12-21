@@ -23,6 +23,12 @@ _ANALYST_LIMITS = (
     "SET LOCAL statement_timeout = '60s'",
     "SET LOCAL lock_timeout = '5s'",
 )
+# MNE-11: registering a publication locks its campaign (``FOR UPDATE``).
+_PUBLICATION_LIMITS = (
+    "SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE",
+    "SET LOCAL statement_timeout = '60s'",
+    "SET LOCAL lock_timeout = '5s'",
+)
 
 
 def _engine(role: str, password: str) -> Engine:
@@ -112,9 +118,14 @@ class SnapshotReader:
         self, code: str, document: str, markdown: str, previous: tuple[str, ...]
     ) -> int:
         """Register a verified publication; the database refuses it unless ``previous`` is
-        exactly the registered publications of the campaign, in order."""
+        exactly the registered publications of the campaign, in order. The only write of
+        research_analyst: its sessions are read-only by default (defense in depth), so this
+        one transaction is opened read-write explicitly; the role can only execute
+        ``snapshot.record_publication``."""
         try:
             with self._engine.begin() as connection:
+                for statement in _PUBLICATION_LIMITS:
+                    connection.exec_driver_sql(statement)
                 verify_database_identity(connection, "research_analyst")
                 return int(
                     connection.execute(

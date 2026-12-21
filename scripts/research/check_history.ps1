@@ -135,9 +135,12 @@ try {
         $ok = $LASTEXITCODE -eq 0
     }
     # MNE-09: analyst session defaults for a cluster created before them (operational step).
-    $defaults = Get-Content (Join-Path $repo 'scripts/research/add_analyst_defaults.sql') -Raw
-    $defaults | docker exec -i "$src-research-db-1" psql -XAtq -v ON_ERROR_STOP=1 -U research_admin -d themis_research_test 2>&1 | Out-Null
-    $ok = $ok -and $LASTEXITCODE -eq 0
+    # A cluster created at r0003 (MNE-11 path) already has them and the script refuses it.
+    if ($E1Revision -ne 'r0003_snapshots') {
+        $defaults = Get-Content (Join-Path $repo 'scripts/research/add_analyst_defaults.sql') -Raw
+        $defaults | docker exec -i "$src-research-db-1" psql -XAtq -v ON_ERROR_STOP=1 -U research_admin -d themis_research_test 2>&1 | Out-Null
+        $ok = $ok -and $LASTEXITCODE -eq 0
+    }
     $ok = $ok -and (Compose $repo $src $base @('--profile', 'migration', 'run', '--rm', '--no-deps', 'research-migrate')) -eq 0
     $suite = "research-integration-$feature"
     $ok = $ok -and (Compose $repo $src $base @('--profile', "integration-$feature", 'run', '--rm', $suite)) -eq 0

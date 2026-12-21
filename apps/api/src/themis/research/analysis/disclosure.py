@@ -51,7 +51,8 @@ document independently.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+import math
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from fractions import Fraction
 from math import lcm
@@ -73,6 +74,8 @@ class ProtectedSuppressed(LedgerError):
 
 
 Relation = Mapping[str, int]
+Candidate = tuple[Mapping[str, int], ...]  # a candidate solution: the sum of its parts
+Proposal = tuple[list[Candidate], frozenset[str]]  # candidates, targets proven narrow
 
 
 @dataclass
@@ -102,6 +105,15 @@ class Ledger:
     sensitive: frozenset[str] = frozenset()
     # Cells chosen last as companions (N_val, RB-17).
     protected: frozenset[str] = frozenset()
+    # Candidate INT-1 solutions proposed by the analysis (MNE-11): each one is the sum of its
+    # parts, a change of the cells from the data. Never trusted: ``suppress`` uses a candidate
+    # only if every part satisfies every relation exactly, the sum is integer and non-negative
+    # and, in each round, it moves only hidden cells (``_valid_hints``).
+    hints: list[Candidate] = field(default_factory=list)
+    # Candidates that depend on the cells hidden so far (``hidden, targets, budget``), with the
+    # same checks as ``hints``, and the targets it proves narrower than k on a subset of the
+    # relations (the projection of the solutions on fewer relations can only be larger).
+    proposer: Callable[[frozenset[str], frozenset[str], _Budget], Proposal] | None = None
     _seen: set[tuple[str, tuple[str, ...]]] = field(default_factory=set, repr=False)
 
     @property
@@ -169,6 +181,9 @@ class Suppression:
     by_intervals: frozenset[str] = frozenset()
     # Work spent by the audit (``MAX_AUDIT_WORK``).
     work: int = 0
+    # MNE-11: the verified candidates that move only cells hidden in the result, offered to
+    # the next publication's joint audit (``report._candidates``). Empty without withdrawals.
+    certified: tuple[Mapping[str, int], ...] = ()
 
     def hidden(self, key: str) -> bool:
         return key in self.suppressed
@@ -312,6 +327,110 @@ MAX_MOVES = 200  # moves per search; beyond it the search stops where it is (con
 Point = dict[str, int]  # change of each hidden cell from the data (non-zero entries only)
 
 
+def _integer_relations(ledger: Ledger) -> list[dict[str, int]]:
+    """Every relation as ``sum(c * cell) = 0`` with integer coefficients."""
+    out: list[dict[str, int]] = []
+    for total, parts in ledger.constraints:
+        row = {total: 1}
+        for part in parts:
+            row[part] = row.get(part, 0) - 1
+        out.append({key: c for key, c in row.items() if c})
+    out.extend({key: c for key, c in relation.items() if c} for relation in ledger.identities)
+    return out
+
+
+class _Hint(Mapping[str, int]):
+    """A candidate solution: the sum of verified parts (changes from the data), evaluated
+    lazily so that many candidates can share a large part without copying it."""
+
+    def __init__(self, parts: tuple[Mapping[str, int], ...]) -> None:
+        self.parts = parts
+        keys: set[str] = set()
+        for part in parts:
+            keys.update(part)
+        self.keys_set = frozenset(key for key in keys if self._value(key))
+
+    def _value(self, key: str) -> int:
+        return sum(part.get(key, 0) for part in self.parts)
+
+    def __getitem__(self, key: str) -> int:
+        if key not in self.keys_set:
+            raise KeyError(key)
+        return self._value(key)
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(sorted(self.keys_set))
+
+    def __len__(self) -> int:
+        return len(self.keys_set)
+
+
+class _Checker:
+    """Exact check of candidate solutions (``Ledger.hints`` and ``Ledger.proposer``): each part
+    must satisfy every relation it touches (a sum of solutions is a solution) with integer
+    changes of registered cells, and the sum must keep every cell non-negative. Whether a
+    candidate moves only hidden cells is checked in each round (``intervals``)."""
+
+    def __init__(self, ledger: Ledger) -> None:
+        self.ledger = ledger
+        self.index: dict[str, list[dict[str, int]]] = {}
+        for relation in _integer_relations(ledger):
+            for key in relation:
+                self.index.setdefault(key, []).append(relation)
+        self.checked: dict[int, bool] = {}
+        self.parts: list[Mapping[str, int]] = []  # keeps the checked parts (and their ids)
+
+    def _holds(self, part: Mapping[str, int]) -> bool:
+        cells = self.ledger.cells
+        if any(type(v) is not int or key not in cells for key, v in part.items()):
+            return False
+        touched = {id(r): r for key in part for r in self.index.get(key, ())}
+        return all(
+            not sum(c * part.get(key, 0) for key, c in relation.items())
+            for relation in touched.values()
+        )
+
+    def _verified(self, part: Mapping[str, int]) -> bool:
+        if id(part) not in self.checked:
+            self.parts.append(part)
+            self.checked[id(part)] = self._holds(part)
+        return self.checked[id(part)]
+
+    def valid(
+        self, candidates: Iterable[tuple[Mapping[str, int], ...]], budget: _Budget
+    ) -> list[_Hint]:
+        cells = self.ledger.cells
+        out: list[_Hint] = []
+        for parts in candidates:
+            budget.spend()
+            if not all(self._verified(p) for p in parts):
+                continue
+            hint = _Hint(parts)
+            if hint.keys_set and all(cells[key] + hint[key] >= 0 for key in hint.keys_set):
+                out.append(hint)
+        return out
+
+
+class Certifier:
+    """INT-1 certificates on a joint ledger from candidate solutions only, each checked
+    exactly (``_Checker``), without a search (MNE-11): the ledger of a previous publication
+    audited jointly, used by the next one (``report._own_proposer``)."""
+
+    def __init__(self, ledger: Ledger) -> None:
+        self.ledger = ledger
+        self.checker = _Checker(ledger)
+
+    def __call__(
+        self,
+        hidden: Iterable[str],
+        targets: Iterable[str],
+        candidates: Iterable[Candidate],
+        budget: _Budget,
+    ) -> dict[str, Interval]:
+        hints = self.checker.valid(candidates, budget)
+        return intervals(self.ledger, hidden, targets, budget, hints=hints, search=False)
+
+
 def _delta(view: Mapping[str, int], cells: Mapping[str, int]) -> Point:
     return {key: view[key] - cells[key] for key in sorted(view) if view[key] != cells[key]}
 
@@ -444,7 +563,7 @@ def _simplex(
     sign: int,
     enough: int,
     budget: _Budget,
-) -> dict[str, Number]:
+) -> tuple[dict[str, Number], bool]:
     """Exact linear program ``max sign * x[target]`` over the non-negative solutions of the
     relations restricted to the hidden cells, from the data (a feasible point).
 
@@ -453,7 +572,10 @@ def _simplex(
     Stops early once the target has moved by ``enough`` (also along an unbounded ray). Returns
     the point reached (the cells that changed, with their new value): a non-negative solution
     of every relation with the same published values, not necessarily integer (``intervals``
-    checks it)."""
+    checks it); and whether it is the optimum. It is when no non-basic variable can improve
+    the objective (every reduced gain is at most 0, and 0 where the variable is above 0): the
+    optimality conditions of the linear program, so no solution, integer or not, goes
+    further."""
     matrix, column = tableau.matrix, tableau.column
     value: dict[str, Number] = {}
 
@@ -475,7 +597,7 @@ def _simplex(
                 entering = key
                 break
         if entering is None:
-            return value
+            return value, True
         move = 1 if objective[entering] > 0 else -1
         limit: Number | None = val(entering) if move < 0 else None
         leaving = entering
@@ -496,8 +618,8 @@ def _simplex(
         if leaving != entering:
             _pivot(matrix, column, entering, leaving)
         if _abs(val(target) - start) >= enough:
-            return value
-    return value
+            return value, False
+    return value, False
 
 
 def _pivot(
@@ -546,8 +668,14 @@ class Interval:
 
     low: int
     high: int
-    low_point: Point
-    high_point: Point
+    low_point: Mapping[str, int]
+    high_point: Mapping[str, int]
+    # The linear program reached its optimum in both directions and the width is below k:
+    # no solution of these relations, integer or not, certifies the cell (MNE-11).
+    bounded: bool = False
+    # The largest value of the cell over the non-negative solutions (the floor of the optimum
+    # of the linear program), when the maximisation reached its optimum (MNE-11).
+    ceiling: int | None = None
 
     def wide(self, k: int) -> bool:
         return self.high - self.low >= k
@@ -558,40 +686,66 @@ def intervals(
     hidden: Iterable[str],
     targets: Iterable[str],
     budget: _Budget | None = None,
+    hints: Iterable[_Hint] = (),
+    skip: frozenset[str] = frozenset(),
+    search: bool = True,
 ) -> dict[str, Interval]:
-    """INT-1 certificate of each target (``Interval``). First an integer search along the
-    directions (``_extreme``); if it does not reach a width of ``k``, the exact linear program
+    """INT-1 certificate of each target (``Interval``). First the verified candidates
+    (``hints``) that move only hidden cells; then an integer search along the directions
+    (``_extreme``); if it does not reach a width of ``k``, the exact linear program
     (``_simplex``), whose point counts only if it is integer (an attacker may use integrality).
-    Both stop once the width reaches ``k``, which is all INT-1 asks."""
+    Each stops once the width reaches ``k``, which is all INT-1 asks. The directions and the
+    tableau are built only if a target is still narrow. The targets in ``skip`` are proven
+    narrower than ``k`` by an exact bound on a subset of these relations (``Ledger.proposer``):
+    no search can certify them, so none is made; they stay narrow and ``suppress`` widens
+    them as any other. Without ``search``, only the candidates certify (the joint audit with
+    withdrawals, ``suppress``)."""
     wanted = sorted(set(targets))
+    wanted_set = frozenset(wanted)
     hidden_set = set(hidden)
     cells = ledger.cells
     k = ledger.k
     budget = _Budget(MAX_AUDIT_WORK) if budget is None else budget
-    by_cell: dict[str, list[dict[str, int]]] = {}
-    for direction in directions(ledger, hidden_set):
-        for key in direction:
-            by_cell.setdefault(key, []).append(direction)
+    by_cell: dict[str, list[dict[str, int]]] | None = None
     tableau: _Tableau | None = None
     out: dict[str, Interval] = {}
     # Every point found is a solution for every cell it moves (same hidden cells, same
     # published values), and the data are a solution too: the largest and smallest change of
     # each cell over the points found so far certify it without a new search.
-    up: dict[str, tuple[int, Point]] = {}
-    down: dict[str, tuple[int, Point]] = {}
+    up: dict[str, tuple[int, Mapping[str, int]]] = {}
+    down: dict[str, tuple[int, Mapping[str, int]]] = {}
+    empty: Point = {}
 
-    def record(point: Point) -> None:
-        for key, d in point.items():
-            if d > up.get(key, (0, point))[0]:
+    def record(point: Mapping[str, int], keys: Iterable[str] | None = None) -> None:
+        for key in point if keys is None else keys:
+            d = point[key]
+            if d > up.get(key, (0, empty))[0]:
                 up[key] = (d, point)
-            elif d < down.get(key, (0, point))[0]:
+            elif d < down.get(key, (0, empty))[0]:
                 down[key] = (d, point)
+
+    hidden_frozen = frozenset(hidden_set)
+    for hint in hints:
+        if hint.keys_set <= hidden_frozen:
+            record(hint, sorted(hint.keys_set & wanted_set))
 
     for target in wanted:
         start = cells[target]
-        (rise, high_point), (fall, low_point) = up.get(target, (0, {})), down.get(target, (0, {}))
+        (rise, high_point), (fall, low_point) = (
+            up.get(target, (0, empty)),
+            down.get(target, (0, empty)),
+        )
         high, low = start + rise, start + fall
+        if target in skip or not search:  # no search (``skip``, ``search``)
+            out[target] = Interval(low, high, low_point, high_point, target in skip)
+            continue
+        if high - low < k and by_cell is None:
+            by_cell = {}
+            for direction in directions(ledger, hidden_set):
+                for key in direction:
+                    by_cell.setdefault(key, []).append(direction)
         if high - low < k:
+            assert by_cell is not None
             high, high_point = max(
                 (high, high_point),
                 _extreme(cells, target, by_cell, 1, k, budget),
@@ -599,16 +753,24 @@ def intervals(
             )
             record(high_point)
         if high - low < k:
+            assert by_cell is not None
             found = _extreme(cells, target, by_cell, -1, k - (high - low), budget)
             record(found[1])
             if found[0] < low:
                 low, low_point = found
+        bounded = False
+        ceiling: int | None = None
         if high - low < k:
             if tableau is None:
                 echelon = _echelon(ledger, hidden_set, False, False, largest=True)
                 tableau = _Tableau.of({p: row for p, (row, _) in echelon.items()})
+            optimum: dict[int, Number] = {}
             for sign in (1, -1):
-                point = _integral(_simplex(tableau, cells, target, sign, k, budget), cells)
+                raw, optimal = _simplex(tableau, cells, target, sign, k, budget)
+                if optimal:
+                    found_value = raw.get(target)
+                    optimum[sign] = cells[target] if found_value is None else found_value
+                point = _integral(raw, cells)
                 if point is None:
                     continue
                 record(point)
@@ -617,7 +779,10 @@ def intervals(
                     high, high_point = reached, point
                 elif sign < 0 and reached < low:
                     low, low_point = reached, point
-        out[target] = Interval(low, high, low_point, high_point)
+            bounded = len(optimum) == 2 and optimum[1] - optimum[-1] < k
+            if 1 in optimum:
+                ceiling = math.floor(optimum[1])
+        out[target] = Interval(low, high, low_point, high_point, bounded, ceiling)
     return out
 
 
@@ -643,6 +808,8 @@ def suppress(ledger: Ledger) -> Suppression:
     # so every solution found remains a solution (the attacker's interval only widens).
     result: dict[str, Interval] = {}
     budget = _Budget(MAX_AUDIT_WORK)
+    checker = _Checker(ledger) if ledger.hints or ledger.proposer else None
+    hints = checker.valid(ledger.hints, budget) if checker else []
     for _ in range(MAX_ROUNDS):
         _fixpoint(ledger, relations, suppressed, omitted, rank, eligible)
         if ledger.protected & suppressed:
@@ -673,15 +840,42 @@ def suppress(ledger: Ledger) -> Suppression:
             t for t in primary | sensitive_now if not (t in result and result[t].wide(ledger.k))
         }
         if pending:
-            result.update(intervals(ledger, hidden, pending, budget))
+            if checker is not None:
+                proposed, narrow = (
+                    ledger.proposer(frozenset(hidden), frozenset(pending), budget)
+                    if ledger.proposer
+                    else ([], frozenset())
+                )
+                hints += checker.valid(proposed, budget)
+                # MNE-11: the searches run on the smaller ledgers behind the candidates
+                # (``Ledger.proposer``); on the joint ledger, whose linear programs cost
+                # minutes each, a cell no verified candidate certifies is widened by
+                # suppression (never published less protected).
+                result.update(
+                    intervals(
+                        ledger, hidden, pending, budget, hints=hints, skip=narrow, search=False
+                    )
+                )
+            else:  # MNE-10 call, unchanged (and the signature mutations replace)
+                result.update(intervals(ledger, hidden, pending, budget))
         for cell in sorted(pending):
             if result[cell].wide(ledger.k):
                 continue
+            if checker is not None:
+                # MNE-11: hide the fewest visible cells that let a verified candidate widen
+                # the cell to k (only more suppression; ``_nearest`` otherwise).
+                missing = _completing(
+                    cell, result[cell], hints, hidden, eligible - suppressed, ledger, rank
+                )
+                if missing:
+                    added |= missing
+                    continue
             candidates = _nearest(cell, neighbours, hidden, eligible - suppressed, rank)
             if not candidates:
                 raise LedgerError(f"celda {cell} acotada en un intervalo menor que k")
             added.add(candidates[0][-1])
         if not added:
+            final = frozenset(suppressed | ledger.hidden)
             return Suppression(
                 primary,
                 frozenset(suppressed),
@@ -690,10 +884,50 @@ def suppress(ledger: Ledger) -> Suppression:
                 result,
                 frozenset(by_intervals),
                 budget.spent,
+                tuple(hint for hint in hints if hint.keys_set <= final),
             )
         by_intervals |= added
         suppressed |= added
     raise LedgerError("la supresión no converge")
+
+
+def _completing(
+    cell: str,
+    interval: Interval,
+    hints: Iterable[_Hint],
+    hidden: set[str],
+    available: frozenset[str],
+    ledger: Ledger,
+    rank: Mapping[str, tuple[bool, int, int, str]],
+) -> frozenset[str]:
+    """The smallest set of visible cells whose suppression lets one verified candidate widen
+    ``cell`` to at least ``k`` (MNE-11); if none reaches ``k``, the one that widens it most
+    (a later round completes the other end). Nothing if no candidate widens it. Never a
+    protected cell, a known value or a constant: those cannot be hidden. Ties by the
+    suppression ranking, then by name."""
+    start = ledger.cells[cell]
+    width = interval.high - interval.low
+    best: tuple[bool, int, int, tuple[tuple[bool, int, int, str], ...]] | None = None
+    chosen: frozenset[str] = frozenset()
+    for hint in hints:
+        if cell not in hint.keys_set:
+            continue
+        value = start + hint[cell]
+        reached = max(interval.high, value) - min(interval.low, value)
+        if reached <= width:
+            continue
+        missing = hint.keys_set - hidden
+        if not missing <= available or missing & ledger.protected:
+            continue
+        order = (
+            reached < ledger.k,
+            len(missing),
+            -reached,
+            tuple(sorted(rank.get(key, (True, 0, 0, key)) for key in missing)),
+        )
+        if best is None or order < best:
+            best, chosen = order, frozenset(missing)
+    return chosen
 
 
 def _nearest(
@@ -705,20 +939,25 @@ def _nearest(
 ) -> list[tuple[bool, int, int, str]]:
     """Eligible cells closest to ``cell`` through relations among hidden cells, ranked: the
     first layer of a breadth-first walk that contains any. Suppressing one of them adds a
-    direction of change around ``cell``."""
+    direction of change around ``cell``. A layer with only protected cells (N_val, RB-17)
+    is passed over while a farther layer offers another cell (MNE-11): suppressing a protected
+    cell publishes nothing, so this only changes audits that would otherwise fail closed."""
     seen = {cell}
     layer = [cell]
+    fallback: list[tuple[bool, int, int, str]] = []
     while layer:
         reached: set[str] = set()
         for key in layer:
             reached |= neighbours.get(key, set())
         reached -= seen
         found = sorted(rank[k] for k in reached if k in available)
-        if found:
+        if found and not found[0][0]:
             return found
+        if found and not fallback:
+            fallback = found
         seen |= reached
         layer = sorted(k for k in reached if k in hidden)
-    return []
+    return fallback
 
 
 def _protected(seed: frozenset[str], relations: list[tuple[str, ...]]) -> frozenset[str]:

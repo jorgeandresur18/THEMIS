@@ -10,6 +10,7 @@ import hashlib
 import json
 import random
 import unittest
+from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -762,6 +763,174 @@ class ReportTest(unittest.TestCase):
         bad.pop("V05")
         with self.assertRaises(ValueError):
             Builder(Ledger(), [bad], ITEM_BY_VAR, CATALOG)
+
+
+def freeze(answers: list[dict[str, object]], code: str, day: str, withdrawn: int) -> Snapshot:
+    """A freeze of one campaign with ``withdrawn`` withdrawals so far (CNT-06 = rows + CNT-10).
+
+    Row salts depend on the answers' position in ``SuccessiveWithdrawalTest.pool``, so the
+    same response keeps its sort key in every freeze."""
+    base = snapshot(answers)
+    rows = tuple(
+        replace(
+            row,
+            sort_key=hashlib.sha256(
+                f"pool-{SuccessiveWithdrawalTest.index(a)}".encode()
+            ).hexdigest(),
+        )
+        for row, a in zip(base.rows, answers, strict=True)
+    )
+    saved = len(rows) + withdrawn
+    counters = (
+        CounterValue("CNT-01", INSTRUMENT_VERSION, None, saved + 40),
+        CounterValue("CNT-01c", INSTRUMENT_VERSION, "CH-01", saved + 40),
+        CounterValue("CNT-02", INSTRUMENT_VERSION, None, saved + 25),
+        CounterValue("CNT-06", INSTRUMENT_VERSION, None, saved),
+        CounterValue("CNT-10", INSTRUMENT_VERSION, None, withdrawn),
+    )
+    return replace(
+        base, code=code, frozen_on=day, campaign_status="paused", rows=rows, counters=counters
+    )
+
+
+class GroupSensitivityTest(unittest.TestCase):
+    """Between publications: without withdrawals a zero difference stays sensitive as in
+    MNE-10 (ADR-0025); with withdrawals, the groups are sensitive for 0 < n < k (D11-07)."""
+
+    def test_zero_difference_without_withdrawals_is_sensitive(self) -> None:
+        from themis.research.analysis.report import _group
+
+        for zeros, value, expected in (
+            (True, 0, True),
+            (True, 3, True),
+            (False, 0, False),
+            (False, 3, True),
+            (True, 10, False),
+        ):
+            ledger = Ledger(10)
+            ledger.cell("diff0#V05|AB", value)
+            _group(ledger, "diff0#V05|AB", value, "V05|AB", False, zeros=zeros)
+            self.assertIn("diff0#V05|AB", ledger.hidden)
+            self.assertEqual("diff0#V05|AB" in ledger.sensitive, expected, (zeros, value))
+            self.assertEqual("diff0#V05|AB" in ledger.guarded, expected, (zeros, value))
+        ledger = Ledger(10)
+        _group(ledger, "diff0#all|n", 0, "all|n", False, zeros=True)  # N_val: never sensitive
+        self.assertNotIn("diff0#all|n", ledger.sensitive)
+
+
+class SuccessiveWithdrawalTest(unittest.TestCase):
+    """MNE-11 (ADR-0026 D11-07): three publications of one campaign with withdrawals and
+    additions between them, audited together, with the previous ones reproduced."""
+
+    pool: list[dict[str, object]] = []
+    chain: list[Snapshot]
+    traces: list[Trace]
+
+    @staticmethod
+    def index(answers: dict[str, object]) -> int:
+        return next(i for i, a in enumerate(SuccessiveWithdrawalTest.pool) if a is answers)
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        from themis.research.analysis.report import Previous
+
+        cls.pool = synthetic_answers(20261221, 210)
+        first = cls.pool[:150]
+        second = [a for i, a in enumerate(first) if i not in {3, 17, 50, 120}] + cls.pool[150:180]
+        leaving = (first[5], first[90], cls.pool[160])
+        third = [a for a in second if all(a is not x for x in leaving)]
+        third += cls.pool[180:]
+        cls.chain = [
+            freeze(first, "SYN-SNAP-p1", "2026-12-05", 0),
+            freeze(second, "SYN-SNAP-p2", "2026-12-12", 4),
+            freeze(third, "SYN-SNAP-p3", "2026-12-19", 7),
+        ]
+        cls.traces = []
+        for snap in cls.chain:
+            previous = [
+                Previous(s, t.report.document) for s, t in zip(cls.chain, cls.traces, strict=False)
+            ]
+            cls.traces.append(
+                analyse_traced(
+                    snap,
+                    protocol_fingerprint="a" * 64,
+                    preregistration_fingerprint="b" * 64,
+                    previous=previous,
+                    _earlier=tuple(cls.traces),
+                )
+            )
+
+    def test_every_publication_declares_n_val_and_lists_the_previous_ones(self) -> None:
+        for i, (snap, trace) in enumerate(zip(self.chain, self.traces, strict=True)):
+            document = json.loads(trace.report.document)
+            self.assertEqual(document["declaraciones"]["tamano_N_val"], len(snap.rows))
+            listed = [p["instantanea"] for p in document["manifiesto"]["publicaciones_previas"]]
+            self.assertEqual(listed, [s.code for s in self.chain[:i]])
+            for key, value in walk(document["tablas"] + document["sensibilidad"]):
+                if isinstance(value, int) and not isinstance(value, bool) and value != 0:
+                    self.assertGreaterEqual(value, 10, key)
+
+    def test_groups_between_every_pair_are_audited_again(self) -> None:
+        ledger = self.traces[-1].ledger
+        for group in ("stay0#", "wd0#", "add0#", "stay1#", "wd1#", "add1#", "wd0_1#", "add0_1#"):
+            self.assertTrue(any(key.startswith(group) for key in ledger.cells), group)
+        self.assertEqual(ledger.cells["wd0#all|n"], 6)  # two of the first freeze left later
+        self.assertEqual(ledger.cells["wd1#all|n"], 3)
+        self.assertEqual(ledger.cells["wd0_1#all|n"], 4)
+        sensitive = {k for k in ledger.sensitive if k.startswith(("wd", "add"))}
+        self.assertTrue(sensitive)
+
+    def test_no_hidden_group_is_determined_and_every_certificate_is_a_solution(self) -> None:
+        trace = self.traces[-1]
+        ledger, result = trace.ledger, trace.result
+        hidden = result.suppressed | ledger.hidden
+        for explicit_only in (False, True):
+            found = determined(ledger, hidden, explicit_only=explicit_only)
+            self.assertEqual(found & (result.suppressed | ledger.guarded), frozenset())
+        relations = [
+            {total: 1, **{p: -1 for p in parts}} for total, parts in ledger.constraints
+        ] + list(ledger.identities)
+        index: dict[str, list[Mapping[str, int]]] = {}
+        for relation in relations:
+            for key in relation:
+                index.setdefault(key, []).append(relation)
+        checked: set[int] = set()
+        for key in sorted(result.primary | ledger.sensitive):
+            interval = result.intervals[key]
+            self.assertTrue(interval.wide(ledger.k), key)
+            for value, point in (
+                (interval.low, interval.low_point),
+                (interval.high, interval.high_point),
+            ):
+                self.assertEqual(ledger.cells[key] + point.get(key, 0), value)
+                if id(point) in checked:
+                    continue
+                checked.add(id(point))
+                self.assertLessEqual(set(point), hidden, key)
+                self.assertTrue(all(type(d) is int for d in point.values()), key)
+                self.assertTrue(all(ledger.cells[c] + d >= 0 for c, d in point.items()), key)
+                touched = {id(r): r for c in point for r in index.get(c, ())}
+                for relation in touched.values():
+                    self.assertEqual(sum(c * point.get(m, 0) for m, c in relation.items()), 0)
+
+    def test_the_previous_publications_are_reproduced_byte_for_byte(self) -> None:
+        from themis.research.analysis.report import Previous
+
+        first, second = self.chain[:2]
+        again = analyse(
+            second,
+            protocol_fingerprint="a" * 64,
+            preregistration_fingerprint="b" * 64,
+            previous=[Previous(first, self.traces[0].report.document)],
+        )
+        self.assertEqual(again.document, self.traces[1].report.document)
+        with self.assertRaisesRegex(AnalysisError, "no se reproduce"):
+            analyse(
+                second,
+                protocol_fingerprint="a" * 64,
+                preregistration_fingerprint="b" * 64,
+                previous=[Previous(first, self.traces[0].report.document[:-1] + b" \n")],
+            )
 
 
 if __name__ == "__main__":

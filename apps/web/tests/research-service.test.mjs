@@ -14,6 +14,7 @@ import { createSubmissionGate } from "../app/research-prototype/submission-gate.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const app = resolve(here, "..", "app");
+const CODE = "SYN-RET-0000-1111-2222-3333-4444-5555-6666-7777-abcd"; // synthetic, never real
 
 function record() {
   let s = answerConsent(initialState, "accept");
@@ -77,8 +78,12 @@ test("opening maps closed, refused and failing services", async () => {
 
 test("submission outcomes: admitted, duplicate, verified rejection and uncertain", async () => {
   const cases = [
-    [{ body: { result: "admitted" } }, { status: "admitted", duplicate: false }],
-    [{ body: { result: "duplicate" } }, { status: "admitted", duplicate: true }],
+    [{ body: { result: "admitted" } }, { status: "admitted", duplicate: false, code: null }],
+    [{ body: { result: "admitted", withdrawal_code: CODE } },
+      { status: "admitted", duplicate: false, code: CODE }],
+    // MNE-11: a duplicate never carries a code, even if one were sent.
+    [{ body: { result: "duplicate", withdrawal_code: CODE } },
+      { status: "admitted", duplicate: true, code: null }],
     ...["invalid", "consent_missing", "not_open", "paused", "limit", "deadline", "closed_limit",
       "closed_deadline", "closed_early"].map((r) => [{ body: { result: r } }, { status: "rejected" }]),
     [{ status: 422, body: {} }, { status: "rejected" }],
@@ -100,8 +105,30 @@ test("a retry after an uncertain result reuses the same submission key (RL-07)",
   const service = createResearchService(fetcher);
   const row = record();
   assert.deepEqual(await service.submit(row), { status: "uncertain" });
-  assert.deepEqual(await service.submit(row), { status: "admitted", duplicate: true });
+  assert.deepEqual(await service.submit(row), { status: "admitted", duplicate: true, code: null });
   assert.equal(calls[0].body.submission_key, calls[1].body.submission_key);
+});
+
+// MNE-11 (ADR-0026 D11-02): the code only travels in the body of a same-origin request.
+test("withdrawal requests send only the code and map every outcome", async () => {
+  const cases = [
+    [{ body: { result: "received" } }, "received"],
+    [{ body: { result: "malformed" } }, "malformed"],
+    [{ body: { result: "throttled" } }, "throttled"],
+    [{ status: 422, body: {} }, "malformed"],
+    [{ status: 503, body: {} }, "uncertain"],
+    [{ body: "not json" }, "uncertain"],
+    [{ body: { result: "applied" } }, "uncertain"],
+    [new Error("offline"), "uncertain"],
+  ];
+  for (const [response, expected] of cases) {
+    const { fetcher, calls } = fake([response]);
+    assert.equal(await createResearchService(fetcher).withdraw(CODE), expected, JSON.stringify(response));
+    assert.equal(calls[0].url, "/api/v1/research/s0/withdrawals");
+    assert.deepEqual(calls[0].body, { code: CODE });
+    assert.equal(calls[0].init.credentials, "omit");
+    assert.doesNotMatch(calls[0].url, /SYN-RET/);
+  }
 });
 
 test("event failures never interrupt the participant", async () => {

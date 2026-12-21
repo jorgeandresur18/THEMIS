@@ -83,6 +83,27 @@ Se conservan el fallo cerrado y el presupuesto `MAX_AUDIT_WORK`: si no se puede 
 - Las respuestas anteriores a r0004 no tienen código y no pueden retirarse por este mecanismo (solo afecta a perfiles sintéticos desechables).
 - Sin bajada: la reversión es la restauración de un respaldo previo (PRH-6).
 
+### D11-09. Certificados de la auditoría conjunta con retiros (024-E.10.2)
+En 024-E.10 la auditoría conjunta de 120 → 116 + 20 respuestas superó 38 min de CPU sin terminar: la búsqueda genérica de INT-1 (`_extreme` y `_simplex`) sobre el libro conjunto (unas 10 000 celdas ocultas y 14 000 relaciones) costaba de 2 a 103 s por llamada, con miles de llamadas. Con retiros, el libro conjunto se certifica así:
+- **Solo candidatos verificados.** Sobre el libro conjunto no hay búsqueda genérica (`intervals(..., search=False)`). Cada candidato se comprueba de forma exacta (`_Checker`): cada parte satisface todas las relaciones que toca, con cambios enteros de celdas registradas; la suma deja toda celda no negativa, y en cada ronda solo mueve celdas ocultas. Un candidato es solo una propuesta: su procedencia no afecta a la garantía.
+- **Procedencia de los candidatos** (`report.py`):
+  - *reetiquetado* de cada par con retiros (`stay = 0`, `wd = previa`, `add = actual`, con los contadores que siguen, `_Completion`);
+  - *elevación* de los certificados de la última publicación previa (`wd` absorbe el cambio);
+  - *elevación* de los certificados hallados en el **sub-libro propio** de la publicación actual (sus relaciones solas, unos miles de celdas), con `add` o `diff` absorbiendo el cambio, con y sin reetiquetado;
+  - para un grupo retirado cuya celda previa no tiene certificado: búsqueda en el libro aislado de la publicación de origen. Desde la tercera publicación, el punto se eleva en cadena a través de los libros intermedios (`lift_from`), y en un libro previo que sea a su vez conjunto solo certifican los candidatos de su propio proponente verificados contra él (`Certifier`), sin búsqueda;
+  - candidatos verificados de la auditoría previa que mueven celdas de publicaciones anteriores (`Suppression.certified`);
+  - *por filas* (`_Lifter.by_rows`), a partir de las respuestas de la publicación previa, porque cada grupo de filas cumple todas las relaciones fila a fila:
+    - *reetiquetado parcial:* hasta k respuestas presentes en ambas, en la base del grupo, se toman como retiradas y vueltas a añadir;
+    - *intercambio:* una respuesta retirada y otra presente en ambas se intercambian; absorbe el grupo añadido o, si este no puede, el recuento actual, lo que solo es utilizable una vez oculto.
+- **Cotas exactas para no buscar en vano.** Si el programa lineal del sub-libro propio alcanza el óptimo en ambos sentidos con anchura menor que `k` (`Interval.bounded`), o si su máximo entero (`Interval.ceiling`) es menor que `k` para la base de un grupo (`add ≤ actual`, `wd ≤ previa`), la celda queda estrecha sin búsqueda: una cota válida sobre un subconjunto de las relaciones lo es sobre todas.
+- **Dirección segura.** Una celda que ningún candidato verificado certifica se trata como estrecha y se amplía la supresión:
+  - primero, el conjunto más pequeño de celdas visibles cuya supresión permite que un candidato verificado la ensanche hasta k (`_completing`), nunca protegidas, conocidas ni constantes;
+  - si no lo hay, la celda más cercana en el grafo de relaciones (`_nearest`). Si la capa más cercana solo contiene celdas protegidas (N_val), se pasa a la siguiente: suprimir una protegida no publica nada, así que esto solo cambia auditorías que, de otro modo, fallarían cerradas.
+- **Sin retiros no cambia nada:** sin candidatos ni proponente se conserva la llamada de MNE-10. Las diferencias sin retiros siguen siendo sensibles para `diff < k`, incluido el 0 (ADR-0025). Los grupos con retiros lo son para `0 < n < k` (D11-07). Son idénticas a MNE-10 las huellas de `check_analysis.py` y el documento conjunto del caso sucesivo 300 → 433.
+
+Se conservan el fallo cerrado, el determinismo y el presupuesto `MAX_AUDIT_WORK`. La comprobación independiente (`check_disclosure.py`) no usa el motor: reconstruye el libro del atacante y verifica cada certificado.
+
+
 ## Consecuencias
 
 - Se cumple PA-22 en el entorno sintético: el código localiza la respuesta y nada más. El vínculo seudónimo `code_digest → response_id` desaparece con la respuesta.

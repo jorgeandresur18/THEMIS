@@ -952,7 +952,9 @@ def mutations(base: Snapshot) -> None:
         hidden: Iterable[str],
         targets: Iterable[str],
         budget: object = None,
+        **options: object,  # MNE-11: hints, skip, search
     ) -> dict[str, Any]:
+        del options
         k = ledger.k
         return {t: engine_disclosure.Interval(0, k, {}, {}) for t in targets}
 

@@ -12,19 +12,24 @@ import hashlib
 import json
 import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_EVEN, Decimal
+from fractions import Fraction
 from functools import lru_cache
 from types import MappingProxyType
+from typing import Any
 
 from ..domain.catalog import Catalog, syn_cat_v1
 from ..domain.instrument import instrument_from_payload
 from ..domain.rules import require_derivable
+from . import disclosure
 from .disclosure import (
     K_THRESHOLD,
+    Candidate,
     Ledger,
     LedgerError,
+    Proposal,
     ProtectedSuppressed,
     Suppression,
     suppress,
@@ -258,11 +263,21 @@ _VERSION_N = re.compile(r"M01a=[^|]*\|n")
 
 
 def _group(
-    ledger: Ledger, cell: str, value: int, key: str, constant: bool, *, totals: bool = False
+    ledger: Ledger,
+    cell: str,
+    value: int,
+    key: str,
+    constant: bool,
+    *,
+    totals: bool = False,
+    zeros: bool = False,
 ) -> None:
     """A group of responses between two publications: hidden, and sensitive below k
     (except N_val, whose differences the publications themselves show, and, with
-    ``totals``, N_val by version, which CNT-06 and CNT-10 already publish)."""
+    ``totals``, N_val by version, which CNT-06 and CNT-10 already publish). With ``zeros``
+    (the difference without withdrawals, MNE-10, ADR-0025) a zero that is not a constant is
+    sensitive too; the groups with withdrawals are sensitive for ``0 < n < k`` (ADR-0026
+    D11-07)."""
     if constant:
         if value:
             raise AnalysisError("diferencia no nula en una celda constante")
@@ -270,7 +285,7 @@ def _group(
         return
     ledger.hidden |= {cell}
     exempt = key == N_VAL or (totals and _VERSION_N.fullmatch(key) is not None)
-    if 0 < value < ledger.k and not exempt:
+    if (0 if zeros else 1) <= value < ledger.k and not exempt:
         ledger.guarded |= {cell}
         ledger.sensitive |= {cell}
 
@@ -308,7 +323,7 @@ def _relate_previous(
             constant = (key in ledger.constants and key in result.constants) or (
                 same_rows and key in ledger.members
             )
-            _group(ledger, cell, diff, key, constant)
+            _group(ledger, cell, diff, key, constant, zeros=True)
         return
     records = [key for key in own if key in prev.members]
     for key in own:
@@ -365,6 +380,526 @@ def _relate_previous(
         ledger.constrain(withdrawals, [f"wd{index}#{n}", cell])
         ledger.constrain(saved, [f"add{index}#{n}", cell])
         ledger.hidden |= {cell}
+
+
+def _growth_first(key: str) -> tuple[int, str]:
+    """Counters solved first when completing a candidate (they move; the rest stay as in the
+    data): the growth of counters between publications, then this publication's withdrawals
+    and saved responses, then its other counters (often published); the responses admitted
+    and withdrawn in between (``tr``) last."""
+    for rank, prefix in enumerate(("diff", "cnt|CNT-10|", "cnt|CNT-06|")):
+        if key.startswith(prefix):
+            return rank, key
+    return (5, key) if key.startswith("tr") else (4, key)
+
+
+def _current_first(key: str) -> tuple[int, str]:
+    """The other order: this publication's counters move and the growth stays (a counter of
+    a previous publication that rises raises the current one)."""
+    if key.startswith("cnt|"):
+        return 0, key
+    return (2, key) if key.startswith("tr") else (1, key)
+
+
+class _Completion:
+    """Counters that a candidate must move with the record counts (MNE-11): an exact solution
+    of the explicit relations that involve the counters of this publication and of the groups
+    between it and the previous ones, in which the counters last in ``order`` stay as in the
+    data whenever the relations allow it (``_growth_first``, ``_current_first``). Gauss-Jordan
+    elimination by columns in that order, keeping the combination of rows behind each pivot,
+    so that any change of the record counts is solved by substitution. Only proposes:
+    ``disclosure`` checks every candidate again."""
+
+    def __init__(
+        self,
+        ledger: Ledger,
+        unknowns: Sequence[str],
+        order: Callable[[str], tuple[int, str]] = _growth_first,
+    ) -> None:
+        self.unknowns = frozenset(unknowns)
+        self.rows: list[dict[str, int]] = []
+        for total, parts in ledger.constraints:
+            if total in self.unknowns or any(p in self.unknowns for p in parts):
+                coefficients = {total: 1}
+                for part in parts:
+                    coefficients[part] = coefficients.get(part, 0) - 1
+                self.rows.append({key: c for key, c in coefficients.items() if c})
+        rows: list[Fraction_Map] = [
+            {k: Fraction(c) for k, c in relation.items() if k in self.unknowns}
+            for relation in self.rows
+        ]
+        origins: list[Fraction_Map] = [{i: Fraction(1)} for i in range(len(rows))]
+        used: dict[int, str] = {}
+        for col in sorted(self.unknowns, key=order):
+            chosen = next((i for i, row in enumerate(rows) if i not in used and row.get(col)), None)
+            if chosen is None:
+                continue  # free: stays as in the data
+            scale = rows[chosen][col]
+            rows[chosen] = {c: v / scale for c, v in rows[chosen].items()}
+            origins[chosen] = {i: v / scale for i, v in origins[chosen].items()}
+            for i, row in enumerate(rows):
+                factor = row.get(col)
+                if i != chosen and factor:
+                    _sub(row, rows[chosen], factor)
+                    _sub(origins[i], origins[chosen], factor)
+            used[chosen] = col
+        self.zero: list[Fraction_Map] = [o for i, o in enumerate(origins) if i not in used]
+        self.pivots: dict[str, Fraction_Map] = {col: origins[i] for i, col in used.items()}
+
+    def solve(self, fixed: Mapping[str, int]) -> dict[str, int] | None:
+        rhs = [
+            -sum(c * fixed.get(key, 0) for key, c in row.items() if key not in self.unknowns)
+            for row in self.rows
+        ]
+        for origin in self.zero:
+            if sum(v * rhs[i] for i, v in origin.items()):
+                return None
+        out: dict[str, int] = {}
+        for pivot, origin in sorted(self.pivots.items()):
+            value = sum((v * rhs[i] for i, v in origin.items()), Fraction(0))
+            if value.denominator != 1:
+                return None
+            if value:
+                out[pivot] = int(value)
+        return out
+
+
+Fraction_Map = dict[Any, Fraction]
+
+
+def _sub(target: Fraction_Map, source: Fraction_Map, factor: Fraction) -> None:
+    for key, value in source.items():
+        updated = target.get(key, Fraction(0)) - factor * value
+        if updated:
+            target[key] = updated
+        else:
+            target.pop(key, None)
+
+
+def _counter_unknowns(ledger: Ledger) -> list[str]:
+    """Counters of this publication and of the groups between it and the previous ones."""
+    out: list[str] = []
+    for key in sorted(ledger.cells):
+        if key in ledger.constants or key in ledger.known or key in ledger.members:
+            continue
+        if key.startswith("cnt|"):
+            out.append(key)
+            continue
+        match = _PAIR.fullmatch(key)
+        if match is not None and match.group(3) is None:
+            kind, rest = match.group(1), match.group(4)
+            if kind == "tr" or (kind == "diff" and rest.startswith("cnt|")):
+                out.append(key)
+    return out
+
+
+def _candidates(
+    ledger: Ledger,
+    pairs: Sequence[tuple[int, bool, Sequence[str]]],
+    last: tuple[int, Trace] | None,
+    withdrawals: Sequence[tuple[int, Mapping[str, frozenset[int]], frozenset[int]]] = (),
+) -> list[tuple[Mapping[str, int], ...]]:
+    """Candidate INT-1 solutions of the joint audit with withdrawals (MNE-11).
+
+    *Relabelling* of pair ``j``: every response present in both publications is taken as
+    withdrawn and added again (``stay = 0``, ``wd = prev``, ``add = actual``), with the
+    counters that follow. It keeps every relation, because each group of rows satisfies them
+    row by row, and moves only cells between publications and counters; when those are hidden
+    it shows that a withdrawn or added group may be larger by the size of ``stay``.
+
+    *Lifting*: each certificate of the last previous publication (which already covers the
+    earlier ones) moves its cells; with the relabelling, the withdrawn group of each pair
+    absorbs the change (``wd = prev + change``, non-negative because the certificate is), and
+    without withdrawals the group of added responses does.
+
+    Only candidates: ``disclosure`` uses one only after checking it exactly."""
+    if not any(withdrawn for _, withdrawn, _ in pairs):
+        return []
+    lifter = _Lifter(ledger, pairs)
+    out: list[Candidate] = [(part,) for part in lifter.relabel.values()]
+    for j, members, gone in withdrawals:
+        if gone:
+            out += lifter.by_rows(j, members, gone)
+    if last is None:
+        return out
+    index, trace = last
+    seen: set[int] = set()
+    for target in sorted(trace.result.intervals):
+        interval = trace.result.intervals[target]
+        for point in (interval.low_point, interval.high_point):
+            if point and id(point) not in seen:
+                seen.add(id(point))
+                out += lifter.lift_previous(point, index)
+    # Three or more publications: the verified candidates of the last previous audit that move
+    # cells of earlier publications (lifted certificates of those), so that a withdrawn group
+    # between an earlier publication and this one can be certified without a joint search.
+    for hint in trace.result.certified:
+        if id(hint) not in seen and any(key.startswith("prev") for key in hint):
+            seen.add(id(hint))
+            out += lifter.lift_previous(hint, index)
+    return out
+
+
+class _Lifter:
+    """Relabelling of each pair with withdrawals and lifting of the solutions of the last
+    previous publication's ledger (``_candidates``)."""
+
+    def __init__(self, ledger: Ledger, pairs: Sequence[tuple[int, bool, Sequence[str]]]) -> None:
+        self.ledger = ledger
+        unknowns = _counter_unknowns(ledger)
+        self.ways = (
+            _Completion(ledger, unknowns),
+            _Completion(ledger, unknowns, _current_first),
+        )
+        self.record_keys = {j: frozenset(records) for j, _, records in pairs}
+        self.kinds = {j: withdrawn for j, withdrawn, _ in pairs}
+        self.relabel: dict[int, Mapping[str, int]] = {}
+        for j, withdrawn, records in pairs:
+            if not withdrawn:
+                continue
+            fixed: dict[str, int] = {}
+            for key in records:
+                stay = ledger.cells[f"stay{j}#{key}"]
+                if stay:
+                    fixed[f"stay{j}#{key}"] = -stay
+                    fixed[f"wd{j}#{key}"] = stay
+                    if f"add{j}#{key}" in ledger.cells:
+                        fixed[f"add{j}#{key}"] = stay
+            solved = self.ways[0].solve(fixed)
+            if fixed and solved is not None:
+                self.relabel[j] = MappingProxyType({**fixed, **solved})
+
+    def _complete(self, fixed: Mapping[str, int]) -> list[Candidate]:
+        out: list[Candidate] = []
+        found: list[dict[str, int]] = []
+        for way in self.ways:
+            solved = way.solve(fixed)
+            if solved is None:
+                continue
+            moved = {key: v for key, v in {**fixed, **solved}.items() if v}
+            if moved and moved not in found:
+                found.append(moved)
+                out.append((moved,))
+        return out
+
+    def by_rows(
+        self, j: int, members: Mapping[str, frozenset[int]], withdrawn: frozenset[int]
+    ) -> list[Candidate]:
+        """Candidates of pair ``j`` built from the responses of the previous publication, for
+        its sensitive groups between publications (MNE-11). Each group of rows satisfies
+        every relation row by row, so moving whole responses between the groups keeps them.
+
+        *Partial relabelling*: up to ``k`` responses present in both, in the base of a group,
+        taken as withdrawn and added again (``stay − v``, ``wd + v``, ``add + v``, with the
+        counters that follow): the withdrawn and added groups may be that much larger.
+
+        *Exchange*: a withdrawn response and one present in both swap roles (``stay + w −
+        r``, ``wd`` and ``add`` ``+ r − w``); no total changes. Of the responses on the
+        other side of the base, the one sharing most cells with ``w`` whose exchange keeps
+        every added group non-negative. Only candidates: ``disclosure`` checks each one."""
+        ledger = self.ledger
+        records = self.record_keys[j]
+        rows: dict[int, set[str]] = {}
+        for key in sorted(records):
+            for row in members.get(key, frozenset()):
+                rows.setdefault(row, set()).add(key)
+        cells_of = {row: frozenset(keys) for row, keys in rows.items()}
+        stay_rows = sorted(row for row in cells_of if row not in withdrawn)
+        gone_rows = sorted(row for row in cells_of if row in withdrawn)
+
+        def move(row: int, sign: int, fixed: dict[str, int], current: bool = False) -> None:
+            # ``current``: the count of this publication absorbs the change instead of the
+            # added group (``actual = stay + add``), usable once that count is hidden.
+            for key in cells_of[row]:
+                for group, d in ((f"stay{j}#{key}", -sign), (f"wd{j}#{key}", sign)):
+                    fixed[group] = fixed.get(group, 0) + d
+                if current:
+                    if key in ledger.cells:
+                        fixed[key] = fixed.get(key, 0) - sign
+                elif f"add{j}#{key}" in ledger.cells:
+                    fixed[f"add{j}#{key}"] = fixed.get(f"add{j}#{key}", 0) + sign
+
+        def fits(w: int, r: int) -> bool:
+            return all(
+                ledger.cells.get(f"add{j}#{key}", 1) >= 1 for key in cells_of[w] - cells_of[r]
+            )
+
+        nearest = {
+            w: sorted(stay_rows, key=lambda r: (len(cells_of[w] ^ cells_of[r]), r))
+            for w in gone_rows
+        }
+        out: list[Candidate] = []
+        relabelled: set[tuple[int, ...]] = set()
+        exchanged: set[tuple[int, int, bool]] = set()
+        prefixes = (f"wd{j}#", f"add{j}#")
+        for target in sorted(key for key in ledger.sensitive if key.startswith(prefixes)):
+            base = target.split("#", 1)[1]
+            inside = members.get(base, frozenset())
+            chosen = tuple(row for row in stay_rows if row in inside)[: ledger.k]
+            if chosen and chosen not in relabelled:
+                relabelled.add(chosen)
+                fixed: dict[str, int] = {}
+                for row in chosen:
+                    move(row, 1, fixed)
+                out += self._complete(fixed)
+            for w in gone_rows:
+                across = [r for r in nearest[w] if (r in inside) != (w in inside)]
+                partner = next((r for r in across if fits(w, r)), None)
+                # With the added group absorbing the change; and, for the few nearest
+                # responses, with the current counts absorbing it (they must be hidden).
+                for r, current in [(partner, False)] + [(r, True) for r in across[:3]]:
+                    if r is None or (w, r, current) in exchanged:
+                        continue
+                    exchanged.add((w, r, current))
+                    fixed = {}
+                    move(w, -1, fixed, current)
+                    move(r, 1, fixed, current)
+                    out += self._complete({key: d for key, d in fixed.items() if d})
+        return out
+
+    def lift_previous(self, point: Mapping[str, int], index: int) -> list[Candidate]:
+        """A solution of the ledger of previous publication ``index`` in this ledger."""
+        ledger = self.ledger
+        moved = {_rename(key, index): d for key, d in point.items() if d}
+        fixed = dict(moved)
+        used: list[int] = []
+        for name, d in moved.items():
+            if not name.startswith("prev"):
+                continue
+            head, rest = name.split("#", 1)
+            j = int(head.removeprefix("prev"))
+            if rest not in self.record_keys.get(j, ()):
+                continue  # a counter: the completion moves what follows
+            if self.kinds[j]:
+                if j not in self.relabel:
+                    return []
+                if j not in used:
+                    used.append(j)
+                fixed[f"wd{j}#{rest}"] = fixed.get(f"wd{j}#{rest}", 0) + d
+            elif f"diff{j}#{rest}" in ledger.cells:
+                fixed[f"diff{j}#{rest}"] = fixed.get(f"diff{j}#{rest}", 0) - d
+        out: list[Candidate] = []
+        found: list[dict[str, int]] = []
+        for way in self.ways:
+            solved = way.solve(fixed)
+            if solved is None:
+                continue
+            lifted = {key: v for key, v in {**fixed, **solved}.items() if v}
+            if lifted not in found:
+                found.append(lifted)
+                out.append((*(self.relabel[j] for j in sorted(used)), lifted))
+        return out
+
+
+def _own_proposer(
+    ledger: Ledger,
+    own: tuple[int, int, int, frozenset[str]],
+    pairs: Sequence[tuple[int, bool, Sequence[str]]],
+    last: tuple[int, Trace],
+    traces: Sequence[Trace],
+) -> _OwnProposer:
+    """Candidates for the cells of this publication (MNE-11): INT-1 certificates found on its
+    own relations alone (a ledger of a few thousand cells, fast to search), lifted to the
+    joint audit. The group of added responses of each pair absorbs the change (``actual =
+    stay + add``), with the relabelling (``add = actual + change``, non-negative because the
+    certificate is) and without it; without withdrawals, the group ``diff``.
+
+    For a withdrawn group to certify whose previous count has no certificate of its own (a
+    cell that publication never showed), a search on the ledger of the last previous
+    publication, with the cells hidden there (they are the hidden ones here too), lifted as in
+    ``_candidates``. Only proposes: ``disclosure`` checks every candidate exactly."""
+    index, trace = last
+    lifter = _Lifter(ledger, pairs)
+    earlier_hidden = frozenset(trace.result.suppressed | trace.ledger.hidden)
+    earlier_done: set[str] = set(trace.result.intervals)
+    earlier_joint = any("#" in key for key in trace.ledger.cells)
+    earlier_certifier: list[disclosure.Certifier] = []
+    n_cells, n_explicit, n_identities, constants = own
+    cells = {key: n for key, n in ledger.cells.items() if "#" not in key}
+    sub = Ledger(
+        ledger.k,
+        cells,
+        constraints=list(ledger.constraints[:n_explicit]),
+        identities=list(ledger.identities[:n_identities]),
+    )
+    sub.constants = constants
+    if len(cells) != n_cells:
+        raise AnalysisError("libro propio incoherente en la auditoría conjunta")
+    unknowns = _counter_unknowns(ledger)
+    between = _Completion(ledger, [key for key in unknowns if "#" in key])
+    relabels = list(lifter.relabel.values())
+    record_keys = {j: frozenset(records) for j, _, records in pairs}
+    own_cells = frozenset(cells)
+
+    # Previous counts proven below k there: a withdrawn group is part of its previous count.
+    earlier_ceiling: dict[str, int] = {}
+
+    def earlier(targets: frozenset[str], budget: Any) -> tuple[list[Candidate], set[str]]:
+        names: dict[str, str] = {}
+        narrow: set[str] = set()
+        for target in targets:
+            match = _PAIR.fullmatch(target)
+            if match is None or match.group(1) != "wd" or match.group(3) is not None:
+                continue
+            j, base = int(match.group(2)), match.group(4)
+            name = base if j == index else f"prev{j}#{base}"
+            if name in earlier_ceiling and earlier_ceiling[name] < ledger.k:
+                narrow.add(target)
+            if name in trace.ledger.cells and name in earlier_hidden and name not in earlier_done:
+                names[name] = target
+        if not names:
+            return [], narrow
+        earlier_done.update(names)  # the hidden cells there never change: searched once
+        if not earlier_joint:
+            found = disclosure.intervals(trace.ledger, earlier_hidden, sorted(names), budget)
+        elif trace.ledger.proposer is None:
+            return [], narrow  # a joint ledger without candidates: never searched
+        else:
+            # The previous publication's ledger is itself a joint audit (three or more
+            # publications): its linear programs cost minutes each. Only the candidates of its
+            # own proposer (its own cells, searched on its own relations), checked exactly.
+            if not earlier_certifier:
+                earlier_certifier.append(disclosure.Certifier(trace.ledger))
+            own_names = frozenset(name for name in names if "#" not in name)
+            proposed, _ = trace.ledger.proposer(earlier_hidden, own_names, budget)
+            found = earlier_certifier[0](earlier_hidden, sorted(names), proposed, budget)
+        out: list[Candidate] = []
+        for name in sorted(found):
+            ceiling = found[name].ceiling
+            if ceiling is not None:
+                earlier_ceiling[name] = ceiling
+                if ceiling < ledger.k:
+                    narrow.add(names[name])
+            for point in (found[name].low_point, found[name].high_point):
+                if point:
+                    out += lifter.lift_previous(point, index)
+        return out, narrow
+
+    # Three or more publications: a withdrawn group between an earlier publication ``j`` and
+    # this one whose count there has no certificate. A search on the ledger of publication
+    # ``j`` when it was audited alone (a few thousand cells), lifted through the ledgers of
+    # the publications in between (``lift_from``).
+    chain_done: dict[int, set[str]] = {}
+    chain_ceiling: dict[tuple[int, str], int] = {}
+
+    def chained(targets: frozenset[str], budget: Any) -> tuple[list[Candidate], set[str]]:
+        wanted: dict[int, dict[str, str]] = {}
+        narrow: set[str] = set()
+        for target in sorted(targets):
+            match = _PAIR.fullmatch(target)
+            if match is None or match.group(1) != "wd" or match.group(3) is not None:
+                continue
+            j, base = int(match.group(2)), match.group(4)
+            if j >= index or any("#" in key for key in traces[j].ledger.cells):
+                continue
+            if chain_ceiling.get((j, base), ledger.k) < ledger.k:
+                narrow.add(target)  # wd ≤ the count there, proven below k
+            source = traces[j]
+            hidden_j = source.result.suppressed | source.ledger.hidden
+            if base in hidden_j and base not in chain_done.setdefault(j, set()):
+                wanted.setdefault(j, {})[base] = target
+        out: list[Candidate] = []
+        for j, names in sorted(wanted.items()):
+            source = traces[j]
+            chain_done[j].update(names)
+            hidden_j = frozenset(source.result.suppressed | source.ledger.hidden)
+            found = disclosure.intervals(source.ledger, hidden_j, sorted(names), budget)
+            for name in sorted(found):
+                ceiling = found[name].ceiling
+                if ceiling is not None:
+                    chain_ceiling[(j, name)] = ceiling
+                    if ceiling < ledger.k:
+                        narrow.add(names[name])
+                for point in (found[name].low_point, found[name].high_point):
+                    if point:
+                        out += lift_from(point, j)
+        return out, narrow
+
+    def lift_from(point: Mapping[str, int], j: int) -> list[Candidate]:
+        """A solution of the ledger of publication ``j`` audited alone, in this ledger."""
+        if j == index:
+            return lifter.lift_previous(point, index)
+        before = trace.ledger.proposer
+        if not isinstance(before, _OwnProposer):
+            return []  # no candidates through a joint audit without withdrawals
+        out: list[Candidate] = []
+        for candidate in before.lift_from(point, j):
+            total: dict[str, int] = {}
+            for part in candidate:
+                for key, d in part.items():
+                    total[key] = total.get(key, 0) + d
+            out += lifter.lift_previous({key: d for key, d in total.items() if d}, index)
+        return out
+
+    def propose(hidden: frozenset[str], targets: frozenset[str], budget: Any) -> Proposal:
+        extra, narrow_wd = earlier(targets, budget)
+        if index:
+            more, narrow_more = chained(targets, budget)
+            extra += more
+            narrow_wd |= narrow_more
+        # This publication's cells to certify, and the hidden ones behind a group between
+        # publications to certify (``add`` and ``diff`` move with them).
+        bases = {
+            match.group(4)
+            for match in map(_PAIR.fullmatch, targets)
+            if match is not None and match.group(3) is None
+        }
+        wanted = sorted({t for t in targets if t in own_cells} | (bases & own_cells & hidden))
+        if not wanted:
+            return extra, frozenset(narrow_wd)
+        found = disclosure.intervals(sub, hidden & own_cells, wanted, budget)
+        # The joint relations contain these: what they bound below k stays below k. And a
+        # group between publications is part of the current count (``actual = stay + add``,
+        # ``actual = previous + diff``, all non-negative): below the ceiling of that count.
+        narrow = {t for t in wanted if found[t].bounded and t in targets} | narrow_wd
+        for t in wanted:
+            ceiling = found[t].ceiling
+            if ceiling is not None and ceiling < ledger.k:
+                for j, withdrawn, _ in pairs:
+                    group = f"add{j}#{t}" if withdrawn else f"diff{j}#{t}"
+                    if group in targets:
+                        narrow.add(group)
+        out: list[Candidate] = list(extra)
+        seen: set[int] = set()
+        for target in wanted:
+            for point in (found[target].low_point, found[target].high_point):
+                if not point or id(point) in seen:
+                    continue
+                seen.add(id(point))
+                fixed = {key: d for key, d in point.items() if d}
+                for j, withdrawn, _ in pairs:
+                    for key, d in point.items():
+                        if key not in record_keys[j]:
+                            continue
+                        group = f"add{j}#{key}" if withdrawn else f"diff{j}#{key}"
+                        if group in ledger.cells:
+                            fixed[group] = fixed.get(group, 0) + d
+                solved = between.solve(fixed)
+                if solved is None:
+                    continue
+                lifted = {key: v for key, v in {**fixed, **solved}.items() if v}
+                out.append((lifted,))
+                if relabels:
+                    out.append((*relabels, lifted))
+        return out, frozenset(narrow)
+
+    return _OwnProposer(propose, lift_from)
+
+
+class _OwnProposer:
+    """``Ledger.proposer`` of a joint audit with withdrawals (``_own_proposer``), which also
+    lifts solutions of earlier publications for the next audit (``lift_from``)."""
+
+    def __init__(
+        self,
+        propose: Callable[[frozenset[str], frozenset[str], Any], Proposal],
+        lift_from: Callable[[Mapping[str, int], int], list[Candidate]],
+    ) -> None:
+        self._propose = propose
+        self.lift_from = lift_from
+
+    def __call__(self, hidden: frozenset[str], targets: frozenset[str], budget: Any) -> Proposal:
+        return self._propose(hidden, targets, budget)
 
 
 @dataclass(frozen=True)
@@ -765,16 +1300,29 @@ def analyse_traced(
             for key in ledger.cells
             if key.startswith("cnt|CNT-10|") and key not in ("cnt|CNT-10|total",)
         )
+        pairs: list[tuple[int, bool, Sequence[str]]] = []
+        withdrawals: list[tuple[int, Mapping[str, frozenset[int]], frozenset[int]]] = []
         for index, (trace, earlier) in enumerate(zip(earlier_traces, previous, strict=True)):
             _import_previous(ledger, index, trace)
+            withdrawn = withdrawn_rows(earlier.snapshot, snapshot)
             _relate_previous(
                 ledger,
                 index,
                 trace,
-                withdrawn_rows(earlier.snapshot, snapshot),
+                withdrawn,
                 _row_bag(earlier.snapshot) == _row_bag(snapshot),
                 versions,
             )
+            counted = [key for key in trace.ledger.cells if key in trace.ledger.members]
+            pairs.append((index, bool(withdrawn), counted))
+            withdrawals.append((index, trace.ledger.members, withdrawn))
+        if earlier_traces:
+            ledger.hints = _candidates(
+                ledger, pairs, (len(earlier_traces) - 1, earlier_traces[-1]), withdrawals
+            )
+            if any(withdrawn for _, withdrawn, _ in pairs):
+                last = (len(earlier_traces) - 1, earlier_traces[-1])
+                ledger.proposer = _own_proposer(ledger, own, pairs, last, earlier_traces)
     except ValueError as error:
         raise AnalysisError(str(error)) from None
     try:
