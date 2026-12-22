@@ -22,7 +22,7 @@ from typing import Any
 
 from ..domain.catalog import Catalog, syn_cat_v1
 from ..domain.instrument import instrument_from_payload
-from ..domain.rules import require_derivable
+from ..domain.rules import derive, require_derivable
 from . import disclosure
 from .disclosure import (
     K_THRESHOLD,
@@ -37,6 +37,7 @@ from .disclosure import (
 from .snapshot import (
     CounterValue,
     Snapshot,
+    SnapshotRow,
     VersionRef,
     dumps,
     fingerprint,
@@ -208,6 +209,7 @@ def withdrawn_rows(earlier: Snapshot, current: Snapshot) -> frozenset[int]:
 # (admitted and withdrawn in between, by version). In the ledger of publication b they are
 # ``<kind><a>#key``; imported into a later ledger, ``<kind><a>_<b>#key``.
 _PAIR = re.compile(r"(diff|stay|wd|add|tr)(\d+)(?:_(\d+))?#(.*)", re.DOTALL)
+_GROUP = re.compile(r"(diff|stay|wd|add)(\d+)(?:_(\d+))?")  # groups of record counts
 
 
 def _rename(key: str, index: int) -> str:
@@ -498,6 +500,8 @@ def _candidates(
     pairs: Sequence[tuple[int, bool, Sequence[str]]],
     last: tuple[int, Trace] | None,
     withdrawals: Sequence[tuple[int, Mapping[str, frozenset[int]], frozenset[int]]] = (),
+    snapshots: Sequence[Snapshot] = (),
+    ledgers: Sequence[Ledger] = (),
 ) -> list[tuple[Mapping[str, int], ...]]:
     """Candidate INT-1 solutions of the joint audit with withdrawals (MNE-11).
 
@@ -520,6 +524,8 @@ def _candidates(
     for j, members, gone in withdrawals:
         if gone:
             out += lifter.by_rows(j, members, gone)
+            if snapshots:
+                out += lifter.swaps(j, members, gone, snapshots, ledgers)
     if last is None:
         return out
     index, trace = last
@@ -596,7 +602,10 @@ class _Lifter:
         *Exchange*: a withdrawn response and one present in both swap roles (``stay + w −
         r``, ``wd`` and ``add`` ``+ r − w``); no total changes. Of the responses on the
         other side of the base, the one sharing most cells with ``w`` whose exchange keeps
-        every added group non-negative. Only candidates: ``disclosure`` checks each one."""
+        every added group non-negative. *Combined exchange*: every withdrawn response in the
+        base swapped at once, each with a distinct response outside it. When the current
+        counts absorb the change, the added group (or ``diff``) of every other pair follows.
+        Only candidates: ``disclosure`` checks each one."""
         ledger = self.ledger
         records = self.record_keys[j]
         rows: dict[int, set[str]] = {}
@@ -606,16 +615,25 @@ class _Lifter:
         cells_of = {row: frozenset(keys) for row, keys in rows.items()}
         stay_rows = sorted(row for row in cells_of if row not in withdrawn)
         gone_rows = sorted(row for row in cells_of if row in withdrawn)
+        others = [
+            f"add{i}" if kind else f"diff{i}" for i, kind in sorted(self.kinds.items()) if i != j
+        ]
 
         def move(row: int, sign: int, fixed: dict[str, int], current: bool = False) -> None:
             # ``current``: the count of this publication absorbs the change instead of the
-            # added group (``actual = stay + add``), usable once that count is hidden.
+            # added group (``actual = stay + add``), usable once that count is hidden. Every
+            # other pair relates that count too (``actual = stay + add`` or ``actual = prev +
+            # diff``): its added group follows, so those relations hold (024-E.10.3).
             for key in cells_of[row]:
                 for group, d in ((f"stay{j}#{key}", -sign), (f"wd{j}#{key}", sign)):
                     fixed[group] = fixed.get(group, 0) + d
                 if current:
                     if key in ledger.cells:
                         fixed[key] = fixed.get(key, 0) - sign
+                        for other in others:
+                            group = f"{other}#{key}"
+                            if group in ledger.cells:
+                                fixed[group] = fixed.get(group, 0) - sign
                 elif f"add{j}#{key}" in ledger.cells:
                     fixed[f"add{j}#{key}"] = fixed.get(f"add{j}#{key}", 0) + sign
 
@@ -631,6 +649,7 @@ class _Lifter:
         out: list[Candidate] = []
         relabelled: set[tuple[int, ...]] = set()
         exchanged: set[tuple[int, int, bool]] = set()
+        combined: set[tuple[tuple[tuple[int, int], ...], bool]] = set()
         prefixes = (f"wd{j}#", f"add{j}#")
         for target in sorted(key for key in ledger.sensitive if key.startswith(prefixes)):
             base = target.split("#", 1)[1]
@@ -655,6 +674,272 @@ class _Lifter:
                     move(w, -1, fixed, current)
                     move(r, 1, fixed, current)
                     out += self._complete({key: d for key, d in fixed.items() if d})
+            # Combined exchange (024-E.10.3): every withdrawn response in the base swapped, at
+            # once, with a distinct response outside it present in both, so the withdrawn
+            # group reaches its lowest value (a single exchange lowers it by one). With the
+            # added groups absorbing the change while each stays non-negative, and with the
+            # current counts absorbing it.
+            inside_gone = [w for w in gone_rows if w in inside]
+            if len(inside_gone) < 2:
+                continue
+            for current in (False, True):
+                spare = {
+                    key: ledger.cells[f"add{j}#{key}"]
+                    for key in records
+                    if f"add{j}#{key}" in ledger.cells
+                }
+                used: set[int] = set()
+                swaps: list[tuple[int, int]] = []
+                for w in inside_gone:
+                    for r in nearest[w]:
+                        if r in used or r in inside:
+                            continue
+                        if not current:
+                            change = dict.fromkeys(cells_of[w] - cells_of[r], -1)
+                            change.update(dict.fromkeys(cells_of[r] - cells_of[w], 1))
+                            if any(key in spare and spare[key] < -d for key, d in change.items()):
+                                continue
+                            for key, d in change.items():
+                                if key in spare:
+                                    spare[key] += d
+                        used.add(r)
+                        swaps.append((w, r))
+                        break
+                key_swaps = tuple(sorted(swaps))
+                if len(key_swaps) < 2 or (key_swaps, current) in combined:
+                    continue
+                combined.add((key_swaps, current))
+                fixed = {}
+                for w, r in key_swaps:
+                    move(w, -1, fixed, current)
+                    move(r, 1, fixed, current)
+                out += self._complete({key: d for key, d in fixed.items() if d})
+        return out
+
+    def swaps(
+        self,
+        j: int,
+        members: Mapping[str, frozenset[int]],
+        withdrawn: frozenset[int],
+        snapshots: Sequence[Snapshot],
+        ledgers: Sequence[Ledger],
+    ) -> list[Candidate]:
+        """*History swap* of pair ``j`` (024-E.10.3): a withdrawn response ``w`` and a response
+        ``r`` present in both exchange their presence in every publication, which is another
+        set of the same valid responses. The count of key ``x`` in publication ``t`` changes
+        by ``(a_w − a_r)(x) · (1[r ∈ t] − 1[w ∈ t])``, with ``a`` evaluated on the definitions
+        of that publication (``ledgers[t].definitions``: a definition may depend on the data,
+        such as the remaining categories of T-13). The withdrawn and remaining groups of a pair
+        ``(a, b)`` follow the definitions of ``a`` (as ``_relate_previous`` builds them), and
+        the added groups and differences follow by difference. Only the cells that change must
+        be hidden. For each sensitive withdrawn group, all its withdrawn responses at once,
+        each with the nearest distinct response outside its base, so the group reaches its
+        lowest value. ``snapshots`` and ``ledgers`` are the previous publications and this one,
+        in order; presence in each is the multiset difference (``withdrawn_rows``). Only
+        candidates: ``disclosure`` checks each one."""
+        ledger = self.ledger
+        current = len(snapshots) - 1
+        absent = {
+            t: withdrawn_rows(snapshots[j], snapshots[t]) for t in range(len(snapshots)) if t != j
+        }
+        rows_j = ordered_rows(snapshots[j])
+        contexts = [(instrument_items(s), _catalog_for(s)) for s in snapshots]
+        cache: dict[tuple[int, int], frozenset[str]] = {}
+
+        def present(t: int, row: int) -> bool:
+            return t == j or row not in absent[t]
+
+        def counted(t: int, row: int) -> frozenset[str]:
+            """The record counts of publication ``t`` whose definition the response meets."""
+            if (t, row) not in cache:
+                source = rows_j[row]
+                record = {**source.answers, "M01a": source.instrument_version}
+                items, catalog = contexts[t]
+                try:
+                    derived = derive(record, catalog, items)
+                except (KeyError, TypeError, ValueError):
+                    derived = None  # its derived conditions fail: the checker rejects it
+                cache[(t, row)] = frozenset(
+                    key
+                    for key, where in ledgers[t].definitions.items()
+                    if all(cond.test(record, derived) for cond in where)
+                )
+            return cache[(t, row)]
+
+        def change(t: int, factor: int, w: int, r: int) -> dict[str, int]:
+            if not factor:
+                return {}
+            aw, ar = counted(t, w), counted(t, r)
+            return {key: factor * (1 if key in aw else -1) for key in aw ^ ar}
+
+        def count_change(t: int, w: int, r: int) -> dict[str, int]:
+            return change(t, int(present(t, r)) - int(present(t, w)), w, r)
+
+        def pair_change(kind: str, a: int, b: int, w: int, r: int) -> dict[str, int]:
+            def inside(row: int) -> int:
+                pa, pb = present(a, row), present(b, row)
+                return int(pa and (pb if kind == "stay" else not pb))
+
+            return change(a, inside(r) - inside(w), w, r)
+
+        groups: dict[str, tuple[str, int, int]] = {}
+        for key in ledger.cells:
+            head = key.split("#", 1)[0] if "#" in key else ""
+            if head in groups:
+                continue
+            if head == "":
+                groups[head] = ("prev", current, current)
+            elif head.startswith("prev"):
+                t = int(head.removeprefix("prev"))
+                groups[head] = ("prev", t, t)
+            else:
+                match = _GROUP.fullmatch(head)
+                if match is not None:
+                    a, b = int(match.group(2)), match.group(3)
+                    groups[head] = (match.group(1), a, current if b is None else int(b))
+
+        def group_change(group: tuple[str, int, int], w: int, r: int) -> Mapping[str, int]:
+            kind, a, b = group
+            if kind == "prev":
+                return count_change(a, w, r)
+            if kind in ("stay", "wd"):
+                return pair_change(kind, a, b, w, r)
+            # add = count of b − stay; diff = count of b − count of a
+            out = dict(count_change(b, w, r))
+            minus = pair_change("stay", a, b, w, r) if kind == "add" else count_change(a, w, r)
+            for key, d in minus.items():
+                out[key] = out.get(key, 0) - d
+            return out
+
+        cells_of: dict[int, set[str]] = {}
+        for key in sorted(self.record_keys[j]):
+            for row in members.get(key, frozenset()):
+                cells_of.setdefault(row, set()).add(key)
+        stay_rows = sorted(row for row in cells_of if row not in withdrawn)
+        gone_rows = sorted(row for row in cells_of if row in withdrawn)
+        out: list[Candidate] = []
+        done: set[tuple[tuple[int, int], ...]] = set()
+        for target in sorted(key for key in ledger.sensitive if key.startswith(f"wd{j}#")):
+            base = members.get(target.split("#", 1)[1], frozenset())
+            used: set[int] = set()
+            pairs: list[tuple[int, int]] = []
+            for w in (row for row in gone_rows if row in base):
+                choice = min(
+                    (r for r in stay_rows if r not in base and r not in used),
+                    key=lambda r: (len(cells_of[w] ^ cells_of[r]), r),
+                    default=None,
+                )
+                if choice is None:
+                    break
+                used.add(choice)
+                pairs.append((w, choice))
+            chosen = tuple(pairs)
+            if not chosen or chosen in done:
+                continue
+            done.add(chosen)
+            fixed: dict[str, int] = {}
+            for w, r in chosen:
+                for head, group in groups.items():
+                    for key, d in group_change(group, w, r).items():
+                        name = f"{head}#{key}" if head else key
+                        if d and name in ledger.cells:
+                            fixed[name] = fixed.get(name, 0) + d
+            out += self._complete({key: d for key, d in fixed.items() if d})
+        out += self._recodes(j, withdrawn, rows_j, contexts[j], ledgers[j], cells_of, stay_rows)
+        return out
+
+    def _recodes(
+        self,
+        j: int,
+        withdrawn: frozenset[int],
+        rows_j: Sequence[SnapshotRow],
+        context: tuple[Mapping[str, Any], Catalog],
+        source: Ledger,
+        cells_of: Mapping[int, set[str]],
+        stay_rows: Sequence[int],
+    ) -> list[Candidate]:
+        """*Recoding* inside the withdrawn group of pair ``j`` (024-E.10.3): a withdrawn
+        response ``w`` counted, in ``wd`` only, as ``v``, the same response with one variable
+        changed to a value that a response present in both has; ``stay`` and ``add`` absorb
+        it (``wd + v − w``, ``stay − v + w``, ``add + v − w``), so that no count of a
+        publication moves. ``v`` keeps every other answer of ``w``, so its rare cells (those
+        that the relations fix at zero elsewhere) stay as they are. For each sensitive
+        withdrawn group, every withdrawn response of its base at once, each with the
+        recoding outside the base that changes fewest cells. Only candidates: ``disclosure``
+        checks each one (``v`` must also satisfy every identity)."""
+        ledger = self.ledger
+        items, catalog = context
+        values: dict[str, dict[bytes, object]] = {}
+        for r in stay_rows:
+            for var, value in rows_j[r].answers.items():
+                values.setdefault(var, {})[dumps(value)] = value
+
+        def evaluate(record: Mapping[str, object]) -> frozenset[str] | None:
+            try:
+                derived = derive(dict(record), catalog, items)
+            except (KeyError, TypeError, ValueError):
+                return None
+            return frozenset(
+                key
+                for key, where in source.definitions.items()
+                if all(cond.test(record, derived) for cond in where)
+            )
+
+        options: dict[int, list[frozenset[str]]] = {}
+        for w in sorted(row for row in cells_of if row in withdrawn):
+            answers = rows_j[w].answers
+            base = {**answers, "M01a": rows_j[w].instrument_version}
+            found: list[frozenset[str]] = []
+            for var in sorted(answers):
+                own = dumps(answers[var])
+                for code in sorted(values.get(var, {})):
+                    if code == own:
+                        continue
+                    counted = evaluate({**base, var: values[var][code]})
+                    if counted is not None and counted not in found:
+                        found.append(counted)
+            options[w] = found
+        out: list[Candidate] = []
+        done: set[tuple[tuple[int, frozenset[str]], ...]] = set()
+        for target in sorted(key for key in ledger.sensitive if key.startswith(f"wd{j}#")):
+            name = target.split("#", 1)[1]
+            chosen: list[tuple[int, frozenset[str]]] = []
+            # What ``stay`` and ``add`` can still give up: every cell stays non-negative.
+            spare: dict[str, int] = {}
+            for w in sorted(row for row in options if name in cells_of[row]):
+                mine = frozenset(cells_of[w])
+
+                def fits(
+                    v: frozenset[str], mine: frozenset[str] = mine, spare: dict[str, int] = spare
+                ) -> bool:
+                    return all(
+                        spare.get(cell, ledger.cells.get(cell, 1)) >= 1
+                        for cell in [f"stay{j}#{key}" for key in v - mine]
+                        + [f"add{j}#{key}" for key in mine - v]
+                    )
+
+                outside = [v for v in options[w] if name not in v and fits(v)]
+                if not outside:
+                    continue
+                best = min(outside, key=lambda v: (len(mine ^ v), sorted(v)))
+                for cell in [f"stay{j}#{key}" for key in best - mine] + [
+                    f"add{j}#{key}" for key in mine - best
+                ]:
+                    spare[cell] = spare.get(cell, ledger.cells.get(cell, 1)) - 1
+                chosen.append((w, best))
+            key_chosen = tuple(chosen)
+            if not key_chosen or key_chosen in done:
+                continue
+            done.add(key_chosen)
+            fixed: dict[str, int] = {}
+            for w, v in key_chosen:
+                for key in frozenset(cells_of[w]) ^ v:
+                    d = 1 if key in v else -1
+                    for group, sign in ((f"wd{j}#", d), (f"stay{j}#", -d), (f"add{j}#", d)):
+                        cell = group + key
+                        if cell in ledger.cells:
+                            fixed[cell] = fixed.get(cell, 0) + sign
+            out += self._complete({key: d for key, d in fixed.items() if d})
         return out
 
     def lift_previous(self, point: Mapping[str, int], index: int) -> list[Candidate]:
@@ -1318,7 +1603,12 @@ def analyse_traced(
             withdrawals.append((index, trace.ledger.members, withdrawn))
         if earlier_traces:
             ledger.hints = _candidates(
-                ledger, pairs, (len(earlier_traces) - 1, earlier_traces[-1]), withdrawals
+                ledger,
+                pairs,
+                (len(earlier_traces) - 1, earlier_traces[-1]),
+                withdrawals,
+                [p.snapshot for p in previous] + [snapshot],
+                [t.ledger for t in earlier_traces] + [ledger],
             )
             if any(withdrawn for _, withdrawn, _ in pairs):
                 last = (len(earlier_traces) - 1, earlier_traces[-1])

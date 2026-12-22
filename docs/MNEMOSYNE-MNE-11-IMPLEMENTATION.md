@@ -1,6 +1,6 @@
 # MNEMOSYNE MNE-11: registro de implementación (R0/S0)
 
-- **Estado:** implementado en la rama `work/mne-11-r0`, **sin integrar en `main` y sin cierre técnico** (024-E.9 a 024-E.10.2). [ADR-0026](adr/0026-retiro-sintetico-con-codigo.md) *Propuesto*, con D11-01 a D11-09. Pendiente de verificación independiente y de aceptación por el responsable.
+- **Estado:** implementado en la rama `work/mne-11-r0`, **sin integrar en `main` y sin cierre técnico** (024-E.9 a 024-E.10.3). En 024-E.10.3 (CASA) quedó resuelto el fallo cerrado de la tercera publicación (§2.4). Las baterías PostgreSQL, `check_history`, `check_form` y la verificación final siguen pendientes (§5). [ADR-0026](adr/0026-retiro-sintetico-con-codigo.md) *Propuesto*, con D11-01 a D11-09. Pendiente de verificación independiente y de aceptación por el responsable.
 - **Ámbito:** exclusivamente R0/S0 y datos sintéticos. Sin dependencias nuevas. DEV y DEMO intactos. R1, datos reales, HER-07 y el selector de empleador no se inician. Puertas B y B-R cerradas.
 - **Base:** `main` = `5580b50` (cierre de MNE-10).
 
@@ -49,6 +49,27 @@ Sin retiros nada cambia: no hay candidatos ni proponente, y la llamada de MNE-10
 
 El coste restante de la tercera publicación está en las rondas de `witnesses` (formas escalonadas exactas, unos 22 s por ronda en un libro de 25 000 celdas), no en INT-1.
 
+### 2.4 Tercera publicación sin certificado (024-E.10.3, CASA)
+
+**Síntoma.** En `SuccessiveWithdrawalTest` (150 → 176 → 203 respuestas, con retiros entre cada par), la tercera auditoría dejaba en cada ronda los mismos cuatro grupos retirados entre p1 y p3 sin certificado: `wd0#V03=act_g06|n`, `wd0#V03=act_g06|V05|N_apl`, `wd0#all|V03|act_g06` y `wd0#V09=p5|V05|unk`. Por ejemplo, `wd0#V03=act_g06|n` vale 2 con intervalo certificado [2, 10]. `_nearest` añadía entonces una supresión más por ronda (unos 45 s cada una, por `witnesses` sobre 25 713 celdas). Tras unos 1 100 s la supresión alcanzaba N_val y el análisis fallaba cerrado («N_val no puede declararse»): no se publicaba nada, que es el comportamiento seguro, pero la publicación no era posible.
+
+**Diagnóstico** (instrumentación temporal, fuera del repositorio):
+- El extremo superior sí se alcanzaba (reetiquetado). Ningún candidato verificado bajaba el grupo, aunque `stay0`, `wd0`, `add0` y el recuento actual estaban ocultos y `add0` = 3.
+- El intercambio simple siempre chocaba con alguna clave de la respuesta retirada con `add0` = 0. Su variante «absorbe el recuento actual» movía ese recuento sin ajustar `stay1`/`add1` del otro par (p2 → p3), así que el verificador la rechazaba siempre.
+- Un intercambio simple solo baja el grupo en 1. Con dos respuestas retiradas en la base hace falta bajarlo en 2.
+- Probado y descartado por coste: INT-1 sobre el libro conjunto restringido a las celdas actuales y de los pares no terminó en más de 15 min.
+- Las identidades de p3 fijan a cero celdas que ninguna fila de p3 ni del universo sintético contiene (por ejemplo, `T13:V16=SYN-P01-C02&other|V05|AB`). Una respuesta retirada que sí cae en ellas no puede volver a p3 bajo las relaciones registradas. Es conservador, y correcto.
+
+**Corrección** (solo candidatos nuevos. Cada uno pasa por `_Checker`, sin cambio alguno en la verificación, en el presupuesto ni en el fallo cerrado):
+1. Variante «recuento actual» del intercambio: el grupo `add` (o `diff`) de cada uno de los demás pares sigue el cambio.
+2. Intercambio combinado: todas las respuestas retiradas de la base, a la vez.
+3. Intercambio de historia (`_Lifter.swaps`): una respuesta retirada y otra presente intercambian su presencia en todas las publicaciones. La pertenencia se evalúa con las definiciones de cada publicación (`Ledger.definitions`, presentes en las 2 120 celdas de recuento), porque T-13 depende de los datos.
+4. Recodificación dentro del grupo retirado (`_Lifter._recodes`): `w` se cuenta en `wd` como `v` (la misma respuesta con una variable cambiada), y `stay` y `add` lo absorben. No mueve ningún recuento publicado y conserva las celdas raras de `w`. Se eligen valores que respetan el margen restante de `stay` y `add`. Es la que certifica los cuatro grupos.
+
+Sin retiros nada cambia (`_candidates` devuelve vacío). Las huellas de `check_analysis.py` siguen idénticas a MNE-10.
+
+**Resultado:** la tercera publicación publica con 1 238 supresiones (189 por INT-1) y trabajo 17 480 de 60 000. El encadenamiento completo dura 604 s en CASA (Python 3.12 en el anfitrión). La segunda publicación pasa a 1 117 supresiones (antes 1 130).
+
 ## 3. Defectos corregidos en 024-E.10.2
 
 | Defecto | Corrección |
@@ -72,3 +93,24 @@ El coste restante de la tercera publicación está en las rondas de `witnesses` 
 | pytest sin `test_research_analysis.py` (`themis-api:test`, sin red) | 145 aprobadas, 40 omitidas (requieren la base del dominio A) |
 | Web: ESLint, `tsc`, `node --test` (prototipo, servicio, cobertura) | Sin errores; 41/41 |
 | Web: `next build` | Correcto al construir `themis-web:test` sobre este árbol, sin red |
+
+### 4.1 Verificación en CASA tras 024-E.10.3 (código de §2.4)
+
+| Comprobación | Resultado |
+|---|---|
+| `SuccessiveWithdrawalTest` (Python 3.12, anfitrión) | **4/4 aprobadas** en 1 006 s: preparación 605 s, reproducción byte a byte 233 s, certificados y no determinación 169 s |
+| Resto de `test_research_analysis.py` | **39/39 aprobadas** (32 subpruebas) en 158 s |
+| Ruff, formato y mypy estricto (`src`, `tests`; `themis-api:test`, sin red) | Sin hallazgos (114 archivos) |
+| pytest sin `test_research_analysis.py` (`themis-api:test`, sin red, árbol de solo lectura) | 145 aprobadas, 40 omitidas (requieren la base del dominio A), sin cambios |
+| `check_analysis.py` | 44 grupos conformes; huellas idénticas a MNE-10 (JSON `c9217caf…f612`, Markdown `f07d1cce…b1b2`) |
+| `check_disclosure.py` completo | **Pendiente.** El autor ordenó detenerlo a mitad de ejecución. Antes de la detención, sin fugas en los tres primeros escenarios: referencia (370 certificados INT-1 verificados), CNT-10 = 3 (370) y categoría vacía V03 = act_g11 (375). Sin ejecutar: los escenarios sucesivos y con retiros, el universo pequeño y las mutaciones |
+
+## 5. Pendiente para la verificación independiente
+
+0. `check_disclosure.py` completo con el código de §2.4: interrumpido por orden del autor tras tres escenarios sin fugas (§4.1).
+1. Las baterías PostgreSQL 17.12 de `scripts/research/check_withdrawal.ps1` con `-Heavy -Regression` (retiro, servicio `research-withdraw`, instantáneas y registro de publicaciones, más las baterías anteriores sobre r0004), con proyectos desechables nuevos. No se han ejecutado en CASA.
+2. `check_history.ps1 -E1Commit 5580b50 -E1Revision r0003_snapshots`, con un `-Prefix` nuevo: los proyectos `themis-research-prh-*` existentes son evidencia anterior y no deben reutilizarse (O-1).
+3. `check_form.ps1` (`Up`, `Finish` y `Down`), con el flujo HTTP de retiro de `check_form_http.py`.
+4. Medir el coste del caso de tres publicaciones de `check_disclosure.py` con el código de §2.4, y el de la tercera publicación de 120 → 116 + 20 → 143 (en 024-E.10.2: 347 s).
+5. Revisión independiente de los candidatos nuevos (`swaps`, `_recodes`, intercambio combinado). La garantía no depende de ellos (cada uno se comprueba de forma exacta), pero sí la posibilidad de publicar.
+6. Cierre técnico y aceptación de ADR-0026 por el responsable; no integrar en `main` antes.
