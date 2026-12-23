@@ -140,6 +140,18 @@ La campaña fija una sola instantánea (DU-06). Las respuestas no llevan la vers
   - autorización expresa.
 - Detalle en el [diseño §15](../HERMES-HER-07-UED-DESIGN.md#15-evaluación-de-una-futura-api-propia-de-hermes-revisión-2).
 
+## Implementación parcial en HER-08 (sin aceptación del ADR)
+
+- El responsable autorizó expresamente implementar el alcance mínimo de HER-08 **manteniendo este ADR en estado Propuesto**.
+- **Implementado** con datos exclusivamente sintéticos en `themis.hermes.ued`, en la rama `work/her-07-design`, sin integrar en `main`:
+  - D28-02 a D28-06;
+  - la parte de D28-12 que corresponde a P1 y al proceso común.
+- **Sin implementar:**
+  - el almacenamiento de D28-01;
+  - P2 y P3, que solo están declarados y desactivados;
+  - D28-07, D28-08, D28-10, D28-13 y D28-14.
+- Detalle en el [registro de HER-08](../HERMES-HER-08-RECORD.md).
+
 ## Alternativas consideradas
 
 | Alternativa | Motivo del rechazo o de su aplazamiento |

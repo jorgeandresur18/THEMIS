@@ -564,6 +564,8 @@ Cambiar de P1 a P2, de P2 a P3 o de una institución a otra **no cambia ninguna 
 
 ## 16. Alcance mínimo propuesto para HER-08 (pendiente de aprobación)
 
+**Actualización:** el responsable autorizó este alcance y está implementado con datos sintéticos, sin cierre técnico ([registro de HER-08](HERMES-HER-08-RECORD.md)). El texto siguiente se conserva como la propuesta aprobada.
+
 **Objetivo:** demostrar con datos sintéticos que la interfaz de proveedores, el modelo canónico y el proceso común funcionan, sin base de datos, red, rutas ni selector.
 
 **Incluye:**

@@ -1,0 +1,127 @@
+"""UED-CANON v1: the only shape in which data enters the directory (ADR-0028 D28-12, Proposed).
+
+Natural persons cannot be represented: :class:`OrganizationClass` has no such member. Invariants
+fail with a closed :class:`Reason` and never echo the offending value.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from enum import StrEnum
+
+from themis.hermes.ued.normalize import is_synthetic_name
+
+CANONICAL_VERSION = "UED-CANON v1"
+SYNTHETIC_ID = re.compile(r"SYN[0-9]{10}")
+ESTABLISHMENT_CODE = re.compile(r"[0-9]{3}")
+PROVINCE = re.compile(r"SYN-PROV-[0-9]{2}")
+CANTON = re.compile(r"SYN-CANT-[0-9]{4}")
+ACTIVITY = re.compile(r"[A-U][0-9]{4}(?:\.[0-9]{2})?")
+NATURE_CODE = re.compile(r"[A-Z0-9_]{1,16}")
+ACTIVITY_SCHEME = "CIIU 4.1"
+MAX_NAME = 300
+MAX_FORMER_NAMES = 5
+
+
+class OrganizationClass(StrEnum):
+    COMPANY = "company"
+    PUBLIC_ENTITY = "public_entity"
+    EPS_ORGANIZATION = "eps_organization"
+    NONPROFIT = "nonprofit"
+    OTHER_NON_NATURAL = "other_non_natural"
+
+
+class RegistryStatus(StrEnum):
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+    CLOSED = "closed"
+
+
+class EstablishmentKind(StrEnum):
+    MAIN = "main"
+    BRANCH = "branch"
+    OTHER = "other"
+
+
+class Reason(StrEnum):
+    """Closed list of row rejection reasons; only their counts are ever recorded."""
+
+    NATURAL_PERSON = "natural_person"
+    UNKNOWN_CLASS = "unknown_class"
+    MISSING_IDENTIFIER = "missing_identifier"
+    INVALID_IDENTIFIER = "invalid_identifier"
+    INVALID_VALUE = "invalid_value"
+    NOT_SYNTHETIC = "not_synthetic"
+    MALFORMED_ROW = "malformed_row"
+    CONFLICTING_DUPLICATE = "conflicting_duplicate"
+
+
+class CanonicalError(ValueError):
+    def __init__(self, reason: Reason) -> None:
+        super().__init__(reason.value)
+        self.reason = reason
+
+
+@dataclass(frozen=True)
+class Rejection:
+    reason: Reason
+
+
+@dataclass(frozen=True)
+class Establishment:
+    code: str
+    kind: EstablishmentKind
+    status: RegistryStatus
+    province: str | None = None
+    canton: str | None = None
+
+    def __post_init__(self) -> None:
+        if (
+            not ESTABLISHMENT_CODE.fullmatch(self.code)
+            or (self.province is not None and not PROVINCE.fullmatch(self.province))
+            or (self.canton is not None and not CANTON.fullmatch(self.canton))
+        ):
+            raise CanonicalError(Reason.INVALID_VALUE)
+
+
+@dataclass(frozen=True)
+class CanonicalRecord:
+    id: str
+    organization_class: OrganizationClass
+    legal_name: str
+    registry_status: RegistryStatus
+    trade_name: str | None = None
+    former_names: tuple[str, ...] = ()
+    source_nature_code: str | None = None
+    activity_code: str | None = None
+    activity_scheme: str | None = None
+    registry_province: str | None = None
+    establishments: tuple[Establishment, ...] = ()
+    id_kind: str = "synthetic"
+
+    def __post_init__(self) -> None:
+        if self.id_kind != "synthetic" or not SYNTHETIC_ID.fullmatch(self.id):
+            raise CanonicalError(Reason.INVALID_IDENTIFIER)
+        names = [self.legal_name, *self.former_names]
+        if self.trade_name is not None:
+            names.append(self.trade_name)
+        if len(self.former_names) > MAX_FORMER_NAMES or any(
+            not name or len(name) > MAX_NAME or name != name.strip() for name in names
+        ):
+            raise CanonicalError(Reason.INVALID_VALUE)
+        if not all(is_synthetic_name(name) for name in names):
+            raise CanonicalError(Reason.NOT_SYNTHETIC)
+        if (self.activity_code is None) != (self.activity_scheme is None) or (
+            self.activity_code is not None and not ACTIVITY.fullmatch(self.activity_code)
+        ):
+            raise CanonicalError(Reason.INVALID_VALUE)
+        if self.source_nature_code is not None and not NATURE_CODE.fullmatch(
+            self.source_nature_code
+        ):
+            raise CanonicalError(Reason.INVALID_VALUE)
+        if self.registry_province is not None and not PROVINCE.fullmatch(self.registry_province):
+            raise CanonicalError(Reason.INVALID_VALUE)
+        codes = [establishment.code for establishment in self.establishments]
+        if codes != sorted(set(codes)):
+            raise CanonicalError(Reason.INVALID_VALUE)
