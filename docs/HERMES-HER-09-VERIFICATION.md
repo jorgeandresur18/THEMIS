@@ -138,3 +138,37 @@ El segundo depende de decisiones que siguen abiertas: D-35, D-36 y D-41, D28-07,
 - Autorizar primero la corrección de V-01 y V-02 (y, si se quiere, la de V-03 a V-07) como cierre de HER-09.
 - Después, HER-10a.
 - HER-10b, solo cuando estén resueltas sus decisiones de entrada.
+## 8. Verificación de las correcciones V-01, V-02, V-03 y V-05
+
+El responsable autorizó corregir V-01, V-02, V-03 y V-05, con una única verificación focalizada, y registrar el resto. Se aplicaron sobre `7d12e4c`. Solo datos sintéticos y red Docker interna.
+
+| ID | Corrección | Comprobación |
+|---|---|---|
+| **V-01** | Si hay alguna fuente no minimizada, un identificador solo se admite si lo clasifica positivamente el clasificador declarado o una fuente minimizada. Los demás se excluyen en memoria con el motivo nuevo `unclassified_identifier`, que solo se cuenta | El caso de la sonda (`SYN0000000099` solo en SYN-SOC) ya no se publica, y ningún archivo contiene su identificador ni el marcador. En HER-08, `SYN0000000106` deja de publicarse |
+| **V-02** | En una fuente no minimizada, una fila excluyente con un identificador ilegible o ausente rechaza la entrega completa (`unidentified_exclusion`) | Pruebas con un identificador mal formado y con uno vacío |
+| **V-03** | `check_release()`, que `persist()` llama antes de escribir, vuelve a comprobar el código, las fuentes, la cobertura de precedencia, la regla de clasificación, la clasificación positiva de cada identificador, los arrastrados y que las vistas coinciden con los registros. Si algo falla, devuelve `StoreRefused("release_<código>")` | Una versión forjada con un identificador sin clasificar se rechaza y las tablas no cambian. Las versiones forjadas con vistas incoherentes, sin cobertura o sin clasificador se rechazan |
+| **V-05** | `0012` añade `created_xact` (sello que fija un disparador, nunca quien llama) a las versiones de fuente y de catálogo. Desde otra transacción, las inserciones en `ued_claims`, `ued_rejection_counts`, `ued_catalog_sources` y `ued_catalog_carried` se rechazan (`ued_sealed`) | Cuatro inserciones sobre versiones ya registradas: las cuatro se rechazan con `ued_sealed` |
+
+**Resultados:**
+
+- Ruff y mypy estricto sin errores en 18 archivos.
+- 86 pruebas sin base de datos aprobadas y 6 omitidas.
+- `scripts/test-ued.ps1`: **6 de 6 aprobadas**; migraciones 0011 → 0012 → 0011 → 0012; degradación con datos rechazada y 10 942 afirmaciones intactas.
+- **Nueva huella de referencia de HER-08:** `51447a48fdc52c12658b2f8a06852a4c23a60e6c040321b44242221f1db47354`. Las anteriores (`f903fea5…ed7f` y `ea150fad…a535`) quedan como historia. Las huellas fijadas de HER-09 (generador y versión 1.0.0 de 200 organizaciones) no cambian, porque el generador no produce identificadores que solo estén en SYN-SOC.
+- `0012` se modificó en la rama antes de integrarse. Solo se ha aplicado en perfiles desechables.
+
+**Límite de V-03:** `check_release` no puede volver a leer las entregas, así que confía en que los registros son los que produjo el proceso. Tampoco coteja con la base las secciones `sources`, `previous` y `counts` del manifiesto (V-03b, pendiente).
+
+**Pendientes registrados (sin corregir en esta sesión):**
+
+- V-03b, V-04, V-06, V-07, V-08, V-09, V-10, V-11, V-12, V-13 y V-14 (§2).
+- AC28-33 parcial.
+- `test-dike.ps1 -Build` en CASA.
+- O-9, O-11, O-13 y O-15.
+
+**Dictamen tras las correcciones:** los bloqueantes V-01 y V-02 están resueltos para R0/S0, y V-03 y V-05 también. **HER-09 sigue sin cierre técnico.** Faltan:
+
+1. corregir V-04 y V-06, o aceptarlos como residuales;
+2. `test-dike.ps1 -Build` con la cabeza `0012`;
+3. una revisión independiente de estas correcciones, que no es la de su autor;
+4. la aceptación del responsable.
