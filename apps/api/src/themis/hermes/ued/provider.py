@@ -1,4 +1,4 @@
-"""Common provider interface (ADR-0028 D28-12, Proposed; design §13).
+"""Common provider interface (ADR-0028 D28-12, accepted for R0/S0; design §13).
 
 Every provider, whatever its mode, only describes itself, acquires one raw delivery and maps it
 into canonical records or rejections. Providers never write to the directory: the common pipeline
@@ -64,8 +64,13 @@ class Descriptor:
             found.append("contract")
         if self.mode not in ENABLED_MODES:
             found.append("mode_not_enabled")
-        if not self.terms_reference.strip() or not self.institution.strip():
+        if not self.terms_reference.strip():
             found.append("terms")
+        if not self.institution.strip() or not self.dataset.strip():
+            found.append("identity")
+        if self.license_status is not LicenseStatus.SYNTHETIC and not self.contract.minimized:
+            # A real source is only admissible already minimised (D28-04; HER-08 verification §5).
+            found.append("not_minimized")
         if self.mode is Mode.FILE and self.origin is not None:
             found.append("origin")
         if self.mode is not Mode.FILE and not (self.origin or "").startswith("https://"):

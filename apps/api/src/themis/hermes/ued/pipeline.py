@@ -1,12 +1,13 @@
-"""Common pipeline (ADR-0028 D28-03 to D28-06 and D28-12, Proposed; design §5 and §13.2).
+"""Common pipeline (ADR-0028 D28-03 to D28-06 and D28-12, accepted for R0/S0; design §5, §13.2).
 
 Identical for every provider mode: descriptor check, acquisition, contract mapping, rejection
-counts, within-source duplicates, cross-source correspondence by exact identifier, attribute
-claims with conflicts kept, provisional precedence and provisional V18/V20 groups.
+counts, within-source duplicates, release-wide exclusion of natural-person and unknown-class
+identifiers, cross-source correspondence by exact identifier, attribute claims with conflicts
+kept, provisional precedence and provisional V18/V20 groups.
 
 All or nothing (AC28-34): any failure of any source raises :class:`ImportRejected` before
 anything is returned, so no partial release can exist. Errors and log lines only carry source
-codes and closed reason codes, never values.
+codes and closed reason codes, never values, and never keep the original exception.
 """
 
 from __future__ import annotations
@@ -20,10 +21,22 @@ from datetime import date
 from hashlib import sha256
 from typing import Any
 
-from themis.hermes.ued.canonical import CanonicalRecord, Establishment, Reason, Rejection
+from themis.hermes.ued.canonical import (
+    EXCLUDING_REASONS,
+    CanonicalRecord,
+    Establishment,
+    Reason,
+    Rejection,
+)
 from themis.hermes.ued.contract import ContractViolation
 from themis.hermes.ued.normalize import legal_form, normalize_name
-from themis.hermes.ued.provider import AcquireRequest, Descriptor, Provider, ProviderError
+from themis.hermes.ued.provider import (
+    AcquireRequest,
+    Delivery,
+    Descriptor,
+    Provider,
+    ProviderError,
+)
 
 LOGGER = logging.getLogger("themis.hermes.ued")
 RELEASE_CODE = re.compile(r"SYN-UED-[0-9]+\.[0-9]+\.[0-9]+")
@@ -103,41 +116,82 @@ def _merge(records: list[CanonicalRecord]) -> CanonicalRecord | None:
     return replace(base, establishments=tuple(sites[code] for code in sorted(sites)))
 
 
-def _ingest(entry: SourceInput) -> tuple[SourceSummary, dict[str, CanonicalRecord]]:
-    descriptor = entry.provider.describe()
-    code = descriptor.source_code
+def _check(descriptor: Descriptor) -> None:
     problems = descriptor.violations()
     if problems:
-        # Checked before acquiring: nothing of a disabled source is read (AC28-01, AC28-31).
+        # An invalid source code is never echoed in messages or logs (O-5).
+        code = None if "source_code" in problems else descriptor.source_code
         raise ImportRejected(code, f"descriptor_{problems[0]}")
+
+
+@dataclass(repr=False)
+class _Ingested:
+    """One source after mapping. Never printed: ``excluded`` holds identifiers to exclude."""
+
+    descriptor: Descriptor
+    delivery: Delivery
+    rows: int
+    rejections: Counter[str]
+    admitted: dict[str, CanonicalRecord]
+    row_counts: dict[str, int]
+    excluded: set[str]
+
+
+def _acquire(entry: SourceInput, code: str) -> Delivery:
+    # Failures are translated outside the ``except`` block, so the original exception, which
+    # may carry values, is neither chained nor kept as ``__context__`` (O-5).
+    delivery: Delivery | None = None
+    failure = "acquire_failed"
     try:
         delivery = entry.provider.acquire(entry.request)
     except ContractViolation as error:
-        raise ImportRejected(code, error.code) from None
+        failure = error.code
     except ProviderError as error:
-        raise ImportRejected(code, f"provider_{error.code}") from None
+        failure = f"provider_{error.code}"
     except Exception:
-        raise ImportRejected(code, "acquire_failed") from None
+        failure = "acquire_failed"
+    if delivery is None:
+        raise ImportRejected(code, failure)
+    return delivery
+
+
+def _ingest(entry: SourceInput) -> _Ingested:
+    descriptor = entry.provider.describe()
+    # Checked before acquiring: nothing of a disabled source is read (AC28-01, AC28-31).
+    _check(descriptor)
+    code = descriptor.source_code
+    delivery = _acquire(entry, code)
     if delivery.source_code != code or sha256(delivery.content).hexdigest() != delivery.sha256:
         raise ImportRejected(code, "delivery_mismatch")
+    minimized = descriptor.contract.minimized
     groups: dict[str, list[CanonicalRecord]] = {}
     rejections: Counter[str] = Counter()
+    excluded: set[str] = set()
     rows = 0
+    failure: str | None = None
     try:
         for item in entry.provider.map(delivery):
             rows += 1
             if isinstance(item, Rejection):
+                if item.reason in EXCLUDING_REASONS:
+                    if minimized:
+                        # A minimised source must not contain them: the delivery is refused.
+                        failure = f"{item.reason.value}_present"
+                        break
+                    if item.excluded_id is not None:
+                        excluded.add(item.excluded_id)
                 rejections[item.reason.value] += 1
             elif isinstance(item, CanonicalRecord):
                 groups.setdefault(item.id, []).append(item)
             else:
-                raise ImportRejected(code, "unexpected_item")
-    except ImportRejected:
-        raise
+                failure = "unexpected_item"
+                break
     except ContractViolation as error:
-        raise ImportRejected(code, error.code) from None
+        failure = error.code
     except Exception:
-        raise ImportRejected(code, "map_failed") from None
+        failure = "map_failed"
+    if failure is not None:
+        raise ImportRejected(code, failure)
     admitted: dict[str, CanonicalRecord] = {}
     for identifier, records in groups.items():
         merged = _merge(records)
@@ -145,19 +199,35 @@ def _ingest(entry: SourceInput) -> tuple[SourceSummary, dict[str, CanonicalRecor
             rejections[Reason.CONFLICTING_DUPLICATE.value] += len(records)
         else:
             admitted[identifier] = merged
-    if not admitted:
-        raise ImportRejected(code, "no_admitted_rows")
-    summary = SourceSummary(
+    return _Ingested(
         descriptor=descriptor,
-        input_sha256=delivery.sha256,
-        published_version=delivery.published_version,
-        obtained_on=delivery.obtained_on,
-        rows_read=rows,
-        rows_admitted=rows - sum(rejections.values()),
-        organizations=len(admitted),
-        rejections=dict(sorted(rejections.items())),
+        delivery=delivery,
+        rows=rows,
+        rejections=rejections,
+        admitted=admitted,
+        row_counts={identifier: len(records) for identifier, records in groups.items()},
+        excluded=excluded,
     )
-    return summary, admitted
+
+
+def _summary(source: _Ingested, excluded: set[str]) -> SourceSummary:
+    """Applies the release-wide exclusion to one source (O-3) and summarises it."""
+    for identifier in sorted(excluded & set(source.admitted)):
+        del source.admitted[identifier]
+        source.rejections[Reason.EXCLUDED_IDENTIFIER.value] += source.row_counts[identifier]
+    code = source.descriptor.source_code
+    if not source.admitted:
+        raise ImportRejected(code, "no_admitted_rows")
+    return SourceSummary(
+        descriptor=source.descriptor,
+        input_sha256=source.delivery.sha256,
+        published_version=source.delivery.published_version,
+        obtained_on=source.delivery.obtained_on,
+        rows_read=source.rows,
+        rows_admitted=source.rows - sum(source.rejections.values()),
+        organizations=len(source.admitted),
+        rejections=dict(sorted(source.rejections.items())),
+    )
 
 
 def _site(site: Establishment) -> dict[str, JSONValue]:
@@ -289,9 +359,7 @@ def _build(release_code: str, inputs: Sequence[SourceInput]) -> CatalogRelease:
         raise ImportRejected(None, "no_sources")
     descriptors = [entry.provider.describe() for entry in inputs]
     for descriptor in descriptors:
-        problems = descriptor.violations()
-        if problems:
-            raise ImportRejected(descriptor.source_code, f"descriptor_{problems[0]}")
+        _check(descriptor)
     codes = [descriptor.source_code for descriptor in descriptors]
     if len(set(codes)) != len(codes):
         raise ImportRejected(None, "duplicate_source")
@@ -299,15 +367,20 @@ def _build(release_code: str, inputs: Sequence[SourceInput]) -> CatalogRelease:
         if any(code not in order for order in PRECEDENCE.values()):
             raise ImportRejected(code, "no_precedence")
     ingested = [_ingest(entry) for entry in inputs]
-    summaries = tuple(summary for summary, _ in ingested)
-    identifiers = sorted({identifier for _, records in ingested for identifier in records})
+    # Identifiers declared natural persons or of unknown class in any row of any source are
+    # excluded from every source of this release (O-3). The set is never written.
+    excluded = set().union(*(source.excluded for source in ingested))
+    # Sources are ordered by code: the order of the inputs never changes the release (O-1).
+    ingested.sort(key=lambda source: source.descriptor.source_code)
+    summaries = tuple(_summary(source, excluded) for source in ingested)
+    identifiers = sorted({identifier for source in ingested for identifier in source.admitted})
     organizations: list[dict[str, JSONValue]] = []
     claims: list[dict[str, JSONValue]] = []
     for identifier in identifiers:
         stated = {
-            summary.descriptor.source_code: records[identifier]
-            for summary, records in ingested
-            if identifier in records
+            source.descriptor.source_code: source.admitted[identifier]
+            for source in ingested
+            if identifier in source.admitted
         }
         organization, organization_claims = _organization(identifier, stated)
         organizations.append(organization)

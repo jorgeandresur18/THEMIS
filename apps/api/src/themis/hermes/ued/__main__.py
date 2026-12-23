@@ -1,11 +1,13 @@
-"""Local command: build one synthetic UED release from P1 files (HER-08; ADR-0028 Proposed).
+"""Local command: build one synthetic UED release from P1 files (HER-08; ADR-0028 R0/S0).
 
     python -m themis.hermes.ued build --release SYN-UED-1.0.0 \
         --input SYN-TAX tax.csv SYN-TAX-1 2026-12-23 \
-        --input SYN-SOC soc.csv SYN-SOC-1 2026-12-23 --out ./release
+        --input SYN-SOC soc.csv SYN-SOC-1 2026-12-23 (--out ./release | --root ./catalogue)
 
-Prints only codes, counts and the fingerprint; never paths, names or identifiers. No network,
-no database. Exit status: 0 written, 2 rejected, 3 output refused.
+``--out`` writes one new directory; ``--root`` adds an immutable version under a catalogue root
+and moves its ``CURRENT`` pointer only on success. Prints only codes, counts and the fingerprint;
+never paths, names or identifiers. No network, no database. Exit status: 0 written, 2 rejected,
+3 output refused or failed (closed code, no path).
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from pathlib import Path
 
 from themis.hermes.ued.pipeline import ImportRejected, SourceInput, build
 from themis.hermes.ued.provider import FileRequest
-from themis.hermes.ued.release import ReleaseWriteError, write
+from themis.hermes.ued.release import ReleaseWriteError, publish, write
 from themis.hermes.ued.sources import PROVIDERS
 
 
@@ -35,7 +37,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         required=True,
         metavar=("SOURCE", "PATH", "PUBLISHED_VERSION", "OBTAINED_ON"),
     )
-    command.add_argument("--out", required=True, type=Path)
+    target = command.add_mutually_exclusive_group(required=True)
+    target.add_argument("--out", type=Path, help="new directory for this release")
+    target.add_argument(
+        "--root", type=Path, help="catalogue root: add an immutable version and make it current"
+    )
     arguments = parser.parse_args(argv)
     inputs: list[SourceInput] = []
     for source, path, version, obtained in arguments.input:
@@ -51,7 +57,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         inputs.append(SourceInput(factory(), FileRequest(Path(path), version, obtained_on)))
     try:
         release = build(arguments.release, inputs)
-        digest = write(release, arguments.out)
+        if arguments.root is not None:
+            digest = publish(release, arguments.root)
+        else:
+            digest = write(release, arguments.out)
     except ImportRejected as error:
         print(f"rejected: {error}", file=sys.stderr)
         return 2

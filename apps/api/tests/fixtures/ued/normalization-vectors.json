@@ -10,5 +10,9 @@
   ["CASA SINTÉTICA", "casa sintetica", null],
   ["PERSONAS SINTÉTICAS A", "personas sinteticas a", null],
   ["ASOCIACIÓN SINTÉTICA", "asociacion sintetica", null],
-  ["İSTMO SINTÉTICO", "istmo sintetico", null]
+  ["İSTMO SINTÉTICO", "istmo sintetico", null],
+  ["EMPRESA SINTÉTICA SA", "empresa sintetica sa", "SA"],
+  ["EMPRESA SINTÉTICA SAS", "empresa sintetica sas", "SAS"],
+  ["SALSA SINTÉTICA", "salsa sintetica", null],
+  ["CASA SINTÉTICA MESA", "casa sintetica mesa", null]
 ]

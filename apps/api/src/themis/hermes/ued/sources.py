@@ -1,4 +1,4 @@
-"""Synthetic test sources SYN-TAX and SYN-SOC (HER-08; ADR-0010, ADR-0028 Proposed).
+"""Synthetic test sources SYN-TAX and SYN-SOC (HER-08; ADR-0010, ADR-0028 accepted for R0/S0).
 
 ``SYN-TAX`` imitates a tax registry that mixes organisations and natural persons, one row per
 establishment. ``SYN-SOC`` imitates a company registry that publishes representatives and
@@ -116,14 +116,25 @@ def _activity(row: Row) -> tuple[str | None, str | None]:
     return (code.upper(), ACTIVITY_SCHEME) if code else (None, None)
 
 
+def _excluded(row: Row) -> str | None:
+    """Canonical identifier of a rejected natural-person or unknown-class row, or ``None``.
+
+    Read only so that the pipeline excludes that identifier from every source of the release
+    (O-3). It stays in memory and is never written, counted by value or logged.
+    """
+    parsed = canonical_identifier(row.get("id_SYN", ""))
+    return parsed[0] if parsed is not None else None
+
+
 def map_tax(row: Row) -> CanonicalRecord | Rejection:
-    # Natural persons are rejected first: none of their other columns is processed.
+    # The class is decided first. A natural person or an unknown class is rejected before any
+    # other column is processed; only its identifier is read afterwards, to exclude it (O-3).
     klass = _code(row, "clase_contribuyente")
     if klass == TAX_NATURAL_PERSON:
-        return Rejection(Reason.NATURAL_PERSON)
+        return Rejection(Reason.NATURAL_PERSON, excluded_id=_excluded(row))
     organization_class = TAX_CLASSES.get(klass)
     if organization_class is None:
-        return Rejection(Reason.UNKNOWN_CLASS)
+        return Rejection(Reason.UNKNOWN_CLASS, excluded_id=_excluded(row))
     raw_id = row["id_SYN"]
     if not raw_id.strip():
         return Rejection(Reason.MISSING_IDENTIFIER)
@@ -180,6 +191,9 @@ def map_soc(row: Row) -> CanonicalRecord | Rejection:
     parsed = canonical_identifier(raw_id)
     if parsed is None:
         return Rejection(Reason.INVALID_IDENTIFIER)
+    if parsed[1] is not None:
+        # The company registry has no establishments: a suffix is not silently dropped (O-7).
+        return Rejection(Reason.INVALID_VALUE)
     company_type = _code(row, "tipo_compania")
     status = SOC_STATUS.get(_code(row, "situacion_legal"))
     if company_type not in SOC_TYPES or status is None:

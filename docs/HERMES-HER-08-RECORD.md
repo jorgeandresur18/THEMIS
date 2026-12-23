@@ -1,6 +1,6 @@
 # HERMES HER-08 — Núcleo de proveedores y proceso común del UED: registro
 
-**Estado:** **implementado con datos exclusivamente sintéticos**, en la rama `work/her-07-design` a partir de `8b6b72e`, sin integrar en `main` y **sin cierre técnico**. **Verificación focalizada sobre `93d3705`: FAVORABLE CON OBSERVACIONES** ([acta](HERMES-HER-08-VERIFICATION.md)); el cierre queda condicionado a corregir O-1 a O-7 y O-12.
+**Estado:** **implementado con datos exclusivamente sintéticos**, en la rama `work/her-07-design` a partir de `8b6b72e`, sin integrar en `main` y **sin cierre técnico**. **Verificación focalizada sobre `93d3705`: FAVORABLE CON OBSERVACIONES** ([acta](HERMES-HER-08-VERIFICATION.md)). **Bloque 0 de correcciones aplicado y verificado** (acta §8): O-1 a O-7, O-10, O-12, modo de fuentes minimizadas, publicación atómica con conservación de la versión anterior y exclusión de identificadores de personas naturales en todas las fuentes. HER-08 queda **conforme para R0/S0, sin bloqueantes**; el cierre técnico formal corresponde al responsable.
 
 - El responsable autorizó expresamente el alcance mínimo del [diseño §16](HERMES-HER-07-UED-DESIGN.md#16-alcance-mínimo-propuesto-para-her-08-pendiente-de-aprobación).
 - [ADR-0028](adr/0028-directorio-unificado-empleadores.md): *Propuesto* durante la implementación; después, aceptado parcialmente solo para R0/S0; D28-07 a D28-10 *Propuestas* (tras la [verificación](HERMES-HER-08-VERIFICATION.md)).
@@ -38,7 +38,8 @@ Paquete `apps/api/src/themis/hermes/ued/`:
 4. **Correspondencia entre fuentes** solo por identificador exacto.
 5. **Afirmaciones por atributo y fuente.** Los conflictos se conservan, y la vista aplica la precedencia provisional `SYN-PREC-0.1`: `SYN-TAX` antes que `SYN-SOC`.
 6. **Grupos provisionales `SYN-V18-*` y `SYN-V20-<sección>`**, con la correspondencia versionada `SYN-MAP-0.1`.
-7. **Todo o nada (AC28-34).** Cualquier fallo de cualquier fuente lanza `ImportRejected` con un código cerrado. La excepción original se suprime de la traza (`from None`), pero `__context__` la conserva (O-5 de la verificación).
+7. **Exclusión en toda la versión (bloque 0, O-3).** Los identificadores declarados persona natural o de clase desconocida en cualquier fila de cualquier fuente se excluyen de todas las fuentes; sus filas se cuentan como `excluded_identifier`. El conjunto solo existe en memoria durante la construcción.
+8. **Todo o nada (AC28-34).** Cualquier fallo de cualquier fuente lanza `ImportRejected` con un código cerrado, lanzado fuera del bloque `except`: la excepción original no queda encadenada ni como contexto.
 
 ### 1.2 Salida reproducible (`release.py`)
 
@@ -79,7 +80,8 @@ Paquete `apps/api/src/themis/hermes/ued/`:
 - 4 establecimientos;
 - 2 organizaciones con conflicto;
 - 122 afirmaciones;
-- huella `ea150fadbb52bb39d0f169bc0347b781d3e3b8cec6d9740371d0b5cc0487a535`, fijada en las pruebas.
+- huella `ea150fadbb52bb39d0f169bc0347b781d3e3b8cec6d9740371d0b5cc0487a535` en `93d3705` (formato `UED-RELEASE v1`);
+- **tras el bloque 0:** huella `f903fea54b5d3a4f78bb427daf456ff27b0d31c9fca671f3be0ba87148c6ed7f` (formato `UED-RELEASE v2`, Unicode 15.1.0), fijada en las pruebas. Las organizaciones y afirmaciones no cambian; cambian el manifiesto y los datos de prueba, que añaden las dos vías de O-3.
 
 ## 3. Verificación
 
@@ -87,7 +89,7 @@ Ejecutada en TRABAJO con la imagen `themis-api:test` y `--network none`, desde u
 
 | Verificación | Resultado |
 |---|---|
-| `tests/test_hermes_ued.py` | **34 aprobadas** |
+| `tests/test_hermes_ued.py` | **34 aprobadas** en `93d3705`; **48 aprobadas** tras el bloque 0 |
 | `tests/test_research_architecture.py` (separación de dominios existente) | **8 aprobadas** |
 | Ruff (`check` y `format --check`), 11 archivos | Sin errores |
 | Mypy estricto (`--follow-imports=silent`), 11 archivos | Sin errores |
@@ -98,9 +100,9 @@ Ejecutada en TRABAJO con la imagen `themis-api:test` y `--network none`, desde u
 | Criterio | Estado | Prueba |
 |---|---|---|
 | AC28-01 | Verificado | `test_non_synthetic_licence_is_refused_without_acquiring_ac28_01`: un proveedor que falla si se lee no llega a leerse |
-| AC28-02 | Verificado, con condición | Salida idéntica byte a byte y huella fijada, también entre Linux y Windows; otra entrada cambia la huella registrada. **Exige el mismo orden de fuentes** (O-1 de la verificación) |
+| AC28-02 | Verificado (bloque 0) | Salida idéntica byte a byte y huella fijada, también entre Linux y Windows y **con cualquier orden de las fuentes** (O-1 corregida); otra entrada cambia la huella registrada. La huella depende de la versión de Unicode, que consta en el manifiesto |
 | AC28-03 | Verificado | Columnas descartadas ausentes de toda salida; columna desconocida rechaza el archivo; solo consta la huella del origen |
-| AC28-04 | **Parcial** (verificación, O-3) | La fila de persona natural se rechaza antes de procesar el identificador y el nombre, y la de clase desconocida también, solo con recuentos. **Pero su identificador puede entrar** por otra fila con otra clase o por `SYN-SOC` |
+| AC28-04 | Verificado (bloque 0) | La clase se lee primero; una persona natural o una clase desconocida se rechaza sin procesar ninguna otra columna salvo el identificador, que se lee solo para **excluirlo de todas las filas y fuentes de la versión** (O-3 corregida). En una fuente minimizada, esa fila rechaza la entrega entera |
 | AC28-05 | Verificado | Variantes canonicalizadas; ausente, sin ceros, alfabético o de 13 dígitos sin prefijo, rechazados |
 | AC28-06 | Verificado en HERMES | Vector compartido; la parte del dispositivo es de HER-10 |
 | AC28-07 | Verificado | Una organización con afirmaciones de dos fuentes |
@@ -111,7 +113,7 @@ Ejecutada en TRABAJO con la imagen `themis-api:test` y `--network none`, desde u
 | AC28-12 | Verificado | Conflictos de actividad y de clase conservados, con precedencia aplicada |
 | AC28-30 | Verificado | Los módulos de adaptador no importan el proceso ni la salida y no llaman a funciones de escritura |
 | AC28-31 | Verificado | Licencia, modalidad P2 o P3, condiciones, contrato, origen y código de fuente: cada defecto desactiva el proveedor |
-| AC28-34 | Verificado en `build` | Fallo a mitad del mapeo o en la adquisición: ninguna versión ni directorio parcial; el mensaje original con valores no se propaga en el mensaje ni en la traza estándar, aunque `__context__` lo conserva (O-5). **Un fallo durante `write` no está probado** (O-12) |
+| AC28-34 | Verificado (bloque 0) | Fallo en la adquisición, a mitad del mapeo o **a mitad de la escritura**: ninguna versión ni directorio parcial; en la publicación, la versión anterior sigue vigente e intacta. La excepción original no se conserva ni como `__context__` (O-5 corregida) |
 | AC28-35 | Verificado para P1 | Columna no prevista; P3 queda para HER-09 |
 
 **Comprobaciones adicionales:**
@@ -134,6 +136,9 @@ Ejecutada en TRABAJO con la imagen `themis-api:test` y `--network none`, desde u
 7. **El filtrado de personas naturales depende de la columna de clase de la fuente.** No se usa ningún indicio de los dígitos, cuya estructura real no está verificada.
 8. **El comando trabaja con rutas locales.** No está integrado en los guiones de ciclo de vida.
 9. **AC28-06** solo está verificado del lado de HERMES.
+10. **La huella depende de la versión de Unicode** de Python (hoy 15.1.0). Consta en el manifiesto; otra versión puede dar otra huella aunque los datos sean los mismos.
+11. **La exclusión de personas naturales vale dentro de cada versión.** Una versión posterior construida sin la fuente que declaró la persona natural no la conoce. Hasta la persistencia de HER-09 no hay exclusiones entre versiones.
+12. **Carrera entre comprobar y renombrar el destino** (O-13): se ha estrechado, pero no se ha eliminado. En POSIX, `rename` sobre un directorio vacío creado en ese intervalo lo sustituiría. Es aceptable para un comando local de un solo operador.
 
 ## 5. Alcance propuesto para HER-09 (pendiente de autorización)
 

@@ -1,4 +1,4 @@
-"""Shared normalisation of names and identifiers (ADR-0011 extended by ADR-0028 D28-06, Proposed).
+"""Shared normalisation of names and identifiers (ADR-0011 extended by ADR-0028 D28-06, R0/S0).
 
 The same routine must run in HERMES and, from HER-10, on the participant's device; the shared
 vector ``tests/fixtures/ued/normalization-vectors.json`` pins its behaviour.
@@ -10,6 +10,8 @@ import re
 import unicodedata
 
 SYNTHETIC_MARKER = "sintetic"
+# UED-NORM-1: HER-08 as committed in 93d3705. UED-NORM-2: «SA» and «SAS» without dots (O-10).
+NORMALIZATION_VERSION = "UED-NORM-2"
 _IDENTIFIER = re.compile(r"SYN([0-9]{10})([0-9]{3})?")
 _IDENTIFIER_NOISE = frozenset(" \t-.")
 
@@ -21,6 +23,8 @@ LEGAL_FORMS: tuple[tuple[str, str], ...] = (
     ("s a", "SA"),
     ("c a", "CA"),
     ("ltda", "LTDA"),
+    ("sas", "SAS"),
+    ("sa", "SA"),
     ("ep", "EP"),
 )
 

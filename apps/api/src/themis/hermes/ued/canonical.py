@@ -1,4 +1,4 @@
-"""UED-CANON v1: the only shape in which data enters the directory (ADR-0028 D28-12, Proposed).
+"""UED-CANON v1: the only shape in which data enters the directory (ADR-0028 D28-12, R0/S0).
 
 Natural persons cannot be represented: :class:`OrganizationClass` has no such member. Invariants
 fail with a closed :class:`Reason` and never echo the offending value.
@@ -7,7 +7,7 @@ fail with a closed :class:`Reason` and never echo the offending value.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from themis.hermes.ued.normalize import is_synthetic_name
@@ -55,6 +55,13 @@ class Reason(StrEnum):
     NOT_SYNTHETIC = "not_synthetic"
     MALFORMED_ROW = "malformed_row"
     CONFLICTING_DUPLICATE = "conflicting_duplicate"
+    # Row of an identifier excluded in this release because some row of some source declared it a
+    # natural person or an unknown class (verification of HER-08, O-3).
+    EXCLUDED_IDENTIFIER = "excluded_identifier"
+
+
+# Reasons whose identifier is excluded from the whole release, in every source.
+EXCLUDING_REASONS = frozenset({Reason.NATURAL_PERSON, Reason.UNKNOWN_CLASS})
 
 
 class CanonicalError(ValueError):
@@ -66,6 +73,9 @@ class CanonicalError(ValueError):
 @dataclass(frozen=True)
 class Rejection:
     reason: Reason
+    # Only for EXCLUDING_REASONS: the canonical identifier to exclude. Kept in memory during one
+    # build, never compared, printed, logged or written.
+    excluded_id: str | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)

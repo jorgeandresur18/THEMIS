@@ -1,4 +1,4 @@
-"""HER-08 (ADR-0028, Proposed): UED providers, canonical model and common pipeline.
+"""HER-08 (ADR-0028, accepted in part for R0/S0): UED providers, canonical model and pipeline.
 
 Synthetic data only. No database, no network. Acceptance tests AC28-01 to AC28-12, AC28-30,
 AC28-31, AC28-34 and AC28-35 of the HER-07 design (§9), as applicable to HER-08.
@@ -10,9 +10,11 @@ import ast
 import io
 import json
 import logging
+import os
 import shutil
 import sys
 import tempfile
+import unicodedata
 import unittest
 from collections.abc import Iterator
 from contextlib import redirect_stderr, redirect_stdout
@@ -21,6 +23,7 @@ from datetime import date
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from themis.hermes.ued import __main__ as cli
 from themis.hermes.ued.canonical import (
@@ -43,7 +46,15 @@ from themis.hermes.ued.provider import (
     Mapped,
     Mode,
 )
-from themis.hermes.ued.release import ReleaseWriteError, fingerprint, render, write
+from themis.hermes.ued.release import (
+    ReleaseWriteError,
+    current,
+    fingerprint,
+    publish,
+    render,
+    verify,
+    write,
+)
 from themis.hermes.ued.sources import TAX_CONTRACT, map_tax, soc_provider, tax_provider
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "ued"
@@ -161,6 +172,8 @@ class ReleaseTest(Workspace):
     def test_reproducible_byte_for_byte_ac28_02(self) -> None:
         again = render(build(RELEASE, [tax(), soc()]))
         self.assertEqual(again, self.files)
+        # The order of the inputs does not change the release (O-1).
+        self.assertEqual(render(build(RELEASE, [soc(), tax()])), self.files)
         # Pinned: any change of the canonical output is a reviewed change of this test.
         self.assertEqual(fingerprint(self.files), PINNED_FINGERPRINT)
 
@@ -178,11 +191,25 @@ class ReleaseTest(Workspace):
     def test_provenance_and_versions_are_recorded(self) -> None:
         sources = {item["source_code"]: item for item in self.manifest["sources"]}
         self.assertEqual(sources["SYN-TAX"]["input_sha256"], sha256(TAX.read_bytes()).hexdigest())
-        self.assertEqual(sources["SYN-TAX"]["contract_version"], "SYN-TAX-CONTRACT-1")
-        self.assertEqual(sources["SYN-TAX"]["mode"], "P1_file")
-        self.assertEqual(sources["SYN-TAX"]["license_status"], "synthetic")
+        contract = sources["SYN-TAX"]["contract"]
+        self.assertEqual(contract["version"], "SYN-TAX-CONTRACT-1")
+        self.assertEqual(contract["sha256"], TAX_CONTRACT.fingerprint())
+        self.assertFalse(contract["minimized"])
+        descriptor = sources["SYN-TAX"]["descriptor"]
+        self.assertEqual(descriptor["mode"], "P1_file")
+        self.assertEqual(descriptor["license_status"], "synthetic")
+        self.assertIsNone(descriptor["origin"])
+        self.assertIn("terms_verified_on", descriptor)
         self.assertEqual(sources["SYN-SOC"]["obtained_on"], "2026-12-23")
         self.assertEqual(self.manifest["canonical_version"], "UED-CANON v1")
+        self.assertEqual(
+            self.manifest["normalization"],
+            {"version": "UED-NORM-2", "unicode": unicodedata.unidata_version},
+        )
+        # Sources are ordered by code (O-1).
+        self.assertEqual(
+            [item["source_code"] for item in self.manifest["sources"]], ["SYN-SOC", "SYN-TAX"]
+        )
         self.assertEqual(self.manifest["precedence"]["version"], "SYN-PREC-0.1")
         self.assertEqual(self.manifest["mapping"]["version"], "SYN-MAP-0.1")
 
@@ -190,8 +217,9 @@ class ReleaseTest(Workspace):
         altered = self.csv("tax.csv", TAX.read_text("utf-8") + "\n")
         other = manifest(render(build(RELEASE, [tax(altered), soc()])))
         self.assertNotEqual(
-            other["sources"][0]["input_sha256"], self.manifest["sources"][0]["input_sha256"]
+            other["sources"][1]["input_sha256"], self.manifest["sources"][1]["input_sha256"]
         )
+        self.assertEqual(other["sources"][1]["source_code"], "SYN-TAX")
         # A blank line does not change the content: the data files stay identical.
         self.assertEqual(other["files"], self.manifest["files"])
 
@@ -201,6 +229,7 @@ class ReleaseTest(Workspace):
             sources["SYN-TAX"]["rejections"],
             {
                 "conflicting_duplicate": 2,
+                "excluded_identifier": 1,
                 "invalid_identifier": 1,
                 "malformed_row": 1,
                 "missing_identifier": 1,
@@ -209,9 +238,22 @@ class ReleaseTest(Workspace):
                 "unknown_class": 1,
             },
         )
-        self.assertEqual(sources["SYN-SOC"]["rejections"], {"invalid_value": 1})
-        self.assertEqual(sources["SYN-TAX"]["rows_read"], 25)
+        self.assertEqual(
+            sources["SYN-SOC"]["rejections"], {"excluded_identifier": 1, "invalid_value": 1}
+        )
+        self.assertEqual(sources["SYN-TAX"]["rows_read"], 26)
         self.assertEqual(sources["SYN-TAX"]["rows_admitted"], 17)
+        self.assertEqual(sources["SYN-SOC"]["rows_read"], 8)
+        self.assertEqual(sources["SYN-SOC"]["rows_admitted"], 6)
+
+    def test_natural_person_identifiers_are_excluded_from_every_source_ac28_04(self) -> None:
+        # SYN0000000901 is a natural person in SYN-TAX and appears as a company in SYN-SOC;
+        # SYN0000000902 has an unknown class in one SYN-TAX row and a company class in another.
+        self.assertNotIn("SYN0000000901", self.orgs)
+        self.assertNotIn("SYN0000000902", self.orgs)
+        claims = self.files["claims.jsonl"].decode()
+        self.assertNotIn("SYN0000000901", claims)
+        self.assertNotIn("SYN0000000902", claims)
 
     def test_no_personal_or_rejected_value_in_any_output_ac28_03(self) -> None:
         text = b"".join(self.files.values()).decode()
@@ -310,9 +352,16 @@ class NegativeTest(Workspace):
         return caught.exception
 
     def test_natural_person_is_rejected_before_any_other_column(self) -> None:
-        row = {column: "" for column in TAX_CONTRACT.admitted}
-        row.update({"clase_contribuyente": "pna", "id_SYN": "not an id", "razon_social": "X"})
-        self.assertEqual(map_tax(row), Rejection(Reason.NATURAL_PERSON))
+        for klass, reason in (("pna", Reason.NATURAL_PERSON), ("ZZZ", Reason.UNKNOWN_CLASS)):
+            row = RecordingRow({column: "SYN" for column in TAX_CONTRACT.admitted})
+            row.update({"clase_contribuyente": klass, "id_SYN": "SYN0000000901"})
+            rejection = map_tax(row)
+            assert isinstance(rejection, Rejection)
+            self.assertEqual(rejection, Rejection(reason))
+            # The class is read first; only the identifier is read afterwards, to exclude it.
+            self.assertEqual(row.read, ["clase_contribuyente", "id_SYN"])
+            self.assertEqual(rejection.excluded_id, "SYN0000000901")
+            self.assertNotIn("SYN0000000901", repr(rejection))
 
     def test_non_synthetic_licence_is_refused_without_acquiring_ac28_01(self) -> None:
         for status in (LicenseStatus.PERMITTED, LicenseStatus.UNVERIFIED, LicenseStatus.REVOKED):
@@ -328,6 +377,7 @@ class NegativeTest(Workspace):
                 base, mode=Mode.DISTRIBUTION, origin="https://x.invalid"
             ),
             "descriptor_terms": replace(base, terms_reference=" "),
+            "descriptor_identity": replace(base, institution=" "),
             "descriptor_contract": replace(base, source_code="SYN-OTHER"),
             "descriptor_origin": replace(base, origin="https://x.invalid"),
             "descriptor_source_code": replace(base, source_code="REAL-TAX"),
@@ -337,6 +387,19 @@ class NegativeTest(Workspace):
             self.assert_rejected([SourceInput(provider, FileRequest(TAX, "v", ON))], code)
         service = replace(base, mode=Mode.SERVICE, origin="https://x.invalid")
         self.assertIn("mode_not_enabled", service.violations())
+        self.assertIn("identity", replace(base, dataset="").violations())
+        # A real licence also needs a minimised contract.
+        self.assertIn(
+            "not_minimized", replace(base, license_status=LicenseStatus.PERMITTED).violations()
+        )
+
+    def test_invalid_source_code_is_never_echoed_o5(self) -> None:
+        provider = Untouchable(replace(tax_provider().describe(), source_code="REAL-TAX"))
+        error = self.assert_rejected(
+            [SourceInput(provider, FileRequest(TAX, "v", ON))], "descriptor_source_code"
+        )
+        self.assertIsNone(error.source_code)
+        self.assertNotIn("REAL", str(error))
 
     def test_unknown_column_rejects_the_whole_file_ac28_03_ac28_35(self) -> None:
         header, *rows = TAX.read_text("utf-8").splitlines()
@@ -396,22 +459,160 @@ class NegativeTest(Workspace):
                     target,
                 )
             self.assertNotIn("SECRETO", str(caught.exception))
-            self.assertTrue(caught.exception.__suppress_context__)
+            # The original exception, which carries values, is not even kept as context (O-5).
+            self.assertIsNone(caught.exception.__context__)
+            self.assertIsNone(caught.exception.__cause__)
         self.assertEqual(sorted(path.name for path in self.tmp.iterdir()), [])
 
-    def test_write_refuses_an_existing_target_and_is_atomic(self) -> None:
+    def test_write_refuses_an_existing_target(self) -> None:
         release = build(RELEASE, [tax(), soc()])
         target = self.tmp / "release"
         digest = write(release, target)
         self.assertEqual(digest, sha256((target / "manifest.json").read_bytes()).hexdigest())
-        with self.assertRaises(ReleaseWriteError):
+        self.assertEqual(verify(target), digest)
+        with self.assertRaises(ReleaseWriteError) as caught:
             write(release, target)
+        self.assertEqual(caught.exception.code, "target_exists")
         self.assertEqual([path.name for path in self.tmp.iterdir()], ["release"])
+
+    def test_failure_during_write_leaves_nothing_ac28_34(self) -> None:
+        release = build(RELEASE, [tax(), soc()])
+        target = self.tmp / "release"
+        with (
+            mock.patch("themis.hermes.ued.release.os.fsync", FailAfter(2)),
+            self.assertRaises(ReleaseWriteError) as caught,
+        ):
+            write(release, target)
+        self.assertEqual(caught.exception.code, "write_failed")
+        self.assertIsNone(caught.exception.__context__)
+        self.assertEqual(list(self.tmp.iterdir()), [])
+
+    def test_missing_parent_is_a_closed_code_without_path_o2(self) -> None:
+        release = build(RELEASE, [tax(), soc()])
+        with self.assertRaises(ReleaseWriteError) as caught:
+            write(release, self.tmp / "no" / "such" / "release")
+        self.assertEqual(caught.exception.code, "write_failed")
+        self.assertNotIn(str(self.tmp), str(caught.exception))
+
+    def test_publish_keeps_the_previous_version_on_failure(self) -> None:
+        root = self.tmp / "catalogue"
+        first = build(RELEASE, [tax(), soc()])
+        digest = publish(first, root)
+        self.assertEqual(current(root), (RELEASE, digest))
+        second = build("SYN-UED-1.0.1", [tax()])
+        # Fails on the CURRENT pointer: after the four release files, or when replacing it.
+        for failing, calls in (("fsync", 4), ("replace", 0)):
+            with (
+                mock.patch(f"themis.hermes.ued.release.os.{failing}", FailAfter(calls)),
+                self.assertRaises(ReleaseWriteError),
+            ):
+                publish(second, root)
+            # Previous version current and intact; no trace of the failed one.
+            self.assertEqual(current(root), (RELEASE, digest))
+            self.assertEqual(sorted(p.name for p in (root / "releases").iterdir()), [RELEASE])
+            self.assertEqual(sorted(p.name for p in root.iterdir()), ["CURRENT", "releases"])
+        with self.assertRaises(ReleaseWriteError) as caught:
+            publish(first, root)
+        self.assertEqual(caught.exception.code, "target_exists")
+        newer = publish(second, root)
+        self.assertEqual(current(root), ("SYN-UED-1.0.1", newer))
+        self.assertEqual(verify(root / "releases" / RELEASE), digest)
+        # A tampered version is detected.
+        (root / "releases" / "SYN-UED-1.0.1" / "claims.jsonl").write_bytes(b"")
+        with self.assertRaises(ReleaseWriteError) as caught:
+            current(root)
+        self.assertEqual(caught.exception.code, "invalid_release")
+
+    def test_only_regular_files_are_read_o4(self) -> None:
+        self.assert_rejected([tax(self.tmp)], "provider_not_regular_file")
+        self.assert_rejected([tax(self.tmp / "missing.csv")], "provider_unreadable")
+        if hasattr(os, "mkfifo"):
+            fifo = self.tmp / "fifo"
+            os.mkfifo(fifo)
+            self.assert_rejected([tax(fifo)], "provider_not_regular_file")
+
+    def test_company_registry_rejects_an_establishment_suffix_o7(self) -> None:
+        header = "id_SYN,razon_social,tipo_compania,situacion_legal\n"
+        path = self.csv(
+            "soc.csv",
+            header + "SYN0000000101001,EMPRESA SINTÉTICA S.A.,SA,ACTIVA\n"
+            "SYN0000000102,EMPRESA SINTÉTICA DOS S.A.,SA,ACTIVA\n",
+        )
+        sources = manifest(render(build(RELEASE, [soc(path)])))["sources"]
+        self.assertEqual(sources[0]["rejections"], {"invalid_value": 1})
+
+    def test_exclusion_needs_no_other_row_of_the_same_source(self) -> None:
+        header = "id_SYN,razon_social,clase_contribuyente,estado\n"
+        path = self.csv(
+            "tax.csv",
+            header + "SYN0000000106,PERSONA SINTÉTICA,PNA,ACT\n"
+            "SYN0000000101,EMPRESA SINTÉTICA S.A.,SOC,ACT\n",
+        )
+        orgs = by_id(render(build(RELEASE, [tax(path), soc()])))
+        # SYN0000000106 is a company only in SYN-SOC, but SYN-TAX declares a natural person.
+        self.assertNotIn("SYN0000000106", orgs)
+        self.assertIn("SYN0000000101", orgs)
+
+    def test_a_source_left_empty_by_exclusion_is_rejected(self) -> None:
+        header = "id_SYN,razon_social,clase_contribuyente,estado\n"
+        path = self.csv("tax.csv", header + "SYN0000000106,PERSONA SINTÉTICA,PNA,ACT\n")
+        soc_only = self.csv(
+            "soc.csv",
+            "id_SYN,razon_social,tipo_compania,situacion_legal\n"
+            "SYN0000000106,EMPRESA SINTÉTICA S.A.S.,SAS,ACTIVA\n",
+        )
+        error = self.assert_rejected([tax(path), soc(soc_only)], "no_admitted_rows")
+        self.assertEqual(error.source_code, "SYN-SOC")
 
     def test_delivery_repr_hides_content(self) -> None:
         delivery = tax_provider().acquire(FileRequest(TAX, "v", ON))
         self.assertNotIn("SINTÉTICA", repr(delivery))
         self.assertEqual(delivery.origin, "operator_file")
+
+
+class MinimizedSourceTest(Workspace):
+    """Pre-minimised sources (D28-04; verification of HER-08 §5), with synthetic data only."""
+
+    HEADER = "id_SYN,razon_social,clase_contribuyente,estado\n"
+
+    def minimized(self, text: str) -> SourceInput:
+        contract = replace(TAX_CONTRACT, discarded=(), minimized=True)
+        descriptor = replace(tax_provider().describe(), contract=contract)
+        path = self.csv("min.csv", self.HEADER + text)
+        return SourceInput(FileProvider(descriptor, map_tax), FileRequest(path, "v", ON))
+
+    def test_minimized_contract_declares_no_discarded_column(self) -> None:
+        with self.assertRaises(ValueError):
+            replace(TAX_CONTRACT, minimized=True)
+
+    def test_clean_minimized_source_is_admitted(self) -> None:
+        release = build(RELEASE, [self.minimized("SYN0000000101,EMPRESA SINTÉTICA S.A.,SOC,ACT\n")])
+        self.assertTrue(manifest(render(release))["sources"][0]["contract"]["minimized"])
+
+    def test_natural_person_or_unknown_class_rejects_the_delivery(self) -> None:
+        good = "SYN0000000101,EMPRESA SINTÉTICA S.A.,SOC,ACT\n"
+        for row, code in (
+            ("SYN0000000102,PERSONA SINTÉTICA,PNA,ACT\n", "natural_person_present"),
+            ("SYN0000000102,EMPRESA SINTÉTICA,ZZZ,ACT\n", "unknown_class_present"),
+        ):
+            with self.assertRaises(ImportRejected) as caught:
+                build(RELEASE, [self.minimized(good + row)])
+            self.assertEqual(caught.exception.code, code)
+
+    def test_a_personal_column_fails_the_header(self) -> None:
+        contract = replace(TAX_CONTRACT, discarded=(), minimized=True)
+        descriptor = replace(tax_provider().describe(), contract=contract)
+        path = self.csv(
+            "min.csv",
+            "id_SYN,razon_social,clase_contribuyente,estado,telefono_SINTETICO\n"
+            "SYN0000000101,EMPRESA SINTÉTICA S.A.,SOC,ACT,TELÉFONO SINTÉTICO QX\n",
+        )
+        with self.assertRaises(ImportRejected) as caught:
+            build(
+                RELEASE,
+                [SourceInput(FileProvider(descriptor, map_tax), FileRequest(path, "v", ON))],
+            )
+        self.assertEqual(caught.exception.code, "header")
 
 
 class LogTest(Workspace):
@@ -459,16 +660,54 @@ class LogTest(Workspace):
             str(self.tmp / "other"),
         ]
         bad_date = [*args[:7], "23-12-2026", *args[8:-1], str(self.tmp / "other")]
+        no_parent = [*args[:-1], str(self.tmp / "no" / "such" / "release")]
+        rooted = [*args[:-2], "--root", str(self.tmp / "catalogue")]
         with redirect_stdout(out), redirect_stderr(err):
             self.assertEqual(cli.main(args), 0)
             self.assertEqual(cli.main(args), 3)
             self.assertEqual(cli.main(unknown), 2)
             self.assertEqual(cli.main(bad_date), 2)
+            self.assertEqual(cli.main(no_parent), 3)
+        self.assertIn("refused: write_failed", err.getvalue())
+        self.assertNotIn(str(self.tmp), out.getvalue() + err.getvalue())
         self.assertEqual(sorted(path.name for path in self.tmp.iterdir()), ["release"])
+        with redirect_stdout(io.StringIO()) as rooted_out:
+            self.assertEqual(cli.main(rooted), 0)
+        self.assertEqual(json.loads(rooted_out.getvalue())["fingerprint"], PINNED_FINGERPRINT)
         summary = json.loads(out.getvalue())
         self.assertEqual(summary["fingerprint"], PINNED_FINGERPRINT)
         for forbidden in (*FORBIDDEN, "SINTÉTICA", "SYN0000", str(FIXTURES)):
             self.assertNotIn(forbidden, out.getvalue() + err.getvalue())
+
+
+class RecordingRow(dict[str, str]):
+    """A row that records which columns were read, in order."""
+
+    def __init__(self, values: dict[str, str]) -> None:
+        super().__init__(values)
+        self.read: list[str] = []
+
+    def __getitem__(self, key: str) -> str:
+        self.read.append(key)
+        return super().__getitem__(key)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        self.read.append(key)
+        return super().get(key, default)
+
+
+class FailAfter:
+    """Replacement for a file-system call that fails after ``calls`` successful calls."""
+
+    def __init__(self, calls: int) -> None:
+        self.calls = calls
+        self.real: dict[str, Any] = {"fsync": os.fsync, "replace": os.replace}
+
+    def __call__(self, *args: Any) -> None:
+        if self.calls == 0:
+            raise OSError("SECRETO /ruta/personal")
+        self.calls -= 1
+        (self.real["fsync"] if len(args) == 1 else self.real["replace"])(*args)
 
 
 class Untouchable:
@@ -510,13 +749,28 @@ class FailingProvider:
             yield item
 
 
-def _imports(path: Path) -> Iterator[str]:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+def _imports(path: Path, source: str | None = None) -> Iterator[str]:
+    """Absolute names of every import, relative ones resolved (O-12)."""
+    tree = ast.parse(source if source is not None else path.read_text(encoding="utf-8"))
+    # Package of the module: for both ``x/y.py`` and ``x/__init__.py`` it is ``x``.
+    package = list(path.relative_to(SRC).with_suffix("").parts)[:-1]
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             yield from (alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            yield node.module
+        elif isinstance(node, ast.ImportFrom):
+            base = package[: len(package) - node.level + 1] if node.level else []
+            module = ".".join([*base, *([node.module] if node.module else [])])
+            yield module
+            if not node.module:
+                yield from (f"{module}.{alias.name}" for alias in node.names)
+
+
+def _calls(path: Path) -> Iterator[tuple[str, ast.Call]]:
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Call):
+            func = node.func
+            name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+            yield name, node
 
 
 class ArchitectureTest(unittest.TestCase):
@@ -544,16 +798,38 @@ class ArchitectureTest(unittest.TestCase):
             self.assertFalse(
                 imported & {"themis.hermes.ued.pipeline", "themis.hermes.ued.release"}, name
             )
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-            calls = {
-                node.func.attr
-                if isinstance(node.func, ast.Attribute)
-                else getattr(node.func, "id", "")
-                for node in ast.walk(tree)
-                if isinstance(node, ast.Call)
+            writers = {
+                "write_bytes",
+                "write_text",
+                "write",
+                "writelines",
+                "truncate",
+                "mkdir",
+                "makedirs",
+                "mkdtemp",
+                "mkstemp",
+                "rename",
+                "replace",
+                "rmtree",
+                "rmdir",
+                "remove",
+                "unlink",
+                "touch",
+                "copy",
+                "copy2",
+                "copyfile",
+                "copytree",
+                "move",
+                "symlink_to",
+                "hardlink_to",
+                "fdopen",
             }
-            writers = {"open", "write_bytes", "write_text", "mkdir", "mkdtemp", "rename", "rmtree"}
-            self.assertFalse(calls & writers, name)
+            for call, node in _calls(path):
+                self.assertNotIn(call, writers, f"{name}: {call}")
+                if call == "open":
+                    # Reading only: a literal "rb" mode and nothing else.
+                    modes = [arg.value for arg in node.args if isinstance(arg, ast.Constant)]
+                    self.assertEqual((modes, node.keywords), (["rb"], []), name)
 
     def test_nothing_outside_the_package_uses_it(self) -> None:
         # No HTTP route, no research consumer, no wiring in core (HER-08 scope).
@@ -574,14 +850,29 @@ class ArchitectureTest(unittest.TestCase):
             "sqlite3",
             "subprocess",
             "asyncio",
+            "multiprocessing",
+            "importlib",
+            "ctypes",
+            "selectors",
+            "xmlrpc",
         }
+        dynamic = {"__import__", "eval", "exec", "system", "popen", "fork", "spawnv", "execv"}
         for path in UED.rglob("*.py"):
             for name in _imports(path):
                 self.assertNotIn(name.partition(".")[0], banned, f"{path.name}: {name}")
+            for call, _ in _calls(path):
+                self.assertNotIn(call, dynamic, f"{path.name}: {call}")
+
+    def test_import_resolution_sees_relative_imports(self) -> None:
+        # Guard for the guard: relative imports resolve to their absolute names.
+        source = "from . import pipeline\nfrom ..ued import release\nfrom .. import dike\n"
+        names = set(_imports(SRC / "themis" / "hermes" / "x.py", source))
+        self.assertTrue({"themis.hermes.pipeline", "themis.ued", "themis.dike"} <= names, names)
 
 
-# Fingerprint of the fixture release (manifest SHA-256). Review any change before updating it.
-PINNED_FINGERPRINT = "ea150fadbb52bb39d0f169bc0347b781d3e3b8cec6d9740371d0b5cc0487a535"
+# Fingerprint of the fixture release (manifest SHA-256), UED-RELEASE v2 with Unicode 15.1.0.
+# HER-08 block 0 (before: ea150fad... in 93d3705). Review any change before updating it.
+PINNED_FINGERPRINT = "f903fea54b5d3a4f78bb427daf456ff27b0d31c9fca671f3be0ba87148c6ed7f"
 
 
 if __name__ == "__main__":

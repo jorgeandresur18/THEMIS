@@ -112,3 +112,36 @@ Ratificadas para R0/S0 como decisiones de diseño:
   - la fuente previamente minimizada (§5);
   - D-40;
   - la revisión jurídica (D-26).
+
+## 8. Verificación de las correcciones (bloque 0)
+
+El responsable autorizó el bloque 0 y la aceptación parcial de ADR-0028. Se aplicó sobre `076c4ea` y se verificó con los mismos ensayos de §3, con `--network none` y sin PostgreSQL.
+
+| Observación | Corrección | Comprobación |
+|---|---|---|
+| **O-1** | Fuentes ordenadas por código en el proceso y en el manifiesto | Mismos bytes con el orden invertido; prueba de invariancia |
+| **O-2** | `OSError` en la escritura convertido en `write_failed`, sin ruta; salida 3 | Directorio padre inexistente: `refused: write_failed`, salida 3, sin traza ni ruta |
+| **O-3** | Exclusión en memoria de los identificadores de persona natural o clase desconocida en todas las filas y fuentes; motivo `excluded_identifier` | El guion de §3 ya no los admite por ninguna de las dos vías; datos de prueba con ambas vías |
+| **O-4** | Solo archivos regulares, comprobados antes y después de abrir; lectura de `max_bytes + 1` como máximo | FIFO y `/dev/zero` rechazados (`provider_not_regular_file`) sin leer |
+| **O-5** | Código de fuente inválido sustituido por `None`; excepciones lanzadas fuera del `except` | `__context__` y `__cause__` vacíos; el código inválido no aparece |
+| **O-6** | Manifiesto `UED-RELEASE v2`: descriptor completo, huella del contrato, `minimized`, `terms_verified_on`, versión de normalización (`UED-NORM-2`) y de Unicode | Prueba de procedencia |
+| **O-7** | `SYN-SOC` rechaza el sufijo de establecimiento (`invalid_value`) | Prueba |
+| **O-10** | «SA» y «SAS» sin puntos reconocidos | Vector compartido ampliado (16 casos, con falsos positivos) |
+| **O-12** | Fallo provocado a mitad de la escritura y de la publicación; orden de lectura de columnas registrado; `institution` y `dataset` vacíos (`dataset` ya se comprueba); resolución de importaciones relativas; funciones de escritura y llamadas dinámicas ampliadas | 48 pruebas de HER-08 aprobadas |
+| **Modo minimizado** | `Contract.minimized`: sin columnas descartadas; persona natural o clase desconocida rechazan la entrega; una licencia no sintética exige contrato minimizado (`not_minimized`) | Pruebas con datos sintéticos |
+| **Versión anterior** | `publish`: versiones inmutables bajo una raíz y puntero `CURRENT` sustituido de forma atómica al final; `verify` y `current` comprueban las sumas | Fallo en los archivos o en el puntero: la versión anterior sigue vigente e intacta, sin restos |
+
+**Resultados:**
+
+- Ruff y mypy estricto: sin errores en 11 archivos.
+- 48 pruebas de HER-08 y 8 de arquitectura aprobadas.
+- Cobertura por módulo: del 93 % al 98 %.
+- **Nueva huella de referencia:** `f903fea54b5d3a4f78bb427daf456ff27b0d31c9fca671f3be0ba87148c6ed7f` (Unicode 15.1.0).
+  - Es idéntica en dos entornos Linux con variaciones, con el orden de las fuentes invertido y en Windows.
+  - La anterior, `ea150fad…a535`, queda como referencia histórica de `93d3705`.
+- Las organizaciones (15), los establecimientos (4) y las afirmaciones (122) no cambian.
+- Ninguna salida contiene los identificadores excluidos ni los marcadores de las columnas descartadas.
+
+**Siguen abiertas, sin bloquear:** O-8 (HER-09, persistencia), O-9, O-11, O-13 (documentada), O-14 (corregida en el diseño) y O-15 (HER-10).
+
+**Conclusión:** HER-08 queda **conforme para R0/S0, sin defectos bloqueantes**. El cierre técnico formal corresponde al responsable.
