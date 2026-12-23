@@ -1,6 +1,6 @@
 # HERMES HER-09 — Persistencia, catálogo sintético y proveedores simulados del UED: registro
 
-**Estado:** **implementado con datos exclusivamente sintéticos**, en la rama `work/her-07-design` a partir de `1f697f3`, sin integrar en `main` y **sin cierre técnico**. El responsable autorizó los bloques 1 a 6. Durante la verificación apareció un defecto bloqueante (L-H9-1, §2); el responsable autorizó la solución A con condiciones, que está aplicada y verificada. No quedan bloqueantes conocidos. El cierre técnico corresponde al responsable, tras las condiciones del §8.
+**Estado:** **implementado con datos exclusivamente sintéticos**, en la rama `work/her-07-design` a partir de `1f697f3`, sin integrar en `main` y **sin cierre técnico**. El responsable autorizó los bloques 1 a 6. Durante la verificación apareció un defecto bloqueante (L-H9-1, §2); el responsable autorizó la solución A con condiciones, que está aplicada. **La [verificación focalizada](HERMES-HER-09-VERIFICATION.md) sobre `65c1009` la declara incompleta (V-01 y V-02): NO CONFORME para el cierre técnico.** Las condiciones de cierre vigentes están en el acta, §6.
 
 - [ADR-0028](adr/0028-directorio-unificado-empleadores.md): aceptado parcialmente, solo para R0/S0 (D28-01 a D28-06 y D28-11 a D28-14); D28-07 a D28-10 siguen *Propuestas*.
 - HER-08 sigue conforme para R0/S0. Su huella de referencia `f903fea5…ed7f` no cambia.
@@ -32,7 +32,7 @@ CLI: subcomandos `generate` y `measure` y opciones `--precedence` y `--previous`
 
 **Hallazgo:** con `SYN-PREC-0.3` original (`SYN-TAX2` minimizada junto con `SYN-SOC` sin minimizar) llegaron al almacén valores marcados como «PERSONA NATURAL». La exclusión de personas naturales dependía de que la fuente clasificadora (`SYN-TAX`) entregara esas filas y las declarara como tales. Una fuente minimizada no las entrega, y los identificadores que `SYN-SOC` publica como sociedades dejaban de excluirse. La prueba los detectaba por marcador, sin mostrar valores.
 
-**Corrección autorizada (solución A con condiciones):** `pipeline.classification()` se aplica en `build()` antes de adquirir ninguna fuente y otra vez en `assemble()`.
+**Corrección autorizada (solución A con condiciones).** La verificación desmiente las filas 2 y 3 de la tabla siguiente (V-01 y V-02): un identificador que solo declara una fuente no minimizada que no es clasificador se sigue admitiendo, y una fila excluyente con un identificador ilegible no excluye a nadie. `pipeline.classification()` se aplica en `build()` antes de adquirir ninguna fuente y otra vez en `assemble()`.
 
 | Condición del responsable | Cómo se cumple |
 |---|---|
