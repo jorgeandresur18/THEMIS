@@ -19,7 +19,7 @@ CLASSES = "'company','public_entity','eps_organization','nonprofit','other_non_n
 REASONS = (
     "'natural_person','unknown_class','missing_identifier','invalid_identifier',"
     "'invalid_value','not_synthetic','malformed_row','conflicting_duplicate',"
-    "'excluded_identifier','unlinked_establishment'"
+    "'excluded_identifier','unlinked_establishment','unclassified_identifier'"
 )
 ATTRIBUTES = (
     "'organization_class','legal_name','trade_name','former_names','source_nature_code',"
@@ -67,6 +67,7 @@ def upgrade() -> None:
             rows_read integer NOT NULL CHECK (rows_read >= 0),
             rows_admitted integer NOT NULL CHECK (rows_admitted BETWEEN 0 AND rows_read),
             recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+            created_xact xid8 NOT NULL DEFAULT pg_current_xact_id(),
             CHECK ((mode = 'P1_file') = (origin IS NULL)),
             UNIQUE (source_code, input_sha256, contract_sha256, records_sha256)
         );
@@ -112,6 +113,7 @@ def upgrade() -> None:
             organizations integer NOT NULL CHECK (organizations > 0),
             claims integer NOT NULL CHECK (claims > 0),
             recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+            created_xact xid8 NOT NULL DEFAULT pg_current_xact_id(),
             CHECK (encode(sha256(manifest), 'hex') = fingerprint),
             CHECK (previous_code IS DISTINCT FROM code)
         );
@@ -159,6 +161,40 @@ def upgrade() -> None:
             END IF;
             RETURN NEW;
         END $$;
+        -- A release is sealed when the transaction that registered it ends: its claims, counts
+        -- and composition can only be added in that same transaction (V-05). The stamp is set
+        -- here, never taken from the caller.
+        CREATE FUNCTION atlas.ued_stamp() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            NEW.created_xact := pg_current_xact_id();
+            RETURN NEW;
+        END $$;
+        CREATE FUNCTION atlas.ued_sealed() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            IF TG_TABLE_NAME IN ('ued_claims', 'ued_rejection_counts') THEN
+                PERFORM 1 FROM atlas.ued_source_releases r
+                WHERE r.id = NEW.source_release_id AND r.created_xact = pg_current_xact_id();
+            ELSE
+                PERFORM 1 FROM atlas.ued_catalog_releases c
+                WHERE c.code = NEW.catalog_code AND c.created_xact = pg_current_xact_id();
+            END IF;
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'ued_sealed' USING ERRCODE = 'integrity_constraint_violation';
+            END IF;
+            RETURN NEW;
+        END $$;
+        CREATE TRIGGER ued_source_releases_stamp BEFORE INSERT ON atlas.ued_source_releases
+            FOR EACH ROW EXECUTE FUNCTION atlas.ued_stamp();
+        CREATE TRIGGER ued_catalog_releases_stamp BEFORE INSERT ON atlas.ued_catalog_releases
+            FOR EACH ROW EXECUTE FUNCTION atlas.ued_stamp();
+        CREATE TRIGGER ued_claims_sealed BEFORE INSERT ON atlas.ued_claims
+            FOR EACH ROW EXECUTE FUNCTION atlas.ued_sealed();
+        CREATE TRIGGER ued_rejection_counts_sealed BEFORE INSERT ON atlas.ued_rejection_counts
+            FOR EACH ROW EXECUTE FUNCTION atlas.ued_sealed();
+        CREATE TRIGGER ued_catalog_sources_sealed BEFORE INSERT ON atlas.ued_catalog_sources
+            FOR EACH ROW EXECUTE FUNCTION atlas.ued_sealed();
+        CREATE TRIGGER ued_catalog_carried_sealed BEFORE INSERT ON atlas.ued_catalog_carried
+            FOR EACH ROW EXECUTE FUNCTION atlas.ued_sealed();
         CREATE TRIGGER ued_sources_guard BEFORE UPDATE OR DELETE ON atlas.ued_sources
             FOR EACH ROW EXECUTE FUNCTION atlas.ued_source_change();
         CREATE TRIGGER ued_source_releases_licensed BEFORE INSERT ON atlas.ued_source_releases
@@ -196,6 +232,8 @@ def downgrade() -> None:
     for table in reversed(TABLES):
         op.execute(f"DROP TABLE atlas.{table}")
     op.execute("""
+        DROP FUNCTION atlas.ued_sealed();
+        DROP FUNCTION atlas.ued_stamp();
         DROP FUNCTION atlas.ued_licensed();
         DROP FUNCTION atlas.ued_source_change();
         DROP FUNCTION atlas.ued_immutable();

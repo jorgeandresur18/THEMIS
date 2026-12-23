@@ -239,12 +239,14 @@ class ReleaseTest(Workspace):
             },
         )
         self.assertEqual(
-            sources["SYN-SOC"]["rejections"], {"excluded_identifier": 1, "invalid_value": 1}
+            sources["SYN-SOC"]["rejections"],
+            # SYN0000000106 is only in the company registry: no positive classification (V-01).
+            {"excluded_identifier": 1, "invalid_value": 1, "unclassified_identifier": 1},
         )
         self.assertEqual(sources["SYN-TAX"]["rows_read"], 26)
         self.assertEqual(sources["SYN-TAX"]["rows_admitted"], 17)
         self.assertEqual(sources["SYN-SOC"]["rows_read"], 8)
-        self.assertEqual(sources["SYN-SOC"]["rows_admitted"], 6)
+        self.assertEqual(sources["SYN-SOC"]["rows_admitted"], 5)
 
     def test_natural_person_identifiers_are_excluded_from_every_source_ac28_04(self) -> None:
         # SYN0000000901 is a natural person in SYN-TAX and appears as a company in SYN-SOC;
@@ -337,7 +339,8 @@ class ReleaseTest(Workspace):
         self.assertEqual(
             [site["code"] for site in self.orgs["SYN0000000201"]["establishments"]], ["001", "002"]
         )
-        self.assertIn("SYN0000000106", self.orgs)  # only in the company registry
+        # Only in the company registry, which is no classifier: not published (V-01).
+        self.assertNotIn("SYN0000000106", self.orgs)
 
     def test_nature_never_comes_from_the_name(self) -> None:
         self.assertEqual(self.orgs["SYN0000000501"]["organization_class"], "public_entity")
@@ -879,7 +882,9 @@ class ArchitectureTest(unittest.TestCase):
 
 # Fingerprint of the fixture release (manifest SHA-256), UED-RELEASE v2 with Unicode 15.1.0.
 # HER-08 block 0 (before: ea150fad... in 93d3705). Review any change before updating it.
-PINNED_FINGERPRINT = "f903fea54b5d3a4f78bb427daf456ff27b0d31c9fca671f3be0ba87148c6ed7f"
+# V-01 (verification of HER-09): SYN0000000106 is no longer published. Earlier references:
+# f903fea5…ed7f (1f697f3, 65c1009) and ea150fad…a535 (93d3705).
+PINNED_FINGERPRINT = "51447a48fdc52c12658b2f8a06852a4c23a60e6c040321b44242221f1db47354"
 
 
 if __name__ == "__main__":

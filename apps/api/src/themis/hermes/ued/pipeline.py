@@ -179,7 +179,7 @@ def _merge(records: list[CanonicalRecord]) -> CanonicalRecord | None:
     return replace(base, establishments=tuple(sites[code] for code in sorted(sites)))
 
 
-def classification(descriptors: Sequence[Descriptor], precedence: PrecedenceSet) -> None:
+def classification(descriptors: Sequence[Descriptor], precedence: PrecedenceSet) -> str | None:
     """Fail closed unless every organisation of the release is positively classified (L-H9-1).
 
     Every admitted record carries an explicit organisation class from its own source; there is
@@ -190,9 +190,11 @@ def classification(descriptors: Sequence[Descriptor], precedence: PrecedenceSet)
     a declared natural-person classifier, whose rows exclude those identifiers from every
     source. The absence of natural-person rows in a delivery is never taken as proof that the
     other identifiers are organisations. Checked before any source is acquired.
+
+    Returns the code of the declared classifier, or ``None`` when every source is minimised.
     """
     if all(descriptor.contract.minimized for descriptor in descriptors):
-        return
+        return None
     present = {descriptor.source_code: descriptor for descriptor in descriptors}
     authority = next(
         (code for code in precedence.order["organization_class"] if code in present), None
@@ -204,6 +206,27 @@ def classification(descriptors: Sequence[Descriptor], precedence: PrecedenceSet)
         or contract.meaning() not in NATURAL_PERSON_CLASSIFIERS
     ):
         raise ImportRejected(None, "no_classifier")
+    return authority
+
+
+def _trusted(
+    stated: Mapping[str, Mapping[str, CanonicalRecord] | set[str]],
+    descriptors: Mapping[str, Descriptor],
+    classifier: str | None,
+) -> set[str] | None:
+    """Identifiers positively classified by a source that can be trusted with it (V-01).
+
+    ``None`` when every source is minimised. Otherwise, the identifiers of the declared
+    classifier and of the minimised sources: a source that is neither only adds claims to them.
+    """
+    if classifier is None:
+        return None
+    return {
+        identifier
+        for code, records in stated.items()
+        if code == classifier or descriptors[code].contract.minimized
+        for identifier in records
+    }
 
 
 def _check(descriptor: Descriptor) -> None:
@@ -272,8 +295,12 @@ def ingest(entry: SourceInput) -> SourceResult:
                         # A minimised source must not contain them: the delivery is refused.
                         failure = f"{item.reason.value}_present"
                         break
-                    if item.excluded_id is not None:
-                        excluded.add(item.excluded_id)
+                    if item.excluded_id is None:
+                        # The identifier cannot be read, so its exclusion from the other
+                        # sources cannot be guaranteed: the whole delivery is refused (V-02).
+                        failure = "unidentified_exclusion"
+                        break
+                    excluded.add(item.excluded_id)
                 rejections[item.reason.value] += 1
             elif isinstance(item, CanonicalRecord):
                 groups.setdefault(item.id, []).append(item)
@@ -305,7 +332,7 @@ def ingest(entry: SourceInput) -> SourceResult:
 
 
 def _summary(
-    source: SourceResult, excluded: set[str]
+    source: SourceResult, excluded: set[str], trusted: set[str] | None = None
 ) -> tuple[SourceSummary, dict[str, CanonicalRecord]]:
     """Applies the release-wide exclusion to one source (O-3) and summarises it.
 
@@ -316,6 +343,11 @@ def _summary(
     for identifier in sorted(excluded & set(admitted)):
         del admitted[identifier]
         rejections[Reason.EXCLUDED_IDENTIFIER.value] += source.row_counts[identifier]
+    if trusted is not None:
+        # Absence from the classifier is not proof of an organisation (V-01).
+        for identifier in sorted(set(admitted) - trusted):
+            del admitted[identifier]
+            rejections[Reason.UNCLASSIFIED_IDENTIFIER.value] += source.row_counts[identifier]
     code = source.descriptor.source_code
     if not admitted:
         raise ImportRejected(code, "no_admitted_rows")
@@ -520,16 +552,23 @@ def assemble(
     previous: PreviousRelease | None = None,
 ) -> CatalogRelease:
     """One catalogue release from already ingested sources (all or nothing)."""
-    classification([result.descriptor for result in results], precedence)
+    classifier = classification([result.descriptor for result in results], precedence)
     # Identifiers declared natural persons or of unknown class in any row of any source are
     # excluded from every source of this release (O-3). The set is never written.
     excluded: set[str] = set().union(*(result.excluded for result in results))
     # Sources are ordered by code: the order of the inputs never changes the release (O-1).
     ordered = sorted(results, key=lambda result: result.descriptor.source_code)
+    descriptors = {result.descriptor.source_code: result.descriptor for result in ordered}
+    trusted = _trusted(
+        {result.descriptor.source_code: set(result.admitted) - excluded for result in ordered},
+        descriptors,
+        classifier,
+    )
     summaries: list[SourceSummary] = []
     stated: dict[str, dict[str, CanonicalRecord]] = {}
     for result in ordered:
-        summary, admitted = _summary(result, excluded)
+        own = result.descriptor.source_code == classifier or result.descriptor.contract.minimized
+        summary, admitted = _summary(result, excluded, None if own else trusted)
         summaries.append(summary)
         stated[result.descriptor.source_code] = admitted
     current = {identifier for records in stated.values() for identifier in records}
@@ -602,3 +641,48 @@ def _build(
             raise ImportRejected(code, "no_precedence")
     classification(descriptors, precedence)
     return assemble(release_code, [ingest(entry) for entry in inputs], precedence, previous)
+
+
+def check_release(release: CatalogRelease) -> None:
+    """Applies the release rules again to a release about to be stored (V-03).
+
+    Checks the code, the sources, the precedence coverage, the classification rule, that every
+    identifier of a source that is neither minimised nor the classifier is positively
+    classified by one that is, and that organisations, claims and carried organisations are
+    exactly those the records give. It cannot re-read the deliveries: records are trusted as
+    the pipeline produced them, and their fingerprint is stored with each source release.
+    Raises :class:`ImportRejected` with a closed code.
+    """
+    descriptors = {
+        summary.descriptor.source_code: summary.descriptor for summary in release.sources
+    }
+    if (
+        not RELEASE_CODE.fullmatch(release.code)
+        or not descriptors
+        or len(descriptors) != len(release.sources)
+        or set(release.records) != set(descriptors)
+    ):
+        raise ImportRejected(None, "release_inconsistent")
+    for code in sorted(descriptors):
+        if not release.precedence.covers(code):
+            raise ImportRejected(code, "no_precedence")
+    classifier = classification(list(descriptors.values()), release.precedence)
+    trusted = _trusted(release.records, descriptors, classifier)
+    if trusted is not None:
+        for code, records in sorted(release.records.items()):
+            if code != classifier and not descriptors[code].contract.minimized:
+                if set(records) - trusted:
+                    raise ImportRejected(code, "unclassified_identifier")
+    current = {identifier for records in release.records.values() for identifier in records}
+    before = {item["id"] for item in release.previous.organizations} if release.previous else set()
+    if (
+        not set(release.carried) <= before
+        or set(release.carried) & current
+        or (release.carried and release.previous is None)
+    ):
+        raise ImportRejected(None, "release_inconsistent")
+    organizations, claims = views(
+        release.records, release.precedence, release.previous, release.carried
+    )
+    if organizations != release.organizations or claims != release.claims:
+        raise ImportRejected(None, "release_inconsistent")

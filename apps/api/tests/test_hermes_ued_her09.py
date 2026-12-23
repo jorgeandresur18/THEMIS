@@ -37,6 +37,7 @@ from themis.hermes.ued.pipeline import (
     SourceInput,
     assemble,
     build,
+    check_release,
     ingest,
 )
 from themis.hermes.ued.provider import (
@@ -273,6 +274,79 @@ class ClassificationTest(Workspace):
                 # At least one admitted source states an organisation class for it.
                 self.assertTrue(claims.get(item["id"]), precedence.version)
                 self.assertIn(item["organization_class"], {c.value for c in OrganizationClass})
+
+    def tax_soc(self, tax_rows: str, soc_rows: str) -> list[SourceInput]:
+        tax = self.csv("v-tax.csv", "id_SYN,razon_social,clase_contribuyente,estado\n" + tax_rows)
+        soc = self.csv(
+            "v-soc.csv", "id_SYN,razon_social,tipo_compania,situacion_legal\n" + soc_rows
+        )
+        return [
+            SourceInput(PROVIDERS["SYN-TAX"](), FileRequest(tax, "v1", ON)),
+            SourceInput(PROVIDERS["SYN-SOC"](), FileRequest(soc, "v1", ON)),
+        ]
+
+    def test_identifier_only_in_a_source_that_is_no_classifier_is_excluded_v01(self) -> None:
+        release = build(
+            "SYN-UED-1.0.0",
+            self.tax_soc(
+                "SYN0000000101,EMPRESA SINTÉTICA S.A.,SOC,ACT\n",
+                "SYN0000000101,EMPRESA SINTÉTICA S.A.,SA,ACTIVA\n"
+                "SYN0000000099,PERSONA NATURAL SINTÉTICA S.A.,SA,ACTIVA\n",
+            ),
+            PREC_0_1,
+        )
+        self.assertEqual([item["id"] for item in release.organizations], ["SYN0000000101"])
+        soc = next(s for s in release.sources if s.descriptor.source_code == "SYN-SOC")
+        self.assertEqual(soc.rejections, {Reason.UNCLASSIFIED_IDENTIFIER.value: 1})
+        blob = b"".join(render(release).values()).decode()
+        self.assertNotIn("SYN0000000099", blob)
+        self.assertNotIn("PERSONA NATURAL", blob)
+
+    def test_unreadable_excluding_identifier_rejects_the_delivery_v02(self) -> None:
+        for row in ("SYN-00000000-99X,PERSONA SINTÉTICA,PNA,ACT\n", ",PERSONA SINTÉTICA,ZZZ,ACT\n"):
+            with self.assertRaises(ImportRejected) as caught:
+                build(
+                    "SYN-UED-1.0.0",
+                    self.tax_soc(
+                        "SYN0000000101,EMPRESA SINTÉTICA S.A.,SOC,ACT\n" + row,
+                        "SYN0000000101,EMPRESA SINTÉTICA S.A.,SA,ACTIVA\n",
+                    ),
+                    PREC_0_1,
+                )
+            self.assertEqual(
+                (caught.exception.source_code, caught.exception.code),
+                ("SYN-TAX", "unidentified_exclusion"),
+            )
+
+    def test_check_release_reapplies_the_rules_v03(self) -> None:
+        release = build("SYN-UED-1.0.0", self.inputs("1.0.0"), PREC_0_2)
+        check_release(release)  # a release of the pipeline passes
+        soc = dict(release.records["SYN-SOC"])
+        base = next(iter(soc.values()))
+        forged_id = "SYN0000000099"
+        soc[forged_id] = replace(base, id=forged_id)
+        forged = replace(release, records={**release.records, "SYN-SOC": soc})
+        cases = {
+            "unclassified_identifier": forged,
+            "release_inconsistent": replace(release, organizations=release.organizations[1:]),
+            "no_precedence": replace(release, precedence=PREC_0_1),
+        }
+        mixed = PrecedenceSet(
+            "SYN-PREC-9.9", {a: ("SYN-TAX2", *SOURCES[1:]) for a in PREC_0_1.order}
+        )
+        switched = build("SYN-UED-1.0.0", self.inputs("1.0.0", SWITCHED), PREC_0_3)
+        tax2 = next(s for s in switched.sources if s.descriptor.source_code == "SYN-TAX2")
+        soc_summary = next(s for s in release.sources if s.descriptor.source_code == "SYN-SOC")
+        cases["no_classifier"] = replace(
+            switched,
+            precedence=mixed,
+            sources=(tax2, soc_summary),
+            records={"SYN-TAX2": switched.records["SYN-TAX2"], "SYN-SOC": soc},
+        )
+        for code, candidate in cases.items():
+            with self.assertRaises(ImportRejected) as caught:
+                check_release(candidate)
+            self.assertEqual(caught.exception.code, code)
 
     def test_real_imports_still_require_pre_minimised_sources(self) -> None:
         base = PROVIDERS["SYN-TAX"]().describe()

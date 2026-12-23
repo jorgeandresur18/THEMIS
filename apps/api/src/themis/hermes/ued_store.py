@@ -29,10 +29,12 @@ from themis.hermes.ued.canonical import (
 from themis.hermes.ued.normalize import normalize_name
 from themis.hermes.ued.pipeline import (
     CatalogRelease,
+    ImportRejected,
     JSONValue,
     PrecedenceSet,
     PreviousRelease,
     SourceSummary,
+    check_release,
     views,
 )
 from themis.hermes.ued.release import MANIFEST, dumps, fingerprint, lines
@@ -268,8 +270,17 @@ def _source_release(
 def persist(db: Connection, release: CatalogRelease, files: Mapping[str, bytes]) -> str:
     """Store one catalogue release in the caller's transaction; idempotent for the same release.
 
-    Raises :class:`StoreRefused` with a closed code; the caller must roll back.
+    Raises :class:`StoreRefused` with a closed code; the caller must roll back. The release rules
+    (precedence coverage, classification and coherence of the views) are applied again before
+    anything is written, so a release not built by the pipeline cannot skip them (V-03).
     """
+    failure: str | None = None
+    try:
+        check_release(release)
+    except ImportRejected as error:
+        failure = error.code
+    if failure is not None:
+        raise StoreRefused(f"release_{failure}")
     digest = fingerprint(dict(files))
     stored = db.execute(
         text("SELECT fingerprint FROM atlas.ued_catalog_releases WHERE code = :code"),
@@ -444,4 +455,5 @@ def refused_by_database(error: DBAPIError) -> str:
     """Closed code of a database refusal raised by the directory triggers, without values."""
     diag = getattr(error.orig, "diag", None)
     message = getattr(diag, "message_primary", None)
-    return message if message in ("ued_immutable", "ued_source_revoked") else "database_error"
+    known = ("ued_immutable", "ued_source_revoked", "ued_sealed")
+    return message if message in known else "database_error"

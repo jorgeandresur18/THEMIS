@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -202,6 +203,34 @@ class StoreTest(unittest.TestCase):
                 """)
                 )
         self.assertEqual(codes, ["ued_source_revoked"])
+
+    def test_z_checked_and_sealed_v03_v05(self) -> None:
+        # V-03: a release not built by the pipeline cannot skip the classification rule.
+        release = build("SYN-UED-1.4.0", self.inputs("1.0.0"), PREC_0_2)
+        soc = dict(release.records["SYN-SOC"])
+        soc["SYN0000000099"] = replace(next(iter(soc.values())), id="SYN0000000099")
+        forged = replace(release, records={**release.records, "SYN-SOC": soc})
+        before = self.counts()
+        with self.assertRaises(StoreRefused) as caught, self.db.begin() as db:
+            persist(db, forged, render(release))
+        self.assertEqual(caught.exception.code, "release_unclassified_identifier")
+        self.assertEqual(self.counts(), before)
+        # V-05: nothing can be added to a release registered by an earlier transaction.
+        with self.db.connect() as db:
+            for statement in (
+                "INSERT INTO atlas.ued_rejection_counts VALUES ((SELECT min(id) FROM "
+                "atlas.ued_source_releases), 'unclassified_identifier', 1)",
+                "INSERT INTO atlas.ued_claims VALUES ((SELECT min(id) FROM "
+                "atlas.ued_source_releases), (SELECT max(id) FROM atlas.ued_organizations), "
+                "'activity_scheme', '\"CIIU 4.1\"', NULL)",
+                "INSERT INTO atlas.ued_catalog_carried VALUES ('SYN-UED-1.0.0', "
+                "(SELECT min(id) FROM atlas.ued_organizations))",
+                "INSERT INTO atlas.ued_catalog_sources VALUES ('SYN-UED-1.0.0', (SELECT max(id) "
+                "FROM atlas.ued_source_releases WHERE source_code = 'SYN-TAX'))",
+            ):
+                with self.refused() as codes, db.begin_nested():
+                    db.execute(text(statement))
+                self.assertEqual(codes, ["ued_sealed"], statement)
 
     def test_w_stored_rows_are_immutable_and_never_natural_persons(self) -> None:
         with self.db.connect() as db:

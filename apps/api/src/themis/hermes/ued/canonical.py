@@ -60,6 +60,9 @@ class Reason(StrEnum):
     EXCLUDED_IDENTIFIER = "excluded_identifier"
     # Establishment of a registry without the owner's identifier: never linked (AC28-10).
     UNLINKED_ESTABLISHMENT = "unlinked_establishment"
+    # Identifier stated only by sources that are neither minimised nor the declared classifier
+    # of the release: it has no positive classification it can be trusted with (V-01).
+    UNCLASSIFIED_IDENTIFIER = "unclassified_identifier"
 
 
 # Reasons whose identifier is excluded from the whole release, in every source.
