@@ -1,6 +1,7 @@
 # ADR-0026: Retiro sintético con código, registro de publicaciones y auditoría conjunta con retiros (MNE-11)
 
 - **Estado:** **Propuesto** (024-E.9). Pendiente de verificación independiente y de aceptación por el responsable. No autoriza R1, datos reales, HER-07, el selector de empleador ni publicación de producción alguna.
+- **Alcance reducido (024-E.10.6):** tras el hallazgo bloqueante B-1 de la verificación 024-E.10.5, el responsable autorizó restringir MNE-11 a **dos publicaciones como máximo por campaña** en R0/S0 (D11-10). Las tres o más publicaciones **no están habilitadas ni acreditadas**.
 - **Ámbito:** exclusivamente R0/S0 y datos sintéticos. Puertas B y B-R cerradas.
 - **Fecha:** 2026-12-20.
 - **Decisores:** Ing. Jorge Andrés Urgilés (responsable). Redactado con asistencia de IA.
@@ -72,7 +73,7 @@ Sin retiros entre dos publicaciones se conserva el modelo de MNE-10 (`clave = pr
 - los contadores solo crecen (`clave = previa + diff`). Además, por versión: `diff CNT-10 = wd(n) + tr` y `diff CNT-06 = add(n) + tr`, con `tr` las respuestas admitidas y retiradas entre ambas;
 - las celdas `wd` y `add` con `0 < n < k` son **sensibles**: ninguna puede aislarse por diferencia, salvo N_val y `M01a=v|n`, que ya publican los contadores. `stay` queda oculta, pero no es sensible: no forma un grupo propio.
 
-Además, cada publicación previa se importa con **todo** su libro: sus celdas propias como `prev{i}#…` y sus celdas entre publicaciones anteriores como `{tipo}{a}_{i}#…`, todavía sensibles. Así los grupos entre cualquier par de publicaciones anteriores se certifican de nuevo frente a la actual (resuelve LIM-M10-1 para tres o más publicaciones). Las trazas previas se calculan una sola vez y se reutilizan (coste lineal, no exponencial). Antes de reproducir nada, una comprobación barata exige que, por versión, las respuestas que salen queden cubiertas por el aumento de CNT-10 y las que entran por el de CNT-06.
+Además, cada publicación previa se importa con **todo** su libro: sus celdas propias como `prev{i}#…` y sus celdas entre publicaciones anteriores como `{tipo}{a}_{i}#…`, todavía sensibles. Así los grupos entre cualquier par de publicaciones anteriores se certifican de nuevo frente a la actual. Este diseño para tres o más publicaciones **no resuelve LIM-M10-1** y queda inhabilitado por D11-10 (hallazgo B-1). Las trazas previas se calculan una sola vez y se reutilizan (coste lineal, no exponencial). Antes de reproducir nada, una comprobación barata exige que, por versión, las respuestas que salen queden cubiertas por el aumento de CNT-10 y las que entran por el de CNT-06.
 
 Se conservan el fallo cerrado y el presupuesto `MAX_AUDIT_WORK`: si no se puede certificar, no se publica. Sin retiros, el formato del documento, `ANALYSIS_VERSION` y las huellas de `check_analysis` no cambian.
 
@@ -106,6 +107,32 @@ En 024-E.10 la auditoría conjunta de 120 → 116 + 20 respuestas superó 38 min
 
 Se conservan el fallo cerrado, el determinismo y el presupuesto `MAX_AUDIT_WORK`. La comprobación independiente (`check_disclosure.py`) no usa el motor: reconstruye el libro del atacante y verifica cada certificado.
 
+### D11-10. Dos publicaciones como máximo por campaña (024-E.10.6, R0/S0)
+
+**Motivo (hallazgo B-1, 024-E.10.5).** Con tres publicaciones a < b < c, los grupos de retiro se definen por diferencia de multiconjuntos (D11-07). Para cada tipo de respuesta, (p_a − p_c)⁺ ≤ (p_a − p_b)⁺ + (p_b − p_c)⁺. Sumado sobre las filas de cada recuento, resulta una desigualdad lineal que cualquiera puede deducir de las reglas publicadas:
+
+**D = wd(a,b) + wd(b,c) − wd(a,c) ≥ 0**, que equivale a `add(a,c) ≤ add(a,b) + add(b,c)`.
+
+D no es una celda del libro, así que ni el motor (`_Checker`) ni `check_disclosure.py` exigen su no negatividad. En `SuccessiveWithdrawalTest` (150, 176 y 203 respuestas), 1 600 certificados INT-1 la incumplían, y 41 celdas se quedaban sin certificado admisible de anchura k. Entre ellas estaban los grupos de §2.4 del registro de implementación (`V03=act_g06`, `V09=p5|V05|unk`). No se demostró una reconstrucción por debajo de k, pero INT-1 no queda acreditado. Con dos publicaciones el problema no existe: `stay`, `wd` y `add` son celdas no negativas.
+
+**Decisión.** En R0/S0 cada campaña tiene **como máximo dos publicaciones distintas**. Se aplica en tres niveles independientes, y en todos se rechaza la tercera sin salida y sin alterar las publicaciones previas:
+- **Motor:** `analyse_traced` rechaza cualquier análisis con dos o más publicaciones previas (`MAX_PUBLICATIONS`, `TOO_MANY_PUBLICATIONS`). Lo hace antes de validar, reproducir o escribir nada, también con trazas previas suministradas.
+- **Comandos:** `analyse_snapshot.py analyse` y `publish` se detienen si la campaña ya tiene dos publicaciones registradas. Lo comprueban antes de analizar, salen con código 1 y no escriben ninguna salida.
+- **Registro** (`r0004_withdrawal`, 02_publications.sql):
+  - `snapshot.record_publication` rechaza la tercera bajo el bloqueo de la campaña;
+  - `CHECK (position BETWEEN 1 AND 2)`, junto con `UNIQUE (campaign, position)`, impide una tercera fila aunque se omita la función, incluidas las inserciones concurrentes.
+
+  Se modifica r0004, sin crear una revisión nueva: r0004 no está integrada en `main` y solo se ha aplicado en perfiles desechables.
+
+**Se conserva sin habilitar** el código de la auditoría conjunta con tres o más publicaciones: la elevación en cadena, `Certifier` sobre libros conjuntos previos y los grupos `{tipo}{a}_{b}`. Con D11-10 es inalcanzable. Las publicaciones con una o dos publicaciones no cambian: ni los documentos, ni `ANALYSIS_VERSION`, ni las huellas de `check_analysis.py`.
+
+**Pendiente antes de habilitar tres o más publicaciones** (requiere autorización expresa y una nueva verificación independiente):
+1. registrar, para cada terna a < b < c y cada recuento, una celda oculta y no sensible D con la relación `wd(a,b) + wd(b,c) = wd(a,c) + D` (wd = 0 en un par sin retiros), en el motor y en `check_disclosure.py`;
+2. añadir una mutación del verificador que suprima D;
+3. volver a ejecutar las cadenas de tres publicaciones.
+
+Hasta entonces, LIM-M10-1 sigue abierta para tres o más publicaciones.
+
 
 ## Consecuencias
 
@@ -116,7 +143,10 @@ Se conservan el fallo cerrado, el determinismo y el presupuesto `MAX_AUDIT_WORK`
   - **RR-M11-2:** el límite global de solicitudes fallidas permite que un tercero bloquee los retiros durante una hora (denegación de servicio sin divulgación). Es aceptable en R0; R1 requiere otro control.
   - **RR-M11-3:** quien pierde la primera confirmación no recupera el código (D11-02).
   - **RR-M11-4:** el canal y el plazo del retiro, y el tratamiento de los respaldos, siguen como marcadores del consentimiento (sin aprobación jurídica ni ética).
-  - **RR-M11-5:** la auditoría conjunta con retiros es heurística como en MNE-10: puede suprimir más de lo necesario o no publicar, nunca publicar menos protegido.
+  - **RR-M11-5:** la auditoría conjunta con retiros es heurística como en MNE-10: puede suprimir más de lo necesario o no publicar, nunca publicar menos protegido. INT-1 se verifica sobre el sistema lineal del atacante. No exige que las soluciones correspondan a conjuntos de respuestas reales, y la recodificación de D11-09 no lo hace. Un atacante que razone sobre respuestas completas no está modelado.
+  - **RR-M11-6 (B-1):** tres o más publicaciones por campaña siguen sin habilitar ni acreditar hasta cumplir lo pendiente de D11-10 (desigualdad D ≥ 0).
+  - **RR-M11-7:** la base solo comprueba las huellas y su orden en `record_publication`. La reproducción y la auditoría las hace el comando del analista (`publish`), así que la base confía en ese comando.
+  - **RR-M11-8:** los disparadores de inmutabilidad de `snapshot.publications` y `withdrawal.applied_entries` no cubren TRUNCATE. Solo el propietario puede ejecutarlo, como en r0001 a r0003.
 
 ## Alternativas consideradas
 

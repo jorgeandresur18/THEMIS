@@ -30,7 +30,7 @@
 - `withdrawal.codes (code_digest PK, response_id UNIQUE → corpus.responses ON DELETE CASCADE, requested)`: la huella SHA-256 del código es el único vínculo seudónimo y desaparece con la respuesta. El código nunca se guarda.
 - `withdrawal.applied_entries (sequence PK, campaign)`, inmutable: secuencias del diario ya aplicadas, sin K01 ni huella de respuesta.
 - `withdrawal.failed_attempts (window_start PK, failures)`: cubo horario global de solicitudes fallidas, sin IP, dispositivo ni código.
-- `snapshot.publications (snapshot PK, campaign, position, document_fingerprint UNIQUE, markdown_fingerprint, previous_fingerprints, recorded_on, actor)`, inmutable: registro de publicaciones; `previous_fingerprints` son todas las publicaciones previas de la campaña, en orden.
+- `snapshot.publications (snapshot PK, campaign, position, document_fingerprint UNIQUE, markdown_fingerprint, previous_fingerprints, recorded_on, actor)`, inmutable: registro de publicaciones; `previous_fingerprints` son todas las publicaciones previas de la campaña, en orden. En R0/S0, `CHECK (position BETWEEN 1 AND 2)`: como máximo dos publicaciones por campaña (ADR-0026 D11-10, 024-E.10.6).
 - `admission.admit` pasa a 7 parámetros (huella del código). `admit_batch` exige `withdrawal_digest` por fila y devuelve `coded_digests`. Nuevas funciones: `withdrawal.request`, `withdrawal.pending`, `withdrawal.apply` y `snapshot.record_publication`.
 - `snapshot.freeze` se niega con retiros solicitados sin aplicar y escribe `schema_revision = 'r0004_withdrawal'`. Acciones de auditoría nuevas: `apply_withdrawal` y `record_publication`.
 - Las respuestas anteriores a r0004 no tienen código. Sin bajada: se revierte restaurando un respaldo previo.

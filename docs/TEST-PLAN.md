@@ -75,15 +75,16 @@
 **024-E.9 - MNE-11, implementado sin cierre ([ADR-0026](adr/0026-retiro-sintetico-con-codigo.md) *Propuesto*; [registro](MNEMOSYNE-MNE-11-IMPLEMENTATION.md)):**
 - Unitarias `test_research_withdrawal.py`: códigos aleatorios, canónicos y con control (más del 99,9 % de errores de un carácter detectados); el orden diario → base → diario; la reconciliación tras un fallo antes o después de borrar, sin contar dos veces CNT-10; el fallo cerrado ante un retiro pendiente ya registrado; y el diario en archivo (cadena, entorno, duplicados y ausencia).
 - `test_research_form.py`, `test_research_intake.py` y `test_research_batches.py`: el código se entrega una sola vez, solo con `admitted`; las solicitudes son uniformes y los errores de tecleo no llegan a la base; un código por K02 en el canal C; forma de `coded_digests`. Contrato OpenAPI regenerado.
-- `test_research_analysis.py`: tres publicaciones con retiros y altas, más la comprobación barata de coherencia con CNT-06 y CNT-10 antes de reproducir.
-- `check_disclosure.py`: atacante de n publicaciones con grupos propios (`stay`, `wd`, `add`, `tr`) y retiros hallados por diferencia de multiconjuntos; escenarios «solo retiros» y «tres publicaciones con retiros»; mutación «retirados sin proteger».
+- `test_research_analysis.py`: dos publicaciones con retiros y altas, la tercera rechazada antes de reproducir nada (D11-10, 024-E.10.6), más la comprobación barata de coherencia con CNT-06 y CNT-10 antes de reproducir.
+- `check_disclosure.py`: atacante de n publicaciones con grupos propios (`stay`, `wd`, `add`, `tr`) y retiros hallados por diferencia de multiconjuntos. Escenarios: «solo retiros» y «tres publicaciones con retiros» (024-E.10.6: se auditan las dos primeras y la tercera debe rechazarse). Mutación «retirados sin proteger».
 - PostgreSQL 17.12, `check_withdrawal.py`:
   - códigos de los canales A y C, y solo huellas en la base;
   - respuestas uniformes, reutilización de códigos y envío sin código;
   - congelamiento negado con retiros pendientes;
   - retiro posterior a un congelamiento sin tocar sus filas ni su sal;
   - secuencias del diario reutilizadas;
-  - registro de publicaciones (comando `publish`, orden, inmutabilidad y privilegios);
+  - registro de publicaciones (comando `publish`, orden, inmutabilidad y privilegios; los rechazos directos se prueban en sesiones de lectura y escritura);
+  - tercera publicación rechazada (024-E.10.6): por la función, también con intentos concurrentes, por el `CHECK` aunque se omita la función, y por los comandos `analyse` y `publish` sin salida, sin alterar el registro ni la auditoría;
   - concurrencia de admisiones, solicitudes, aplicación y congelamiento;
   - límite global.
 

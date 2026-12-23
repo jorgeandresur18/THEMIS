@@ -1,6 +1,11 @@
 # MNEMOSYNE MNE-11: registro de implementación (R0/S0)
 
-- **Estado:** implementado en la rama `work/mne-11-r0`, **sin integrar en `main` y sin cierre técnico** (024-E.9 a 024-E.10.3). En 024-E.10.3 (CASA) quedó resuelto el fallo cerrado de la tercera publicación (§2.4). En 024-E.10.4 (CASA) se completaron todas las comprobaciones pendientes, sin fallos (§4.2). **Preparado para la verificación independiente final** (§5). [ADR-0026](adr/0026-retiro-sintetico-con-codigo.md) *Propuesto*, con D11-01 a D11-09. Pendiente de verificación independiente y de aceptación por el responsable.
+- **Estado:** implementado en la rama `work/mne-11-r0`, **sin integrar en `main` y sin cierre técnico** (024-E.9 a 024-E.10.6).
+  - En 024-E.10.5, la verificación independiente encontró el hallazgo bloqueante B-1: falta la desigualdad D ≥ 0 con tres o más publicaciones.
+  - En 024-E.10.6, el responsable autorizó reducir el alcance a **dos publicaciones como máximo por campaña** (D11-10, §6).
+  - **Preparado para un último cotejo independiente focalizado** (§6.4).
+
+  [ADR-0026](adr/0026-retiro-sintetico-con-codigo.md) está *Propuesto*, con D11-01 a D11-10. La auditoría de tres publicaciones de §2.4 y §4.1 queda como antecedente: **no se habilita ni se acredita**.
 - **Ámbito:** exclusivamente R0/S0 y datos sintéticos. Sin dependencias nuevas. DEV y DEMO intactos. R1, datos reales, HER-07 y el selector de empleador no se inician. Puertas B y B-R cerradas.
 - **Base:** `main` = `5580b50` (cierre de MNE-10).
 
@@ -119,3 +124,84 @@ Sin retiros nada cambia (`_candidates` devuelve vacío). Las huellas de `check_a
 1. Revisar los candidatos de §2.4 (`swaps`, `_recodes`, intercambio combinado). La garantía no depende de ellos (cada uno se comprueba de forma exacta), pero sí la posibilidad de publicar.
 2. Coste medido: `SuccessiveWithdrawalTest` tarda unos 17 min; `check_disclosure.py` completo, más de 60 min en un solo proceso. Ambos son deterministas y están acotados por `MAX_AUDIT_WORK`.
 3. Cierre técnico y aceptación de ADR-0026 por el responsable; no integrar en `main` antes.
+
+## 6. Alcance reducido a dos publicaciones (024-E.10.5 y 024-E.10.6, CASA)
+
+### 6.1 Hallazgo B-1 (verificación independiente 024-E.10.5)
+
+Con tres publicaciones a < b < c, los grupos se definen por diferencia de multiconjuntos. Por cada tipo de respuesta se cumple (p_a − p_c)⁺ ≤ (p_a − p_b)⁺ + (p_b − p_c)⁺, así que el atacante conoce la desigualdad lineal **D = wd(a,b) + wd(b,c) − wd(a,c) ≥ 0** para cada recuento. Equivale a `add(a,c) ≤ add(a,b) + add(b,c)`. Ni el motor ni `check_disclosure.py` la exigen. Resultados con el código de `6bf4a6f`:
+
+| Cadena | Datos con D < 0 | Recuentos con definiciones distintas | Certificados que incumplen D ≥ 0 | Celdas sin certificado admisible de anchura k |
+|---|---|---|---|---|
+| `SuccessiveWithdrawalTest` (150/176/203) | 0 | 0 | 1 600 | **41** (entre ellas, los grupos de §2.4) |
+| `check_disclosure`, tres publicaciones (300/376/426) | 0 | 0 | 1 152 | 0 |
+
+B = wd(a,c) − wd(a,b) ≥ 0 y E = stay(b,c) − stay(a,c) ≥ 0 no son desigualdades válidas en general: una respuesta idéntica puede volver a entrar, y los datos del verificador las incumplen en 123 y 2 recuentos. No se demostró una reconstrucción por debajo de k, pero INT-1 no queda acreditado con tres o más publicaciones.
+
+### 6.2 Corrección (ADR-0026 D11-10)
+
+| Pieza | Cambio |
+|---|---|
+| `analysis/report.py` | `MAX_PUBLICATIONS = 2`: `analyse_traced` rechaza dos o más publicaciones previas (`TOO_MANY_PUBLICATIONS`) antes de validar, reproducir o escribir |
+| `scripts/research/analyse_snapshot.py` | `analyse` y `publish` se detienen si la campaña ya tiene dos publicaciones registradas (código 1, sin salida) |
+| `r0004_withdrawal/02_publications.sql` | `record_publication` rechaza la tercera bajo el bloqueo de la campaña; `CHECK (position BETWEEN 1 AND 2)` con `UNIQUE (campaign, position)`. Se modifica r0004, que no está integrada y solo se aplicó en perfiles desechables |
+| `test_research_analysis.py` | `SuccessiveWithdrawalTest` pasa a dos publicaciones y añade la tercera rechazada sin reproducir nada |
+| `check_disclosure.py` | Escenario «tres publicaciones con retiros»: el verificador audita las dos primeras y exige el rechazo de la tercera, sin alterar las previas |
+| `check_withdrawal.py` | `test_07b`, detallado debajo |
+
+`check_withdrawal.py` `test_07b` comprueba que la tercera se rechaza:
+- por la función, sola o con intentos concurrentes;
+- por el `CHECK`, aunque se omita la función;
+- por los comandos.
+
+Además, que de dos segundas publicaciones concurrentes solo se registra una, y que el registro y la auditoría quedan intactos. Los rechazos directos de `test_07` se prueban ahora en sesiones de lectura y escritura, porque el analista es de solo lectura por defecto y antes podían fallar por esa causa.
+
+Con una o dos publicaciones no cambian los documentos, `ANALYSIS_VERSION` ni las huellas. El código para tres o más publicaciones se conserva, inalcanzable.
+
+**Pendiente antes de habilitar tres o más publicaciones** (autorización expresa y nueva verificación):
+1. la celda D por terna y recuento, en el motor y en el verificador;
+2. una mutación que la suprima;
+3. volver a ejecutar las cadenas de tres publicaciones.
+
+LIM-M10-1 sigue abierta para ellas.
+
+### 6.3 Verificación focalizada (CASA, sobre el árbol de 024-E.10.6)
+
+| Comprobación | Resultado |
+|---|---|
+| Ruff, formato y mypy estricto (`apps/api/src`, `apps/api/tests`) | Sin hallazgos (114 archivos) |
+| Ruff en los scripts tocados (configuración de `apps/api`) | Sin hallazgos nuevos. El I001 de importaciones depende del directorio de trabajo y ya estaba en la base. El formato de los scripts no es uniforme en la base y no se ha rehecho |
+| pytest sin `test_research_analysis.py` (`themis-api:test`, sin red, árbol de solo lectura) | 145 aprobadas, 40 omitidas. Una ejecución previa falló en `test_single_typing_errors_are_detected`, prueba probabilística ajena al cambio (§6.5, n.º 4) |
+| `test_research_analysis.py` (Python 3.12, anfitrión) | 39/39 sin `SuccessiveWithdrawalTest`. `SuccessiveWithdrawalTest`: 5/5 en 402 s, con la tercera rechazada |
+| `check_withdrawal.ps1 -Prefix themis-research-m11c` (PostgreSQL 17.12, sin `-Heavy` ni `-Regression`) | **0 fallos**: 12 pruebas (11 OK, la pesada `test_08` omitida), incluidas `test_07` y `test_07b`; servicio real `research-withdraw` y `verify-service`. Todo lo creado se eliminó |
+| `check_disclosure.py`, escenario de tres publicaciones (función `third_refused`, ejecución aislada) | Las dos primeras (300 y 376 respuestas, con retiros), sin fugas: 2 261 certificados INT-1 verificados y 15 882 relaciones. La tercera se rechaza sin salida, con y sin trazas previas, y las previas quedan intactas (326 s) |
+| `check_analysis.py` | 44 grupos conformes; huellas idénticas a MNE-10 (JSON `c9217caf…f612`, Markdown `f07d1cce…b1b2`) |
+
+Sin repetir, porque el cambio no los afecta:
+- `check_disclosure.py` completo y sus mutaciones;
+- `-Regression`;
+- `check_history.ps1`;
+- `check_form.ps1`.
+
+Motivo: el cambio solo añade un rechazo previo en el motor y en el registro. La migración r0004 se aplicó desde cero en los dos proyectos de la batería. La tabla de publicaciones está vacía al pasar de r0003 a r0004 (PRH), y `check_form.ps1` no publica. La evidencia de `themis-research-m11h-*` corresponde al texto anterior de r0004.
+
+### 6.4 Para el último cotejo independiente focalizado
+
+1. Que no haya ninguna vía hacia una tercera publicación: motor, comandos, función y `CHECK`.
+2. Que las salidas con una y dos publicaciones no cambien.
+3. Que B-1 y D ≥ 0 consten como pendientes, sin declarar acreditadas las tres o más publicaciones.
+
+### 6.5 Observaciones no bloqueantes y limitaciones conservadas (024-E.10.5)
+
+No bloqueantes:
+1. El verificador aplica las identidades de la última publicación a todas. Es correcto porque las definiciones no dependen de los datos (0 diferencias medidas), pero conviene comprobarlo en el propio script.
+2. La mutación «retirados sin proteger» se detecta porque falta el certificado, no por reconstrucción.
+3. `check_disclosure.py` completo supera los 60 min en un solo proceso: conviene poder ejecutar escenarios y mutaciones por separado.
+4. `test_single_typing_errors_are_detected` exige detectar los 540 errores de un carácter. Con un grupo de control de 16 bits falla en torno al 0,8 % de las ejecuciones (25 de 3 000 medidas). No afecta a la garantía, pero la prueba es inestable.
+5. `withdrawal.apply` con una secuencia ya usada y una respuesta ausente devuelve `already_applied` aunque la huella sea otra.
+
+Limitaciones previas a R1 (ADR-0026), además de RR-M11-1 a RR-M11-4:
+- RR-M11-5: INT-1 es lineal; no se modelan respuestas completas.
+- RR-M11-6: B-1.
+- RR-M11-7: la base confía en el comando `publish`.
+- RR-M11-8: TRUNCATE.

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import tempfile
 import threading
@@ -65,12 +66,13 @@ ENV = "SYN-ENV-m11"
 WORK = Path(tempfile.mkdtemp(prefix="syn-m11-"))
 
 
-def connect(role: str) -> psycopg.Connection[tuple[Any, ...]]:
+def connect(role: str, options: str = "") -> psycopg.Connection[tuple[Any, ...]]:
     return psycopg.connect(
         host="research-db",
         dbname="themis_research_test",
         user=f"research_{role}",
         password=os.environ[f"RESEARCH_DB_{role.upper()}_PASSWORD"],
+        options=options,
     )
 
 
@@ -78,6 +80,20 @@ def sql(role: str, statement: str, *args: object) -> list[tuple[Any, ...]]:
     with connect(role) as connection, connection.cursor() as cursor:
         cursor.execute(statement, args)
         return cursor.fetchall() if cursor.description else []
+
+
+def publish_raw(*values: object) -> int:
+    """``snapshot.record_publication`` as research_analyst in a read-write session, as the
+    storage does (``_PUBLICATION_LIMITS``): a refusal then comes from the registry itself,
+    not from the role's read-only default."""
+    with (
+        connect("analyst", "-c default_transaction_read_only=off") as connection,
+        connection.cursor() as cursor,
+    ):
+        cursor.execute("SELECT snapshot.record_publication(%s, %s, %s, %s)", values)
+        row = cursor.fetchone()
+        assert row is not None
+        return int(row[0])
 
 
 def transition(campaign: str, action: str) -> None:
@@ -540,9 +556,14 @@ class Withdrawal(unittest.TestCase):
                 ("SYN-SNAP-m11-s2", "E" * 64, "f" * 64, [report.document_fingerprint]),
             ),
         )
-        for role, values in refused:
-            with self.subTest(str(values[1])[:4]), self.assertRaises(psycopg.Error):
-                sql(role, "SELECT snapshot.record_publication(%s, %s, %s, %s)", *values)
+        for _role, values in refused:  # read-write sessions: the registry itself refuses
+            with (
+                self.subTest(str(values[1])[:4]),
+                self.assertRaises(
+                    (psycopg.errors.RaiseException, psycopg.errors.UniqueViolation)
+                ),
+            ):
+                publish_raw(*values)
         for role in ("app", "operator", "approver", "importer", "backup"):
             with (
                 self.subTest(role),
@@ -563,6 +584,132 @@ class Withdrawal(unittest.TestCase):
             with self.subTest(statement), self.assertRaises(psycopg.Error):
                 sql("admin", statement)  # immutable even for the owner fixture
         self.assertEqual(len(sql("analyst", "SELECT 1 FROM snapshot.publications")), 1)
+
+    def test_07b_a_third_publication_is_refused(self) -> None:
+        """024-E.10.6 (ADR-0026 D11-10): at most two publications per campaign in R0/S0,
+        enforced by the function under the campaign lock and by the CHECK on ``position``;
+        concurrent attempts included. A refusal writes nothing and leaves the registered
+        publications as they were. The fingerprints are of synthetic files: the registry
+        checks their order, ``publish`` their content (test_07)."""
+        import analyse_snapshot as command
+
+        name = configure("SYN-CAMP-m11-cap")
+        for i in range(3):
+            self.assertEqual(
+                admit_raw(name, f"SYN-K02-m11-cap-{i}", code_digest(new_code())), "admitted"
+            )
+        pause(name)
+        snaps = [f"SYN-SNAP-m11-cap{i}" for i in range(1, 6)]
+        for snap in snaps:
+            self.assertEqual(freeze(name, snap), 3)
+        files: list[Path] = []
+        for i in range(1, 6):
+            path = WORK / f"cap{i}.json"
+            path.write_bytes(
+                json.dumps(
+                    {
+                        "syn": f"cap-{i}",
+                        "manifiesto": {
+                            "protocolo_huella_sha256": "c" * 64,
+                            "preregistro_huella_sha256": "d" * 64,
+                            "umbral_k": 10,
+                        },
+                    }
+                ).encode()
+            )
+            files.append(path)
+        digests = [hashlib.sha256(p.read_bytes()).hexdigest() for p in files]
+
+        def record(i: int, previous: list[str]) -> int:
+            return publish_raw(snaps[i], digests[i], "f" * 64, previous)
+
+        def registry() -> list[tuple[Any, ...]]:
+            return sql(
+                "admin",
+                "SELECT snapshot, position, document_fingerprint, markdown_fingerprint,"
+                " previous_fingerprints, recorded_on, actor FROM snapshot.publications"
+                " WHERE campaign = %s ORDER BY position",
+                name,
+            )
+
+        self.assertEqual(record(0, []), 1)
+        # Two concurrent second publications: exactly one is registered.
+        with ThreadPoolExecutor(2) as pool:
+            racing = [pool.submit(record, i, [digests[0]]) for i in (1, 2)]
+            outcomes = []
+            for future in racing:
+                try:
+                    outcomes.append(future.result())
+                except psycopg.Error:
+                    outcomes.append(None)
+        self.assertEqual(sorted(outcomes, key=str), [2, None])
+        second = 1 if outcomes[0] == 2 else 2
+        state = registry()
+        self.assertEqual([r[1] for r in state], [1, 2])
+        events = sql(
+            "admin",
+            "SELECT count(*) FROM audit.events WHERE action = 'record_publication'",
+        )
+        # A third one is refused, alone or concurrently, with any declared previous list.
+        third = [i for i in (1, 2, 3, 4) if i != second]
+        for i in third:
+            for previous in ([digests[0], digests[second]], [digests[0]], []):
+                with (
+                    self.subTest(snapshot=i, previous=len(previous)),
+                    self.assertRaisesRegex(psycopg.errors.RaiseException, "dos publicaciones"),
+                ):
+                    record(i, previous)
+        with ThreadPoolExecutor(3) as pool:
+            racing = [
+                pool.submit(record, i, [digests[0], digests[second]]) for i in third
+            ]
+            for future in racing:
+                with self.assertRaisesRegex(psycopg.errors.RaiseException, "dos publicaciones"):
+                    future.result()
+        # Even a writer that bypasses the function cannot add a third row (owner fixture).
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            sql(
+                "admin",
+                "INSERT INTO snapshot.publications (snapshot, campaign, position,"
+                " document_fingerprint, markdown_fingerprint, previous_fingerprints,"
+                " recorded_on) VALUES (%s, %s, 3, %s, %s, %s, current_date)",
+                snaps[3],
+                name,
+                digests[3],
+                "f" * 64,
+                [digests[0], digests[second]],
+            )
+        # The commands stop before any analysis or output.
+        supplied = [files[0], files[second]]
+        out = WORK / "cap-never"
+        with self.assertRaisesRegex(ValueError, "dos publicaciones"):
+            command.run_analysis(
+                argparse.Namespace(
+                    code=snaps[3],
+                    previous=supplied,
+                    protocol=files[0],
+                    preregistration=files[0],
+                    out=out,
+                )
+            )
+        self.assertFalse(out.exists())
+        with self.assertRaisesRegex(ValueError, "dos publicaciones"):
+            command.run_publication(
+                argparse.Namespace(
+                    code=snaps[3],
+                    document=files[3],
+                    markdown=files[3],
+                    previous=supplied,
+                )
+            )
+        self.assertEqual(registry(), state)
+        self.assertEqual(
+            sql(
+                "admin",
+                "SELECT count(*) FROM audit.events WHERE action = 'record_publication'",
+            ),
+            events,
+        )
 
     @unittest.skipUnless(
         os.environ.get("RESEARCH_WITHDRAWAL_HEAVY") == "1", "auditoría pesada"

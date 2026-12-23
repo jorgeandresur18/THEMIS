@@ -6,11 +6,16 @@
 -- published if and only if it is registered here. A new publication is accepted only if it
 -- was audited together with every publication already registered for the campaign, in their
 -- order; the analysis command refuses to run if a registered publication is not supplied.
+--
+-- At most two publications per campaign (024-E.10.6, ADR-0026 D11-10): the joint audit of a
+-- third one lacks the inequality wd(a,b) + wd(b,c) >= wd(a,c) (finding B-1 of 024-E.10.5).
+-- Enforced twice: the function refuses a third one under the campaign lock, and the CHECK on
+-- ``position`` (with UNIQUE (campaign, position)) refuses any third row whatever the writer.
 
 CREATE TABLE snapshot.publications (
     snapshot instrument.synthetic_code PRIMARY KEY REFERENCES snapshot.snapshots,
     campaign instrument.synthetic_code NOT NULL REFERENCES admission.campaigns,
-    position integer NOT NULL CHECK (position > 0),
+    position integer NOT NULL CHECK (position BETWEEN 1 AND 2),
     document_fingerprint instrument.sha256_hex NOT NULL UNIQUE,
     markdown_fingerprint instrument.sha256_hex NOT NULL,
     previous_fingerprints text[] NOT NULL,
@@ -49,6 +54,9 @@ BEGIN
     SELECT coalesce(array_agg(p.document_fingerprint::text ORDER BY p.position), '{}')
     INTO registered
     FROM snapshot.publications AS p WHERE p.campaign = snap.campaign;
+    IF cardinality(registered) >= 2 THEN
+        RAISE EXCEPTION 'MNE-11 (R0/S0): como máximo dos publicaciones por campaña';
+    END IF;
     IF registered IS DISTINCT FROM p_previous THEN
         RAISE EXCEPTION 'La publicación no se auditó con todas las publicaciones registradas';
     END IF;

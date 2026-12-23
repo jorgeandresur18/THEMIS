@@ -66,6 +66,13 @@ from .universe import synthetic_universe
 ANALYSIS_VERSION = "SYN-ANALYSIS-S0-v0.2"
 N_VAL = "all|n"
 NO_N_VAL = "N_val no puede declararse de forma segura: no se publica nada"
+# MNE-11 in R0/S0 (024-E.10.6, ADR-0026 D11-10): at most two publications per campaign. The
+# joint audit of a third one lacks the inequality wd(a,b) + wd(b,c) >= wd(a,c) of every
+# record count (finding B-1 of 024-E.10.5): it is refused before any reproduction or output.
+MAX_PUBLICATIONS = 2
+TOO_MANY_PUBLICATIONS = (
+    "MNE-11 (R0/S0): como máximo dos publicaciones por campaña; no se publica nada"
+)
 SUPPRESSED = "suprimido"
 NOT_CALCULABLE = "n.c."
 SA03_LABEL = "límites bajo supuestos extremos; no es estimación"
@@ -1565,6 +1572,10 @@ def analyse_traced(
     previous: Sequence[Previous] = (),
     _earlier: Sequence[Trace] | None = None,
 ) -> Trace:
+    if len(previous) >= MAX_PUBLICATIONS or (
+        _earlier is not None and len(_earlier) >= MAX_PUBLICATIONS
+    ):
+        raise AnalysisError(TOO_MANY_PUBLICATIONS)
     validate(snapshot)
     for earlier in previous:
         validate(earlier.snapshot)

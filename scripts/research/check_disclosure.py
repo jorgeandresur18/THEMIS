@@ -27,9 +27,10 @@ and added groups below k are secret (except N_val and N by version, published by
 Scenarios: the MNE-08 reference dataset; withdrawals (CNT-10 > 0); an empty category; two
 channels; two successive publications of one campaign (300 then 433 responses), audited
 together; withdrawals only between two publications; three publications with withdrawals and
-additions; a universe too small to contain every valid combination. Then mutations of the
-engine the checker must detect: no identities, no INT-1, a data zero taken as structural,
-withdrawn groups not protected.
+additions, of which the first two are audited and the third must be refused (at most two
+publications per campaign in R0/S0, 024-E.10.6, finding B-1); a universe too small to
+contain every valid combination. Then mutations of the engine the checker must detect:
+no identities, no INT-1, a data zero taken as structural, withdrawn groups not protected.
 Synthetic data only. Exit code 0 only if nothing leaks and every mutation is detected.
 """
 
@@ -903,6 +904,33 @@ def run_chain(snapshots: Sequence[Snapshot]) -> tuple[Trace, Attacker]:
     return traces[-1], chain(list(zip(snapshots, traces, strict=True)))
 
 
+def third_refused(name: str, snapshots: Sequence[Snapshot]) -> None:
+    """024-E.10.6 (ADR-0026 D11-10): in R0/S0 a campaign has at most two publications, since
+    the joint audit of a third lacks ``wd(a,b) + wd(b,c) >= wd(a,c)`` (finding B-1). The first
+    two are audited as any pair; the third must be refused without output, and refusing it
+    must leave the earlier documents as they were."""
+    first = snapshots[: engine.MAX_PUBLICATIONS]
+    traces: list[Trace] = []
+    for snap in first:
+        prior = [Previous(s, t.report.document) for s, t in zip(first, traces, strict=False)]
+        traces.append(analyse_traced(snap, previous=prior, _earlier=tuple(traces), **FP))
+    attacker = chain(list(zip(first, traces, strict=True)))
+    print(f"{name}, primeras dos: sin fugas; {check(attacker, traces[-1])}")
+    before = [t.report.document for t in traces]
+    previous = [Previous(s, t.report.document) for s, t in zip(first, traces, strict=True)]
+    for earlier in (None, tuple(traces)):
+        try:
+            analyse_traced(snapshots[-1], previous=previous, _earlier=earlier, **FP)
+        except AnalysisError as error:
+            if str(error) != engine.TOO_MANY_PUBLICATIONS:
+                raise Leak(f"{name}: tercera publicación rechazada por otra causa") from None
+        else:
+            raise Leak(f"{name}: se produjo una tercera publicación")
+    if [t.report.document for t in traces] != before:
+        raise Leak(f"{name}: el rechazo alteró las publicaciones previas")
+    print(f"{name}, tercera: rechazada sin salida (como máximo dos publicaciones)")
+
+
 @contextmanager
 def patched(target: object, name: str, value: object) -> Iterator[None]:
     original = getattr(target, name)
@@ -1023,6 +1051,9 @@ def main() -> None:
     print(f"publicaciones sucesivas (300 y 433): sin fugas; {check(attacker, trace)}")
     scenarios = withdrawal_scenarios(base)
     for name, snapshots in scenarios.items():
+        if len(snapshots) > engine.MAX_PUBLICATIONS:
+            third_refused(name, snapshots)
+            continue
         try:
             trace, attacker = run_chain(snapshots)
         except AnalysisError as error:  # failing closed publishes nothing: no leak

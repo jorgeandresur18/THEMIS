@@ -819,8 +819,9 @@ class GroupSensitivityTest(unittest.TestCase):
 
 
 class SuccessiveWithdrawalTest(unittest.TestCase):
-    """MNE-11 (ADR-0026 D11-07): three publications of one campaign with withdrawals and
-    additions between them, audited together, with the previous ones reproduced."""
+    """MNE-11 (ADR-0026 D11-07, D11-10): two publications of one campaign with withdrawals and
+    additions between them, audited together, with the previous one reproduced. A third
+    publication is refused in R0/S0 (024-E.10.6, finding B-1) before any output."""
 
     pool: list[dict[str, object]] = []
     chain: list[Snapshot]
@@ -846,7 +847,7 @@ class SuccessiveWithdrawalTest(unittest.TestCase):
             freeze(third, "SYN-SNAP-p3", "2026-12-19", 7),
         ]
         cls.traces = []
-        for snap in cls.chain:
+        for snap in cls.chain[:2]:  # the third one is refused (D11-10)
             previous = [
                 Previous(s, t.report.document) for s, t in zip(cls.chain, cls.traces, strict=False)
             ]
@@ -860,8 +861,44 @@ class SuccessiveWithdrawalTest(unittest.TestCase):
                 )
             )
 
+    def test_a_third_publication_is_refused_before_any_output(self) -> None:
+        from themis.research.analysis import report as engine
+        from themis.research.analysis.report import Previous
+
+        previous = [
+            Previous(s, t.report.document) for s, t in zip(self.chain[:2], self.traces, strict=True)
+        ]
+        calls: list[object] = []
+        original = engine._reproduce
+
+        def spy(*args: object) -> object:
+            calls.append(args)
+            return original(*args)  # type: ignore[arg-type]
+
+        unreadable = [Previous(s, b"{}") for s in self.chain[:2]]
+        documents = [t.report.document for t in self.traces]
+        engine._reproduce = spy  # type: ignore[assignment]
+        try:
+            for name, supplied, earlier in (
+                ("reproducing", previous, None),
+                ("with the earlier traces", previous, tuple(self.traces)),
+                ("unreadable documents", unreadable, None),
+            ):
+                with self.subTest(name), self.assertRaisesRegex(AnalysisError, "dos publicaciones"):
+                    analyse_traced(
+                        self.chain[2],
+                        protocol_fingerprint="a" * 64,
+                        preregistration_fingerprint="b" * 64,
+                        previous=supplied,
+                        _earlier=earlier,
+                    )
+        finally:
+            engine._reproduce = original
+        self.assertEqual(calls, [])  # refused before reproducing anything
+        self.assertEqual([t.report.document for t in self.traces], documents)
+
     def test_every_publication_declares_n_val_and_lists_the_previous_ones(self) -> None:
-        for i, (snap, trace) in enumerate(zip(self.chain, self.traces, strict=True)):
+        for i, (snap, trace) in enumerate(zip(self.chain[:2], self.traces, strict=True)):
             document = json.loads(trace.report.document)
             self.assertEqual(document["declaraciones"]["tamano_N_val"], len(snap.rows))
             listed = [p["instantanea"] for p in document["manifiesto"]["publicaciones_previas"]]
@@ -870,13 +907,12 @@ class SuccessiveWithdrawalTest(unittest.TestCase):
                 if isinstance(value, int) and not isinstance(value, bool) and value != 0:
                     self.assertGreaterEqual(value, 10, key)
 
-    def test_groups_between_every_pair_are_audited_again(self) -> None:
+    def test_groups_between_the_two_publications_are_audited(self) -> None:
         ledger = self.traces[-1].ledger
-        for group in ("stay0#", "wd0#", "add0#", "stay1#", "wd1#", "add1#", "wd0_1#", "add0_1#"):
+        for group in ("stay0#", "wd0#", "add0#", "tr0#"):
             self.assertTrue(any(key.startswith(group) for key in ledger.cells), group)
-        self.assertEqual(ledger.cells["wd0#all|n"], 6)  # two of the first freeze left later
-        self.assertEqual(ledger.cells["wd1#all|n"], 3)
-        self.assertEqual(ledger.cells["wd0_1#all|n"], 4)
+        self.assertEqual(ledger.cells["wd0#all|n"], 4)
+        self.assertFalse(any(key.startswith(("stay1#", "wd1#", "wd0_1#")) for key in ledger.cells))
         sensitive = {k for k in ledger.sensitive if k.startswith(("wd", "add"))}
         self.assertTrue(sensitive)
 

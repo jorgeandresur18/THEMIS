@@ -20,7 +20,12 @@ import os
 from pathlib import Path
 
 from themis.research.analysis.reidentification import assess, render
-from themis.research.analysis.report import AnalysisError, Previous, analyse
+from themis.research.analysis.report import (
+    MAX_PUBLICATIONS,
+    AnalysisError,
+    Previous,
+    analyse,
+)
 from themis.research.analysis.snapshot import Snapshot, SnapshotError
 from themis.research.storage.postgres import ResearchStorageError
 from themis.research.storage.snapshots import SnapshotFreezer, SnapshotReader
@@ -65,6 +70,8 @@ def _registered_previous(
     snapshot, publications = reader.load_with_campaign(code)
     if any(p.snapshot == code for p in publications):
         raise ValueError("la instantánea ya está publicada")
+    if len(publications) >= MAX_PUBLICATIONS:  # 024-E.10.6, ADR-0026 D11-10
+        raise ValueError("MNE-11 (R0/S0): la campaña ya tiene dos publicaciones")
     supplied: dict[str, bytes] = {}
     for path in paths:
         data = path.read_bytes()
