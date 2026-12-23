@@ -1,6 +1,6 @@
 # HERMES HER-07 — Evaluación documental de fuentes oficiales para el UED
 
-**Estado:** **evaluación documental preliminar**, sin aprobación. Insumo de D-33, D-34 y D-40, que siguen **pendientes**. Acompaña al [diseño de HER-07](HERMES-HER-07-UED-DESIGN.md) y a [ADR-0028](adr/0028-directorio-unificado-empleadores.md) (*Propuesto*).
+**Estado:** **evaluación documental preliminar**, sin aprobación. Insumo de D-33, D-34 y D-40, que siguen **pendientes**. Acompaña al [diseño de HER-07](HERMES-HER-07-UED-DESIGN.md) y a [ADR-0028](adr/0028-directorio-unificado-empleadores.md) (aceptado parcialmente solo para R0/S0; D28-07 a D28-10 *Propuestas*).
 
 ## 1. Método y límites
 
@@ -89,6 +89,7 @@ Además, **aunque existiera una API en tiempo real, el selector de MNEMOSYNE no 
 | 40-7 | Obtención legítima y manual del archivo por el responsable, con su huella SHA-256 | Responsable |
 | 40-8 | Tamaño de la proyección mínima (sociedades activas e inactivas recientes) para decidir entre las opciones L y K | HER-09 con un volumen sintético equivalente |
 | 40-9 | Si la fuente autoriza la descarga automatizada (proveedor P2) o un servicio oficial (P3), y con qué condiciones. Para el SRI hay un [borrador de solicitud](HERMES-HER-07-SRI-REQUEST-DRAFT.md), **sin enviar** | Responsable |
+| 40-10 | Que la entrega llegue **previamente minimizada**: solo columnas admitidas y sin personas naturales, publicada así por la institución o minimizada fuera de THEMIS con un procedimiento aprobado (ADR-0028 D28-04) | Responsable; revisor jurídico |
 
 ## 5. Páginas consultadas
 

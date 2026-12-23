@@ -1,6 +1,6 @@
 # HERMES HER-07 — Diseño del Directorio Unificado de Empleadores (UED) y del selector de MNEMOSYNE
 
-**Estado:** **diseño documental en revisión**, sin aprobación. Lo autorizó el responsable en HER-07, con alcance documental y exclusivamente sintético, en la rama `work/her-07-design` creada desde `main` (`8849947`). **Revisión 2 (HER-07):** se añaden la arquitectura de proveedores intercambiables (§13), la transición entre proveedores (§14), la evaluación de una API propia de HERMES (§15) y el [borrador de solicitud al SRI](HERMES-HER-07-SRI-REQUEST-DRAFT.md), sin enviar. Acompaña a [ADR-0028](adr/0028-directorio-unificado-empleadores.md) (*Propuesto*) y a la [evaluación de fuentes](HERMES-HER-07-SOURCES-ASSESSMENT.md).
+**Estado:** **diseño documental en revisión**, sin aprobación. Lo autorizó el responsable en HER-07, con alcance documental y exclusivamente sintético, en la rama `work/her-07-design` creada desde `main` (`8849947`). **Revisión 2 (HER-07):** se añaden la arquitectura de proveedores intercambiables (§13), la transición entre proveedores (§14), la evaluación de una API propia de HERMES (§15) y el [borrador de solicitud al SRI](HERMES-HER-07-SRI-REQUEST-DRAFT.md), sin enviar. Acompaña a [ADR-0028](adr/0028-directorio-unificado-empleadores.md) (aceptado parcialmente solo para R0/S0; D28-07 a D28-10 *Propuestas*) y a la [evaluación de fuentes](HERMES-HER-07-SOURCES-ASSESSMENT.md).
 
 **Límites:**
 
@@ -127,6 +127,8 @@ El contrato de cada fuente clasifica **todas** sus columnas conocidas en dos lis
 Una columna que no esté en ninguna de las dos listas hace fallar el archivo, porque indica que la fuente cambió.
 
 **THEMIS no conserva el archivo original** de una fuente real: solo su huella SHA-256 y la proyección admitida. El original queda bajo custodia del responsable, fuera del repositorio y de las bases, con el plazo que fije D-24.
+
+**Fuente previamente minimizada.** Como el lector CSV procesa cada línea completa antes de descartar columnas ([HER-08 §4](HERMES-HER-08-RECORD.md#4-limitaciones)), las columnas descartadas solo se admiten en fuentes sintéticas. Una fuente real debe llegar ya minimizada (D28-04): solo con columnas admitidas y sin personas naturales. Si no es así, la entrega se rechaza entera.
 
 **Ampliación del tipo de contribuyente (CF-12).** El UED tiene su propia clase de organización, con valores no naturales (`company`, `public_entity`, `eps_organization`, `nonprofit`, `other_non_natural`). `natural_person` y `unknown` se rechazan. La tabla `companies` de DIK-03 y su `CHECK (taxpayer_type = 'company')` no cambian (ADR-0010 intacto).
 
@@ -352,7 +354,7 @@ Todas con datos sintéticos (`SYN` + 10 dígitos y nombres «SINTÉTICA»). Se s
 | AC28-32 | P2 solo descarga de la dirección declarada en su descriptor; comprueba tamaño máximo, tipo y huella publicada si existe; rechaza redirecciones a otros dominios y archivos comprimidos que superen el límite de expansión. Las pruebas usan un servidor local simulado, sin red externa | §13.3 |
 | AC28-33 | P3 solo consulta por identificadores ya presentes en el UED, en lotes iniciados por el operador, con límite de frecuencia; no recibe nunca texto de búsqueda. Sus respuestas se guardan como una `SourceRelease` más | §13.3 |
 | AC28-34 | Un fallo, tiempo agotado o resultado parcial de cualquier proveedor no produce ninguna versión parcial (todo o nada) | §13.2 |
-| AC28-35 | Un campo no previsto en la respuesta de un proveedor (por ejemplo, un nombre de representante sintético) se descarta según el contrato y no llega a ningún registro | D28-04 |
+| AC28-35 | Un campo no previsto en la respuesta de un proveedor (por ejemplo, un nombre de representante sintético) rechaza la entrega entera, según el contrato, y no llega a ningún registro. Solo un campo declarado como descartado, y solo en fuentes sintéticas, se elimina sin procesarse (redacción corregida en la verificación de HER-08, O-14) | D28-04 |
 | AC28-36 | `themis.research`, `apps/web` y el proceso `api` en su ruta de petición no pueden importar ni invocar ningún proveedor (prueba de arquitectura) | §13.4, RNF-24 |
 | AC28-37 | **Cambio de proveedor:** sustituir `SYN-TAX` por un `SYN-TAX2` con otros códigos de origen solo cambia el contrato y la tabla de correspondencia en HERMES. El código y las pruebas de MNEMOSYNE no cambian, y la instantánea de una campaña anterior conserva su huella y sigue cargándose | §14 |
 | AC28-38 | La comparación en sombra entre proveedores solo produce recuentos agregados, nunca listados por organización | §14.2, D28-11 |
@@ -380,10 +382,10 @@ Cada incremento requiere **autorización expresa propia**. Ninguno usa fuentes r
 
 | ID | Recomendación de HER-07 |
 |---|---|
-| D-32 | Aprobar el UED en HERMES según ADR-0028 |
+| D-32 | **Ratificada para R0/S0** por el responsable como decisión de diseño (verificación de HER-08): directorio unificado gestionado por HERMES |
 | D-33 | Mantener el registro tributario como fuente principal **propuesta**, condicionada a D-40 y al dictamen de la evaluación de fuentes |
 | D-34 | Evaluar una a una; ninguna complementaria está lista |
-| D-37 | Aprobar la distinción entre organización, establecimiento y lugar de trabajo (§4, RB-23) |
+| D-37 | **Ratificada para R0/S0** por el responsable como decisión de diseño: separación entre organización, establecimiento y lugar de trabajo (§4, RB-23) |
 | D-38 | Modalidades 1 y 3 en una S1 futura; Modalidad 2 deshabilitada |
 | D-39 | Diferir |
 | D-40 | Verificar fuente por fuente con la lista de la evaluación; ninguna importación real antes |

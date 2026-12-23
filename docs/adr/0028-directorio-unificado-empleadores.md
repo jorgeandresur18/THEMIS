@@ -1,7 +1,13 @@
 # ADR-0028: Directorio Unificado de Empleadores (UED) en HERMES y selector local para MNEMOSYNE (HER-07)
 
-- **Estado:** **Propuesto** (HER-07, revisión 2: proveedores intercambiables, transición y API). Pendiente de revisión y de aceptación del responsable. Documental: no autoriza código, esquema, migraciones, rutas, importaciones, fuentes reales ni el uso del selector con personas.
+- **Estado:** **Aceptado parcialmente, exclusivamente para R0/S0** (aceptación del responsable tras la [verificación focalizada de HER-08](../HERMES-HER-08-VERIFICATION.md)).
+  - **Aceptadas:** D28-01 a D28-06 y D28-11 a D28-14, incluida la exigencia de fuentes previamente minimizadas de D28-04.
+  - **Siguen *Propuestas*, sin aceptar:** D28-07 (selector), D28-08 (mecanismo de búsqueda, D-41), D28-09 (fuentes) y D28-10 (una instantánea por campaña).
+  - La aceptación **no** habilita fuentes reales, red externa, el selector, HER-10, R1 ni la Puerta B o B-R.
+  - Las propuestas DU-01 a DU-13 solo quedan aceptadas en la medida en que forman parte del texto de una decisión aceptada.
+  - Antes: *Propuesto* (HER-07, revisión 2).
 - **Ámbito:** diseño para R0 con datos exclusivamente sintéticos. R1 no autorizado; Puertas B y B-R cerradas.
+- **Decisiones ratificadas (verificación focalizada de HER-08):** el responsable ratificó para R0/S0, como decisiones de diseño, **D-32** (directorio unificado de empleadores gestionado por HERMES) y **D-37** (separación conceptual entre organización, establecimiento y lugar de trabajo). La ratificación no acepta este ADR, que sigue *Propuesto* ([verificación](../HERMES-HER-08-VERIFICATION.md)).
 - **Numeración:** ADR-0027 existe en la rama `work/r1-preparation-e0` (E2, sin integrar en `main`). Para evitar una colisión al integrar, este ADR usa el 0028.
 - **Fecha:** 2026-12-23.
 - **Decisores:** Ing. Jorge Andrés Urgilés (responsable). Redactado con asistencia de IA.
@@ -21,56 +27,74 @@
 - **La evaluación de fuentes no encontró ninguna API oficial, gratuita y autorizada** para consultar empleadores en tiempo real. Las fuentes útiles son descargas periódicas de datos abiertos, con licencias desiguales y con datos de personas naturales en el mismo conjunto.
 - S0 no tiene selector (PP-09, ratificada). El selector solo se aplicaría a una variante S1 futura.
 
-## Decisión
+## Estado por decisión
 
-### D28-01. Dos artefactos en dominios distintos
+| Decisión | Estado |
+|---|---|
+| D28-01 a D28-06 | **Aceptadas exclusivamente para R0/S0** |
+| D28-07 Selector con derivación en el dispositivo | *Propuesta*: pendiente de HER-10, D-38 y D-41 |
+| D28-08 Mecanismo de búsqueda | *Propuesta*: pendiente de D-41 |
+| D28-09 Fuentes | *Propuesta*: pendiente de D-33, D-34 y D-40 |
+| D28-10 Una instantánea por campaña | *Propuesta*: pendiente de HER-10 |
+| D28-11 a D28-14 | **Aceptadas exclusivamente para R0/S0** |
+
+## Decisión
+### D28-01. Dos artefactos en dominios distintos — **Aceptada (R0/S0)**
 
 - **UED en HERMES (dominio A):** catálogo institucional versionado, con fuentes, versiones de fuente, organizaciones, establecimientos, afirmaciones por atributo, recuentos de rechazo, conjunto de precedencia y versiones del catálogo ([diseño §4](../HERMES-HER-07-UED-DESIGN.md#4-modelo-conceptual-del-ued-hermes-dominio-a)).
 - **Instantánea del selector:** archivo estático y mínimo, derivado de una versión del UED, igual para todas las personas. No lleva identificadores internos, establecimientos, cantón, fechas ni fuentes, y su orden es aleatorio por versión.
 - **El dominio B solo guarda el código y la huella de la instantánea** en el manifiesto de la campaña. No lee el UED; la instantánea entra como archivo con huella, nunca por conexión de base de datos (ADR-0021).
 
-### D28-02. Clase de organización no natural, sin modificar ADR-0010
+### D28-02. Clase de organización no natural, sin modificar ADR-0010 — **Aceptada (R0/S0)**
 
 - El UED tiene su propia clase: `company`, `public_entity`, `eps_organization`, `nonprofit` u `other_non_natural`.
 - `natural_person` y `unknown` se rechazan.
 - La tabla `companies` de DIK-03 y su restricción no cambian.
 - Las fuentes reales siguen bloqueadas: solo `license_status = 'synthetic'` hasta D-40 y la Puerta B.
 
-### D28-03. Identidad solo por identificador exacto
+### D28-03. Identidad solo por identificador exacto — **Aceptada (R0/S0)**
 
 - La clave es (tipo de identificador, identificador canónico). En R0 solo existe `SYN` + 10 dígitos, sin significado en los dígitos (DU-01).
 - **Nunca se fusiona por nombre ni por similitud.** Los homónimos se mantienen separados.
 - Una fuente sin identificador no se enlaza automáticamente.
 - Lo declarado por un participante nunca entra en el catálogo.
 
-### D28-04. Importación con contrato cerrado y minimización
+### D28-04. Importación con contrato cerrado y minimización — **Aceptada (R0/S0)**
 
 - Cada fuente tiene un contrato con columnas **admitidas** y **descartadas sin leer**. Una columna fuera de ambas listas rechaza el archivo.
 - Las filas de personas naturales se rechazan antes de cualquier otro tratamiento.
 - Los rechazos solo se cuentan, sin valores.
 - THEMIS no conserva el archivo original de una fuente real, solo su huella.
+- **Fuente previamente minimizada (requisito para cualquier importación real):**
+  - el lector CSV procesa cada línea completa en memoria antes de descartar columnas;
+  - por eso, una fuente real solo puede entregarse a THEMIS **ya minimizada**: solo con las columnas admitidas por su contrato y sin filas de personas naturales;
+  - la minimización la hace la propia institución o un procedimiento aprobado fuera de THEMIS (D-26, D-40);
+  - el contrato de una fuente real no tiene columnas descartadas, de modo que una columna personal hace fallar la entrega;
+  - una fila de persona natural en una fuente real rechaza toda la entrega, en lugar de contarse.
+
+  Estos controles se implementan antes de habilitar cualquier fuente real.
 - Atributos admitidos y excluidos: [diseño §4](../HERMES-HER-07-UED-DESIGN.md#4-modelo-conceptual-del-ued-hermes-dominio-a).
 
-### D28-05. Afirmaciones por atributo y precedencia provisional
+### D28-05. Afirmaciones por atributo y precedencia provisional — **Aceptada (R0/S0)**
 
 - Las afirmaciones son inmutables y los conflictos se conservan.
 - La vista aplica una precedencia provisional por atributo (DU-08) y marca el conflicto.
 - Los nombres anteriores y las bajas se conservan (DU-05).
 
-### D28-06. Normalización compartida
+### D28-06. Normalización compartida — **Aceptada (R0/S0)**
 
 - La rutina de ADR-0011 se amplía con el colapso de espacios, la puntuación convertida en espacio y la forma societaria como atributo aparte.
 - Es idéntica en HERMES y en el dispositivo, comprobada con un vector de pruebas compartido.
 - Se mantiene la subcadena literal de 3 a 100 caracteres, sin similitud.
 
-### D28-07. Selector con derivación en el dispositivo
+### D28-07. Selector con derivación en el dispositivo — **Propuesta (sin aceptar)**
 
 - Rutas y estados del [diseño §6.1](../HERMES-HER-07-UED-DESIGN.md#61-flujo-y-estados), con la Modalidad 3 siempre visible.
 - La respuesta solo lleva V18, V20, P18 y PAR.
 - El servidor valida listas cerradas y combinaciones, y rechaza cualquier otro campo sin registrar su valor.
 - La Modalidad 2 no tiene ruta ni campo.
 
-### D28-08. Mecanismo de búsqueda (propuesta para D-41)
+### D28-08. Mecanismo de búsqueda (propuesta para D-41) — **Propuesta (sin aceptar)**
 
 - **Opción L, preferente:** descarga completa de la instantánea al mostrar el ítem, para todas las personas que llegan a él, y búsqueda local.
 - **Opción K**, solo si L no es viable por tamaño (DU-02): bloques estáticos por huella del prefijo, de tamaño uniforme, sin bloques basados en dígitos con significado territorial (DU-03).
@@ -84,23 +108,23 @@
   - autocompletado y corrector desactivados;
   - sin telemetría.
 
-### D28-09. Fuentes
+### D28-09. Fuentes — **Propuesta (sin aceptar)**
 
 - **Preferente:** archivos oficiales de datos abiertos obtenidos legítimamente por el responsable, tras D-40 (alternativa A, proveedor P1).
 - Una distribución con descarga automatizada autorizada (P2) o un servicio oficial (P3) solo servirían para actualizar el catálogo fuera de línea (D28-12).
 - **Siempre disponible:** el selector con categorías declaradas, sin catálogo (alternativa D).
 - **Rechazados:** scraping, servicios internos de portales, ingeniería inversa y agregadores no oficiales.
 
-### D28-10. Una instantánea por campaña
+### D28-10. Una instantánea por campaña — **Propuesta (sin aceptar)**
 
 La campaña fija una sola instantánea (DU-06). Las respuestas no llevan la versión del catálogo, y una versión nueva solo se usa en campañas nuevas.
 
-### D28-11. Sin salidas por organización
+### D28-11. Sin salidas por organización — **Aceptada (R0/S0)**
 
 - Ningún análisis, tasa, ranking ni clasificación individual de organizaciones, en ningún dominio (RB-08, RB-19, AGENTS.md §4.8).
 - V18 y V20 se someten a PA-23 y, por defecto, se publican a nivel nacional o de región.
 
-### D28-12. Proveedores intercambiables con interfaz y proceso comunes
+### D28-12. Proveedores intercambiables con interfaz y proceso comunes — **Aceptada (R0/S0)**
 
 - **Tres modalidades** de proveedor:
   - **P1:** archivo obtenido legítimamente;
@@ -118,7 +142,7 @@ La campaña fija una sola instantánea (DU-06). Las respuestas no llevan la vers
   - una revisión de este ADR.
 - Detalle en el [diseño §13](../HERMES-HER-07-UED-DESIGN.md#13-arquitectura-de-proveedores-intercambiables-revisión-2).
 
-### D28-13. Transición entre proveedores sin cambiar MNEMOSYNE
+### D28-13. Transición entre proveedores sin cambiar MNEMOSYNE — **Aceptada (R0/S0)**
 
 - MNEMOSYNE solo depende del **formato versionado de la instantánea** y de **sus propias listas de códigos** de V18 y V20.
 - La correspondencia de los códigos de cada fuente con esas listas es una tabla versionada de HERMES.
@@ -126,7 +150,7 @@ La campaña fija una sola instantánea (DU-06). Las respuestas no llevan la vers
 - Las instantáneas anteriores son inmutables y conservan su huella. La vuelta atrás reproduce la versión anterior.
 - Detalle en el [diseño §14](../HERMES-HER-07-UED-DESIGN.md#14-transición-entre-proveedores-sin-cambiar-mnemosyne-revisión-2).
 
-### D28-14. Niveles de API de HERMES
+### D28-14. Niveles de API de HERMES — **Aceptada (R0/S0)**
 
 - **Servicios internos en proceso**, como hasta ahora.
 - **Rutas de administración autenticadas**, como las de HER-01 y HER-02. El UED solo podría añadir rutas de este tipo, con autorización.
@@ -140,9 +164,9 @@ La campaña fija una sola instantánea (DU-06). Las respuestas no llevan la vers
   - autorización expresa.
 - Detalle en el [diseño §15](../HERMES-HER-07-UED-DESIGN.md#15-evaluación-de-una-futura-api-propia-de-hermes-revisión-2).
 
-## Implementación parcial en HER-08 (sin aceptación del ADR)
+## Implementación parcial en HER-08
 
-- El responsable autorizó expresamente implementar el alcance mínimo de HER-08 **manteniendo este ADR en estado Propuesto**.
+- El responsable autorizó expresamente implementar el alcance mínimo de HER-08 cuando este ADR aún estaba *Propuesto*. La aceptación parcial llegó después, tras la verificación focalizada.
 - **Implementado** con datos exclusivamente sintéticos en `themis.hermes.ued`, en la rama `work/her-07-design`, sin integrar en `main`:
   - D28-02 a D28-06;
   - la parte de D28-12 que corresponde a P1 y al proceso común.

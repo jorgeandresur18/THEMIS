@@ -1,9 +1,9 @@
 # HERMES HER-08 — Núcleo de proveedores y proceso común del UED: registro
 
-**Estado:** **implementado con datos exclusivamente sintéticos**, en la rama `work/her-07-design` a partir de `8b6b72e`, sin integrar en `main` y **sin cierre técnico**.
+**Estado:** **implementado con datos exclusivamente sintéticos**, en la rama `work/her-07-design` a partir de `8b6b72e`, sin integrar en `main` y **sin cierre técnico**. **Verificación focalizada sobre `93d3705`: FAVORABLE CON OBSERVACIONES** ([acta](HERMES-HER-08-VERIFICATION.md)); el cierre queda condicionado a corregir O-1 a O-7 y O-12.
 
 - El responsable autorizó expresamente el alcance mínimo del [diseño §16](HERMES-HER-07-UED-DESIGN.md#16-alcance-mínimo-propuesto-para-her-08-pendiente-de-aprobación).
-- [ADR-0028](adr/0028-directorio-unificado-empleadores.md) sigue *Propuesto*.
+- [ADR-0028](adr/0028-directorio-unificado-empleadores.md): *Propuesto* durante la implementación; después, aceptado parcialmente solo para R0/S0; D28-07 a D28-10 *Propuestas* (tras la [verificación](HERMES-HER-08-VERIFICATION.md)).
 - **Desviación registrada:** el diseño pedía aceptar ADR-0028 (D28-01 a D28-06 y D28-12 a D28-14) y decidir D-32 y D-37 antes de HER-08. El responsable autorizó implementar sin esa aceptación previa, y el ADR se mantiene *Propuesto* por instrucción expresa. D-32 y D-37 siguen pendientes.
 
 **Límites:**
@@ -38,7 +38,7 @@ Paquete `apps/api/src/themis/hermes/ued/`:
 4. **Correspondencia entre fuentes** solo por identificador exacto.
 5. **Afirmaciones por atributo y fuente.** Los conflictos se conservan, y la vista aplica la precedencia provisional `SYN-PREC-0.1`: `SYN-TAX` antes que `SYN-SOC`.
 6. **Grupos provisionales `SYN-V18-*` y `SYN-V20-<sección>`**, con la correspondencia versionada `SYN-MAP-0.1`.
-7. **Todo o nada (AC28-34).** Cualquier fallo de cualquier fuente lanza `ImportRejected` con un código cerrado y sin la excepción original encadenada.
+7. **Todo o nada (AC28-34).** Cualquier fallo de cualquier fuente lanza `ImportRejected` con un código cerrado. La excepción original se suprime de la traza (`from None`), pero `__context__` la conserva (O-5 de la verificación).
 
 ### 1.2 Salida reproducible (`release.py`)
 
@@ -98,9 +98,9 @@ Ejecutada en TRABAJO con la imagen `themis-api:test` y `--network none`, desde u
 | Criterio | Estado | Prueba |
 |---|---|---|
 | AC28-01 | Verificado | `test_non_synthetic_licence_is_refused_without_acquiring_ac28_01`: un proveedor que falla si se lee no llega a leerse |
-| AC28-02 | Verificado | Salida idéntica byte a byte y huella fijada; otra entrada cambia la huella registrada |
+| AC28-02 | Verificado, con condición | Salida idéntica byte a byte y huella fijada, también entre Linux y Windows; otra entrada cambia la huella registrada. **Exige el mismo orden de fuentes** (O-1 de la verificación) |
 | AC28-03 | Verificado | Columnas descartadas ausentes de toda salida; columna desconocida rechaza el archivo; solo consta la huella del origen |
-| AC28-04 | Verificado | Persona natural rechazada **antes** de procesar cualquier otra columna; clase desconocida; solo recuentos |
+| AC28-04 | **Parcial** (verificación, O-3) | La fila de persona natural se rechaza antes de procesar el identificador y el nombre, y la de clase desconocida también, solo con recuentos. **Pero su identificador puede entrar** por otra fila con otra clase o por `SYN-SOC` |
 | AC28-05 | Verificado | Variantes canonicalizadas; ausente, sin ceros, alfabético o de 13 dígitos sin prefijo, rechazados |
 | AC28-06 | Verificado en HERMES | Vector compartido; la parte del dispositivo es de HER-10 |
 | AC28-07 | Verificado | Una organización con afirmaciones de dos fuentes |
@@ -111,7 +111,7 @@ Ejecutada en TRABAJO con la imagen `themis-api:test` y `--network none`, desde u
 | AC28-12 | Verificado | Conflictos de actividad y de clase conservados, con precedencia aplicada |
 | AC28-30 | Verificado | Los módulos de adaptador no importan el proceso ni la salida y no llaman a funciones de escritura |
 | AC28-31 | Verificado | Licencia, modalidad P2 o P3, condiciones, contrato, origen y código de fuente: cada defecto desactiva el proveedor |
-| AC28-34 | Verificado | Fallo a mitad del mapeo o en la adquisición: ninguna versión ni directorio parcial; el mensaje original con valores no se propaga |
+| AC28-34 | Verificado en `build` | Fallo a mitad del mapeo o en la adquisición: ninguna versión ni directorio parcial; el mensaje original con valores no se propaga en el mensaje ni en la traza estándar, aunque `__context__` lo conserva (O-5). **Un fallo durante `write` no está probado** (O-12) |
 | AC28-35 | Verificado para P1 | Columna no prevista; P3 queda para HER-09 |
 
 **Comprobaciones adicionales:**
@@ -125,7 +125,7 @@ Ejecutada en TRABAJO con la imagen `themis-api:test` y `--network none`, desde u
 
 ## 4. Limitaciones
 
-1. **Columnas descartadas.** El módulo `csv` divide la línea completa en memoria. Los valores descartados se eliminan justo después, antes de cualquier procesamiento, registro o recuento, pero los bytes sí se leen. Con fuentes reales, el archivo original queda bajo custodia del responsable (D28-04).
+1. **Columnas descartadas (limitación conservada).** El módulo `csv` divide la línea completa en memoria. Los valores descartados se eliminan justo después, antes de cualquier procesamiento, registro o recuento, pero los bytes sí se leen. Por eso, **cualquier importación real exige una fuente previamente minimizada** (ADR-0028 D28-04): solo con las columnas admitidas, sin personas naturales y sin columnas descartadas en su contrato. Una persona natural o una columna personal en una fuente real rechazan la entrega entera. Las columnas descartadas quedan reservadas a fuentes sintéticas.
 2. **Todo en memoria.** Hay un límite de 20 MiB y 200 000 filas por fuente, ajustable por contrato, sin medición de rendimiento. Para catálogos reales habrá que decidir en HER-09 un procesamiento por flujo y medirlo.
 3. **Precedencia, correspondencia y formas societarias provisionales y sintéticas.** Los grupos `SYN-V18-*` y `SYN-V20-*` no son los códigos del diccionario de MNEMOSYNE, que define OV-06-12.
 4. **Sin historial entre versiones.** Cada versión se construye solo desde sus fuentes: no hay bajas ni cambios de nombre detectados entre versiones (AC28-11 parcial).
