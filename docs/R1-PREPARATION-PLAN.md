@@ -115,6 +115,8 @@ Registradas como **preferencias preliminares**, no como decisiones formales; no 
 
 Las decisiones sobre **tamaño de muestra, cantón y PP-14** se tomarán después de conocer los resultados del estudio E0.2.
 
+**Actualización E1 (024-F.1):** tras el estudio, el responsable registró como preliminares la meta de 400 respuestas válidas con un máximo de 500, la provincia opcional y la propuesta de excluir el cantón, sujeta a la revisión del instrumento; PP-14 sigue pendiente. Detalle, ADR-0027 *Propuesto*, PP-10 y revisiones humanas en [R1-PREPARATION-E1](R1-PREPARATION-E1.md).
+
 ## 6. Indispensable para R1 y posterior
 
 **Indispensable:** CP-01 a CP-18. En lo técnico: E0 (hecho), el ADR de envío y retiro, la migración TRUNCATE y LIM-M10-5, PA-16-F y PA-23 sobre la versión congelada, la purga según D-24, B-07 y el despliegue según D-29 con CP-05, CP-17 y PA-24 verificados. RR-M11-7 puede cubrirse con un control de procedimiento del aprobador CP-12 sobre cada `publish`.

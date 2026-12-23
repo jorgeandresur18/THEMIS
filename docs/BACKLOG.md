@@ -152,6 +152,17 @@ PA-16 sigue sin acreditar, RF-42 parcial y el instrumento sin congelar para R1. 
 
 Preferencias preliminares para E1: D-29 con formulario propio y HTTPS; D-19 con código; dos publicaciones como máximo por campaña. Tamaño, cantón y PP-14 se deciden tras el estudio. Sin migraciones, sin DEV ni DEMO. R1 no autorizado; Puertas B y B-R cerradas.
 
+**024-F.1, etapa E1 (solo documental, [propuestas](R1-PREPARATION-E1.md)).** Decisiones preliminares registradas para el diseño del piloto, pendientes de formalización:
+
+- meta de 400 respuestas válidas y máximo estricto de 500 (PP-03);
+- provincia opcional;
+- propuesta de excluir el cantón, sujeta a una versión nueva del instrumento y a modificar D-20 para R1;
+- D-29 con formulario propio y HTTPS;
+- D-19 con código, condicionado a la revisión jurídica y ética;
+- dos publicaciones como máximo por campaña.
+
+[ADR-0027](adr/0027-envio-y-retiro-robustos-con-minimizacion.md) queda *Propuesto*, sin implementar. Se propusieron los parámetros y las pruebas de PP-10, y se listaron las decisiones y revisiones humanas de D-24, D-25, D-26 y CP-12, ninguna satisfecha. `check_form.ps1` queda pendiente para CASA. El alcance de E2 está pendiente de aprobación. Sin cambios de esquema ni de código.
+
 ## Fase 04: APOLLO
 
 | ID | Ítem | Prior. | Requisitos | PA |

@@ -39,6 +39,7 @@ Un ADR *Aceptado* no se edita: para cambiarlo se crea uno nuevo que lo sustituya
 | [0024](0024-analisis-descriptivo-instantaneas-supresion.md) | Análisis descriptivo sobre instantáneas congeladas con supresión (MNE-09) | **Aceptado exclusivamente para R0/S0** (024-E.6, [acta](../MNEMOSYNE-MNE-09-CLOSURE.md)) | 024-E.3 §7, protocolo §13 y §15.2 |
 | [0025](0025-reconstruccion-intervalos-publicaciones-sucesivas.md) | Protección frente a la reconstrucción, intervalos y publicaciones sucesivas (MNE-10) | **Aceptado exclusivamente para R0/S0** (024-E.8, [acta](../MNEMOSYNE-MNE-10-CLOSURE.md)); sustituye parcialmente a ADR-0024 (D9-03 puntos 4, 5, 7 y 8; D9-05) | CM-01 a CM-10, F-01, O-E6-1, O-E6-2, DV-M09-01 |
 | [0026](0026-retiro-sintetico-con-codigo.md) | Retiro sintético con código, registro de publicaciones y auditoría conjunta con retiros (MNE-11) | **Aceptado exclusivamente para R0/S0** (024-E.10.8, [acta](../MNEMOSYNE-MNE-11-CLOSURE.md)), con dos publicaciones como máximo por campaña (D11-10); sustituye parcialmente a ADR-0023 §5, ADR-0024 D9-02 y ADR-0025 D10-07 | D-19, PA-22, RB-21, LIM-M10-1, LIM-M10-2 |
+| [0027](0027-envio-y-retiro-robustos-con-minimizacion.md) | Envío y retiro robustos con minimización de registros (R-H6-1, R-H6-3, RR-M11-2, RR-M11-3) | **Propuesto** (024-F.1, E1); sin implementar; si se acepta, sustituiría parcialmente a ADR-0026 (D11-02 y D11-04), a las decisiones D6-04 y D6-08 de HER-06 y al contenido del entorno de `api` de AC-17 de ADR-0021 | 024-F.1 E1, PP-10, D-19, D-29 |
 
 ## Plantilla
 
