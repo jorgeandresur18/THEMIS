@@ -376,6 +376,29 @@ El estado (`certificate_status`) **no se almacena**: lo calcula la regla PAT-001
 
 El registro mínimo de restauración es independiente del conjunto respaldado (ADR-0020). Una tabla local en la BD, si se utiliza para seguimiento de purga, no sustituye ese registro. Referencias históricas a cuentas (p. ej. revisión o importación) no retienen la cuenta: FKs opcionales `ON DELETE SET NULL` cuando se requiera trazabilidad, con evento separado de auditoría y plazo acotado. Sesiones, invitaciones asociadas y roles de la cuenta se eliminan; evaluar las referencias de otros objetos al purgar.
 
+### 4.8 `ued` (HER-09, solo en la rama `work/her-07-design` y en perfiles desechables)
+
+`0012_ued_directory` (después de `0011_temporal_attribution`) añade al esquema `atlas` el almacenamiento sintético del Directorio Unificado de Empleadores (ADR-0028 D28-01, aceptado solo para R0/S0). No se ha aplicado en DEV ni en DEMO, y `main` no la contiene.
+
+| Tabla | Clave y restricciones principales |
+|---|---|
+| `ued_sources` | PK `code` (`SYN-…`). `license_status` `synthetic` o `revoked`, coherente con `revoked_at`. Solo admite la revocación, una única vez |
+| `ued_source_releases` | PK identidad. FK a `ued_sources`. `mode` P1/P2/P3. `origin` nulo en P1 y de bucle local en P2 y P3. Huellas SHA-256 de entrada, contrato y registros; `minimized`; filas leídas ≥ admitidas. Única por (`source_code`, `input_sha256`, `contract_sha256`, `records_sha256`) |
+| `ued_rejection_counts` | PK (`source_release_id`, `reason`). Motivo cerrado y recuento > 0, sin valores |
+| `ued_organizations` | PK identidad. Única por (`id_kind` = `synthetic`, `identifier` `SYN` + 10 dígitos) |
+| `ued_establishments` | PK (`organization_id`, `code` de tres dígitos) |
+| `ued_claims` | PK (`source_release_id`, `organization_id`, `attribute`). `value` y `value_norm` jsonb (este último solo para nombres). La clase solo admite las cinco clases de organización |
+| `ued_precedence_sets` | PK `version` (`SYN-PREC-n.n`); `rule` jsonb |
+| `ued_catalog_releases` | PK `code` (`SYN-UED-x.y.z`). Huella única igual a `sha256(manifest)`. FK al conjunto de precedencia y a la versión anterior |
+| `ued_catalog_sources`, `ued_catalog_carried` | Composición de cada versión y organizaciones arrastradas como cerradas |
+
+- **Inmutabilidad:** todas las tablas rechazan `UPDATE`, `DELETE` y `TRUNCATE` (`ued_immutable`), salvo la revocación en `ued_sources`.
+- **Fuentes revocadas:** no admiten nuevas entregas ni nuevas versiones de catálogo (`ued_source_revoked`).
+- **Degradación:** se rechaza si hay datos.
+- **Privilegios:** retirados a `PUBLIC`. `themis_app` no tiene ninguno. El login dedicado `themis_ued_importer` (`infra/postgres/ued-role-grants.sql`) puede leer, insertar y revocar.
+- **Contenido:** no se guardan personas naturales ni archivos originales.
+- Detalle en el [registro de HER-09](HERMES-HER-09-RECORD.md#3-esquema-0012_ued_directory).
+
 ## 5. Diagrama entidad-relación
 
 ```mermaid

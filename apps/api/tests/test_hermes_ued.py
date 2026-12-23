@@ -538,7 +538,9 @@ class NegativeTest(Workspace):
             header + "SYN0000000101001,EMPRESA SINTÉTICA S.A.,SA,ACTIVA\n"
             "SYN0000000102,EMPRESA SINTÉTICA DOS S.A.,SA,ACTIVA\n",
         )
-        sources = manifest(render(build(RELEASE, [soc(path)])))["sources"]
+        # The company registry needs the classifier in the same release (L-H9-1).
+        sources = manifest(render(build(RELEASE, [tax(), soc(path)])))["sources"]
+        self.assertEqual(sources[0]["source_code"], "SYN-SOC")
         self.assertEqual(sources[0]["rejections"], {"invalid_value": 1})
 
     def test_exclusion_needs_no_other_row_of_the_same_source(self) -> None:
@@ -792,6 +794,7 @@ class ArchitectureTest(unittest.TestCase):
             "sources.py",
             "canonical.py",
             "normalize.py",
+            "simulated.py",
         ):
             path = UED / name
             imported = set(_imports(path))
@@ -834,7 +837,8 @@ class ArchitectureTest(unittest.TestCase):
     def test_nothing_outside_the_package_uses_it(self) -> None:
         # No HTTP route, no research consumer, no wiring in core (HER-08 scope).
         for path in (SRC / "themis").rglob("*.py"):
-            if path.is_relative_to(UED):
+            # The disposable-profile store (HER-09) is its only consumer, itself unused.
+            if path.is_relative_to(UED) or path == SRC / "themis" / "hermes" / "ued_store.py":
                 continue
             for name in _imports(path):
                 self.assertFalse(name.startswith("themis.hermes.ued"), str(path.relative_to(SRC)))
@@ -859,6 +863,9 @@ class ArchitectureTest(unittest.TestCase):
         dynamic = {"__import__", "eval", "exec", "system", "popen", "fork", "spawnv", "execv"}
         for path in UED.rglob("*.py"):
             for name in _imports(path):
+                # HER-09 exception: only the loopback simulators, only through http.client.
+                if path.name == "simulated.py" and name == "http.client":
+                    continue
                 self.assertNotIn(name.partition(".")[0], banned, f"{path.name}: {name}")
             for call, _ in _calls(path):
                 self.assertNotIn(call, dynamic, f"{path.name}: {call}")

@@ -23,14 +23,14 @@ from pathlib import Path
 from themis.hermes.ued.canonical import CANONICAL_VERSION
 from themis.hermes.ued.normalize import NORMALIZATION_VERSION
 from themis.hermes.ued.pipeline import (
+    HISTORY_EVENTS,
     MAPPING_VERSION,
-    PRECEDENCE,
-    PRECEDENCE_VERSION,
     RELEASE_CODE,
     V18_GROUPS,
     V20_RULE,
     CatalogRelease,
     JSONValue,
+    PreviousRelease,
     SourceSummary,
 )
 
@@ -56,8 +56,11 @@ def dumps(value: JSONValue) -> bytes:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
 
 
-def _lines(rows: tuple[dict[str, JSONValue], ...]) -> bytes:
+def lines(rows: tuple[dict[str, JSONValue], ...]) -> bytes:
     return b"".join(dumps(row) + b"\n" for row in rows)
+
+
+_lines = lines
 
 
 def _source(source: SourceSummary) -> dict[str, JSONValue]:
@@ -95,7 +98,7 @@ def render(release: CatalogRelease) -> dict[str, bytes]:
         "organizations.jsonl": _lines(release.organizations),
         "claims.jsonl": _lines(release.claims),
     }
-    manifest = {
+    manifest: dict[str, JSONValue] = {
         "format": FORMAT,
         "canonical_version": CANONICAL_VERSION,
         "release": release.code,
@@ -103,7 +106,10 @@ def render(release: CatalogRelease) -> dict[str, bytes]:
             "version": NORMALIZATION_VERSION,
             "unicode": unicodedata.unidata_version,
         },
-        "precedence": {"version": PRECEDENCE_VERSION, "order": PRECEDENCE},
+        "precedence": {
+            "version": release.precedence.version,
+            "order": release.precedence.as_json(),
+        },
         "mapping": {"version": MAPPING_VERSION, "v18": V18_GROUPS, "v20": V20_RULE},
         # Ordered by source code: input order never changes the fingerprint (O-1).
         "sources": [
@@ -120,6 +126,17 @@ def render(release: CatalogRelease) -> dict[str, bytes]:
         },
         "files": {name: sha256(content).hexdigest() for name, content in data.items()},
     }
+    if release.previous is not None:
+        # Only releases built on a previous one carry these sections, so a first release keeps
+        # the same bytes as before HER-09.
+        manifest["previous"] = {
+            "release": release.previous.code,
+            "fingerprint": release.previous.fingerprint,
+        }
+        manifest["counts"]["history"] = {
+            event: sum(1 for item in release.organizations if event in item["history"])
+            for event in HISTORY_EVENTS
+        }
     files = {**data, MANIFEST: dumps(manifest) + b"\n"}
     files[CHECKSUMS] = "".join(
         f"{sha256(files[name]).hexdigest()}  {name}\n" for name in sorted(files)
@@ -189,6 +206,23 @@ def verify(directory: Path) -> str:
     if digest is None:
         raise ReleaseWriteError("invalid_release")
     return digest
+
+
+def load_previous(directory: Path) -> PreviousRelease:
+    """A written release, verified against its checksums, as the base of the next one."""
+    digest = verify(directory)
+    previous: PreviousRelease | None = None
+    try:
+        manifest = json.loads((directory / MANIFEST).read_bytes())
+        rows = (directory / "organizations.jsonl").read_text("utf-8").splitlines()
+        code = manifest["release"]
+        if isinstance(code, str) and RELEASE_CODE.fullmatch(code):
+            previous = PreviousRelease(code, digest, tuple(json.loads(row) for row in rows))
+    except (OSError, ValueError, KeyError, TypeError):
+        previous = None
+    if previous is None:
+        raise ReleaseWriteError("invalid_release")
+    return previous
 
 
 def current(root: Path) -> tuple[str, str]:

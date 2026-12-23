@@ -54,6 +54,17 @@ class Contract:
         if self.minimized and self.discarded:
             raise ValueError("a minimised contract declares no discarded column")
 
+    def meaning(self) -> tuple[object, ...]:
+        """Everything but the size limits: what the columns are and what they mean (L-H9-1)."""
+        return (
+            self.source_code,
+            self.version,
+            self.admitted,
+            self.required,
+            self.discarded,
+            self.minimized,
+        )
+
     def fingerprint(self) -> str:
         """SHA-256 of the whole contract, so a silent change shows in the provenance (O-6)."""
         content = {

@@ -15,8 +15,8 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
-from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import date
 from hashlib import sha256
 from typing import Any
@@ -37,12 +37,12 @@ from themis.hermes.ued.provider import (
     Provider,
     ProviderError,
 )
+from themis.hermes.ued.sources import NATURAL_PERSON_CLASSIFIERS
 
 LOGGER = logging.getLogger("themis.hermes.ued")
 RELEASE_CODE = re.compile(r"SYN-UED-[0-9]+\.[0-9]+\.[0-9]+")
 
-# Provisional, synthetic and versioned (DU-08). Real precedence waits for D-40.
-PRECEDENCE_VERSION = "SYN-PREC-0.1"
+PRECEDENCE_CODE = re.compile(r"SYN-PREC-[0-9]+\.[0-9]+")
 ATTRIBUTES = (
     "organization_class",
     "legal_name",
@@ -53,7 +53,53 @@ ATTRIBUTES = (
     "registry_province",
     "establishments",
 )
-PRECEDENCE: dict[str, tuple[str, ...]] = {name: ("SYN-TAX", "SYN-SOC") for name in ATTRIBUTES}
+HISTORY_EVENTS = ("absent_from_sources", "renamed", "status_changed")
+
+
+@dataclass(frozen=True)
+class PrecedenceSet:
+    """Versioned order of sources per attribute (DU-08). Provisional and synthetic until D-40."""
+
+    version: str
+    order: Mapping[str, tuple[str, ...]]
+
+    def __post_init__(self) -> None:
+        if (
+            not PRECEDENCE_CODE.fullmatch(self.version)
+            or set(self.order) != set(ATTRIBUTES)
+            or any(
+                not sources or len(set(sources)) != len(sources) for sources in self.order.values()
+            )
+        ):
+            raise ValueError("invalid precedence set")
+
+    def covers(self, source_code: str) -> bool:
+        return all(source_code in sources for sources in self.order.values())
+
+    def as_json(self) -> dict[str, list[str]]:
+        return {attribute: list(self.order[attribute]) for attribute in ATTRIBUTES}
+
+    @classmethod
+    def from_json(cls, version: str, rule: Mapping[str, Sequence[str]]) -> PrecedenceSet:
+        return cls(version, {attribute: tuple(rule[attribute]) for attribute in rule})
+
+
+def _uniform(version: str, sources: tuple[str, ...]) -> PrecedenceSet:
+    return PrecedenceSet(version, {attribute: sources for attribute in ATTRIBUTES})
+
+
+# SYN-PREC-0.1: HER-08 (SYN-TAX before SYN-SOC). SYN-PREC-0.2: HER-09 sources. SYN-PREC-0.3:
+# provider transition (design §14.2 step 4) to an all-minimised set: SYN-TAX2 replaces SYN-TAX
+# and SYN-SOC2 replaces SYN-SOC, because a minimised class authority cannot exclude anyone from
+# a source that is not minimised (L-H9-1).
+PREC_0_1 = _uniform("SYN-PREC-0.1", ("SYN-TAX", "SYN-SOC"))
+PREC_0_2 = _uniform(
+    "SYN-PREC-0.2", ("SYN-TAX", "SYN-PUB", "SYN-EPS", "SYN-NFL", "SYN-SOC", "SYN-HEALTH")
+)
+PREC_0_3 = _uniform(
+    "SYN-PREC-0.3", ("SYN-TAX2", "SYN-PUB", "SYN-EPS", "SYN-NFL", "SYN-SOC2", "SYN-HEALTH")
+)
+PRECEDENCE_SETS = {item.version: item for item in (PREC_0_1, PREC_0_2, PREC_0_3)}
 
 # Provisional synthetic groups. V18 and V20 belong to the MNEMOSYNE dictionary (OV-06-12);
 # HERMES only maps towards them, so changing a provider never changes MNEMOSYNE (design §14).
@@ -96,11 +142,28 @@ class SourceSummary:
 
 
 @dataclass(frozen=True)
+class PreviousRelease:
+    """Organisations of the preceding catalogue release, read back from its verified files."""
+
+    code: str
+    fingerprint: str
+    organizations: tuple[dict[str, JSONValue], ...] = field(repr=False)
+
+
+@dataclass(frozen=True)
 class CatalogRelease:
     code: str
     sources: tuple[SourceSummary, ...]
     organizations: tuple[dict[str, JSONValue], ...]
     claims: tuple[dict[str, JSONValue], ...]
+    precedence: PrecedenceSet = PREC_0_1
+    previous: PreviousRelease | None = None
+    # Organisations of the previous release no source states any more (AC28-11).
+    carried: tuple[str, ...] = ()
+    # Admitted records of each source after the release-wide exclusion, for persistence.
+    records: Mapping[str, Mapping[str, CanonicalRecord]] = field(
+        default_factory=dict, repr=False, compare=False
+    )
 
 
 def _merge(records: list[CanonicalRecord]) -> CanonicalRecord | None:
@@ -116,6 +179,33 @@ def _merge(records: list[CanonicalRecord]) -> CanonicalRecord | None:
     return replace(base, establishments=tuple(sites[code] for code in sorted(sites)))
 
 
+def classification(descriptors: Sequence[Descriptor], precedence: PrecedenceSet) -> None:
+    """Fail closed unless every organisation of the release is positively classified (L-H9-1).
+
+    Every admitted record carries an explicit organisation class from its own source; there is
+    no natural-person class and no default. A minimised source guarantees by its contract that
+    it publishes no natural person, and a natural-person row rejects its whole delivery. A source
+    that is not minimised gives no such guarantee, so it is admitted only when the class
+    authority of the release (the first source of the precedence for ``organization_class``) is
+    a declared natural-person classifier, whose rows exclude those identifiers from every
+    source. The absence of natural-person rows in a delivery is never taken as proof that the
+    other identifiers are organisations. Checked before any source is acquired.
+    """
+    if all(descriptor.contract.minimized for descriptor in descriptors):
+        return
+    present = {descriptor.source_code: descriptor for descriptor in descriptors}
+    authority = next(
+        (code for code in precedence.order["organization_class"] if code in present), None
+    )
+    contract = present[authority].contract if authority is not None else None
+    if (
+        contract is None
+        or contract.minimized
+        or contract.meaning() not in NATURAL_PERSON_CLASSIFIERS
+    ):
+        raise ImportRejected(None, "no_classifier")
+
+
 def _check(descriptor: Descriptor) -> None:
     problems = descriptor.violations()
     if problems:
@@ -124,8 +214,8 @@ def _check(descriptor: Descriptor) -> None:
         raise ImportRejected(code, f"descriptor_{problems[0]}")
 
 
-@dataclass(repr=False)
-class _Ingested:
+@dataclass(frozen=True, repr=False)
+class SourceResult:
     """One source after mapping. Never printed: ``excluded`` holds identifiers to exclude."""
 
     descriptor: Descriptor
@@ -155,7 +245,11 @@ def _acquire(entry: SourceInput, code: str) -> Delivery:
     return delivery
 
 
-def _ingest(entry: SourceInput) -> _Ingested:
+def ingest(entry: SourceInput) -> SourceResult:
+    """Check, acquire and map one source, or raise :class:`ImportRejected` (all or nothing).
+
+    Used by :func:`build` and, without any precedence, by shadow imports (design §14.2).
+    """
     descriptor = entry.provider.describe()
     # Checked before acquiring: nothing of a disabled source is read (AC28-01, AC28-31).
     _check(descriptor)
@@ -199,7 +293,7 @@ def _ingest(entry: SourceInput) -> _Ingested:
             rejections[Reason.CONFLICTING_DUPLICATE.value] += len(records)
         else:
             admitted[identifier] = merged
-    return _Ingested(
+    return SourceResult(
         descriptor=descriptor,
         delivery=delivery,
         rows=rows,
@@ -210,24 +304,32 @@ def _ingest(entry: SourceInput) -> _Ingested:
     )
 
 
-def _summary(source: _Ingested, excluded: set[str]) -> SourceSummary:
-    """Applies the release-wide exclusion to one source (O-3) and summarises it."""
-    for identifier in sorted(excluded & set(source.admitted)):
-        del source.admitted[identifier]
-        source.rejections[Reason.EXCLUDED_IDENTIFIER.value] += source.row_counts[identifier]
+def _summary(
+    source: SourceResult, excluded: set[str]
+) -> tuple[SourceSummary, dict[str, CanonicalRecord]]:
+    """Applies the release-wide exclusion to one source (O-3) and summarises it.
+
+    Does not modify ``source``, which a shadow comparison may reuse.
+    """
+    rejections = Counter(source.rejections)
+    admitted = dict(source.admitted)
+    for identifier in sorted(excluded & set(admitted)):
+        del admitted[identifier]
+        rejections[Reason.EXCLUDED_IDENTIFIER.value] += source.row_counts[identifier]
     code = source.descriptor.source_code
-    if not source.admitted:
+    if not admitted:
         raise ImportRejected(code, "no_admitted_rows")
-    return SourceSummary(
+    summary = SourceSummary(
         descriptor=source.descriptor,
         input_sha256=source.delivery.sha256,
         published_version=source.delivery.published_version,
         obtained_on=source.delivery.obtained_on,
         rows_read=source.rows,
-        rows_admitted=source.rows - sum(source.rejections.values()),
-        organizations=len(source.admitted),
-        rejections=dict(sorted(source.rejections.items())),
+        rows_admitted=source.rows - sum(rejections.values()),
+        organizations=len(admitted),
+        rejections=dict(sorted(rejections.items())),
     )
+    return summary, admitted
 
 
 def _site(site: Establishment) -> dict[str, JSONValue]:
@@ -240,7 +342,7 @@ def _site(site: Establishment) -> dict[str, JSONValue]:
     }
 
 
-def _value(record: CanonicalRecord, attribute: str) -> JSONValue:
+def claim_value(record: CanonicalRecord, attribute: str) -> JSONValue:
     """Attribute claim value, or ``None`` when the source does not state it."""
     if attribute == "organization_class":
         return record.organization_class.value
@@ -254,7 +356,7 @@ def _value(record: CanonicalRecord, attribute: str) -> JSONValue:
     return value
 
 
-def _comparable(attribute: str, value: JSONValue) -> JSONValue:
+def comparable(attribute: str, value: JSONValue) -> JSONValue:
     if attribute in ("legal_name", "trade_name"):
         return normalize_name(value)
     if attribute == "former_names":
@@ -265,7 +367,7 @@ def _comparable(attribute: str, value: JSONValue) -> JSONValue:
 
 
 def _organization(
-    identifier: str, stated: dict[str, CanonicalRecord]
+    identifier: str, stated: Mapping[str, CanonicalRecord], precedence: PrecedenceSet
 ) -> tuple[dict[str, JSONValue], list[dict[str, JSONValue]]]:
     claims: list[dict[str, JSONValue]] = []
     resolved: dict[str, JSONValue] = {}
@@ -274,7 +376,7 @@ def _organization(
         values = {
             source: value
             for source, record in stated.items()
-            if (value := _value(record, attribute)) is not None
+            if (value := claim_value(record, attribute)) is not None
         }
         for source, value in sorted(values.items()):
             claims.append(
@@ -285,9 +387,9 @@ def _organization(
                     "value": value,
                 }
             )
-        if len({repr(_comparable(attribute, value)) for value in values.values()}) > 1:
+        if len({repr(comparable(attribute, value)) for value in values.values()}) > 1:
             conflicts.append(attribute)
-        chosen = next((source for source in PRECEDENCE[attribute] if source in values), None)
+        chosen = next((source for source in precedence.order[attribute] if source in values), None)
         resolved[attribute] = values[chosen] if chosen is not None else None
         if attribute == "activity_code":
             resolved["activity_scheme"] = (
@@ -333,10 +435,137 @@ def _organization(
     return organization, claims
 
 
-def build(release_code: str, inputs: Sequence[SourceInput]) -> CatalogRelease:
+def _history(
+    organizations: list[dict[str, JSONValue]], previous: PreviousRelease, carried: set[str]
+) -> list[dict[str, JSONValue]]:
+    """Name changes, status changes and organisations no source states any more (AC28-11).
+
+    Former names accumulate across releases; an organisation that disappears from every source
+    is kept as closed, with its establishments closed, and never rewrites the previous release.
+    """
+    before = {item["id"]: item for item in previous.organizations}
+    result: list[dict[str, JSONValue]] = []
+    for organization in organizations:
+        old = before.get(organization["id"])
+        events: list[str] = []
+        names: list[str] = list(organization["former_names"])
+        if old is not None:
+            known = {normalize_name(name) for name in names} | {organization["legal_name_norm"]}
+            for name in [*old["former_names"], old["legal_name"]]:
+                if normalize_name(name) not in known:
+                    names.append(name)
+                    known.add(normalize_name(name))
+            if old["legal_name_norm"] != organization["legal_name_norm"]:
+                events.append("renamed")
+            if old["registry_status"] != organization["registry_status"]:
+                events.append("status_changed")
+        result.append(
+            {
+                **organization,
+                "former_names": names,
+                "former_names_norm": [normalize_name(name) for name in names],
+                "history": events,
+                "last_seen_in": None,
+            }
+        )
+    for identifier in sorted(carried):
+        old = before[identifier]
+        result.append(
+            {
+                **old,
+                "registry_status": "closed",
+                "establishments": [{**site, "status": "closed"} for site in old["establishments"]],
+                "sources": [],
+                "conflicts": [],
+                "history": ["absent_from_sources"],
+                "last_seen_in": old.get("last_seen_in") or previous.code,
+            }
+        )
+    result.sort(key=lambda item: item["id"])
+    return result
+
+
+def views(
+    stated: Mapping[str, Mapping[str, CanonicalRecord]],
+    precedence: PrecedenceSet,
+    previous: PreviousRelease | None = None,
+    carried: Sequence[str] = (),
+) -> tuple[tuple[dict[str, JSONValue], ...], tuple[dict[str, JSONValue], ...]]:
+    """Organisation views and claims from the admitted records of each source.
+
+    Pure and deterministic, so a release stored in the database can be rebuilt and compared
+    byte for byte with its manifest.
+    """
+    identifiers = sorted({identifier for records in stated.values() for identifier in records})
+    organizations: list[dict[str, JSONValue]] = []
+    claims: list[dict[str, JSONValue]] = []
+    for identifier in identifiers:
+        per_source = {
+            code: records[identifier]
+            for code, records in sorted(stated.items())
+            if identifier in records
+        }
+        organization, organization_claims = _organization(identifier, per_source, precedence)
+        organizations.append(organization)
+        claims.extend(organization_claims)
+    if previous is not None:
+        organizations = _history(organizations, previous, set(carried))
+    return tuple(organizations), tuple(claims)
+
+
+def assemble(
+    release_code: str,
+    results: Sequence[SourceResult],
+    precedence: PrecedenceSet,
+    previous: PreviousRelease | None = None,
+) -> CatalogRelease:
+    """One catalogue release from already ingested sources (all or nothing)."""
+    classification([result.descriptor for result in results], precedence)
+    # Identifiers declared natural persons or of unknown class in any row of any source are
+    # excluded from every source of this release (O-3). The set is never written.
+    excluded: set[str] = set().union(*(result.excluded for result in results))
+    # Sources are ordered by code: the order of the inputs never changes the release (O-1).
+    ordered = sorted(results, key=lambda result: result.descriptor.source_code)
+    summaries: list[SourceSummary] = []
+    stated: dict[str, dict[str, CanonicalRecord]] = {}
+    for result in ordered:
+        summary, admitted = _summary(result, excluded)
+        summaries.append(summary)
+        stated[result.descriptor.source_code] = admitted
+    current = {identifier for records in stated.values() for identifier in records}
+    carried: tuple[str, ...] = ()
+    if previous is not None:
+        if previous.code == release_code:
+            raise ImportRejected(None, "previous_release")
+        carried = tuple(
+            sorted(
+                item["id"]
+                for item in previous.organizations
+                if item["id"] not in current and item["id"] not in excluded
+            )
+        )
+    organizations, claims = views(stated, precedence, previous, carried)
+    return CatalogRelease(
+        code=release_code,
+        sources=tuple(summaries),
+        organizations=organizations,
+        claims=claims,
+        precedence=precedence,
+        previous=previous,
+        carried=carried,
+        records=stated,
+    )
+
+
+def build(
+    release_code: str,
+    inputs: Sequence[SourceInput],
+    precedence: PrecedenceSet = PREC_0_1,
+    previous: PreviousRelease | None = None,
+) -> CatalogRelease:
     """Build one release from every source, or raise :class:`ImportRejected`."""
     try:
-        release = _build(release_code, inputs)
+        release = _build(release_code, inputs, precedence, previous)
     except ImportRejected as error:
         LOGGER.warning(
             "ued_release_rejected source=%s reason=%s", error.source_code or "-", error.code
@@ -352,7 +581,12 @@ def build(release_code: str, inputs: Sequence[SourceInput]) -> CatalogRelease:
     return release
 
 
-def _build(release_code: str, inputs: Sequence[SourceInput]) -> CatalogRelease:
+def _build(
+    release_code: str,
+    inputs: Sequence[SourceInput],
+    precedence: PrecedenceSet,
+    previous: PreviousRelease | None,
+) -> CatalogRelease:
     if not RELEASE_CODE.fullmatch(release_code):
         raise ImportRejected(None, "release_code")
     if not inputs:
@@ -364,30 +598,7 @@ def _build(release_code: str, inputs: Sequence[SourceInput]) -> CatalogRelease:
     if len(set(codes)) != len(codes):
         raise ImportRejected(None, "duplicate_source")
     for code in codes:
-        if any(code not in order for order in PRECEDENCE.values()):
+        if not precedence.covers(code):
             raise ImportRejected(code, "no_precedence")
-    ingested = [_ingest(entry) for entry in inputs]
-    # Identifiers declared natural persons or of unknown class in any row of any source are
-    # excluded from every source of this release (O-3). The set is never written.
-    excluded = set().union(*(source.excluded for source in ingested))
-    # Sources are ordered by code: the order of the inputs never changes the release (O-1).
-    ingested.sort(key=lambda source: source.descriptor.source_code)
-    summaries = tuple(_summary(source, excluded) for source in ingested)
-    identifiers = sorted({identifier for source in ingested for identifier in source.admitted})
-    organizations: list[dict[str, JSONValue]] = []
-    claims: list[dict[str, JSONValue]] = []
-    for identifier in identifiers:
-        stated = {
-            source.descriptor.source_code: source.admitted[identifier]
-            for source in ingested
-            if identifier in source.admitted
-        }
-        organization, organization_claims = _organization(identifier, stated)
-        organizations.append(organization)
-        claims.extend(organization_claims)
-    return CatalogRelease(
-        code=release_code,
-        sources=summaries,
-        organizations=tuple(organizations),
-        claims=tuple(claims),
-    )
+    classification(descriptors, precedence)
+    return assemble(release_code, [ingest(entry) for entry in inputs], precedence, previous)

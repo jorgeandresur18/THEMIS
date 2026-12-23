@@ -238,4 +238,392 @@ def soc_provider() -> FileProvider:
     )
 
 
-PROVIDERS = {"SYN-TAX": tax_provider, "SYN-SOC": soc_provider}
+# --- HER-09: further synthetic sources, all delivered already minimised (D28-04) -------------
+#
+# They declare no discarded column, so any personal column fails the header, and a natural
+# person or unknown class rejects the whole delivery. They stand for registries that publish
+# only organisations; their columns are invented.
+
+
+def _minimized(source_code: str, admitted: tuple[str, ...], required: tuple[str, ...]) -> Contract:
+    return Contract(
+        source_code=source_code,
+        version=f"{source_code}-CONTRACT-1",
+        admitted=admitted,
+        required=required,
+        discarded=(),
+        minimized=True,
+    )
+
+
+def _registry_record(
+    row: Row,
+    *,
+    name_column: str,
+    organization_class: OrganizationClass,
+    nature: str,
+    status: RegistryStatus,
+) -> CanonicalRecord | Rejection:
+    raw_id = row["id_SYN"]
+    if not raw_id.strip():
+        return Rejection(Reason.MISSING_IDENTIFIER)
+    parsed = canonical_identifier(raw_id)
+    if parsed is None:
+        return Rejection(Reason.INVALID_IDENTIFIER)
+    if parsed[1] is not None:
+        return Rejection(Reason.INVALID_VALUE)
+    activity_code, activity_scheme = _activity(row)
+    return CanonicalRecord(
+        id=parsed[0],
+        organization_class=organization_class,
+        legal_name=clean(row[name_column]),
+        registry_status=status,
+        source_nature_code=nature,
+        activity_code=activity_code,
+        activity_scheme=activity_scheme,
+        registry_province=_optional(row, "provincia"),
+    )
+
+
+EPS_CONTRACT = _minimized(
+    "SYN-EPS",
+    (
+        "id_SYN",
+        "razon_social",
+        "tipo_organizacion_SYN",
+        "estado_SYN",
+        "actividad_ciiu",
+        "provincia",
+    ),
+    ("id_SYN", "razon_social", "tipo_organizacion_SYN", "estado_SYN"),
+)
+EPS_TYPES = frozenset({"COAC", "COOP", "ASO", "CMU"})
+EPS_STATUS = {
+    "ACTIVA": RegistryStatus.ACTIVE,
+    "INACTIVA": RegistryStatus.SUSPENDED,
+    "LIQUIDADA": RegistryStatus.CLOSED,
+}
+
+
+def map_eps(row: Row) -> CanonicalRecord | Rejection:
+    """Popular and solidarity economy registry: every row is an EPS organisation."""
+    kind = _code(row, "tipo_organizacion_SYN")
+    status = EPS_STATUS.get(_code(row, "estado_SYN"))
+    if kind not in EPS_TYPES or status is None:
+        return Rejection(Reason.INVALID_VALUE)
+    return _registry_record(
+        row,
+        name_column="razon_social",
+        organization_class=OrganizationClass.EPS_ORGANIZATION,
+        nature=kind,
+        status=status,
+    )
+
+
+NFL_CONTRACT = _minimized(
+    "SYN-NFL",
+    ("id_SYN", "nombre_organizacion", "figura_SYN", "estado_SYN", "actividad_ciiu", "provincia"),
+    ("id_SYN", "nombre_organizacion", "figura_SYN", "estado_SYN"),
+)
+NFL_TYPES = frozenset({"FUN", "COR", "ASC"})
+NFL_STATUS = {"VIGENTE": RegistryStatus.ACTIVE, "DISUELTA": RegistryStatus.CLOSED}
+
+
+def map_nfl(row: Row) -> CanonicalRecord | Rejection:
+    """Non-profit registry: foundations, corporations and civil associations."""
+    kind = _code(row, "figura_SYN")
+    status = NFL_STATUS.get(_code(row, "estado_SYN"))
+    if kind not in NFL_TYPES or status is None:
+        return Rejection(Reason.INVALID_VALUE)
+    return _registry_record(
+        row,
+        name_column="nombre_organizacion",
+        organization_class=OrganizationClass.NONPROFIT,
+        nature=kind,
+        status=status,
+    )
+
+
+PUB_CONTRACT = _minimized(
+    "SYN-PUB",
+    ("id_SYN", "nombre_entidad", "nivel_SYN", "estado_SYN", "actividad_ciiu", "provincia"),
+    ("id_SYN", "nombre_entidad", "nivel_SYN", "estado_SYN"),
+)
+PUB_LEVELS = frozenset({"CEN", "GAD", "EPU", "UNI", "OTR"})
+PUB_STATUS = {"VIGENTE": RegistryStatus.ACTIVE, "SUPRIMIDA": RegistryStatus.CLOSED}
+
+
+def map_pub(row: Row) -> CanonicalRecord | Rejection:
+    """Public sector catalogue: every row is a public entity, including public companies."""
+    level = _code(row, "nivel_SYN")
+    status = PUB_STATUS.get(_code(row, "estado_SYN"))
+    if level not in PUB_LEVELS or status is None:
+        return Rejection(Reason.INVALID_VALUE)
+    return _registry_record(
+        row,
+        name_column="nombre_entidad",
+        organization_class=OrganizationClass.PUBLIC_ENTITY,
+        nature=level,
+        status=status,
+    )
+
+
+HEALTH_CONTRACT = _minimized(
+    "SYN-HEALTH",
+    (
+        "id_titular_SYN",
+        "establecimiento_SYN",
+        "razon_social_titular",
+        "clase_titular_SYN",
+        "estado_titular_SYN",
+        "tipo_unidad",
+        "estado_unidad",
+        "provincia",
+        "canton",
+    ),
+    (
+        "id_titular_SYN",
+        "establecimiento_SYN",
+        "razon_social_titular",
+        "clase_titular_SYN",
+        "estado_titular_SYN",
+        "tipo_unidad",
+        "estado_unidad",
+    ),
+)
+HEALTH_CLASSES = {
+    "PRI": OrganizationClass.COMPANY,
+    "PUB": OrganizationClass.PUBLIC_ENTITY,
+    "SFL": OrganizationClass.NONPROFIT,
+}
+HEALTH_NATURAL_PERSON = "PNA"
+
+
+def map_health(row: Row) -> CanonicalRecord | Rejection:
+    """Health establishment registry: one row per unit, owner identifier often missing.
+
+    The owner class is read first. A unit without the owner's identifier is never linked to any
+    organisation, not even by name (AC28-10): it is only counted.
+    """
+    klass = _code(row, "clase_titular_SYN")
+    if klass == HEALTH_NATURAL_PERSON:
+        return Rejection(Reason.NATURAL_PERSON, excluded_id=_owner(row))
+    organization_class = HEALTH_CLASSES.get(klass)
+    if organization_class is None:
+        return Rejection(Reason.UNKNOWN_CLASS, excluded_id=_owner(row))
+    raw_id = row["id_titular_SYN"]
+    if not raw_id.strip():
+        return Rejection(Reason.UNLINKED_ESTABLISHMENT)
+    parsed = canonical_identifier(raw_id)
+    code = _optional(row, "establecimiento_SYN")
+    if parsed is None:
+        return Rejection(Reason.INVALID_IDENTIFIER)
+    if code is None or (parsed[1] is not None and parsed[1] != code):
+        return Rejection(Reason.INVALID_VALUE)
+    owner_status = TAX_STATUS.get(_code(row, "estado_titular_SYN"))
+    kind = TAX_ESTABLISHMENT_KINDS.get(_code(row, "tipo_unidad"))
+    unit_status = TAX_ESTABLISHMENT_STATUS.get(_code(row, "estado_unidad"))
+    if owner_status is None or kind is None or unit_status is None:
+        return Rejection(Reason.INVALID_VALUE)
+    return CanonicalRecord(
+        id=parsed[0],
+        organization_class=organization_class,
+        legal_name=clean(row["razon_social_titular"]),
+        registry_status=owner_status,
+        source_nature_code=klass,
+        establishments=(
+            Establishment(
+                code=code,
+                kind=kind,
+                status=unit_status,
+                province=_optional(row, "provincia"),
+                canton=_optional(row, "canton"),
+            ),
+        ),
+    )
+
+
+def _owner(row: Row) -> str | None:
+    parsed = canonical_identifier(row.get("id_titular_SYN", ""))
+    return parsed[0] if parsed is not None else None
+
+
+# --- Provider transition (design §14): a second tax provider with its own vocabulary --------
+
+TAX2_CONTRACT = _minimized(
+    "SYN-TAX2",
+    (
+        "ruc_sintetico",
+        "estab",
+        "nombre_legal",
+        "nombre_fantasia",
+        "nombres_previos",
+        "tipo_persona_SYN",
+        "ciiu",
+        "situacion",
+        "prov",
+        "estab_tipo",
+        "estab_estado",
+        "estab_prov",
+        "estab_canton",
+    ),
+    ("ruc_sintetico", "nombre_legal", "tipo_persona_SYN", "situacion"),
+)
+TAX2_NATURAL_PERSON = "N"
+TAX2_CLASSES = {
+    "J": OrganizationClass.COMPANY,
+    "P": OrganizationClass.PUBLIC_ENTITY,
+    "E": OrganizationClass.EPS_ORGANIZATION,
+    "F": OrganizationClass.NONPROFIT,
+    "O": OrganizationClass.OTHER_NON_NATURAL,
+}
+TAX2_STATUS = {
+    "A": RegistryStatus.ACTIVE,
+    "S": RegistryStatus.SUSPENDED,
+    "C": RegistryStatus.CLOSED,
+}
+TAX2_KINDS = {
+    "M": EstablishmentKind.MAIN,
+    "S": EstablishmentKind.BRANCH,
+    "O": EstablishmentKind.OTHER,
+}
+TAX2_SITE_STATUS = {"A": RegistryStatus.ACTIVE, "C": RegistryStatus.CLOSED}
+
+
+def map_tax2(row: Row) -> CanonicalRecord | Rejection:
+    """Same canonical meaning as SYN-TAX through a different contract and vocabulary.
+
+    Only HERMES (this contract and mapper) changes when a provider is replaced: the canonical
+    model, the V18/V20 groups and MNEMOSYNE do not (AC28-37).
+    """
+    klass = _code(row, "tipo_persona_SYN")
+    if klass == TAX2_NATURAL_PERSON:
+        return Rejection(Reason.NATURAL_PERSON, excluded_id=_tax2_id(row))
+    organization_class = TAX2_CLASSES.get(klass)
+    if organization_class is None:
+        return Rejection(Reason.UNKNOWN_CLASS, excluded_id=_tax2_id(row))
+    raw_id = row["ruc_sintetico"]
+    if not raw_id.strip():
+        return Rejection(Reason.MISSING_IDENTIFIER)
+    parsed = canonical_identifier(raw_id)
+    if parsed is None:
+        return Rejection(Reason.INVALID_IDENTIFIER)
+    identifier, suffix = parsed
+    column_code = _optional(row, "estab")
+    if suffix is not None and column_code is not None and suffix != column_code:
+        return Rejection(Reason.INVALID_VALUE)
+    status = TAX2_STATUS.get(_code(row, "situacion"))
+    if status is None:
+        return Rejection(Reason.INVALID_VALUE)
+    establishments: tuple[Establishment, ...] = ()
+    code = suffix or column_code
+    if code is not None:
+        kind = TAX2_KINDS.get(_code(row, "estab_tipo"))
+        site_status = TAX2_SITE_STATUS.get(_code(row, "estab_estado"))
+        if kind is None or site_status is None:
+            return Rejection(Reason.INVALID_VALUE)
+        establishments = (
+            Establishment(
+                code=code,
+                kind=kind,
+                status=site_status,
+                province=_optional(row, "estab_prov"),
+                canton=_optional(row, "estab_canton"),
+            ),
+        )
+    former = tuple(clean(name) for name in row.get("nombres_previos", "").split("|") if clean(name))
+    code_ciiu = _optional(row, "ciiu")
+    return CanonicalRecord(
+        id=identifier,
+        organization_class=organization_class,
+        legal_name=clean(row["nombre_legal"]),
+        registry_status=status,
+        trade_name=_optional(row, "nombre_fantasia"),
+        former_names=former,
+        source_nature_code=f"T2_{klass}",
+        activity_code=code_ciiu.upper() if code_ciiu else None,
+        activity_scheme=ACTIVITY_SCHEME if code_ciiu else None,
+        registry_province=_optional(row, "prov"),
+        establishments=establishments,
+    )
+
+
+def _tax2_id(row: Row) -> str | None:
+    parsed = canonical_identifier(row.get("ruc_sintetico", ""))
+    return parsed[0] if parsed is not None else None
+
+
+def eps_provider() -> FileProvider:
+    return FileProvider(
+        _descriptor(EPS_CONTRACT, "SUPERINTENDENCIA EPS SINTÉTICA", "Catastro EPS SINTÉTICO"),
+        map_eps,
+    )
+
+
+def nfl_provider() -> FileProvider:
+    return FileProvider(
+        _descriptor(NFL_CONTRACT, "REGISTRO SINTÉTICO SIN FINES DE LUCRO", "Registro SINTÉTICO"),
+        map_nfl,
+    )
+
+
+def pub_provider() -> FileProvider:
+    return FileProvider(
+        _descriptor(PUB_CONTRACT, "CATÁLOGO PÚBLICO SINTÉTICO", "Entidades SINTÉTICAS"),
+        map_pub,
+    )
+
+
+def health_provider() -> FileProvider:
+    return FileProvider(
+        _descriptor(HEALTH_CONTRACT, "REGISTRO SANITARIO SINTÉTICO", "Unidades SINTÉTICAS"),
+        map_health,
+    )
+
+
+# SYN-SOC2: the company registry delivered already minimised by its provider: the same admitted
+# columns as SYN-SOC, no personal column and, by the provider's pre-minimisation, no natural
+# person published as a company. It is what makes an all-minimised transition possible (L-H9-1).
+SOC2_CONTRACT = _minimized("SYN-SOC2", SOC_CONTRACT.admitted, SOC_CONTRACT.required)
+
+# Contracts whose class vocabulary states natural persons row by row, so that their rows can
+# exclude an identifier from every source of a release (O-3). Bound to the meaning of the
+# contract (code, version, columns, minimisation), not to its size limits: a contract with
+# another version or other columns stops being a classifier (L-H9-1).
+NATURAL_PERSON_CLASSIFIERS: frozenset[tuple[object, ...]] = frozenset({TAX_CONTRACT.meaning()})
+
+
+def soc2_provider() -> FileProvider:
+    return FileProvider(
+        _descriptor(SOC2_CONTRACT, "REGISTRO SOCIETARIO SINTÉTICO 2", "Directorio SINTÉTICO 2"),
+        map_soc,
+    )
+
+
+def tax2_provider() -> FileProvider:
+    return FileProvider(
+        _descriptor(TAX2_CONTRACT, "PROVEEDOR TRIBUTARIO SINTÉTICO 2", "Catastro SINTÉTICO 2"),
+        map_tax2,
+    )
+
+
+PROVIDERS = {
+    "SYN-TAX": tax_provider,
+    "SYN-SOC": soc_provider,
+    "SYN-EPS": eps_provider,
+    "SYN-NFL": nfl_provider,
+    "SYN-PUB": pub_provider,
+    "SYN-HEALTH": health_provider,
+    "SYN-TAX2": tax2_provider,
+    "SYN-SOC2": soc2_provider,
+}
+MAPPERS = {
+    "SYN-TAX": map_tax,
+    "SYN-SOC": map_soc,
+    "SYN-EPS": map_eps,
+    "SYN-NFL": map_nfl,
+    "SYN-PUB": map_pub,
+    "SYN-HEALTH": map_health,
+    "SYN-TAX2": map_tax2,
+    "SYN-SOC2": map_soc,
+}

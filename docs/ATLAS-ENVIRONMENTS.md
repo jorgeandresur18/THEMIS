@@ -25,6 +25,7 @@
 | Elemento | Valor |
 |---|---|
 | Cabeza Alembic del código (`main`) | `0011_temporal_attribution` (PROMPT 023-B) |
+| Cabeza Alembic de la rama `work/her-07-design` | `0012_ued_directory` (HER-09, sin integrar en `main`). Solo se ha aplicado en perfiles desechables (`scripts/test-ued.ps1`); nunca en DEV ni en DEMO sin autorización expresa |
 | DEV habitual (`themis-dev`, puerto 3000) | `0008_case_periods`, verificado el 2026-12-14 sin arrancar `migrate`, `api` ni `web`. Imagen `themis-api:prompt013` / `themis-web:prompt013` |
 | DEMO habitual (`themis-demo`, puerto 3010) | `0008_case_periods`, verificado igual que DEV |
 | Política de reinicio de contenedores | `no` (ningún contenedor habitual se reinicia solo al abrir Docker) |

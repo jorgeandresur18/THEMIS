@@ -58,6 +58,8 @@ class Reason(StrEnum):
     # Row of an identifier excluded in this release because some row of some source declared it a
     # natural person or an unknown class (verification of HER-08, O-3).
     EXCLUDED_IDENTIFIER = "excluded_identifier"
+    # Establishment of a registry without the owner's identifier: never linked (AC28-10).
+    UNLINKED_ESTABLISHMENT = "unlinked_establishment"
 
 
 # Reasons whose identifier is excluded from the whole release, in every source.

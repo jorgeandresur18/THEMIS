@@ -2,15 +2,16 @@
 
 Every provider, whatever its mode, only describes itself, acquires one raw delivery and maps it
 into canonical records or rejections. Providers never write to the directory: the common pipeline
-does. Only P1 (legitimately obtained file) is enabled in HER-08; P2 and P3 are declared so that
-HER-09 can simulate them, and a descriptor with those modes is refused here.
+does. P1 (legitimately obtained file) is enabled for synthetic files. Since HER-09, P2 and P3
+are enabled only against the local simulators (synthetic licence, loopback origin); any other
+origin keeps them disabled and the descriptor is refused here.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
 from pathlib import Path
@@ -29,9 +30,12 @@ class Mode(StrEnum):
     SERVICE = "P3_service"
 
 
-# HER-08: only legitimately obtained synthetic files. P2 and P3 need a simulated provider
-# (HER-09) and, for real sources, written authorisation, D-40 and network authorisation.
-ENABLED_MODES = frozenset({Mode.FILE})
+# P1 is enabled for synthetic files. P2 and P3 are enabled only against the local simulators of
+# HER-09: a synthetic licence and a loopback origin (``SIMULATED_ORIGIN``). Any other origin,
+# HTTPS included, keeps them disabled; a real P2 or P3 needs written authorisation of the
+# source, D-40, legal review, external network authorisation and a revision of ADR-0028.
+ENABLED_MODES = frozenset({Mode.FILE, Mode.DISTRIBUTION, Mode.SERVICE})
+SIMULATED_ORIGIN = re.compile(r"http://127\.0\.0\.1:([1-9][0-9]{3,4})(/[A-Za-z0-9/_.-]{0,120})")
 
 
 class LicenseStatus(StrEnum):
@@ -73,8 +77,9 @@ class Descriptor:
             found.append("not_minimized")
         if self.mode is Mode.FILE and self.origin is not None:
             found.append("origin")
-        if self.mode is not Mode.FILE and not (self.origin or "").startswith("https://"):
-            found.append("origin")
+        if self.mode is not Mode.FILE and not SIMULATED_ORIGIN.fullmatch(self.origin or ""):
+            # Only the loopback simulators: no external network in R0 (HER-09, condition 6).
+            found.append("mode_not_enabled")
         return tuple(found)
 
 
@@ -89,16 +94,19 @@ class FileRequest:
 
 @dataclass(frozen=True)
 class DistributionRequest:
-    """P2 (HER-09): download of the whole distribution declared in the descriptor."""
+    """P2: download of the whole distribution declared in the descriptor."""
 
-    published_version: str | None = None
+    published_version: str
+    obtained_on: date
 
 
 @dataclass(frozen=True)
 class ServiceBatchRequest:
-    """P3 (HER-09): a batch of identifiers already in the directory; never search text."""
+    """P3: identifiers already in the directory, sent in batches; never search text."""
 
-    identifiers: tuple[str, ...]
+    identifiers: tuple[str, ...] = field(repr=False)
+    published_version: str
+    obtained_on: date
 
 
 AcquireRequest = FileRequest | DistributionRequest | ServiceBatchRequest
