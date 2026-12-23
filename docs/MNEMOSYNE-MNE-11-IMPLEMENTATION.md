@@ -1,6 +1,6 @@
 # MNEMOSYNE MNE-11: registro de implementación (R0/S0)
 
-- **Estado:** implementado en la rama `work/mne-11-r0`, **sin integrar en `main` y sin cierre técnico** (024-E.9 a 024-E.10.3). En 024-E.10.3 (CASA) quedó resuelto el fallo cerrado de la tercera publicación (§2.4). Las baterías PostgreSQL, `check_history`, `check_form` y la verificación final siguen pendientes (§5). [ADR-0026](adr/0026-retiro-sintetico-con-codigo.md) *Propuesto*, con D11-01 a D11-09. Pendiente de verificación independiente y de aceptación por el responsable.
+- **Estado:** implementado en la rama `work/mne-11-r0`, **sin integrar en `main` y sin cierre técnico** (024-E.9 a 024-E.10.3). En 024-E.10.3 (CASA) quedó resuelto el fallo cerrado de la tercera publicación (§2.4). En 024-E.10.4 (CASA) se completaron todas las comprobaciones pendientes, sin fallos (§4.2). **Preparado para la verificación independiente final** (§5). [ADR-0026](adr/0026-retiro-sintetico-con-codigo.md) *Propuesto*, con D11-01 a D11-09. Pendiente de verificación independiente y de aceptación por el responsable.
 - **Ámbito:** exclusivamente R0/S0 y datos sintéticos. Sin dependencias nuevas. DEV y DEMO intactos. R1, datos reales, HER-07 y el selector de empleador no se inician. Puertas B y B-R cerradas.
 - **Base:** `main` = `5580b50` (cierre de MNE-10).
 
@@ -103,14 +103,19 @@ Sin retiros nada cambia (`_candidates` devuelve vacío). Las huellas de `check_a
 | Ruff, formato y mypy estricto (`src`, `tests`; `themis-api:test`, sin red) | Sin hallazgos (114 archivos) |
 | pytest sin `test_research_analysis.py` (`themis-api:test`, sin red, árbol de solo lectura) | 145 aprobadas, 40 omitidas (requieren la base del dominio A), sin cambios |
 | `check_analysis.py` | 44 grupos conformes; huellas idénticas a MNE-10 (JSON `c9217caf…f612`, Markdown `f07d1cce…b1b2`) |
-| `check_disclosure.py` completo | **Pendiente.** El autor ordenó detenerlo a mitad de ejecución. Antes de la detención, sin fugas en los tres primeros escenarios: referencia (370 certificados INT-1 verificados), CNT-10 = 3 (370) y categoría vacía V03 = act_g11 (375). Sin ejecutar: los escenarios sucesivos y con retiros, el universo pequeño y las mutaciones |
+| `check_disclosure.py` completo | En 024-E.10.3 se detuvo por orden del autor; completado en 024-E.10.4 (§4.2) |
 
-## 5. Pendiente para la verificación independiente
+### 4.2 Comprobaciones pendientes completadas (024-E.10.4, CASA, commit `6bf4a6f`, sin cambios de código)
 
-0. `check_disclosure.py` completo con el código de §2.4: interrumpido por orden del autor tras tres escenarios sin fugas (§4.1).
-1. Las baterías PostgreSQL 17.12 de `scripts/research/check_withdrawal.ps1` con `-Heavy -Regression` (retiro, servicio `research-withdraw`, instantáneas y registro de publicaciones, más las baterías anteriores sobre r0004), con proyectos desechables nuevos. No se han ejecutado en CASA.
-2. `check_history.ps1 -E1Commit 5580b50 -E1Revision r0003_snapshots`, con un `-Prefix` nuevo: los proyectos `themis-research-prh-*` existentes son evidencia anterior y no deben reutilizarse (O-1).
-3. `check_form.ps1` (`Up`, `Finish` y `Down`), con el flujo HTTP de retiro de `check_form_http.py`.
-4. Medir el coste del caso de tres publicaciones de `check_disclosure.py` con el código de §2.4, y el de la tercera publicación de 120 → 116 + 20 → 143 (en 024-E.10.2: 347 s).
-5. Revisión independiente de los candidatos nuevos (`swaps`, `_recodes`, intercambio combinado). La garantía no depende de ellos (cada uno se comprueba de forma exacta), pero sí la posibilidad de publicar.
-6. Cierre técnico y aceptación de ADR-0026 por el responsable; no integrar en `main` antes.
+| Comprobación | Resultado |
+|---|---|
+| `check_disclosure.py` (verificador independiente) | **Sin fugas** en los 8 escenarios: referencia (370 certificados INT-1), CNT-10 = 3 (370), categoría vacía (375), dos canales (372), previa de 300 (423), sucesivas 300 y 433 (1 621), solo retiros 300 y 296 (1 366; 15 882 relaciones), **tres publicaciones con retiros (5 385 certificados; 37 458 relaciones)**. El universo de 300 registros falla cerrado (no publica). Las 4 mutaciones se detectaron: ceros de los datos como estructurales, sin identidades completas, certificados INT-1 falsos y retirados sin proteger. La ejecución completa agotó el límite de 60 min durante la última mutación, que se repitió aislada con las mismas funciones del script (275 s, detectada) |
+| `check_withdrawal.ps1 -Heavy -Regression` (PostgreSQL 17.12, proyectos `themis-research-m11-*-9f02d2bb`) | **0 fallos**: batería de retiro con la auditoría pesada (398 s); servicio real `research-withdraw` (aplica 1, la segunda ejecución 0, rechaza otro entorno); `verify-service`; `integration`, `extended`, `batches`, `check_gate.ps1`; `check_archive.ps1` (E01 a E10 y F01 a F14: el retirado no reaparece tras la restauración); `check_snapshots.py` (571 s). Todo lo creado se eliminó |
+| `check_history.ps1 -E1Commit 5580b50 -E1Revision r0003_snapshots -Prefix themis-research-m11h` | **PRH-0 a PRH-7 conformes**, 0 fallos (r0003 → r0004, con reversión a B0). Recursos conservados detenidos bajo `themis-research-m11h-*` como evidencia; la evidencia anterior no se tocó |
+| `check_form.ps1` `Up`, `Finish` y `Down` | **0 fallos**: el canal A emite el código `SYN-RET`, el reintento no lo emite, hay respuestas uniformes de retiro (código emitido, repetido, desconocido, grupo de control erróneo) y se recupera tras la caída de la base; campaña pausada, AC-17, prueba 9 y AC-18. Proyectos retirados |
+
+## 5. Para la verificación independiente final
+
+1. Revisar los candidatos de §2.4 (`swaps`, `_recodes`, intercambio combinado). La garantía no depende de ellos (cada uno se comprueba de forma exacta), pero sí la posibilidad de publicar.
+2. Coste medido: `SuccessiveWithdrawalTest` tarda unos 17 min; `check_disclosure.py` completo, más de 60 min en un solo proceso. Ambos son deterministas y están acotados por `MAX_AUDIT_WORK`.
+3. Cierre técnico y aceptación de ADR-0026 por el responsable; no integrar en `main` antes.
