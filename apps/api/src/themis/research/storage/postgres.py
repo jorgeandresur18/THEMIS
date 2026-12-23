@@ -10,7 +10,13 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql.elements import TextClause
 
-from .submissions import Submission, SubmissionResult, synthetic_code
+from .submissions import (
+    StatusResult,
+    StorageResult,
+    Submission,
+    SubmissionResult,
+    synthetic_code,
+)
 from .versions import AnchoredVersions
 
 _ADMIT = text(
@@ -24,12 +30,20 @@ _ADMIT = text(
 _REQUEST_WITHDRAWAL = text("SELECT withdrawal.request(:digest)").bindparams(
     bindparam("digest", type_=LargeBinary)
 )
-WITHDRAWAL_RESULTS = frozenset({"received", "throttled", "invalid"})
+# r0005 (ADR-0027 D27-02): the database no longer answers ``throttled``.
+WITHDRAWAL_RESULTS = frozenset({"received", "invalid"})
 _REJECT_INVALID = text(
     "SELECT admission.reject_invalid(:campaign, :digest, :affirmed, :consent, :instrument)"
 ).bindparams(bindparam("digest", type_=LargeBinary))
+_SUBMISSION_STATUS = text(
+    "SELECT admission.submission_status(:campaign, :digest, :withdrawal)"
+).bindparams(
+    bindparam("digest", type_=LargeBinary),
+    bindparam("withdrawal", type_=LargeBinary),
+)
+_STATUS_RESULTS = frozenset(get_args(StatusResult))
 _RECORD_EVENT = text("SELECT admission.record_event(:campaign, :instrument, :code, :channel)")
-_RESULTS = frozenset(get_args(SubmissionResult))
+_RESULTS = frozenset(get_args(SubmissionResult)) | {"duplicate_coded"}
 _EVENT_RESULTS = frozenset({"recorded", "not_open", "invalid"})
 
 
@@ -81,21 +95,36 @@ class PostgresSubmissionStorage:
         except SQLAlchemyError:
             raise ResearchStorageError("Falló la operación de almacenamiento científico") from None
 
-    def admit(
-        self, submission: Submission, answers: Mapping[str, object] | None
-    ) -> SubmissionResult:
+    def admit(self, submission: Submission, answers: Mapping[str, object] | None) -> StorageResult:
         parameters = self._parameters(submission)
         parameters["answers"] = dict(answers) if answers is not None else None
         parameters["withdrawal"] = submission.withdrawal_digest
-        return cast(SubmissionResult, self._execute(_ADMIT, parameters, _RESULTS))
+        return cast(StorageResult, self._execute(_ADMIT, parameters, _RESULTS))
 
     def request_withdrawal(self, code_digest: bytes) -> str:
         """MNE-11: the same answer for any code; the database never says whether it exists."""
         return self._execute(_REQUEST_WITHDRAWAL, {"digest": code_digest}, WITHDRAWAL_RESULTS)
 
-    def reject_invalid(self, submission: Submission) -> SubmissionResult:
+    def submission_status(
+        self, campaign: str, digest: bytes, withdrawal_digest: bytes
+    ) -> StatusResult:
+        """r0005 (ADR-0027 D27-04): whether a K02 digest was admitted; counts nothing."""
         return cast(
-            SubmissionResult, self._execute(_REJECT_INVALID, self._parameters(submission), _RESULTS)
+            StatusResult,
+            self._execute(
+                _SUBMISSION_STATUS,
+                {
+                    "campaign": synthetic_code(campaign),
+                    "digest": digest,
+                    "withdrawal": withdrawal_digest,
+                },
+                _STATUS_RESULTS,
+            ),
+        )
+
+    def reject_invalid(self, submission: Submission) -> StorageResult:
+        return cast(
+            StorageResult, self._execute(_REJECT_INVALID, self._parameters(submission), _RESULTS)
         )
 
     def record_event(

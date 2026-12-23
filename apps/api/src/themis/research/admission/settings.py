@@ -1,34 +1,40 @@
 """Configuration of the channel A form in the shared API process (ADR-0021 §2.2, DH4-02).
 
 The research form is enabled only in a disposable synthetic profile. The API process may hold
-the research_app credential and nothing else from the research domain (AC-17, negative test
-9): any other research credential in its environment disables the form.
+the research_app credential and, since ADR-0027 D27-03 (Proposed), the secret that derives the
+withdrawal codes of channel A; nothing else from the research domain (AC-17, negative test 9):
+any other research credential in its environment disables the form.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 APP_CREDENTIAL = "RESEARCH_DB_APP_PASSWORD"
+# 256 bits in hexadecimal; never given to the web, the database, logs or backups.
+CODE_SECRET = "RESEARCH_FORM_CODE_SECRET"
+ALLOWED_CREDENTIALS = frozenset({APP_CREDENTIAL, CODE_SECRET})
 _CREDENTIAL = re.compile(r"RESEARCH_[A-Z0-9_]*(PASSWORD|SECRET|TOKEN|KEY)[A-Z0-9_]*", re.ASCII)
 _CAMPAIGN = re.compile(r"SYN-CAMP-[A-Za-z0-9][A-Za-z0-9._-]{0,63}", re.ASCII)
+_CODE_SECRET = re.compile(r"[0-9a-f]{64}", re.ASCII)
 
 
 def credential_violations(environ: Mapping[str, str]) -> list[str]:
-    """Names (never values) of research credentials other than research_app's."""
+    """Names (never values) of research credentials the API process must not hold."""
     return sorted(
-        name for name in environ if _CREDENTIAL.fullmatch(name) and name != APP_CREDENTIAL
+        name for name in environ if _CREDENTIAL.fullmatch(name) and name not in ALLOWED_CREDENTIALS
     )
 
 
 @dataclass(frozen=True)
 class FormSettings:
-    password: str
+    password: str = field(repr=False)
     campaign: str
     anchors: Path
+    code_key: bytes = field(repr=False)
 
     @classmethod
     def load(cls, environ: Mapping[str, str]) -> FormSettings | None:
@@ -39,8 +45,12 @@ class FormSettings:
             raise ValueError("Credenciales científicas no permitidas en el proceso de la API")
         password = environ.get(APP_CREDENTIAL, "")
         campaign = environ.get("RESEARCH_FORM_CAMPAIGN", "")
-        if not password or not _CAMPAIGN.fullmatch(campaign):
+        secret = environ.get(CODE_SECRET, "")
+        if not password or not _CAMPAIGN.fullmatch(campaign) or not _CODE_SECRET.fullmatch(secret):
             raise ValueError("Configuración del formulario científico incompleta")
         return cls(
-            password, campaign, Path(environ.get("RESEARCH_ANCHORS", "/research/anchors.json"))
+            password,
+            campaign,
+            Path(environ.get("RESEARCH_ANCHORS", "/research/anchors.json")),
+            bytes.fromhex(secret),
         )

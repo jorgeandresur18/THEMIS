@@ -26,6 +26,11 @@ SubmissionResult = Literal[
     "invalid",
     "admitted",
 ]
+# r0005 (ADR-0027 D27-03): a duplicate whose derived code is still registered. Internal to the
+# storage boundary; callers see ``duplicate`` together with the code.
+StorageResult = SubmissionResult | Literal["duplicate_coded"]
+# r0005 (ADR-0027 D27-04): status of an earlier submission, as the database answers it.
+StatusResult = Literal["stored_coded", "stored", "not_stored", "invalid"]
 _SYNTHETIC_CODE = re.compile(r"SYN-[A-Za-z0-9][A-Za-z0-9._-]{0,126}", re.ASCII)
 _CATALOG = syn_cat_v1()
 
@@ -44,9 +49,9 @@ class Submission:
 class SubmissionStorage(Protocol):
     def admit(
         self, submission: Submission, answers: Mapping[str, object] | None
-    ) -> SubmissionResult: ...
+    ) -> StorageResult: ...
 
-    def reject_invalid(self, submission: Submission) -> SubmissionResult: ...
+    def reject_invalid(self, submission: Submission) -> StorageResult: ...
 
 
 class VersionResolver(Protocol):
@@ -70,7 +75,8 @@ def submit(
     instrument_version: object,
     answers: object,
 ) -> SubmissionResult:
-    """Pass only validated answers to persistence; the database decides precedence."""
+    """Pass only validated answers to persistence; the database decides precedence. The
+    withdrawal code is random here; channel A derives it from the K02 (``submit_with_code``)."""
     return submit_with_code(
         storage,
         versions=versions,
@@ -93,13 +99,17 @@ def submit_with_code(
     consent_version: object,
     instrument_version: object,
     answers: object,
-    codes: Callable[[], str] = new_code,
+    codes: Callable[[str], str] | None = None,
 ) -> tuple[SubmissionResult, str | None]:
-    """As ``submit``; a fresh withdrawal code goes with every attempt (only its digest
-    crosses the boundary) and is returned only if this attempt stored the response (D-19).
-    A retry that finds the response already stored gets ``duplicate`` and no new code."""
+    """As ``submit``; a withdrawal code goes with every attempt (only its digest crosses the
+    boundary) and is returned only if the response is stored with it (D-19).
+
+    With ``codes`` (channel A, ADR-0027 D27-03) the code is derived from the K02, so a retry
+    that finds the response already stored gets ``duplicate`` with the same code, as long as
+    the code is still registered. Without it the code is random and a duplicate gets none.
+    """
     key = synthetic_code(k02)
-    code = codes()
+    code = codes(key) if codes is not None and key is not None else new_code()
     submission = Submission(
         synthetic_code(campaign),
         hashlib.sha256(key.encode("ascii")).digest() if key is not None else None,
@@ -109,6 +119,8 @@ def submit_with_code(
         code_digest(code),
     )
     result = _submit(storage, versions, submission, key, answers)
+    if result == "duplicate_coded":
+        return "duplicate", code
     return result, code if result == "admitted" else None
 
 
@@ -118,7 +130,7 @@ def _submit(
     submission: Submission,
     key: str | None,
     answers: object,
-) -> SubmissionResult:
+) -> StorageResult:
     # Only an approved version anchored at startup is validated; anything else reaches the
     # database without answers, which applies the admission matrix (CNT-09 or precedence).
     instrument = versions.resolve(submission.instrument_version)

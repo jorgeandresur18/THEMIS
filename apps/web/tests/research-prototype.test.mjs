@@ -316,7 +316,9 @@ test("el prototipo no usa red, almacenamiento del navegador ni recursos externos
   for (const file of readdirSync(dir)) {
     const source = readFileSync(join(dir, file), "utf8");
     const network = file === "research-service.ts" ? [] : [/\bfetch\b/];
-    for (const forbidden of [...network, /localStorage/, /sessionStorage/, /indexedDB/, /document\.cookie/,
+    // ADR-0027 D27-04 (proposed): pending-submission.ts is the only module with sessionStorage.
+    const storage = file === "pending-submission.ts" ? [] : [/sessionStorage/];
+    for (const forbidden of [...network, ...storage, /localStorage/, /indexedDB/, /document\.cookie/,
       /navigator\.(userAgent|sendBeacon)/, /https?:\/\//, /<script/i, /XMLHttpRequest/, /WebSocket/]) {
       assert.ok(!forbidden.test(source), `${file}: ${forbidden}`);
     }

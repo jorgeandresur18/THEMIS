@@ -163,6 +163,16 @@ Preferencias preliminares para E1: D-29 con formulario propio y HTTPS; D-19 con 
 
 [ADR-0027](adr/0027-envio-y-retiro-robustos-con-minimizacion.md) queda *Propuesto*, sin implementar. Se propusieron los parámetros y las pruebas de PP-10, y se listaron las decisiones y revisiones humanas de D-24, D-25, D-26 y CP-12, ninguna satisfecha. `check_form.ps1` queda pendiente para CASA. El alcance de E2 está pendiente de aprobación. Sin cambios de esquema ni de código.
 
+**024-F.1, etapa E2 (autorizada solo para R0/S0, [registro](R1-PREPARATION-E2-RECORD.md)).** Implementada en `work/r1-preparation-e0`, sin integrar en `main` y **sin cierre técnico**:
+
+- E2-a: ADR-0027 implementado (sigue *Propuesto*), con la migración `r0005_robust_submission`, el código de retiro derivado y recuperable, la consulta de estado, la clave pendiente en la pestaña y las ventanas agregadas sin línea por petición;
+- PP-10 provisional, solo para pruebas sintéticas: las señales U1 a U8 generan revisión o propuesta de pausa, nunca exclusiones;
+- E2-b, solo los disparadores contra TRUNCATE (RR-M11-8). LIM-M10-5 queda para un incremento posterior, obligatorio antes de R1;
+- documentos de [D-26](R1-D26-LEGAL-REVIEW-REQUEST.md), [CP-12](R1-CP12-OPERATOR-APPROVER-SEPARATION.md) y [D-25](R1-D25-ETHICS-REVIEW-PATHWAY.md), sin ninguna revisión hecha;
+- [propuesta de instrumento sin cantón](MNEMOSYNE-R1-INSTRUMENT-NO-CANTON-PROPOSAL.md), sin congelar y conservando las versiones anteriores.
+
+Pendientes para CASA: `check_form.ps1`, el recorrido en Edge, `check_history.ps1` desde r0004, `check_archive.ps1`, y el lint, tipos y compilación web. También siguen pendientes P10-06 y P10-10. Sin migraciones en DEV o DEMO. R1 no autorizado; Puertas B y B-R cerradas. Siguiente incremento previsto: HER-07 (sin autorizar).
+
 ## Fase 04: APOLLO
 
 | ID | Ítem | Prior. | Requisitos | PA |

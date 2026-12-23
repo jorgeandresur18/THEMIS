@@ -1,6 +1,6 @@
 # ADR-0027: Envío y retiro robustos con minimización de registros (R-H6-1, R-H6-3, RR-M11-2, RR-M11-3)
 
-- **Estado:** **Propuesto** (024-F.1, etapa E1). Pendiente de aprobación del responsable. **No está implementado**: su implementación es el alcance de E2 y requiere autorización expresa. No autoriza R1, datos reales, migraciones de DEV o DEMO, tres o más publicaciones por campaña ni el selector de empleador.
+- **Estado:** **Propuesto** (024-F.1, etapa E1). Pendiente de verificación y de aceptación definitiva del responsable. **Implementado solo para R0/S0 en E2** (024-F.1, rama `work/r1-preparation-e0`, sin integrar en `main`), con autorización expresa del responsable y sin aceptación ([§ Implementación](#implementación-en-r0s0-024-f1-e2)). No autoriza R1, datos reales, migraciones de DEV o DEMO, tres o más publicaciones por campaña ni el selector de empleador.
 - **Ámbito:** R0/S0 y datos sintéticos. Diseñado para que pueda verificarse antes de R1, sin dar por resuelto ningún requisito jurídico o ético. Puertas B y B-R cerradas.
 - **Fecha:** 2026-12-23.
 - **Decisores:** Ing. Jorge Andrés Urgilés (responsable). Redactado con asistencia de IA.
@@ -37,7 +37,7 @@ Las preferencias preliminares del responsable para E1 son: formulario propio con
 - `withdrawal.request(huella)` **deja de devolver `throttled`**. Ante un código bien formado responde siempre `received`, exista o no, ya esté solicitado o ya esté aplicado.
 - El cubo horario `withdrawal.failed_attempts` se conserva como **señal agregada**, sin IP, dispositivo, código ni persona. Ya no bloquea: alimenta el umbral de revisión de PP-10 (D27-05).
 - La protección de capacidad sigue siendo el limitador global del proceso. Responde 429 con `Retry-After` **antes** de tocar la base, y el cliente reintenta (E0.3). Ese límite afecta por igual a envíos y retiros, así que no permite seleccionar los retiros.
-- La API conserva `throttled` en su contrato solo mientras se mantenga la compatibilidad, y deja de producirlo. La web lo trata como `uncertain`.
+- La API deja de declarar `throttled` en su contrato. La web trata como `uncertain` un `throttled` heredado.
 - **Migración nueva** (`r0005`, en E2) que sustituye la función sin editar `r0004`.
 
 ### D27-03. Código de retiro derivado de la K02 (RR-M11-3)
@@ -69,8 +69,10 @@ Se conservan solo como recuentos agregados en ventanas de tiempo fijas:
 
 | Ventana | Recuentos | Para qué |
 |---|---|---|
-| **Hora UTC** | 429 por ruta científica; rechazos 403, 413, 415 y 422; `storage_error`; solicitudes de retiro con código desconocido (de `withdrawal.failed_attempts`); consultas de estado | Abuso automatizado, capacidad y disponibilidad (CP-17, PP-10) |
-| **Día (America/Guayaquil)** | Envíos `admitted`, `duplicate`, `invalid` y `not_open`; consultas `stored` y `not_stored` | Revisión y parada (CP-06, PA′-11). La granularidad diaria evita fechar cada respuesta |
+| **Hora UTC** | Peticiones científicas; 403, 413, 415, 422, 429 y 503; otros 4xx y 5xx; `storage_error`; solicitudes de retiro recibidas; consultas de estado | Abuso automatizado, capacidad y disponibilidad (CP-17, PP-10) |
+| **Día (America/Guayaquil)** | Consentimientos aceptados; envíos `admitted`, `duplicate`, `invalid` y demás rechazos; consultas `stored` y `not_stored` | Revisión y parada (CP-06, PA′-11). La granularidad diaria evita fechar cada respuesta |
+
+- Los retiros con código desconocido **no** pasan por las líneas de la API, porque la API no sabe si un código existe. La señal es `withdrawal.failed_attempts` en la base. El operador la lee con `withdrawal.failure_windows()` (umbral U2), y la base conserva como máximo el día anterior.
 
 - Una tarea de fondo emite la línea de cada ventana **en su límite y aunque todos los recuentos sean cero**. Así ni la existencia ni el momento de una línea revelan actividad.
 - Las líneas solo contienen la ventana, los nombres de los recuentos y sus valores. Nunca llevan K01, K02, códigos, huellas, respuestas, IP, agente de usuario ni identificadores de petición.
@@ -119,6 +121,28 @@ Canal C, esquema de respuestas, instantáneas, análisis, divulgación, dos publ
 | AC27-12 | La consulta de estado tiene las mismas protecciones que el envío (origen, tipo, tamaño y limitador) y una K02 mal formada se rechaza sin consultar la base. Una K02 inexistente solo puede descubrirse si se conoce, porque tiene 128 bits; por eso no se exige igualar tiempos |
 | AC27-13 | El canal C, las instantáneas, el análisis y el límite de dos publicaciones no cambian (huellas de `check_analysis.py` y `check_batches.py` sin cambios) |
 | AC27-14 | La migración `r0005` se aplica y se verifica solo en perfiles científicos desechables (PostgreSQL 17.12, CASA); DEV y DEMO no se tocan |
+
+## Implementación en R0/S0 (024-F.1 E2)
+
+Autorizada expresamente por el responsable solo para R0/S0. El ADR sigue *Propuesto* hasta completar la verificación y la aceptación definitiva. Detalle, pruebas y pendientes en el [registro de E2](../R1-PREPARATION-E2-RECORD.md).
+
+| Decisión | Implementación |
+|---|---|
+| D27-01 | `core/main.py`: las rutas `/v1/research/*` no se registran. `themis.research.admission.telemetry` lleva los recuentos y los emite en una tarea de fondo, solo con el formulario configurado. Al apagar el proceso emite las ventanas abiertas marcadas `partial` |
+| D27-02 | `withdrawal.request` sustituida en `r0005`; `throttled` sale del contrato. Nueva función `withdrawal.failure_windows()` para el operador |
+| D27-03 | `domain/withdrawal_codes.derived_code` (HMAC-SHA256 con la etiqueta `SYN-RET-v1|`). `admission.evaluate` sustituida: `duplicate_coded`. Secreto `RESEARCH_FORM_CODE_SECRET`, admitido por `credential_violations` como única excepción a la credencial de `research_app` |
+| D27-04 | `apps/web/app/research-prototype/pending-submission.ts`, el único módulo con `sessionStorage`. Ruta `POST /v1/research/s0/submissions/status` y función `admission.submission_status` |
+| D27-05 | Ventanas por hora y por día con lista cerrada de recuentos. `themis.research.admission.review` evalúa U1 a U8 y solo produce `review` o `pause_proposed`, nunca exclusiones |
+| E2-b | Disparadores `no_truncate` en `r0005` (RR-M11-8) |
+
+**Ajustes respecto a la redacción de E1**, hechos antes de aceptar el ADR:
+
+- `throttled` sale del contrato en lugar de conservarse por compatibilidad.
+- Los retiros con código desconocido se leen en la base (U2), no en las líneas de la API.
+- Se añaden a las ventanas los consentimientos aceptados (U4) y el total de peticiones (U1).
+- `snapshot.freeze` no se sustituye.
+
+**Sin cambiar:** canal C, instantáneas, análisis, divulgación y el límite de dos publicaciones.
 
 ## Validación pendiente
 

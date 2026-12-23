@@ -12,13 +12,15 @@ import {
 } from "./flow";
 import {
   C1_OPTIONS, C1_PROMPT, CONSENT_PARAGRAPHS, CONSENT_TITLE, F1_OPTIONS, F1_PROMPT, F2_HELP, F2_OPTIONS,
-  F2_PROMPT, GUIDE_PARAGRAPHS, ITEM_BY_ID, MESSAGES, NA, PERIOD_REMINDERS, PERSISTENT_HELP,
-  REMOTE_NOTE, STATE_LABELS, WITHDRAWAL_PARAGRAPH, type Item, type ItemId, type Option,
+  F2_PROMPT, GUIDE_PARAGRAPHS, INSTRUMENT_VERSION, ITEM_BY_ID, MESSAGES, NA, PERIOD_REMINDERS,
+  PERSISTENT_HELP, REMOTE_NOTE, STATE_LABELS, WITHDRAWAL_PARAGRAPH, type Item, type ItemId, type Option,
 } from "./instrument";
 import { createMockService, newSubmissionKey, type Scenario } from "./mock-service";
+import { clearPending, loadPending, savePending, tabStore } from "./pending-submission";
 import { createSubmissionGate } from "./submission-gate";
 import {
   createResearchService, type FormEvent as CountedEvent, type LiveOutcome, type ResearchService,
+  type StatusOutcome,
 } from "./research-service";
 import {
   BLOCKS, CONSENT_HEADINGS, CONSENT_LEAD_INS, STAGES, WITHDRAWAL_HEADING, blockOf, markPending,
@@ -26,7 +28,10 @@ import {
 } from "./presentation";
 import styles from "./prototype.module.css";
 
-type Phase = "opening" | "unavailable" | "answering" | "sending" | "admitted" | "rejected" | "uncertain";
+type Phase =
+  | "opening" | "unavailable" | "answering" | "sending" | "admitted" | "rejected" | "uncertain"
+  // ADR-0027 D27-04 (propuesto): envío anterior sin confirmar en esta pestaña.
+  | "pending" | "checking" | "not_stored" | "check_uncertain";
 
 const SCENARIOS: readonly { code: Scenario; label: string }[] = [
   { code: "admitted", label: "Envío admitido" },
@@ -122,6 +127,10 @@ function Choice({ type, name, option, checked, onChange, describedBy }: {
 export function PrototypeForm({ live = false }: { live?: boolean }) {
   const service = useMemo(() => createMockService(), []);
   const research = useMemo(() => (live ? createResearchService() : null), [live]);
+  // Solo el canal real guarda la clave pendiente (ADR-0027 D27-04); la demostración no.
+  const store = useMemo(() => (live ? tabStore() : null), [live]);
+  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const checking = useRef(false);
   const [flow, setFlow] = useState<FlowState>(initialState);
   const [phase, setPhase] = useState<Phase>(live ? "opening" : "answering");
   const opened = useRef(false);
@@ -149,8 +158,17 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   useEffect(() => {
     if (!research || opened.current) return;
     opened.current = true;
-    void research.open().then(({ status }) => setPhase(status === "open" ? "answering" : "unavailable"));
-  }, [research]);
+    void research.open().then(({ status }) => {
+      if (status !== "open") {
+        setPhase("unavailable");
+        return;
+      }
+      // Un envío anterior sin confirmar en esta pestaña se comprueba antes de responder de nuevo.
+      const pending = loadPending(store, INSTRUMENT_VERSION);
+      setPendingKey(pending?.k02 ?? null);
+      setPhase(pending ? "pending" : "answering");
+    });
+  }, [research, store]);
 
   function count(event: CountedEvent) {
     if (research) void research.record(event);
@@ -165,6 +183,8 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   function reset() {
     setFlow(initialState);
     setPhase("answering");
+    clearPending(store);
+    setPendingKey(null);
     gate.reset();
     setPayload(null);
     setAdmittedRecord(null);
@@ -186,11 +206,47 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
     } finally {
       gate.end();
     }
+    // Resultado definitivo: la clave pendiente ya no hace falta. Incierto: se conserva.
+    if (outcome.status !== "uncertain") clearPending(store);
     if (outcome.status === "admitted") {
       setDuplicate(outcome.duplicate);
       setWithdrawalCode(outcome.code);
     }
     setPhase(outcome.status);
+  }
+
+  async function checkPrevious(live: ResearchService, key: string) {
+    // Una sola comprobación en vuelo; la reserva se libera siempre (O-R3-1).
+    if (checking.current) return;
+    checking.current = true;
+    setPhase("checking");
+    let outcome: StatusOutcome = { status: "uncertain" };
+    try {
+      outcome = await live.status(key);
+    } catch {
+      // Resultado incierto.
+    } finally {
+      checking.current = false;
+    }
+    if (outcome.status === "uncertain") {
+      setPhase("check_uncertain");
+      return;
+    }
+    clearPending(store);
+    setPendingKey(null);
+    if (outcome.status === "stored") {
+      setDuplicate(true);
+      setWithdrawalCode(outcome.code);
+      setPhase("admitted");
+    } else {
+      setPhase("not_stored");
+    }
+  }
+
+  function startOver() {
+    clearPending(store);
+    setPendingKey(null);
+    setPhase("answering");
   }
 
   function send(record: SubmissionRecord) {
@@ -223,6 +279,8 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
     // (RL-07); el estado de React no sirve para esto porque se actualiza después del evento.
     const record = gate.fix((key) => buildRecord(flow, key));
     setPayload(record);
+    // ADR-0027 D27-04: solo la K02, la versión y la caducidad; nunca las respuestas.
+    savePending(store, String(record.K02), INSTRUMENT_VERSION);
     send(record);
   }
 
@@ -310,6 +368,37 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
     </p>, undefined, true);
   }
 
+  // ---- envío anterior sin confirmar (ADR-0027 D27-04, propuesto) ----
+  if (phase === "pending" || phase === "check_uncertain") {
+    const key = pendingKey;
+    return frame("Envío anterior sin confirmar", <>
+      <p className={styles.lead}>{phase === "pending" ? MESSAGES.pendingCheck : MESSAGES.pendingUncertain}</p>
+      <p><Rich text={MESSAGES.pendingSharedDevice} /></p>
+      <div className={styles.actions}>
+        <button type="button" className={styles.btnPrimary} disabled={!research || !key}
+          onClick={() => { if (research && key) void checkPrevious(research, key); }}>
+          Comprobar mi envío anterior
+        </button>
+        <button type="button" className={styles.btnSecondary} onClick={startOver}>Empezar de nuevo</button>
+      </div>
+    </>, undefined, true);
+  }
+  if (phase === "checking") {
+    return frame("Comprobando…", <p className={styles.lead}>
+      <span className={styles.loader} aria-hidden="true"><span /><span /><span /></span>Comprobando su envío anterior.
+    </p>, undefined, true);
+  }
+  if (phase === "not_stored") {
+    return frame("Envío no guardado", <>
+      <p className={styles.lead}>{MESSAGES.pendingNotStored}</p>
+      <div className={styles.actions}>
+        <button type="button" className={styles.btnPrimary} onClick={() => setPhase("answering")}>
+          Responder de nuevo
+        </button>
+      </div>
+    </>, undefined, true);
+  }
+
   // ---- terminaciones y resultados ----
   if (flow.ending === "declined") return frame("Gracias", <p className={styles.lead}>{MESSAGES.declined}</p>, undefined, true);
   if (flow.ending === "filtered") return frame("Gracias", <p className={styles.lead}>{MESSAGES.filtered}</p>, undefined, true);
@@ -329,7 +418,7 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
         <p>Esta pantalla no se puede recuperar: anote el código antes de cerrarla. Puede usarlo en <a href="/research/retiro">la página de retiro</a>.</p>
       </div>}
       {duplicate && <p className={styles.callout}>{live
-        ? `Su reintento correspondía al mismo envío, que ya estaba guardado. No se duplicó. ${MESSAGES.withdrawalCodeShownBefore}`
+        ? `Su envío ya estaba guardado y no se duplicó.${withdrawalCode ? "" : ` ${MESSAGES.withdrawalCodeShownBefore}`}`
         : "Demostración: el reintento usó la misma clave de envío y el servicio simulado lo reconoció como el mismo envío, sin duplicarlo."}</p>}
       {!live && !duplicate && <p className={styles.callout}>Demostración: el servicio simulado no emite códigos de retiro.</p>}
     </>, undefined, true);

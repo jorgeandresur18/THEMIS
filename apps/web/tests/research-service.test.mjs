@@ -11,6 +11,9 @@ import { CONSENT_VERSION, INSTRUMENT_VERSION, ITEMS } from "../app/research-prot
 import { newSubmissionKey } from "../app/research-prototype/mock-service.ts";
 import { createResearchService, envelope, retryDelay } from "../app/research-prototype/research-service.ts";
 import { createSubmissionGate } from "../app/research-prototype/submission-gate.ts";
+import {
+  PENDING_ENTRY, PENDING_TTL_MS, clearPending, loadPending, savePending,
+} from "../app/research-prototype/pending-submission.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const app = resolve(here, "..", "app");
@@ -84,8 +87,10 @@ test("submission outcomes: admitted, duplicate, verified rejection and uncertain
     [{ body: { result: "admitted" } }, { status: "admitted", duplicate: false, code: null }],
     [{ body: { result: "admitted", withdrawal_code: CODE } },
       { status: "admitted", duplicate: false, code: CODE }],
-    // MNE-11: a duplicate never carries a code, even if one were sent.
+    // ADR-0027 D27-03: a duplicate carries the same code while it is registered, else none.
     [{ body: { result: "duplicate", withdrawal_code: CODE } },
+      { status: "admitted", duplicate: true, code: CODE }],
+    [{ body: { result: "duplicate", withdrawal_code: null } },
       { status: "admitted", duplicate: true, code: null }],
     ...["invalid", "consent_missing", "not_open", "paused", "limit", "deadline", "closed_limit",
       "closed_deadline", "closed_early"].map((r) => [{ body: { result: r } }, { status: "rejected" }]),
@@ -119,7 +124,8 @@ test("withdrawal requests send only the code and map every outcome", async () =>
   const cases = [
     [{ body: { result: "received" } }, "received"],
     [{ body: { result: "malformed" } }, "malformed"],
-    [{ body: { result: "throttled" } }, "throttled"],
+    // ADR-0027 D27-02: no lockout any more; an inherited "throttled" is uncertain.
+    [{ body: { result: "throttled" } }, "uncertain"],
     [{ status: 422, body: {} }, "malformed"],
     [{ status: 503, body: {} }, "uncertain"],
     [{ body: "not json" }, "uncertain"],
@@ -175,9 +181,9 @@ test("no automatic retry for 5xx, network errors or the database throttle", asyn
     assert.deepEqual(await createResearchService(fetcher, noWait).submit(record()), { status: "uncertain" });
     assert.equal(calls.length, 1);
   }
-  // RR-M11-2: the hourly throttle of the database is a 200 "throttled", not a 429.
+  // An inherited 200 "throttled" (RR-M11-2, removed by ADR-0027) is uncertain and not repeated.
   const { fetcher, calls } = fake([{ body: { result: "throttled" } }, { body: { result: "received" } }]);
-  assert.equal(await createResearchService(fetcher, noWait).withdraw(CODE), "throttled");
+  assert.equal(await createResearchService(fetcher, noWait).withdraw(CODE), "uncertain");
   assert.equal(calls.length, 1);
 });
 
@@ -202,12 +208,20 @@ function sources(dir) {
   });
 }
 
-test("web holds no research credential and the form keeps nothing in the browser (AC-17)", () => {
+// AC-17 as replaced by ADR-0027 AC27-10 (proposed): only pending-submission.ts may touch the
+// browser storage, only sessionStorage, and never with answers or withdrawal codes.
+test("web holds no research credential and only the pending key reaches the browser (AC-17, AC27-10)", () => {
   for (const path of sources(app)) {
     const text = readFileSync(path, "utf8");
     assert.doesNotMatch(text, /RESEARCH_/, path);
-    if (path.includes("research")) {
-      assert.doesNotMatch(text, /localStorage|sessionStorage|indexedDB|document\.cookie/, path);
+    if (!path.includes("research")) continue;
+    assert.doesNotMatch(text, /localStorage|indexedDB|document\.cookie/, path);
+    if (path.endsWith("pending-submission.ts")) {
+      assert.equal((text.match(/globalThis\.sessionStorage/g) ?? []).length, 1, "a single access");
+      assert.match(text, /const entry: Pending = \{ k02, version, expires: now \+ PENDING_TTL_MS \};/);
+      assert.doesNotMatch(text, /answers|withdrawal_code|SYN-RET/);
+    } else {
+      assert.doesNotMatch(text, /sessionStorage/, path);
     }
   }
 });
@@ -252,4 +266,92 @@ test("two synchronous activations through the gate send one request with one K02
   const outcomes = await Promise.all(pending);
   assert.equal(calls.length, 1);
   assert.equal(outcomes.length, 1);
+});
+
+// ADR-0027 D27-04 (proposed): status of an earlier submission after a reload.
+test("status sends only the K02 and maps stored, not stored and uncertain", async () => {
+  const key = newSubmissionKey();
+  const cases = [
+    [{ body: { result: "stored", withdrawal_code: CODE } }, { status: "stored", code: CODE }],
+    [{ body: { result: "stored", withdrawal_code: null } }, { status: "stored", code: null }],
+    [{ body: { result: "not_stored" } }, { status: "not_stored" }],
+    [{ status: 422, body: {} }, { status: "uncertain" }],
+    [{ status: 503, body: {} }, { status: "uncertain" }],
+    [[busy, busy, busy], { status: "uncertain" }],
+    [{ body: "not json" }, { status: "uncertain" }],
+    [{ body: { result: "admitted" } }, { status: "uncertain" }],
+    [new Error("offline"), { status: "uncertain" }],
+  ];
+  for (const [response, expected] of cases) {
+    const { fetcher, calls } = fake(Array.isArray(response) ? response : [response]);
+    assert.deepEqual(await createResearchService(fetcher, noWait).status(key), expected, JSON.stringify(response));
+    assert.equal(calls[0].url, "/api/v1/research/s0/submissions/status");
+    assert.deepEqual(calls[0].body, { submission_key: key });
+    assert.equal(calls[0].init.credentials, "omit");
+  }
+});
+
+function memoryStore() {
+  const data = new Map();
+  return {
+    data,
+    getItem: (name) => (data.has(name) ? data.get(name) : null),
+    setItem: (name, value) => { data.set(name, String(value)); },
+    removeItem: (name) => { data.delete(name); },
+  };
+}
+
+// AC27-10: only { k02, version, expires }, removed at a definitive outcome and on expiry.
+test("the pending key keeps only the K02, the version and the expiry", () => {
+  const store = memoryStore();
+  const row = record();
+  savePending(store, row.K02, INSTRUMENT_VERSION, 1000);
+  assert.deepEqual([...store.data.keys()], [PENDING_ENTRY]);
+  const stored = JSON.parse(store.data.get(PENDING_ENTRY));
+  assert.deepEqual(Object.keys(stored).sort(), ["expires", "k02", "version"]);
+  assert.deepEqual(stored, { k02: row.K02, version: INSTRUMENT_VERSION, expires: 1000 + PENDING_TTL_MS });
+  for (const value of Object.values(row)) {
+    if (value !== row.K02 && value !== INSTRUMENT_VERSION) {
+      assert.ok(!store.data.get(PENDING_ENTRY).includes(JSON.stringify(value)), "no answer is stored");
+    }
+  }
+  assert.deepEqual(loadPending(store, INSTRUMENT_VERSION, 2000), stored);
+  assert.equal(loadPending(store, "SYN-INSTR-S0-v9.9", 2000), null, "another version is dropped");
+  assert.equal(store.data.size, 0);
+  savePending(store, row.K02, INSTRUMENT_VERSION, 1000);
+  assert.equal(loadPending(store, INSTRUMENT_VERSION, 1000 + PENDING_TTL_MS), null, "expired");
+  assert.equal(store.data.size, 0);
+  savePending(store, row.K02, INSTRUMENT_VERSION, 1000);
+  clearPending(store);
+  assert.equal(store.data.size, 0);
+});
+
+test("the pending key refuses anything else and survives a blocked storage", () => {
+  const store = memoryStore();
+  savePending(store, "SYN-K02-short", INSTRUMENT_VERSION, 0);
+  assert.equal(store.data.size, 0);
+  const key = newSubmissionKey();
+  for (const bad of [
+    "not json",
+    JSON.stringify({ k02: key, version: INSTRUMENT_VERSION, expires: 5000, answers: {} }),
+    JSON.stringify({ k02: key, version: INSTRUMENT_VERSION, expires: 10 ** 12 }),
+    JSON.stringify({ k02: "SYN-RET-x", version: INSTRUMENT_VERSION, expires: 5000 }),
+  ]) {
+    store.data.set(PENDING_ENTRY, bad);
+    assert.equal(loadPending(store, INSTRUMENT_VERSION, 0), null, bad);
+    assert.equal(store.data.size, 0, bad);
+  }
+  const blocked = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("full"); }, removeItem() { throw new Error("blocked"); } };
+  assert.doesNotThrow(() => savePending(blocked, key, INSTRUMENT_VERSION));
+  assert.equal(loadPending(blocked, INSTRUMENT_VERSION), null);
+  assert.doesNotThrow(() => clearPending(blocked));
+  assert.equal(loadPending(null, INSTRUMENT_VERSION), null);
+});
+
+test("the form saves the pending key at confirmation and clears it at a definitive outcome", () => {
+  const form = readFileSync(join(app, "research-prototype", "form.tsx"), "utf8");
+  assert.match(form, /savePending\(store, String\(record\.K02\), INSTRUMENT_VERSION\);\s*send\(record\);/);
+  assert.match(form, /if \(outcome\.status !== "uncertain"\) clearPending\(store\);/);
+  assert.match(form, /const store = useMemo\(\(\) => \(live \? tabStore\(\) : null\), \[live\]\);/);
+  assert.match(form, /Comprobar mi envío anterior/);
 });

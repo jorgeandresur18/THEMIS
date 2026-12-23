@@ -17,4 +17,7 @@ def build_form(environ: Mapping[str, str]) -> tuple[FormService | None, Callable
         return None, lambda: None
     pinned, _ = load_inventory_manifest(settings.anchors)
     storage = PostgresSubmissionStorage.disposable(settings.password)
-    return FormService(storage, storage.anchored_versions(pinned), settings.campaign), storage.close
+    service = FormService(
+        storage, storage.anchored_versions(pinned), settings.campaign, code_key=settings.code_key
+    )
+    return service, storage.close

@@ -36,6 +36,8 @@ class ResearchArchitectureTest(unittest.TestCase):
             "themis.research.admission.routes.refused_handler",
             "themis.research.admission.routes.router",
             "themis.research.admission.wiring.build_form",
+            # ADR-0027 D27-01 (Proposed): the aggregated counts replace the request log.
+            "themis.research.admission.telemetry.Telemetry",
         }
         for path in THEMIS.rglob("*.py"):
             if path.is_relative_to(RESEARCH):

@@ -55,6 +55,8 @@ try {
         @("THEMIS_MODE=dev", "THEMIS_WEB_PORT=$Port", "THEMIS_IMAGE_TAG=$tag", "THEMIS_SCHEMA_REVISION=$head",
           "DB_ADMIN_PASSWORD=$(Secret)", "DB_APP_PASSWORD=$(Secret)", "DB_MIGRATION_PASSWORD=$(Secret)",
           "RESEARCH_DB_APP_PASSWORD=$($r['APP'])", "RESEARCH_FORM_CAMPAIGN=$($s.campaign)",
+          # ADR-0027 D27-03 (Proposed): disposable derivation secret, 64 hexadecimal digits.
+          "RESEARCH_FORM_CODE_SECRET=$(Secret)$(Secret)",
           "RESEARCH_NETWORK=$($s.research)_research-backend") |
             Out-File -LiteralPath $aEnv -Encoding ascii -NoClobber
         $r = $null
@@ -122,7 +124,7 @@ try {
         $webEnv = docker inspect "$($s.domainA)-web-1" --format '{{range .Config.Env}}{{println .}}{{end}}' |
             Where-Object { $_ } | ForEach-Object { ($_ -split '=', 2)[0] }
         $apiResearch = @($apiEnv | Where-Object { $_ -like 'RESEARCH_*' } | Sort-Object)
-        Check 'AC-17 api holds only research_app' (($apiResearch -join ',') -eq 'RESEARCH_DB_APP_PASSWORD,RESEARCH_FORM_CAMPAIGN,RESEARCH_FORM_MODE') ($apiResearch -join ',')
+        Check 'AC-17 api holds only research_app and the code secret (AC27-09)' (($apiResearch -join ',') -eq 'RESEARCH_DB_APP_PASSWORD,RESEARCH_FORM_CAMPAIGN,RESEARCH_FORM_CODE_SECRET,RESEARCH_FORM_MODE') ($apiResearch -join ',')
         Check 'AC-17 web holds no RESEARCH_*' (@($webEnv | Where-Object { $_ -like 'RESEARCH_*' }).Count -eq 0)
         $webNets = docker inspect "$($s.domainA)-web-1" --format '{{range $k, $v := .NetworkSettings.Networks}}{{println $k}}{{end}}' | Where-Object { $_ }
         Check 'web is not on the scientific network' (-not ($webNets -contains "$($s.research)_research-backend"))
@@ -136,6 +138,9 @@ try {
             $out = docker logs $container 2>&1 | ForEach-Object { "$_" } | python -B scripts/research/scan_logs.py
             Check "AC-18 $container" ($LASTEXITCODE -eq 0) (($out | Select-Object -First 3) -join '; ')
         }
+        # AC27-01: no line per scientific request in the API log (aggregated windows only).
+        $perRequest = @(docker logs "$($s.domainA)-api-1" 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match '/v1/research' })
+        Check 'AC27-01 no per-request research line in the api log' ($perRequest.Count -eq 0) "lines=$($perRequest.Count)"
     }
 
     if ($Phase -eq 'Down') {

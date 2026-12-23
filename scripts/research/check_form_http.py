@@ -123,9 +123,25 @@ def main_checks(port: int) -> None:
         isinstance(code, str) and CODE.fullmatch(code) is not None,
     )
     status, _, payload = request(port, "submissions", submission(key))
+    # ADR-0027 D27-03 (Proposed, 024-F.1 E2): the retry gets the same code back (AC27-07).
     check(
-        "same key retry is duplicate, without a code",
-        status == 200 and payload == {"result": "duplicate", "withdrawal_code": None},
+        "same key retry is duplicate, with the same code",
+        status == 200 and payload == {"result": "duplicate", "withdrawal_code": code},
+    )
+    # ADR-0027 D27-04: the status of an earlier submission (AC27-11).
+    status, _, payload = request(port, "submissions/status", {"submission_key": key})
+    check(
+        "status of the stored submission",
+        status == 200 and payload == {"result": "stored", "withdrawal_code": code},
+    )
+    status, _, payload = request(port, "submissions/status", {"submission_key": new_key()})
+    check(
+        "status of an unknown key",
+        status == 200 and payload == {"result": "not_stored", "withdrawal_code": None},
+    )
+    check(
+        "malformed status key refused before storage",
+        request(port, "submissions/status", {"submission_key": "SYN-K02-short"})[0] == 422,
     )
     withdrawal_checks(port, code if isinstance(code, str) else "")
     check(

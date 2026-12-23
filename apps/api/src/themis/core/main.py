@@ -1,8 +1,9 @@
+import asyncio
 import json
 import logging
 import os
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
@@ -37,9 +38,18 @@ from themis.hermes.routes import router as hermes_router
 # else in the application domains.
 from themis.research.admission.routes import REFUSED, refused_handler
 from themis.research.admission.routes import router as research_router
+from themis.research.admission.telemetry import Telemetry
 from themis.research.admission.wiring import build_form
 
+# ADR-0027 D27-01 (Proposed): scientific routes are never logged one by one.
+RESEARCH_PREFIX = "/v1/research/"
+
 logger = logging.getLogger(__name__)
+research_windows = logging.getLogger("themis.research.windows")
+
+
+def _emit_window(line: str) -> None:
+    research_windows.info("%s", line)
 
 
 class Health(BaseModel):
@@ -76,9 +86,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             logger.warning("research_form_disabled")
             form, close_form = None, lambda: None
         app.state.research_form = form
+        windows: asyncio.Task[None] | None = None
+        if form is not None:
+            # Aggregated windows only while the form is served (ADR-0027 D27-05).
+            windows = asyncio.create_task(app.state.research_telemetry.run(_emit_window))
         try:
             yield
         finally:
+            if windows is not None:
+                windows.cancel()
+                with suppress(asyncio.CancelledError):
+                    await windows
+                for line in app.state.research_telemetry.partial():
+                    _emit_window(line)
             close_form()
             engine.dispose()
 
@@ -106,6 +126,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(finance_router)
     app.include_router(period_router)
     app.state.research_form = None
+    app.state.research_telemetry = Telemetry()
     app.include_router(research_router)
     app.add_exception_handler(REFUSED, refused_handler)
 
@@ -116,6 +137,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response = await call_next(request)
         response.headers["X-Request-ID"] = str(request.state.request_id)
         response.headers["Cache-Control"] = "no-store"
+        if request.url.path.startswith(RESEARCH_PREFIX):
+            # No line, no timestamp: only the aggregated count of this response (R-H6-3).
+            request.app.state.research_telemetry.observe(response.status_code)
+            return response
         route = getattr(request.scope.get("route"), "path", "unmatched")
         logger.info(
             "%s",

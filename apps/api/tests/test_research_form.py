@@ -23,7 +23,7 @@ from themis.research.admission.settings import FormSettings, credential_violatio
 from themis.research.domain.instrument import CONSENT_VERSION, INSTRUMENT_VERSION, ITEM_BY_VAR
 from themis.research.domain.withdrawal_codes import canonical_code, code_digest, new_code
 from themis.research.storage.postgres import PostgresSubmissionStorage, ResearchStorageError
-from themis.research.storage.submissions import Submission, SubmissionResult
+from themis.research.storage.submissions import StatusResult, StorageResult, Submission
 
 ORIGIN = "http://127.0.0.1:3000"
 KEY = "SYN-K02-" + "a1" * 16
@@ -31,6 +31,8 @@ ENV = {
     "RESEARCH_FORM_MODE": "synthetic_test",
     "RESEARCH_DB_APP_PASSWORD": "synthetic",
     "RESEARCH_FORM_CAMPAIGN": "SYN-CAMP-form",
+    # ADR-0027 D27-03: a disposable synthetic derivation secret (never a real one).
+    "RESEARCH_FORM_CODE_SECRET": "5e" * 32,
 }
 
 
@@ -41,12 +43,20 @@ def answers() -> dict[str, object]:
 
 
 class FakeStorage:
-    def __init__(self, status: str = "recorded", result: SubmissionResult = "admitted") -> None:
+    def __init__(self, status: str = "recorded", result: StorageResult = "admitted") -> None:
         self.status, self.result = status, result
         self.events: list[tuple[str, str, str, str | None]] = []
         self.calls: list[tuple[str, Submission, Mapping[str, object] | None]] = []
         self.withdrawals: list[bytes] = []
         self.withdrawal_result = "received"
+        self.status_result: StatusResult = "not_stored"
+        self.status_calls: list[tuple[str, bytes, bytes]] = []
+
+    def submission_status(
+        self, campaign: str, digest: bytes, withdrawal_digest: bytes
+    ) -> StatusResult:
+        self.status_calls.append((campaign, digest, withdrawal_digest))
+        return self.status_result
 
     def record_event(
         self, campaign: str, instrument: str, code: str, channel: str | None = None
@@ -61,13 +71,11 @@ class FakeStorage:
             self.events.append((campaign, instrument, "CNT-01c", channel))
         return self.status
 
-    def admit(
-        self, submission: Submission, answers: Mapping[str, object] | None
-    ) -> SubmissionResult:
+    def admit(self, submission: Submission, answers: Mapping[str, object] | None) -> StorageResult:
         self.calls.append(("admit", submission, answers))
         return self.result if answers is not None else "invalid"
 
-    def reject_invalid(self, submission: Submission) -> SubmissionResult:
+    def reject_invalid(self, submission: Submission) -> StorageResult:
         self.calls.append(("reject_invalid", submission, None))
         return "invalid"
 
@@ -96,6 +104,9 @@ def test_only_the_app_credential_is_accepted() -> None:
     for role in ("ADMIN", "OPERATOR", "APPROVER", "ANALYST", "BACKUP", "IMPORTER"):
         with pytest.raises(ValueError):
             FormSettings.load({**ENV, f"RESEARCH_DB_{role}_PASSWORD": "x"})
+    # ADR-0027 D27-03: only the code secret is added; any other secret still disables the form.
+    for other in ("RESEARCH_FORM_OTHER_SECRET", "RESEARCH_JOURNAL_KEY", "RESEARCH_API_TOKEN"):
+        assert credential_violations({**ENV, other: "x"}) == [other]
 
 
 def test_settings_are_off_unless_synthetic_and_complete() -> None:
@@ -103,9 +114,20 @@ def test_settings_are_off_unless_synthetic_and_complete() -> None:
     assert FormSettings.load({**ENV, "RESEARCH_FORM_MODE": "real"}) is None
     settings = FormSettings.load(ENV)
     assert settings is not None and settings.campaign == "SYN-CAMP-form"
-    for broken in ({"RESEARCH_DB_APP_PASSWORD": ""}, {"RESEARCH_FORM_CAMPAIGN": "CAMP-1"}):
+    assert settings.code_key == bytes.fromhex("5e" * 32)
+    assert "5e5e" not in repr(settings) and "synthetic" not in repr(settings)
+    for broken in (
+        {"RESEARCH_DB_APP_PASSWORD": ""},
+        {"RESEARCH_FORM_CAMPAIGN": "CAMP-1"},
+        {"RESEARCH_FORM_CODE_SECRET": ""},
+        {"RESEARCH_FORM_CODE_SECRET": "5e" * 31},
+        {"RESEARCH_FORM_CODE_SECRET": "5E" * 32},
+    ):
         with pytest.raises(ValueError):
             FormSettings.load({**ENV, **broken})
+    missing = {k: v for k, v in ENV.items() if k != "RESEARCH_FORM_CODE_SECRET"}
+    with pytest.raises(ValueError):
+        FormSettings.load(missing)
 
 
 # --- Service --------------------------------------------------------------------------
@@ -230,18 +252,28 @@ def test_submission_validates_and_sends_only_the_key_digest(versions: Any) -> No
     assert envelope.withdrawal_digest == code_digest(code)
 
 
-def test_withdrawal_code_only_when_this_attempt_stored_the_response(versions: Any) -> None:
-    storage = FakeStorage(result="duplicate")
-    service = FormService(storage, versions, "SYN-CAMP-form")
-    outcome, code = service.submit(
+def _submit(service: FormService) -> tuple[str, str | None]:
+    return service.submit(
         key=KEY,
         consent_affirmed=True,
         consent_version=CONSENT_VERSION,
         instrument_version=INSTRUMENT_VERSION,
         answers=answers(),
     )
-    assert (outcome, code) == ("duplicate", None)
-    assert storage.calls[0][1].withdrawal_digest is not None
+
+
+def test_duplicate_returns_the_same_code_only_while_registered(versions: Any) -> None:
+    # AC27-07 (application part): the database says whether the derived code is registered.
+    storage = FakeStorage()
+    service = FormService(storage, versions, "SYN-CAMP-form", code_key=b"\x01" * 32)
+    outcome, first = _submit(service)
+    assert outcome == "admitted" and first is not None
+    storage.result = "duplicate_coded"
+    assert _submit(service) == ("duplicate", first)
+    storage.result = "duplicate"  # withdrawn and applied: the digest is gone
+    assert _submit(service) == ("duplicate", None)
+    digests = {call[1].withdrawal_digest for call in storage.calls}
+    assert digests == {code_digest(first)}  # every attempt sends the digest of the same code
 
 
 def test_withdrawal_requests_are_uniform_and_typos_stay_local(versions: Any) -> None:
@@ -255,8 +287,9 @@ def test_withdrawal_requests_are_uniform_and_typos_stay_local(versions: Any) -> 
     for bad in (typo, "SYN-RET-", "x" * 200, code + "00"):
         assert service.withdraw(bad) == "malformed"
     assert len(storage.withdrawals) == 2  # malformed codes never reach the database
+    # AC27-05: no lockout outcome exists any more, whatever the storage says.
     storage.withdrawal_result = "throttled"
-    assert service.withdraw(code) == "throttled"
+    assert service.withdraw(code) == "received"
 
 
 def test_limiter_is_global_and_bounded() -> None:
@@ -349,6 +382,11 @@ def test_opening_events_and_submission(app: Any, client: TestClient, versions: A
     admitted = post(client, "submissions", body()).json()
     assert admitted["result"] == "admitted"
     assert canonical_code(admitted["withdrawal_code"]) == admitted["withdrawal_code"]
+    storage.result = "duplicate_coded"
+    assert post(client, "submissions", body()).json() == {
+        "result": "duplicate",
+        "withdrawal_code": admitted["withdrawal_code"],
+    }
     storage.result = "duplicate"
     assert post(client, "submissions", body()).json() == {
         "result": "duplicate",
@@ -408,7 +446,8 @@ FORBIDDEN = re.compile(r"SYN-[A-Za-z0-9]|[0-9a-fA-F]{32}|\\x[0-9a-fA-F]{4}|\b(ru
 def test_application_logs_carry_no_keys_codes_or_values(
     app: Any, client: TestClient, versions: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """AC-18 (application part): nothing from the body reaches the application log."""
+    """AC-18 (application part) and AC27-01: nothing from the body reaches the application log,
+    and since ADR-0027 D27-01 no line at all is written per scientific request."""
     app.state.research_form = FormService(FakeStorage(), versions, "SYN-CAMP-form")
     with caplog.at_level(logging.DEBUG):
         post(client, "opening", {})
@@ -416,15 +455,24 @@ def test_application_logs_carry_no_keys_codes_or_values(
         post(client, "submissions", body())
         post(client, "submissions", body(answers={"V01": "SYN-marker"}))
         post(client, "submissions", body(submission_key="SYN-K02-bad"))
+        post(client, "submissions/status", {"submission_key": KEY})
         post(client, "withdrawals", {"code": new_code()})
-    text = "\n".join(record.getMessage() for record in caplog.records)
-    assert "/v1/research/s0/submissions" in text  # the request log exists
+        post(client, "opening", {}, Origin="https://example.invalid")
+        client.get("/v1/research/s0/unknown")
+        client.get("/v1/health")  # domain A keeps its request log (control)
+    # The test client's own HTTP log (httpx) is not part of the application.
+    text = "\n".join(r.getMessage() for r in caplog.records if not r.name.startswith("httpx"))
+    assert "/v1/research" not in text, "a scientific request was logged"
+    assert "/v1/health" in text  # the request log of domain A still exists
     assert not FORBIDDEN.search(text), "forbidden pattern in the application log"
-    requests = [json.loads(m) for r in caplog.records if (m := r.getMessage()).startswith("{")]
-    assert requests and all(
-        set(r) <= {"timestamp", "level", "request_id", "route", "status", "duration_ms", "user_id"}
-        for r in requests
-    )
+    counts: dict[str, int] = {}
+    for line in app.state.research_telemetry.partial():  # an hour boundary may fall inside
+        entry = json.loads(line)
+        if entry.get("window") == "hour":
+            for name, value in entry["counts"].items():
+                counts[name] = counts.get(name, 0) + value
+    assert counts["requests"] == 9 and counts["http_403"] == 1 and counts["http_422"] == 1
+    assert counts["status_queries"] == 1 and counts["withdrawal_requests"] == 1
 
 
 # --- V-05: OpenAPI separation ---------------------------------------------------------

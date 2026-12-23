@@ -35,6 +35,16 @@
 - `snapshot.freeze` se niega con retiros solicitados sin aplicar y escribe `schema_revision = 'r0004_withdrawal'`. Acciones de auditoría nuevas: `apply_withdrawal` y `record_publication`.
 - Las respuestas anteriores a r0004 no tienen código. Sin bajada: se revierte restaurando un respaldo previo.
 
+**024-F.1 E2 - migración `r0005_robust_submission` (implementada en `work/r1-preparation-e0`, sin integrar en `main` y sin cierre; [ADR-0027](adr/0027-envio-y-retiro-robustos-con-minimizacion.md) *Propuesto*; solo R0/S0):**
+- Sin tablas, columnas ni contadores nuevos. No guarda la K02 en claro ni vincula la K02 con una respuesta.
+- `admission.evaluate` (sustituida): ante una K02 ya admitida responde `duplicate_coded` si la huella del código enviado sigue en `withdrawal.codes`, y `duplicate` si no. Cuenta CNT-07 en ambos casos. La API deriva ese código de la K02 (D27-03), así que un reintento recupera el mismo código.
+- `admission.submission_status(campaña, huella K02, huella código)` (nueva, solo `research_app`): `stored_coded`, `stored`, `not_stored` o `invalid`. No cuenta ni escribe nada. Espera con `FOR SHARE` a una admisión en curso de la campaña.
+- `withdrawal.request` (sustituida): ya no devuelve `throttled`. `withdrawal.failed_attempts` se conserva como señal agregada de U2.
+- `withdrawal.failure_windows()` (nueva, solo `research_operator`) lee esa señal: ventanas horarias y fallos, como máximo del día anterior.
+- Disparadores `no_truncate` (`BEFORE TRUNCATE`, por sentencia) en las 13 tablas con disparador de inmutabilidad (RR-M11-8). La migración falla si falta alguno.
+- `snapshot.freeze` no cambia: las instantáneas siguen registrando el formato `schema_revision = 'r0004_withdrawal'`.
+- Las respuestas anteriores a r0005 conservan sus códigos aleatorios. Sin bajada: se revierte restaurando un respaldo previo.
+
 ---
 
 ## 1. Convenciones

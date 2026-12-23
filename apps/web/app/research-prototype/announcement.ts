@@ -5,7 +5,9 @@
 // Sin marcadores pendientes ni datos de la persona. Solo datos sintéticos.
 
 export type AnnouncedPhase =
-  | "opening" | "unavailable" | "answering" | "sending" | "admitted" | "rejected" | "uncertain";
+  | "opening" | "unavailable" | "answering" | "sending" | "admitted" | "rejected" | "uncertain"
+  // ADR-0027 D27-04 (propuesto): comprobación de un envío anterior tras recargar.
+  | "pending" | "checking" | "not_stored" | "check_uncertain";
 
 export function announcement(
   phase: AnnouncedPhase,
@@ -19,7 +21,11 @@ export function announcement(
     case "sending":
       return "Enviando sus respuestas.";
     case "admitted":
-      if (options.duplicate) return "Envío recibido. Su reintento correspondía al mismo envío, que ya estaba guardado.";
+      if (options.duplicate) {
+        return options.code
+          ? "Envío recibido. Su reintento correspondía al mismo envío, que ya estaba guardado. Su código de retiro se muestra en pantalla."
+          : "Envío recibido. Su reintento correspondía al mismo envío, que ya estaba guardado.";
+      }
       return options.code
         ? "Envío recibido. Su código de retiro se muestra en pantalla: anótelo antes de cerrar la página."
         : "Envío recibido.";
@@ -27,6 +33,14 @@ export function announcement(
       return "Envío no guardado.";
     case "uncertain":
       return "Resultado sin confirmar. No pudimos confirmar si su envío quedó guardado. Puede reintentar el mismo envío.";
+    case "pending":
+      return "Hay un envío anterior sin confirmar. Puede comprobar si quedó guardado.";
+    case "checking":
+      return "Comprobando su envío anterior.";
+    case "not_stored":
+      return "Su envío anterior no quedó guardado. Puede responder de nuevo.";
+    case "check_uncertain":
+      return "No pudimos comprobar su envío anterior. Puede intentarlo de nuevo.";
     case "answering":
       return "";
   }

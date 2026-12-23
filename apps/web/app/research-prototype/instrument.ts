@@ -294,8 +294,18 @@ export const MESSAGES = {
   admitted: "Gracias por participar. Recibimos sus respuestas.",
   withdrawalCode:
     "Guárdelo en privado. Puede usarlo en [canal aprobado] hasta [límite anunciado]. Si tiene dudas, consulte [contacto aprobado].",
-  withdrawalCodeShownBefore:
-    "Su respuesta ya estaba guardada. El código de retiro se mostró con la primera confirmación y no puede volver a mostrarse.",
+  // ADR-0027 D27-03 (propuesto): el reintento recupera el código mientras siga registrado.
+  // Textos propios del prototipo, sin revisión jurídica ni ética (consentimiento §2 pendiente).
+  withdrawalCodeShownBefore: "Su respuesta ya estaba registrada. El código de retiro ya no está disponible.",
+  // ADR-0027 D27-04 (propuesto): comprobación de un envío anterior tras recargar la página.
+  pendingCheck:
+    "En esta pestaña hay un envío anterior cuyo resultado no se pudo confirmar. Antes de responder de nuevo, compruebe si quedó guardado.",
+  pendingSharedDevice:
+    "Si usa un dispositivo compartido, [advertencia aprobada sobre dispositivos compartidos].",
+  pendingStored: "Su envío anterior quedó guardado. No hace falta responder de nuevo.",
+  pendingNotStored:
+    "Su envío anterior no quedó guardado. Puede responder de nuevo; sus respuestas no se conservaron en este dispositivo.",
+  pendingUncertain: "No pudimos comprobar su envío anterior. Puede intentarlo de nuevo en unos minutos.",
   withdrawalReceived:
     "Solicitud recibida. Si el código es válido y la respuesta aún existe, se eliminará antes del próximo congelamiento. Por privacidad, esta página no indica si el código existe.",
   withdrawalMalformed: "El código no tiene el formato esperado. Revise que lo copió completo.",

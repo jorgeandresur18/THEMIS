@@ -257,5 +257,18 @@ Dominio B (ADR-0021 §3, §10). Etiqueta OpenAPI propia `research`; sus esquemas
 
 Mismas protecciones que el envío (origen, formato, tamaño, capacidad global, `no-store`). El código solo viaja en el cuerpo; nunca en la URL ni en registros. La solicitud no depende del estado de la campaña: el retiro se aplica con el comando local del operador antes del siguiente congelamiento.
 
+**024-F.1 E2 ([ADR-0027](adr/0027-envio-y-retiro-robustos-con-minimizacion.md) *Propuesto*; solo R0/S0; rama `work/r1-preparation-e0`, sin integrar en `main`):**
+
+| Método | Ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| POST | `/v1/research/s0/submissions` | (sin cambios) | `{result, withdrawal_code}`: el código llega con `admitted` y también con `duplicate` mientras siga registrado. Es el mismo código, derivado de la misma K02. Si la respuesta ya se retiró y se aplicó, `duplicate` llega con `null` |
+| POST | `/v1/research/s0/submissions/status` | `{submission_key}` (la K02, mismo patrón) | `{result, withdrawal_code}`: `stored`, con el código si sigue registrado, o `not_stored`. No cuenta ni guarda nada |
+| POST | `/v1/research/s0/withdrawals` | (sin cambios) | `{result}`: `received` o `malformed`. Desaparece `throttled`: ya no hay bloqueo global |
+
+- La consulta de estado tiene las mismas protecciones que el envío. Una K02 mal formada se rechaza con 422 sin consultar la base.
+- Las rutas `/v1/research/*` **no escriben ninguna línea de registro por petición**. Se cuentan en memoria y se emiten como líneas agregadas `research_window`: por hora (UTC) y por día (America/Guayaquil), en el límite de cada ventana y aunque todo esté a cero (D27-01, D27-05).
+- El proceso `api` necesita además `RESEARCH_FORM_CODE_SECRET`, de 64 hexadecimales, para derivar los códigos. La web no recibe ninguna variable `RESEARCH_*`.
+- `apps/web/lib/api-types.ts` no se regenera, igual que en HER-06 y MNE-11. El formulario usa tipos propios.
+
 ## 13. Rutas excluidas (por diseño)
 No existen: búsquedas masivas o exportación del directorio, consulta de afiliación individual, rankings, listas, publicación de expedientes, endpoints de captura remota ni conectores institucionales.

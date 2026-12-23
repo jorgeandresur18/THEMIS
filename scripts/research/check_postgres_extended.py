@@ -537,6 +537,10 @@ class Privileges(unittest.TestCase):
                 ("withdrawal.pending", "research_operator"),
                 ("withdrawal.apply", "research_operator"),
                 ("snapshot.record_publication", "research_analyst"),
+                # 024-F.1 E2 (r0005, ADR-0027 Proposed): the form asks the status of an earlier
+                # submission; only the operator reads the aggregate failure signal (U2).
+                ("admission.submission_status", "research_app"),
+                ("withdrawal.failure_windows", "research_operator"),
                 # HER-05 (ADR-0023 §7, AC23-08): batch functions only for the importer.
                 ("admission.batch_status", "research_importer"),
                 ("admission.batch_capacity", "research_importer"),

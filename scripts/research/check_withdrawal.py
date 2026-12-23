@@ -1,6 +1,6 @@
 """MNE-11 integration checks of the synthetic withdrawal with a code on PostgreSQL 17 (CASA).
 
-Run in a disposable project migrated to r0004_withdrawal and provisioned, through the
+Run in a disposable project migrated to the head and provisioned, through the
 ``integration-withdrawal`` profile. Evaluated operations use the operational roles (app
 requests, operator applies and freezes, analyst registers publications, importer loads the
 MNE-08 reference batch); ``research_admin`` is only a fixture for owner-level reads and
@@ -9,6 +9,11 @@ mutation attempts. The journal of this battery is a temporary file: the real one
 named ``SYN-CAMP-m11-*`` so that an earlier synthetic history (PRH-4) does not interfere.
 ``RESEARCH_WITHDRAWAL_HEAVY=1`` adds the joint audit of a second publication after
 withdrawals (minutes). ADR-0026, ADR-0021 §8. Synthetic data only.
+
+024-F.1 E2 (r0005_robust_submission, ADR-0027 Proposed): the channel A code is derived from the
+K02 and returned again with a duplicate while registered (AC27-07), the status query counts
+nothing (AC27-11), no K02 or code is stored in clear (AC27-08), unknown codes never lock out a
+valid one (AC27-04, replaces the hourly lockout test) and TRUNCATE is refused (RR-M11-8).
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ import argparse
 import hashlib
 import json
 import os
+import secrets
 import tempfile
 import threading
 import unittest
@@ -64,6 +70,23 @@ ANSWER: dict[str, object] = dict.fromkeys(ITEM_BY_VAR, "AB")
 ANSWER.update(V16="SE", V06b="SE", V06c="SE")
 ENV = "SYN-ENV-m11"
 WORK = Path(tempfile.mkdtemp(prefix="syn-m11-"))
+# ADR-0027 D27-03: a derivation secret of this battery only (never written anywhere).
+CODE_KEY = secrets.token_bytes(32)
+IMMUTABLE = (
+    "instrument.versions",
+    "instrument.fingerprint_algorithms",
+    "instrument.retired_codes",
+    "instrument.version_consents",
+    "ops.version_anchors",
+    "admission.batches",
+    "snapshot.snapshots",
+    "snapshot.salts",
+    "snapshot.versions",
+    "snapshot.rows",
+    "snapshot.counters",
+    "snapshot.publications",
+    "withdrawal.applied_entries",
+)
 
 
 def connect(role: str, options: str = "") -> psycopg.Connection[tuple[Any, ...]]:
@@ -221,6 +244,7 @@ def form_service(campaign: str) -> tuple[FormService, PostgresSubmissionStorage]
         storage.anchored_versions(PINNED),
         campaign,
         GlobalLimiter(concurrency=8, rate=1000.0, burst=1000),
+        code_key=CODE_KEY,
     )
     return service, storage
 
@@ -243,7 +267,7 @@ class Withdrawal(unittest.TestCase):
             "themis_research_test",
             "research_admin",
             17,
-            "r0004_withdrawal",
+            "r0005_robust_submission",
         ):
             raise RuntimeError("Identidad o revisión de PostgreSQL no autorizada")
         if sql(
@@ -341,10 +365,26 @@ class Withdrawal(unittest.TestCase):
                 instrument_version=INSTRUMENT_VERSION,
                 answers=ANSWER,
             )
-            self.assertEqual(
-                again, ("duplicate", None)
-            )  # the code is never shown again
+            # AC27-07: a retry after a lost confirmation gets the same code back.
+            self.assertEqual(again, ("duplicate", code))
             self.assertEqual(coded(FORM), 1)
+            # AC27-11: the status query finds it with the same code and counts nothing.
+            before = counters(FORM)
+            self.assertEqual(service.status(key), ("stored", code))
+            self.assertEqual(
+                service.status("SYN-K02-" + "0" * 32), ("not_stored", None)
+            )
+            self.assertEqual(counters(FORM), before)
+            # AC27-08: neither the K02 nor the code is stored in clear anywhere.
+            for table in self._tables():
+                found = sql(
+                    "admin",
+                    f"SELECT count(*) FROM {table} AS t WHERE t::text LIKE %s"
+                    " OR t::text LIKE %s",
+                    f"%{key}%",
+                    f"%{code.removeprefix('SYN-RET-')[:19]}%",
+                )
+                self.assertEqual(found, [(0,)], table)
             # One answer whatever the code: requested, repeated, unknown (not an oracle).
             unknown = new_code()
             for value in (code, code.lower().replace("-", " "), unknown, code):
@@ -366,6 +406,19 @@ class Withdrawal(unittest.TestCase):
             )
         finally:
             storage.close()
+
+    @staticmethod
+    def _tables() -> list[str]:
+        return [
+            table
+            for (table,) in sql(
+                "admin",
+                """SELECT format('%%I.%%I', table_schema, table_name)
+                FROM information_schema.tables WHERE table_schema IN
+                ('instrument','admission','corpus','audit','ops','withdrawal','snapshot',
+                 'aggregate') AND table_type = 'BASE TABLE'""",
+            )
+        ]
 
     def test_03_no_response_without_a_fresh_code(self) -> None:
         before = counters(FORM).get("CNT-09", 0)
@@ -401,6 +454,12 @@ class Withdrawal(unittest.TestCase):
         )
         self.assertEqual(freeze(FORM, "SYN-SNAP-m11-form"), 0)
         self.assertEqual(run_withdrawals(self.journal), (0, 0, 0))  # idempotent
+        # AC27-07: once withdrawn and applied there is no code to return any more.
+        service, storage = form_service(FORM)
+        try:
+            self.assertEqual(service.status("SYN-K02-m11-form-1"), ("stored", None))
+        finally:
+            storage.close()
 
     def test_05_applied_code_cannot_be_reused_or_replayed(self) -> None:
         ((sequence, campaign),) = sql(
@@ -809,6 +868,12 @@ class Withdrawal(unittest.TestCase):
             ("importer", "SELECT * FROM withdrawal.pending()"),
             ("backup", "SELECT withdrawal.apply('" + "ab" * 32 + "', 1)"),
             ("analyst", "SELECT * FROM withdrawal.codes"),
+            # r0005: the status query is the app's; the failure signal is the operator's.
+            ("operator", "SELECT admission.submission_status('x', sha256('x'), sha256('y'))"),
+            ("analyst", "SELECT admission.submission_status('x', sha256('x'), sha256('y'))"),
+            ("importer", "SELECT admission.submission_status('x', sha256('x'), sha256('y'))"),
+            ("app", "SELECT * FROM withdrawal.failure_windows()"),
+            ("analyst", "SELECT * FROM withdrawal.failure_windows()"),
         )
         for role, statement in denied:
             with (
@@ -823,21 +888,61 @@ class Withdrawal(unittest.TestCase):
             with self.subTest(statement), self.assertRaises(psycopg.Error):
                 sql("admin", statement)
 
+    # --- TRUNCATE guards (RR-M11-8) ---------------------------------------------------------
+    def test_11_immutable_registers_refuse_truncate_even_for_the_owner(self) -> None:
+        guarded = sql(
+            "admin",
+            "SELECT count(*) FROM pg_trigger WHERE tgname = 'no_truncate'"
+            " AND NOT tgisinternal AND (tgtype & 32) <> 0",
+        )
+        self.assertEqual(guarded, [(len(IMMUTABLE),)])
+        for table in IMMUTABLE:
+            with self.subTest(table), connect("admin") as connection:
+                # CASCADE so that a foreign key never answers first; always rolled back.
+                with (
+                    self.assertRaisesRegex(psycopg.errors.RaiseException, "registro inmutable"),
+                    connection.cursor() as cursor,
+                ):
+                    cursor.execute(f"TRUNCATE {table} CASCADE")
+                connection.rollback()
+        self.assertGreater(stored(REF), 0)  # nothing was truncated
+
     # --- Anti-abuse (last: it fills the hourly bucket) ---------------------------------------
-    def test_99_failed_requests_are_throttled_globally(self) -> None:
-        sql("admin", "DELETE FROM withdrawal.failed_attempts")
-        answers = {request(new_code()) for _ in range(100)}
+    def test_99_unknown_codes_never_lock_out_a_valid_one(self) -> None:
+        """AC27-04 (replaces the r0004 hourly lockout): 1 000 unknown codes in an hour are
+        counted as an aggregate signal for the operator, and a valid code is still received
+        and requested. Nothing per participant is kept."""
+
+        def failures() -> int:
+            return int(
+                sql(
+                    "operator",
+                    "SELECT coalesce(sum(failures), 0)::integer"
+                    " FROM withdrawal.failure_windows()",
+                )[0][0]
+            )
+
+        sql("admin", "DELETE FROM withdrawal.failed_attempts")  # fixture: a clean signal
+        with connect("app") as connection, connection.cursor() as cursor:
+            answers = set()
+            for _ in range(1000):
+                cursor.execute("SELECT withdrawal.request(%s)", (code_digest(new_code()),))
+                row = cursor.fetchone()
+                assert row is not None
+                answers.add(row[0])
+                connection.commit()
         self.assertEqual(answers, {"received"})
-        self.assertEqual(request(new_code()), "throttled")
-        self.assertEqual(request(self.codes[10]), "throttled")  # before any lookup
+        self.assertEqual(failures(), 1000)
         service, storage = form_service(REF)
         try:
-            self.assertEqual(service.withdraw(self.codes[10]), "throttled")
+            self.assertEqual(service.withdraw(self.codes[10]), "received")
         finally:
             storage.close()
         self.assertEqual(
-            sql("operator", "SELECT count(*) FROM withdrawal.pending()"), [(0,)]
+            sql("operator", "SELECT count(*) FROM withdrawal.pending()"), [(1,)]
         )
+        self.assertEqual(failures(), 1000)  # a known code is not a failure
+        self.assertEqual(run_withdrawals(self.journal), (0, 1, 0))
         sql("admin", "DELETE FROM withdrawal.failed_attempts")  # fixture cleanup
 
 

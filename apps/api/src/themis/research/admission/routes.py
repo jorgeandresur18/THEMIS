@@ -1,7 +1,9 @@
 """HTTP routes of the channel A form, under their own OpenAPI tag (ADR-0021 §10, V-05).
 
 Anonymous by design: no account, cookie, session or tracker. Codes and keys travel only in
-the body; nothing from the body is logged. Every response is ``no-store``.
+the body; nothing from the body is logged, and since ADR-0027 D27-01 (Proposed) no line is
+written per request: outcomes are only counted in aggregated windows (``telemetry``). Every
+response is ``no-store``.
 """
 
 from __future__ import annotations
@@ -17,9 +19,11 @@ from themis.core.problems import Problem, problem
 
 from ..storage.postgres import ResearchStorageError
 from ..storage.submissions import SubmissionResult
-from .service import Busy, FormEvent, FormService, WithdrawalResult
+from .service import Busy, FormEvent, FormService, StatusOutcome, WithdrawalResult
+from .telemetry import Telemetry
 
 MAX_BODY = 16 * 1024
+_SubmissionKey = Annotated[str, StringConstraints(pattern=r"^SYN-K02-[0-9a-f]{32}$")]
 _Code = Annotated[str, StringConstraints(min_length=1, max_length=64)]
 _Variable = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_]{1,16}$")]
 _Answer = _Code | Annotated[list[_Code], Field(max_length=24)]
@@ -43,7 +47,7 @@ class ResearchEventResult(BaseModel):
 class ResearchSubmissionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # K02: 128 random bits from the browser, kept across retries of the same submission.
-    submission_key: Annotated[str, StringConstraints(pattern=r"^SYN-K02-[0-9a-f]{32}$")]
+    submission_key: _SubmissionKey
     consent_affirmed: StrictBool
     consent_version: _Code
     instrument_version: _Code
@@ -52,7 +56,19 @@ class ResearchSubmissionRequest(BaseModel):
 
 class ResearchSubmissionResult(BaseModel):
     result: SubmissionResult
-    # MNE-11: shown once, only when this request stored the response; never logged.
+    # MNE-11 and ADR-0027 D27-03: with ``admitted`` and, while it is registered, with
+    # ``duplicate`` (the same code, derived from the same K02); never logged.
+    withdrawal_code: str | None = None
+
+
+class ResearchStatusRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    submission_key: _SubmissionKey
+
+
+class ResearchStatusResult(BaseModel):
+    # ADR-0027 D27-04: whether the earlier submission with this K02 was stored.
+    result: StatusOutcome
     withdrawal_code: str | None = None
 
 
@@ -94,6 +110,22 @@ def _guard(request: Request) -> FormService:
 Guarded = Annotated[FormService, Depends(_guard)]
 
 
+def telemetry(request: Request) -> Telemetry:
+    """The aggregated counts of this process (created by the composition root)."""
+    found = getattr(request.app.state, "research_telemetry", None)
+    if not isinstance(found, Telemetry):
+        found = request.app.state.research_telemetry = Telemetry()
+    return found
+
+
+# Daily outcome classes (ADR-0027 D27-05); nothing finer than this reaches the counts.
+_SUBMISSION_CLASS: dict[str, str] = {
+    "admitted": "submission_admitted",
+    "duplicate": "submission_duplicate",
+    "invalid": "submission_invalid",
+}
+
+
 def _call[T](request: Request, operation: Callable[[], T]) -> T | JSONResponse:
     try:
         return operation()
@@ -102,6 +134,7 @@ def _call[T](request: Request, operation: Callable[[], T]) -> T | JSONResponse:
         response.headers["Retry-After"] = "2"
         return response
     except ResearchStorageError:
+        telemetry(request).count("storage_error")
         return problem(request, 503, "research_unavailable", "Cuestionario no disponible")
 
 
@@ -123,6 +156,8 @@ def event(
     result = _call(request, lambda: service.record(body.event))
     if isinstance(result, JSONResponse):
         return result
+    if result and body.event == "consent_accepted":
+        telemetry(request).count("consent_accepted")  # U4 of PP-10, as CNT-02
     return ResearchEventResult(recorded=result)
 
 
@@ -143,7 +178,22 @@ def submission(
     if isinstance(result, JSONResponse):
         return result
     outcome, code = result
+    telemetry(request).count(_SUBMISSION_CLASS.get(outcome, "submission_refused"))
     return ResearchSubmissionResult(result=outcome, withdrawal_code=code)
+
+
+@router.post("/submissions/status", response_model=ResearchStatusResult)
+def submission_status(
+    request: Request, body: ResearchStatusRequest, service: Guarded
+) -> ResearchStatusResult | JSONResponse:
+    """ADR-0027 D27-04: same protections as a submission; counts nothing in the database."""
+    telemetry(request).count("status_queries")
+    result = _call(request, lambda: service.status(body.submission_key))
+    if isinstance(result, JSONResponse):
+        return result
+    outcome, code = result
+    telemetry(request).count("status_stored" if outcome == "stored" else "status_not_stored")
+    return ResearchStatusResult(result=outcome, withdrawal_code=code)
 
 
 @router.post("/withdrawals", response_model=ResearchWithdrawalResult)
@@ -153,6 +203,8 @@ def withdrawal(
     result = _call(request, lambda: service.withdraw(body.code))
     if isinstance(result, JSONResponse):
         return result
+    if result == "received":
+        telemetry(request).count("withdrawal_requests")
     return ResearchWithdrawalResult(result=result)
 
 

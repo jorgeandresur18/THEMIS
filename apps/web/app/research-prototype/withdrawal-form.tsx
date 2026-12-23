@@ -11,7 +11,6 @@ import styles from "./prototype.module.css";
 const TEXT: Record<WithdrawalOutcome, string> = {
   received: MESSAGES.withdrawalReceived,
   malformed: MESSAGES.withdrawalMalformed,
-  throttled: MESSAGES.withdrawalBusy,
   uncertain: MESSAGES.withdrawalUncertain,
 };
 

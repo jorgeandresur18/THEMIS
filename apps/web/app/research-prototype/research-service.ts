@@ -1,6 +1,7 @@
 // Servicio real del canal A (HER-06). Habla solo con el proxy same-origin de THEMIS: sin
-// cookies, sin almacenamiento del navegador y sin datos del dispositivo. La K02 la genera el
-// navegador al confirmar y se repite solo al reintentar el mismo envío (RL-07).
+// cookies y sin datos del dispositivo. La K02 la genera el navegador al confirmar y se repite
+// solo al reintentar el mismo envío (RL-07). Este módulo no usa almacenamiento del navegador; la
+// única clave pendiente la gestiona pending-submission.ts (ADR-0027 D27-04, propuesto).
 
 import type { SubmissionRecord } from "./flow.ts";
 
@@ -13,7 +14,13 @@ export type LiveOutcome =
   | { readonly status: "admitted"; readonly duplicate: boolean; readonly code: string | null }
   | { readonly status: "rejected" }
   | { readonly status: "uncertain" };
-export type WithdrawalOutcome = "received" | "malformed" | "throttled" | "uncertain";
+/** ADR-0027 D27-04: resultado de comprobar un envío anterior tras recargar la página. */
+export type StatusOutcome =
+  | { readonly status: "stored"; readonly code: string | null }
+  | { readonly status: "not_stored" }
+  | { readonly status: "uncertain" };
+// ADR-0027 D27-02: sin bloqueo global; un «throttled» heredado se trata como incierto.
+export type WithdrawalOutcome = "received" | "malformed" | "uncertain";
 
 type Fetch = typeof fetch;
 type Sleep = (ms: number) => Promise<void>;
@@ -114,14 +121,31 @@ export function createResearchService(fetcher: Fetch = globalThis.fetch.bind(glo
           result?: string;
           withdrawal_code?: string | null;
         };
-        // MNE-11: el código llega una sola vez, solo si este envío guardó la respuesta.
-        if (result === "admitted") {
-          return { status: "admitted", duplicate: false, code: typeof code === "string" ? code : null };
-        }
-        if (result === "duplicate") return { status: "admitted", duplicate: true, code: null };
+        // MNE-11 y ADR-0027 D27-03: el código llega con la admisión y, mientras siga
+        // registrado, también con el reintento que encuentra el envío ya guardado.
+        const shown = typeof code === "string" ? code : null;
+        if (result === "admitted") return { status: "admitted", duplicate: false, code: shown };
+        if (result === "duplicate") return { status: "admitted", duplicate: true, code: shown };
         if (result !== undefined && REJECTED.has(result)) return { status: "rejected" };
       } catch {
         // Respuesta ilegible: resultado incierto.
+      }
+      return { status: "uncertain" };
+    },
+
+    /** ADR-0027 D27-04: ¿quedó guardado el envío con esta K02? No cuenta ni guarda nada. */
+    async status(k02: string): Promise<StatusOutcome> {
+      try {
+        const response = await send("submissions/status", { submission_key: k02 });
+        if (!response.ok) return { status: "uncertain" };
+        const { result, withdrawal_code: code } = (await response.json()) as {
+          result?: string;
+          withdrawal_code?: string | null;
+        };
+        if (result === "stored") return { status: "stored", code: typeof code === "string" ? code : null };
+        if (result === "not_stored") return { status: "not_stored" };
+      } catch {
+        // Sin conexión o respuesta ilegible: resultado incierto.
       }
       return { status: "uncertain" };
     },
@@ -133,7 +157,7 @@ export function createResearchService(fetcher: Fetch = globalThis.fetch.bind(glo
         if (response.status === 422) return "malformed";
         if (!response.ok) return "uncertain";
         const { result } = (await response.json()) as { result?: string };
-        if (result === "received" || result === "malformed" || result === "throttled") return result;
+        if (result === "received" || result === "malformed") return result;
       } catch {
         // Sin conexión o respuesta ilegible: resultado incierto.
       }
