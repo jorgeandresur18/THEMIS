@@ -19,7 +19,7 @@
 | 05 | ARTEMIS | Inteligencia documental | Versión 0.2 | 0.1 cerrada + autorización | — |
 | 06 | DIONYSUS | Explicaciones y contenido | Posterior, opcional | Decisión del responsable | — |
 | 07 | HEPHAESTUS | Ingeniería y calidad | Transversal; HEP-03 acredita RNF-04 en PROMPT 009, RNF-05 pendiente | Desde ATLAS | Continua |
-| 08 | MNEMOSYNE | Investigación científica | MNE-05, MNE-06 y MNE-07 cerrados documentalmente para R0/S0 en 024-B.1.5, 024-B.2.6 y 024-B.4; MNE-08 cerrado técnicamente para R0/S0 en 024-B.6.5 (solo sintético; RF-42 parcial) | Autorización expresa de cada incremento | Continua |
+| 08 | MNEMOSYNE | Investigación científica | MNE-05, MNE-06 y MNE-07 cerrados documentalmente para R0/S0 en 024-B.1.5, 024-B.2.6 y 024-B.4; MNE-08 cerrado técnicamente para R0/S0 en 024-B.6.5 (solo sintético; RF-42 parcial); MNE-09, MNE-10 y MNE-11 cerrados técnicamente para R0/S0 en 024-E.6, 024-E.8 y 024-E.10.8 (MNE-11: retiro sintético con código y dos publicaciones como máximo por campaña) | Autorización expresa de cada incremento | Continua |
 | 09 | ZEUS | Integración y lanzamiento | No autorizada | DIKE, HERMES y APOLLO cerrados | Puerta A evaluada |
 
 ## 2. Ruta crítica D2 y secuencia histórica
@@ -64,11 +64,11 @@ Remoto, CI alojada y ganchos no forman parte de la salida local. `prob_sum` se a
 
 ### 3.1 Líneas de investigación de la ERS v0.8
 
-La [ERS v0.8](THEMIS-ERS-v0.8.md) §1.2 y el [acta](ATHENA-ERS-v0.8-APPROVAL.md) incorporan R0 como línea documental con ejemplos sintéticos (D-14, D-16), bajo autorización individual por incremento. Ninguna línea de investigación está integrada en la aplicación; R0 solo cuenta con componentes sintéticos cerrados (MNE-08 y HER-04). Las Puertas B y B-R siguen cerradas.
+La [ERS v0.8](THEMIS-ERS-v0.8.md) §1.2 y el [acta](ATHENA-ERS-v0.8-APPROVAL.md) incorporan R0 como línea documental con ejemplos sintéticos (D-14, D-16), bajo autorización individual por incremento. Ninguna línea de investigación está integrada en la aplicación; R0 solo cuenta con componentes sintéticos cerrados para R0/S0 (MNE-08 a MNE-11 y HER-04 a HER-06). Las Puertas B y B-R siguen cerradas.
 
 | Línea | Contenido | Condición | Estado |
 |---|---|---|---|
-| R0 | Protocolo, diccionario e instrumento documentales, con ejemplos sintéticos | Autorización expresa de cada incremento. La implementación y la validación sintética ejecutable requieren autorización aparte. | MNE-05 a MNE-07 cerrados documentalmente y MNE-08 cerrado técnicamente, solo para R0/S0. Instrumento sin congelar para R1; RF-42 parcial y PA-16 sin acreditar. Contadores y admisión armonizados por [ADR-0022 y complemento S0 v0.3](HERMES-ADR-0022-ACCEPTANCE.md). Almacenamiento científico sintético (HER-04) cerrado técnicamente para R0/S0 en 024-C.17 ([acta](HERMES-HER-04-CLOSURE.md)), sin integración en la aplicación (HER-06). R1 no autorizado. |
+| R0 | Protocolo, diccionario e instrumento documentales, con ejemplos sintéticos | Autorización expresa de cada incremento. La implementación y la validación sintética ejecutable requieren autorización aparte. | MNE-05 a MNE-07 cerrados documentalmente y MNE-08 cerrado técnicamente, solo para R0/S0. Instrumento sin congelar para R1; RF-42 parcial y PA-16 sin acreditar. Contadores y admisión armonizados por [ADR-0022 y complemento S0 v0.3](HERMES-ADR-0022-ACCEPTANCE.md). Almacenamiento científico sintético (HER-04) cerrado técnicamente para R0/S0 en 024-C.17 ([acta](HERMES-HER-04-CLOSURE.md)), sin integración en la aplicación (HER-06). HER-05 y HER-06 cerrados para R0/S0 en 024-D.11 y 024-E.3; análisis, control de divulgación y retiro sintético (MNE-09 a MNE-11) cerrados para R0/S0 en 024-E.6, 024-E.8 y 024-E.10.8 ([acta de MNE-11](MNEMOSYNE-MNE-11-CLOSURE.md)). R1 no autorizado. |
 | R1 | Piloto real acotado (fase cognitiva y recopilación) | Puerta B-R completa (CP-01 a CP-18) y autorización expresa | Bloqueada |
 | OBS | Indicadores publicables (antes llamada «R2») | Condiciones de 0.5 Observatory | No se adelanta |
 

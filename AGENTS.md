@@ -53,6 +53,14 @@ Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado, R1
 
 Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF-42 parcial; Puertas B y B-R cerradas.
 
+**Actualización 024-E.10.8 (prevalece sobre las anteriores en lo relativo a MNE-11):** **MNE-11 está cerrado técnicamente, exclusivamente para R0/S0** ([acta](docs/MNEMOSYNE-MNE-11-CLOSURE.md)), sobre `98adf9c`, tras el cotejo independiente favorable 024-E.10.7, e integrado en `main`. [ADR-0026](docs/adr/0026-retiro-sintetico-con-codigo.md) está aceptado solo para R0/S0.
+- **Alcance:** retiro sintético con código (`r0004_withdrawal`, canales A y C, servicio `research-withdraw` con el diario), congelamiento negado con retiros pendientes, registro inmutable de publicaciones (LIM-M10-2 resuelta para R0/S0) y auditoría conjunta con retiros.
+- **Dos publicaciones como máximo por campaña (D11-10):** el motor, los comandos y la base rechazan la tercera. Tres o más publicaciones no están habilitadas ni acreditadas (B-1, RR-M11-6; LIM-M10-1 abierta para ellas) y requieren autorización expresa y nueva verificación.
+- **Riesgos residuales antes de R1:** RR-M11-1 a RR-M11-8.
+- **Sin autorizar:** R1, datos reales, publicaciones de producción, HER-07 y el selector de empleador.
+
+Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF-42 parcial; Puertas B y B-R cerradas.
+
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.
 
 ## 3. Jerarquía de fuentes

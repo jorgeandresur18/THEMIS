@@ -1,6 +1,6 @@
 # MNEMOSYNE MNE-11: registro de implementación (R0/S0)
 
-- **Estado:** implementado en la rama `work/mne-11-r0`, **sin integrar en `main` y sin cierre técnico** (024-E.9 a 024-E.10.6).
+- **Estado:** **cerrado técnicamente, exclusivamente para R0/S0, en 024-E.10.8** ([acta](MNEMOSYNE-MNE-11-CLOSURE.md)), sobre `98adf9c`, tras el cotejo independiente favorable 024-E.10.7, e integrado en `main`. ADR-0026 aceptado solo para R0/S0. El acta prevalece sobre los rótulos de estado de este registro. Historial (024-E.9 a 024-E.10.6): implementado en la rama `work/mne-11-r0`.
   - En 024-E.10.5, la verificación independiente encontró el hallazgo bloqueante B-1: falta la desigualdad D ≥ 0 con tres o más publicaciones.
   - En 024-E.10.6, el responsable autorizó reducir el alcance a **dos publicaciones como máximo por campaña** (D11-10, §6).
   - **Preparado para un último cotejo independiente focalizado** (§6.4).

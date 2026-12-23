@@ -38,7 +38,7 @@ Un ADR *Aceptado* no se edita: para cambiarlo se crea uno nuevo que lo sustituya
 | [0023](0023-importacion-atomica-lotes-canal-c.md) | Importación atómica de lotes del canal C en el dominio B (HER-05) | **Aceptado exclusivamente para R0/S0** (revisión 4) por [acta 024-D.7](../HERMES-HER-05-DESIGN-ACCEPTANCE.md) | PROP-CNT-03, DA-01 a DA-09, complemento S0 v0.4 |
 | [0024](0024-analisis-descriptivo-instantaneas-supresion.md) | Análisis descriptivo sobre instantáneas congeladas con supresión (MNE-09) | **Aceptado exclusivamente para R0/S0** (024-E.6, [acta](../MNEMOSYNE-MNE-09-CLOSURE.md)) | 024-E.3 §7, protocolo §13 y §15.2 |
 | [0025](0025-reconstruccion-intervalos-publicaciones-sucesivas.md) | Protección frente a la reconstrucción, intervalos y publicaciones sucesivas (MNE-10) | **Aceptado exclusivamente para R0/S0** (024-E.8, [acta](../MNEMOSYNE-MNE-10-CLOSURE.md)); sustituye parcialmente a ADR-0024 (D9-03 puntos 4, 5, 7 y 8; D9-05) | CM-01 a CM-10, F-01, O-E6-1, O-E6-2, DV-M09-01 |
-| [0026](0026-retiro-sintetico-con-codigo.md) | Retiro sintético con código, registro de publicaciones y auditoría conjunta con retiros (MNE-11) | **Propuesto** (024-E.9); sustituiría parcialmente a ADR-0023 §5, ADR-0024 D9-02 y ADR-0025 D10-07 | D-19, PA-22, RB-21, LIM-M10-1, LIM-M10-2 |
+| [0026](0026-retiro-sintetico-con-codigo.md) | Retiro sintético con código, registro de publicaciones y auditoría conjunta con retiros (MNE-11) | **Aceptado exclusivamente para R0/S0** (024-E.10.8, [acta](../MNEMOSYNE-MNE-11-CLOSURE.md)), con dos publicaciones como máximo por campaña (D11-10); sustituye parcialmente a ADR-0023 §5, ADR-0024 D9-02 y ADR-0025 D10-07 | D-19, PA-22, RB-21, LIM-M10-1, LIM-M10-2 |
 
 ## Plantilla
 

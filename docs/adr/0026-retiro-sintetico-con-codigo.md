@@ -1,6 +1,6 @@
 # ADR-0026: Retiro sintético con código, registro de publicaciones y auditoría conjunta con retiros (MNE-11)
 
-- **Estado:** **Propuesto** (024-E.9). Pendiente de verificación independiente y de aceptación por el responsable. No autoriza R1, datos reales, HER-07, el selector de empleador ni publicación de producción alguna.
+- **Estado:** **Aceptado exclusivamente para R0/S0** (024-E.10.8, [acta de cierre de MNE-11](../MNEMOSYNE-MNE-11-CLOSURE.md)), con el límite de dos publicaciones por campaña (D11-10), tras el cotejo independiente favorable 024-E.10.7. Propuesto en 024-E.9. No autoriza R1, datos reales, HER-07, el selector de empleador, tres o más publicaciones por campaña ni publicación de producción alguna.
 - **Alcance reducido (024-E.10.6):** tras el hallazgo bloqueante B-1 de la verificación 024-E.10.5, el responsable autorizó restringir MNE-11 a **dos publicaciones como máximo por campaña** en R0/S0 (D11-10). Las tres o más publicaciones **no están habilitadas ni acreditadas**.
 - **Ámbito:** exclusivamente R0/S0 y datos sintéticos. Puertas B y B-R cerradas.
 - **Fecha:** 2026-12-20.
