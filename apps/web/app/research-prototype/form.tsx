@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { unitName } from "./catalog";
 import { PixelIcon, PixelText } from "../pixel";
+import { announcement } from "./announcement";
 import { Combobox } from "./combobox";
 import {
   advance, answerConsent, answerF1, answerF2, answerItem, back, buildRecord, enabledItems, exit,
@@ -16,7 +17,9 @@ import {
 } from "./instrument";
 import { createMockService, newSubmissionKey, type Scenario } from "./mock-service";
 import { createSubmissionGate } from "./submission-gate";
-import { createResearchService, type FormEvent as CountedEvent } from "./research-service";
+import {
+  createResearchService, type FormEvent as CountedEvent, type LiveOutcome, type ResearchService,
+} from "./research-service";
 import {
   BLOCKS, CONSENT_HEADINGS, CONSENT_LEAD_INS, STAGES, WITHDRAWAL_HEADING, blockOf, markPending,
   splitOptions, stageOf,
@@ -172,25 +175,41 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
     setError("");
   }
 
+  async function deliver(live: ResearchService, record: SubmissionRecord) {
+    // O-R3-1 (024-F.1 E0.4): la reserva se libera siempre, también si el servicio fallara de
+    // forma inesperada; ese caso es un resultado incierto y se reintenta con la misma K02.
+    let outcome: LiveOutcome = { status: "uncertain" };
+    try {
+      outcome = await live.submit(record);
+    } catch {
+      // Resultado incierto.
+    } finally {
+      gate.end();
+    }
+    if (outcome.status === "admitted") {
+      setDuplicate(outcome.duplicate);
+      setWithdrawalCode(outcome.code);
+    }
+    setPhase(outcome.status);
+  }
+
   function send(record: SubmissionRecord) {
     // Un único envío en vuelo (V-06): una segunda activación síncrona se ignora.
     if (!gate.begin()) return;
     setPhase("sending");
     if (research) {
-      void research.submit(record).then((outcome) => {
-        gate.end();
-        if (outcome.status === "admitted") {
-          setDuplicate(outcome.duplicate);
-          setWithdrawalCode(outcome.code);
-        }
-        setPhase(outcome.status);
-      });
+      void deliver(research, record);
       return;
     }
     // Retardo breve solo para que el estado «Enviando» sea perceptible en la demostración.
     window.setTimeout(() => {
-      gate.end();
-      const outcome = service.submit(record, scenario);
+      const outcome = (() => {
+        try {
+          return service.submit(record, scenario);
+        } finally {
+          gate.end();
+        }
+      })();
       if (outcome.status === "admitted") {
         setAdmittedRecord(outcome.record);
         setDuplicate(outcome.duplicate);
@@ -259,6 +278,11 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   function frame(title: string, body: ReactNode, question?: { position: number; total: number; topic: string }, pixel = false) {
     return (
       <div className={styles.layout}>
+        {/* Región viva persistente (R-H6-4): primer hijo de la misma raíz en todas las vistas,
+            de modo que React conserva el nodo y solo cambia su texto. */}
+        <p className={styles.sr} role="status" aria-live="polite" aria-atomic="true">
+          {announcement(phase, { code: withdrawalCode !== null, duplicate })}
+        </p>
         {!flow.ending && phase === "answering" && !askExit && (
           <Progress stage={stageOf(flow.step)} question={question} />
         )}
@@ -276,12 +300,12 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
 
   // ---- apertura del canal A ----
   if (phase === "opening") {
-    return frame("Cargando…", <p role="status" className={styles.lead}>
+    return frame("Cargando…", <p className={styles.lead}>
       <span className={styles.loader} aria-hidden="true"><span /><span /><span /></span>Preparando el cuestionario.
     </p>, undefined, true);
   }
   if (phase === "unavailable") {
-    return frame("No disponible", <p role="status" className={styles.lead}>
+    return frame("No disponible", <p className={styles.lead}>
       El cuestionario no está disponible en este momento. No se guardó ninguna respuesta.
     </p>, undefined, true);
   }
@@ -291,13 +315,13 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   if (flow.ending === "filtered") return frame("Gracias", <p className={styles.lead}>{MESSAGES.filtered}</p>, undefined, true);
   if (flow.ending === "exited") return frame("Salida sin envío", <p className={styles.lead}>{MESSAGES.exited}</p>, undefined, true);
   if (phase === "sending") {
-    return frame("Enviando…", <p role="status" className={styles.lead}>
+    return frame("Enviando…", <p className={styles.lead}>
       <span className={styles.loader} aria-hidden="true"><span /><span /><span /></span>Enviando sus respuestas.
     </p>, undefined, true);
   }
   if (phase === "admitted") {
     return frame("Envío recibido", <>
-      <p role="status" className={styles.lead}><Rich text={MESSAGES.admitted} /></p>
+      <p className={styles.lead}><Rich text={MESSAGES.admitted} /></p>
       {withdrawalCode && <div className={styles.callout}>
         <p>Su código de retiro es:</p>
         <p><code className={styles.withdrawalCode} translate="no">{withdrawalCode}</code></p>
@@ -311,11 +335,11 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
     </>, undefined, true);
   }
   if (phase === "rejected") {
-    return frame("Envío no guardado", <p role="status" className={styles.lead}><Rich text={MESSAGES.rejected} /></p>, undefined, true);
+    return frame("Envío no guardado", <p className={styles.lead}><Rich text={MESSAGES.rejected} /></p>, undefined, true);
   }
   if (phase === "uncertain") {
     return frame("Resultado sin confirmar", <>
-      <p role="status" className={styles.lead}>{MESSAGES.uncertain}</p>
+      <p className={styles.lead}>{MESSAGES.uncertain}</p>
       <div className={styles.actions}>
         <button type="button" className={styles.btnPrimary} onClick={() => { const fixed = gate.current(); if (fixed) send(fixed); }}>
           Reintentar el mismo envío

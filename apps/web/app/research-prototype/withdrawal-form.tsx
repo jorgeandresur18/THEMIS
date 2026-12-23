@@ -27,9 +27,18 @@ export function WithdrawalForm() {
     if (inFlight.current || code.trim() === "") return;
     inFlight.current = true;
     setSending(true);
-    const result = await service.withdraw(code);
-    inFlight.current = false;
-    setSending(false);
+    // Se vacía la región viva para que un resultado repetido vuelva a anunciarse (R-H6-4).
+    setOutcome(null);
+    let result: WithdrawalOutcome = "uncertain";
+    try {
+      result = await service.withdraw(code);
+    } catch {
+      // Resultado incierto.
+    } finally {
+      // O-R3-1 (024-F.1 E0.4): la reserva se libera siempre.
+      inFlight.current = false;
+      setSending(false);
+    }
     setOutcome(result);
     // Solo se conserva si conviene corregirlo o repetir la misma solicitud.
     if (result === "received") setCode("");
@@ -54,12 +63,11 @@ export function WithdrawalForm() {
           </button>
         </div>
       </form>
-      {outcome && (
-        <p id="withdrawal-result" role={outcome === "received" ? "status" : "alert"}
-          className={outcome === "received" ? styles.callout : styles.error}>
-          {TEXT[outcome]}
-        </p>
-      )}
+      {/* Región viva persistente (R-H6-4): existe antes del resultado y solo cambia su texto. */}
+      <p id="withdrawal-result" role="status" aria-live="polite" aria-atomic="true"
+        className={outcome === null ? styles.sr : outcome === "received" ? styles.callout : styles.error}>
+        {outcome === null ? "" : TEXT[outcome]}
+      </p>
     </section>
   );
 }

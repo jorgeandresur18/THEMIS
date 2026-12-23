@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import random
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,6 +21,13 @@ def digest(n: int) -> str:
     return hashlib.sha256(f"SYN-{n}".encode()).hexdigest()
 
 
+def _format_code(body: str) -> str:
+    """A synthetic code for a fixed 32-hex body, written from ADR-0026 D11-02, not the module:
+    the check group is the first four hex digits of sha256 of the prefix and the body."""
+    full = body + hashlib.sha256(f"{PREFIX}{body}".encode("ascii")).hexdigest()[:4]
+    return PREFIX + "-".join(full[i : i + 4] for i in range(0, 36, 4))
+
+
 class CodesTest(unittest.TestCase):
     def test_codes_are_random_canonical_and_checked(self) -> None:
         codes = {new_code() for _ in range(200)}
@@ -34,16 +42,40 @@ class CodesTest(unittest.TestCase):
             self.assertEqual(code_digest(code), hashlib.sha256(code.encode()).digest())
 
     def test_single_typing_errors_are_detected(self) -> None:
-        code = new_code()
-        detected = 0
-        positions = [i for i, ch in enumerate(code) if i >= len(PREFIX) and ch != "-"]
-        for i in positions:
-            for ch in "0123456789abcdef":
-                if ch != code[i]:
-                    typo = code[:i] + ch + code[i + 1 :]
-                    detected += canonical_code(typo) is None
-        total = len(positions) * 15
-        self.assertGreater(detected / total, 0.999)  # 16-bit check group
+        # 024-F.1 E0.4: deterministic instead of one fresh random code. With a 16-bit check
+        # group a single-character error in the random body escapes with probability 2**-16,
+        # so the former test (all 540 errors of one ``new_code()``) failed in about 0.8 % of
+        # runs. The criterion is kept (detection rate above 0.999) on a fixed sample 40 times
+        # larger, and two stricter checks are added: every error in the check group itself is
+        # detected, and the escapes stay within a bound consistent with 2**-16.
+        rng = random.Random(20261223)
+        detected = total = escaped = 0
+        for _ in range(40):
+            body = f"{rng.getrandbits(128):032x}"
+            code = _format_code(body)
+            self.assertEqual(canonical_code(code), code)
+            positions = [i for i, ch in enumerate(code) if i >= len(PREFIX) and ch != "-"]
+            check_group = positions[-4:]
+            for i in positions:
+                for ch in "0123456789abcdef":
+                    if ch != code[i]:
+                        caught = canonical_code(code[:i] + ch + code[i + 1 :]) is None
+                        if i in check_group:
+                            self.assertTrue(caught, "error in the check group not detected")
+                        total += 1
+                        detected += caught
+                        escaped += not caught
+        self.assertEqual(total, 40 * 36 * 15)
+        self.assertGreater(detected / total, 0.999)
+        # Expected escapes: 40 * 32 * 15 / 65536, about 0.3; more than 5 would mean a weak check.
+        self.assertLessEqual(escaped, 5)
+
+    def test_new_codes_carry_a_valid_check_group(self) -> None:
+        for _ in range(200):
+            code = new_code()
+            self.assertEqual(canonical_code(code), code)
+            body = code[len(PREFIX) :].replace("-", "")
+            self.assertEqual(_format_code(body[:32]), code)
 
     def test_rejects_other_shapes(self) -> None:
         for value in (None, 1, "", "SYN-RET-", "SYN-RET-" + "g" * 36, "a" * 129, new_code() + "0"):

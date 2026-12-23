@@ -30,7 +30,7 @@
   - `research_owner` puede crear extensiones *trusted* (T15);
   - no protege frente al superusuario de arranque;
   - no inspecciona otras bases del clúster.
-- **Traslados a HER-06.** Los registros de aplicación (AC-18) y la separación de esquemas OpenAPI (V-05) quedan acreditados para R0/S0 en el [cierre de HER-06](HERMES-HER-06-CLOSURE.md). Siguen pendientes antes de R1 los riesgos R-H6-3 (marca de tiempo por envío en el registro de la API) y R-H6-4 (CSP en `/research` y búfer antiabuso), descritos en `RISK-REGISTER.md`.
+- **Traslados a HER-06.** Los registros de aplicación (AC-18) y la separación de esquemas OpenAPI (V-05) quedan acreditados para R0/S0 en el [cierre de HER-06](HERMES-HER-06-CLOSURE.md). Siguen pendientes antes de R1 los riesgos R-H6-3 (marca de tiempo por envío en el registro de la API) y R-H6-4 (CSP en `/research` y búfer antiabuso), descritos en `RISK-REGISTER.md`. **024-F.1 E0.3 (R0/S0, rama `work/r1-preparation-e0`):** `/research` y `/research/retiro` envían una CSP con nonce por petición, solo con recursos propios y sin marcos ni plugins (`apps/web/lib/research-csp.ts`, `apps/web/proxy.ts`); se verificó la hidratación sin violaciones en Edge headless ([registro](R1-PREPARATION-E0-RECORD.md#6-verificación)). Siguen pendientes el búfer antiabuso, `upgrade-insecure-requests` y HSTS con el despliegue HTTPS (D-29), y R-H6-3.
 
 **024-D.6 · HER-05 en curso (R0/S0; [ADR-0023](adr/0023-importacion-atomica-lotes-canal-c.md) Propuesto; [registro](HERMES-HER-05-IMPLEMENTATION.md)):**
 

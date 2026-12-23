@@ -143,6 +143,15 @@ Se verificaron **33 pruebas con PostgreSQL** y reversión de Alembic a `0001_atl
 
 PA-16 sigue sin acreditar, RF-42 parcial y el instrumento sin congelar para R1. R1 no está autorizado. Puertas B y B-R cerradas.
 
+**PROMPT 024-F.1 — Preparación técnica de R1, etapa E0 (R0/S0).** [Diagnóstico y plan operativo](R1-PREPARATION-PLAN.md), con la matriz CP-01 a CP-18 y la secuencia E0 a E7. E0 autorizada solo para R0/S0 y ejecutada en `work/r1-preparation-e0`, sin integrar en `main` ([registro](R1-PREPARATION-E0-RECORD.md)):
+
+- E0.1: consolidación documental de PA-16 (mecanismo) y PA-17 a PA-22, sin acreditaciones.
+- E0.2: estudio de utilidad con 300, 400 y 500 respuestas sintéticas, con y sin cantón (`scripts/research/study_utility.py`); sin fugas.
+- E0.3: `Retry-After` (R-H6-2), región viva persistente y CSP (R-H6-4, parcial).
+- E0.4: O-R3-1 y la prueba de códigos determinista.
+
+Preferencias preliminares para E1: D-29 con formulario propio y HTTPS; D-19 con código; dos publicaciones como máximo por campaña. Tamaño, cantón y PP-14 se deciden tras el estudio. Sin migraciones, sin DEV ni DEMO. R1 no autorizado; Puertas B y B-R cerradas.
+
 ## Fase 04: APOLLO
 
 | ID | Ítem | Prior. | Requisitos | PA |

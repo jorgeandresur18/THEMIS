@@ -9,7 +9,7 @@ import { answerConsent, answerF1, answerF2, buildRecord, requestSubmit } from ".
 import { initialState } from "../app/research-prototype/flow.ts";
 import { CONSENT_VERSION, INSTRUMENT_VERSION, ITEMS } from "../app/research-prototype/instrument.ts";
 import { newSubmissionKey } from "../app/research-prototype/mock-service.ts";
-import { createResearchService, envelope } from "../app/research-prototype/research-service.ts";
+import { createResearchService, envelope, retryDelay } from "../app/research-prototype/research-service.ts";
 import { createSubmissionGate } from "../app/research-prototype/submission-gate.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -31,11 +31,14 @@ function fake(responses) {
     const next = queue.shift();
     if (next instanceof Error) throw next;
     return new Response(typeof next.body === "string" ? next.body : JSON.stringify(next.body ?? {}), {
-      status: next.status ?? 200, headers: { "Content-Type": "application/json" },
+      status: next.status ?? 200, headers: { "Content-Type": "application/json", ...(next.headers ?? {}) },
     });
   };
-  return { fetcher, calls };
+  return { fetcher, calls, pending: () => queue.length };
 }
+
+const noWait = async () => {};
+const busy = { status: 429, body: {}, headers: { "Retry-After": "2" } };
 
 test("envelope separates the key and versions from the answers by variable", () => {
   const row = record();
@@ -88,15 +91,17 @@ test("submission outcomes: admitted, duplicate, verified rejection and uncertain
       "closed_deadline", "closed_early"].map((r) => [{ body: { result: r } }, { status: "rejected" }]),
     [{ status: 422, body: {} }, { status: "rejected" }],
     [{ status: 413, body: {} }, { status: "rejected" }],
-    [{ status: 429, body: {} }, { status: "uncertain" }],
+    // 429 on every automatic attempt (R-H6-2): still uncertain, the same K02 may be retried.
+    [[busy, busy, busy], { status: "uncertain" }],
     [{ status: 503, body: {} }, { status: "uncertain" }],
     [{ body: "not json" }, { status: "uncertain" }],
     [{ body: { result: "unknown" } }, { status: "uncertain" }],
     [new Error("timeout"), { status: "uncertain" }],
   ];
   for (const [response, expected] of cases) {
-    const { fetcher } = fake([response]);
-    assert.deepEqual(await createResearchService(fetcher).submit(record()), expected, JSON.stringify(response));
+    const { fetcher, pending } = fake(Array.isArray(response) ? response : [response]);
+    assert.deepEqual(await createResearchService(fetcher, noWait).submit(record()), expected, JSON.stringify(response));
+    assert.equal(pending(), 0, JSON.stringify(response));
   }
 });
 
@@ -129,6 +134,60 @@ test("withdrawal requests send only the code and map every outcome", async () =>
     assert.equal(calls[0].init.credentials, "omit");
     assert.doesNotMatch(calls[0].url, /SYN-RET/);
   }
+});
+
+// R-H6-2 (024-F.1 E0.3): 429 is issued before the database, so the same request is repeated
+// after Retry-After, at most twice; other failures are never repeated automatically.
+test("429 is retried after Retry-After with the same body, at most twice", async () => {
+  const waits = [];
+  const sleep = async (ms) => { waits.push(ms); };
+  const { fetcher, calls } = fake([
+    { status: 429, body: {}, headers: { "Retry-After": "3" } }, busy, { body: { result: "admitted", withdrawal_code: CODE } },
+  ]);
+  const row = record();
+  assert.deepEqual(await createResearchService(fetcher, sleep).submit(row),
+    { status: "admitted", duplicate: false, code: CODE });
+  assert.deepEqual(waits, [3000, 2000]);
+  assert.equal(calls.length, 3);
+  assert.equal(new Set(calls.map((c) => JSON.stringify(c.body))).size, 1);
+  assert.equal(calls[0].body.submission_key, row.K02);
+});
+
+test("opening, events and withdrawals also wait for capacity", async () => {
+  const { fetcher: f1, calls: c1 } = fake([busy, { body: { status: "open" } }]);
+  assert.deepEqual(await createResearchService(f1, noWait).open(), { status: "open" });
+  assert.equal(c1.length, 2);
+  const { fetcher: f2, calls: c2 } = fake([busy, { body: { recorded: true } }]);
+  await createResearchService(f2, noWait).record("consent_accepted");
+  assert.equal(c2.length, 2);
+  const { fetcher: f3, calls: c3 } = fake([busy, { body: { result: "received" } }]);
+  assert.equal(await createResearchService(f3, noWait).withdraw(CODE), "received");
+  assert.equal(c3.length, 2);
+  // An exhausted opening stays "uncertain", as before.
+  const { fetcher: f4, calls: c4 } = fake([busy, busy, busy]);
+  assert.deepEqual(await createResearchService(f4, noWait).open(), { status: "uncertain" });
+  assert.equal(c4.length, 3);
+});
+
+test("no automatic retry for 5xx, network errors or the database throttle", async () => {
+  for (const response of [{ status: 503, body: {} }, new Error("offline")]) {
+    const { fetcher, calls } = fake([response, { body: { result: "admitted" } }]);
+    assert.deepEqual(await createResearchService(fetcher, noWait).submit(record()), { status: "uncertain" });
+    assert.equal(calls.length, 1);
+  }
+  // RR-M11-2: the hourly throttle of the database is a 200 "throttled", not a 429.
+  const { fetcher, calls } = fake([{ body: { result: "throttled" } }, { body: { result: "received" } }]);
+  assert.equal(await createResearchService(fetcher, noWait).withdraw(CODE), "throttled");
+  assert.equal(calls.length, 1);
+});
+
+test("Retry-After is bounded between 1 and 10 seconds", () => {
+  assert.equal(retryDelay("2"), 2000);
+  assert.equal(retryDelay("0"), 1000);
+  assert.equal(retryDelay("3600"), 10000);
+  assert.equal(retryDelay(null), 2000);
+  assert.equal(retryDelay("Wed, 21 Oct 2026 07:28:00 GMT"), 2000);
+  assert.equal(retryDelay("-5"), 2000);
 });
 
 test("event failures never interrupt the participant", async () => {

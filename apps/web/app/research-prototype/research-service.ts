@@ -16,6 +16,22 @@ export type LiveOutcome =
 export type WithdrawalOutcome = "received" | "malformed" | "throttled" | "uncertain";
 
 type Fetch = typeof fetch;
+type Sleep = (ms: number) => Promise<void>;
+
+/**
+ * R-H6-2 (024-F.1 E0.3). La API responde 429 con `Retry-After` antes de tocar la base, cuando
+ * el limitador global está lleno: repetir la misma petición es seguro (el envío conserva su
+ * K02). Se respeta la espera indicada, acotada, y se reintenta como máximo dos veces; los
+ * parámetros definitivos dependen de PP-10 y CP-17. Otros errores no se reintentan aquí.
+ */
+export const RETRY = { attempts: 3, defaultSeconds: 2, maxSeconds: 10 } as const;
+
+export function retryDelay(header: string | null): number {
+  const seconds = header !== null && /^\d{1,4}$/.test(header.trim()) ? Number(header.trim()) : RETRY.defaultSeconds;
+  return Math.min(Math.max(seconds, 1), RETRY.maxSeconds) * 1000;
+}
+
+const wait: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Resultados de la base que confirman que el envío NO quedó guardado. */
 const REJECTED = new Set([
@@ -50,11 +66,20 @@ export function envelope(record: SubmissionRecord) {
   };
 }
 
-export function createResearchService(fetcher: Fetch = globalThis.fetch.bind(globalThis)) {
+async function postWithRetry(fetcher: Fetch, sleep: Sleep, path: string, body: unknown): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    const response = await post(fetcher, path, body);
+    if (response.status !== 429 || attempt >= RETRY.attempts) return response;
+    await sleep(retryDelay(response.headers.get("retry-after")));
+  }
+}
+
+export function createResearchService(fetcher: Fetch = globalThis.fetch.bind(globalThis), sleep: Sleep = wait) {
+  const send = (path: string, body: unknown) => postWithRetry(fetcher, sleep, path, body);
   return {
     async open(): Promise<Opening> {
       try {
-        const response = await post(fetcher, "opening", {});
+        const response = await send("opening", {});
         if (!response.ok) return { status: response.status === 429 || response.status >= 500 ? "uncertain" : "unavailable" };
         const data = (await response.json()) as { status?: string };
         return { status: data.status === "open" ? "open" : "unavailable" };
@@ -66,20 +91,21 @@ export function createResearchService(fetcher: Fetch = globalThis.fetch.bind(glo
     /** Contador agregado; un fallo no interrumpe el recorrido de la persona. */
     async record(event: FormEvent): Promise<void> {
       try {
-        await post(fetcher, "events", { event });
+        await send("events", { event });
       } catch {
-        // Sin reintento: los contadores no se reconstruyen desde el navegador.
+        // Solo se reintenta el 429 (antes de la base); los contadores no se reconstruyen desde el navegador.
       }
     },
 
     async submit(record: SubmissionRecord): Promise<LiveOutcome> {
       let response: Response;
       try {
-        response = await post(fetcher, "submissions", envelope(record));
+        response = await send("submissions", envelope(record));
       } catch {
         return { status: "uncertain" };
       }
-      // 429 y 5xx: la base pudo haber admitido o no; se ofrece reintentar con la misma K02.
+      // 5xx: la base pudo haber admitido o no. 429 tras agotar los reintentos automáticos: no se
+      // tocó la base, pero se trata igual y se ofrece reintentar con la misma K02.
       if (response.status === 429 || response.status >= 500) return { status: "uncertain" };
       // 4xx: el sobre no cruzó a la base; comprobado que no se guardó.
       if (!response.ok) return { status: "rejected" };
@@ -103,7 +129,7 @@ export function createResearchService(fetcher: Fetch = globalThis.fetch.bind(glo
     /** MNE-11: la respuesta es la misma exista o no el código; el código solo viaja en el cuerpo. */
     async withdraw(code: string): Promise<WithdrawalOutcome> {
       try {
-        const response = await post(fetcher, "withdrawals", { code });
+        const response = await send("withdrawals", { code });
         if (response.status === 422) return "malformed";
         if (!response.ok) return "uncertain";
         const { result } = (await response.json()) as { result?: string };
