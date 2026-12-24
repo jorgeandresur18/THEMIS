@@ -4,21 +4,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Choice } from "./choice";
 import { Combobox } from "./combobox";
 import {
-  V18_DECLARABLE, V18_LABELS, describeAnswer, fromRoute, fromSelection, hitLabel, loadSnapshot,
-  searchEntries, type EmployerAnswer, type EmployerRoute, type Hit, type Pin, type Snapshot,
+  ROUTE_LABELS, V18_DECLARABLE, V18_LABELS, describeAnswer, fromRoute, fromSelection, hitLabel,
+  loadSnapshot, searchEntries, sentSummary, type EmployerAnswer, type EmployerRoute, type Hit,
+  type Pin, type Snapshot,
 } from "./employer";
-import { PNR } from "./instrument";
+import { NS, PNR } from "./instrument";
 import styles from "./prototype.module.css";
 
-const ROUTES: readonly { code: Exclude<EmployerRoute, "selected">; label: string }[] = [
-  { code: "particular", label: "Trabajo o trabajé para una persona particular" },
-  { code: "not_found", label: "No encuentro la organización" },
-  { code: "dont_know", label: "No sé quién es mi empleador" },
-  { code: "not_identified", label: "Prefiero no identificar a mi empleador" },
-  { code: "refused", label: "Prefiero no responder" },
-];
+const ROUTES = (["particular", "not_found", "dont_know", "not_identified", "refused"] as const)
+  .map((code) => ({ code, label: ROUTE_LABELS[code] }));
+// «No sé» y «Prefiero no responder» son respuestas declaradas (NS, PNR); dejar el tipo sin marcar
+// es una omisión (OM), conforme al diccionario vigente (R10B-09).
 const DECLARED_OPTIONS = [
   ...V18_DECLARABLE.map((code) => ({ code, label: V18_LABELS[code] })),
+  { code: NS, label: "No sé" },
   { code: PNR, label: "Prefiero no responder" },
 ];
 
@@ -49,13 +48,14 @@ export function EmployerSelector({ pin, labelledBy, answer, onAnswer }: {
   // buscador si la persona la rechaza.
   const confirmRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
-  const refocusSearch = useRef(false);
+  const confirmedRef = useRef<HTMLParagraphElement>(null);
+  const refocus = useRef<"search" | "confirmed" | null>(null);
   useEffect(() => {
     if (candidate) confirmRef.current?.focus();
-    else if (refocusSearch.current) {
-      refocusSearch.current = false;
-      searchRef.current?.querySelector("input")?.focus();
-    }
+    else if (refocus.current === "search") searchRef.current?.querySelector("input")?.focus();
+    // R10B-05: tras confirmar, el foco pasa al aviso de la organización confirmada.
+    else if (refocus.current === "confirmed") confirmedRef.current?.focus();
+    refocus.current = null;
   }, [candidate]);
 
   useEffect(() => {
@@ -101,21 +101,24 @@ export function EmployerSelector({ pin, labelledBy, answer, onAnswer }: {
       )}
       {candidate && (
         <div ref={confirmRef} tabIndex={-1} className={styles.callout} role="group" aria-label="Confirmar la organización">
-          <p><strong>¿Es esta organización?</strong> {hitLabel(candidate)}</p>
-          <p>Si la confirma, se enviará solo esto: {describeAnswer(fromSelection(candidate.entry))} El
-            nombre y el identificador no se envían. Son los datos del listado sintético, no una comprobación.</p>
+          {/* R10B-04: la confirmación solo muestra lo que se enviará, nunca el nombre. */}
+          <p><strong>Si confirma la organización que eligió, se enviará solo esto:</strong>{" "}
+            {sentSummary(fromSelection(candidate.entry))}.</p>
+          <p>El nombre y el identificador no se envían. Son datos del listado sintético, no una
+            comprobación. Mientras no confirme, no se registra ninguna organización.</p>
           <div className={styles.actions}>
-            <button type="button" className={styles.btnPrimary} onClick={() => settle(fromSelection(candidate.entry))}>
-              Sí, es esta
+            <button type="button" className={styles.btnPrimary}
+              onClick={() => { refocus.current = "confirmed"; settle(fromSelection(candidate.entry)); }}>
+              Sí, confirmar
             </button>
-            <button type="button" className={styles.btnSecondary} onClick={() => { refocusSearch.current = true; setCandidate(null); }}>
-              No es esta
+            <button type="button" className={styles.btnSecondary} onClick={() => { refocus.current = "search"; setCandidate(null); }}>
+              No, volver a buscar
             </button>
           </div>
         </div>
       )}
       {answer?.route === "selected" && !candidate && (
-        <p className={styles.help}>Organización confirmada. {describeAnswer(answer)}</p>
+        <p ref={confirmedRef} tabIndex={-1} className={styles.help}>{describeAnswer(answer)}</p>
       )}
       {typeof snapshot === "object" && !candidate && <p className={styles.otherLabel} aria-hidden="true">O bien:</p>}
       <div className={styles.choices}>
@@ -127,7 +130,7 @@ export function EmployerSelector({ pin, labelledBy, answer, onAnswer }: {
       {declaring && (
         <fieldset className={styles.question}>
           <legend className={styles.prompt}>Si desea indicarlo, ¿qué tipo de organización es?</legend>
-          <p className={styles.help}>Es opcional. Si no lo sabe, puede dejarlo sin marcar.</p>
+          <p className={styles.help}>Es opcional. Si lo deja sin marcar, se registra como no indicado.</p>
           <div className={styles.choices}>
             {DECLARED_OPTIONS.map((option) => (
               <Choice key={option.code} type="radio" name="Q16-type" option={option}

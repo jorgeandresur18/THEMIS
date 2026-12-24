@@ -69,3 +69,14 @@ export const ACTIVITY_SEARCH_TERMS: Readonly<Record<string, readonly string[]>> 
   act_g11: ["trabajo doméstico", "servicio doméstico", "casa particular", "niñera"],
   act_g12: ["deporte", "gimnasio", "museo", "peluquería", "salón de belleza", "lavandería", "embajada", "organismo internacional"],
 };
+
+/**
+ * Qué hace Intro en un combobox: elegir la opción activa, o nada. En un buscador externo
+ * (selector de organización, R10B-03) Intro nunca llega al formulario, porque enviaría la
+ * pregunta sin que la persona lo pida y descartaría la búsqueda. En las listas cerradas de S0
+ * se conserva el comportamiento anterior: sin opción activa, Intro equivale a «Continuar».
+ */
+export function enterAction(open: boolean, active: number, count: number, external: boolean): "choose" | "block" | "pass" {
+  if (open && active >= 0 && active < count) return "choose";
+  return external ? "block" : "pass";
+}

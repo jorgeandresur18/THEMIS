@@ -262,7 +262,7 @@ Mismas protecciones que el envío (origen, formato, tamaño, capacidad global, `
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
 | POST | `/v1/research/s0/opening` | (sin cambios) | Añade `selector`: `{code, fingerprint}` de la instantánea que fija la campaña cuando el proceso sirve `SYN-INSTR-S1-v0.1` (`RESEARCH_FORM_INSTRUMENT`); en S0, `null`. En S1, si la campaña no tiene instantánea registrada, responde `unavailable` y no cuenta nada |
-| POST | `/v1/research/s0/submissions` | `answers` con V18, P18, V20 y PAR, solo en S1 | Solo se admiten las combinaciones de RL-04 (i). Un campo de más, un identificador o un nombre se rechazan (`invalid`, AC28-23 y AC28-24) |
+| POST | `/v1/research/s0/submissions` | `answers` con V18, P18, V20 y PAR, solo en S1 | Solo se admiten las combinaciones de RL-04 (i). Un campo de más, un identificador o un nombre se rechazan (`invalid`, AC28-23 y AC28-24). Solo se validan respuestas de la versión que sirve el proceso y, en S1, con la instantánea fijada. Si no, el envío llega a la base sin respuestas y no se guarda nada (R10B-01) |
 
 La instantánea es un archivo estático de `web` (`/research-selector/<code>.json`) y no pasa por esta API. El navegador la pide sin cookies ni referer, comprueba su SHA-256 con la huella de la apertura y busca solo en memoria.
 

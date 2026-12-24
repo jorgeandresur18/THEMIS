@@ -26,6 +26,8 @@ El texto de ADR-0028 no se modifica (AGENTS.md §4.3). D28-07 y D28-10 siguen *P
 - datos de prueba de HER-08: `fee84cc68e0b6b5511de24b5feba1b102138a5478a08cde7f66b1cf00db2c95c`;
 - versión 1.0.0 de 200 organizaciones de HER-09: `46855785b70f3b9ed5f7a278c3c096b861148ded6e32980c5ef8bc688483c1f3`.
 
+**Actualización de la huella de referencia de HER-08 (R10-07, resuelta en 024-F.17).** Esta sección es el único registro de la sustitución de `UED-NORM-2` por `UED-NORM-3`. La huella de referencia **vigente** de los datos de prueba de HER-08 es `fee84cc6…c95c`. `51447a48…7354` sigue siendo la huella del alcance cerrado en el [acta de HER-08](HERMES-HER-08-CLOSURE.md), que con la etiqueta `UED-NORM-2` se reproduce igual. Por decisión del responsable, la nota posterior que se había añadido al acta de HER-08 se retiró, y el acta vuelve al contenido exacto que aceptó (`a95d6b2`).
+
 La huella del generador no cambia (`6990e98b…8707`). Una versión almacenada o escrita con `UED-NORM-2` ya no se reconstruye byte a byte con el código actual, igual que ocurre con otra versión de Unicode. En R0/S0 solo hay perfiles desechables.
 
 ## 2. Formato `UED-SEL v1` (DU-10)

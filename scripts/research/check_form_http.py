@@ -198,6 +198,8 @@ def s1_checks(port: int) -> None:
             "V20": "NS",
             "PAR": "unknown",
         },
+        # R10B-09: organisation not found and its declared type left blank (an omission).
+        "not found, type omitted": {"V18": "OM", "P18": "unknown", "V20": "NS", "PAR": "unknown"},
         "do not know": {"V18": "NS", "P18": "unknown", "V20": "NS", "PAR": "unknown"},
         "refused": {"V18": "PNR", "P18": "unknown", "V20": "PNR", "PAR": "unknown"},
         "blank": {"V18": "OM", "P18": "unknown", "V20": "OM", "PAR": "unknown"},
@@ -215,7 +217,8 @@ def s1_checks(port: int) -> None:
             "V20": group,
             "PAR": "derived",
         },
-        "blank type with an activity state": {**routes["blank"], "V20": "NS"},
+        "unreached type with an activity state": {**routes["blank"], "V18": "AB", "V20": "NS"},
+        "blank activity with a declared state": {**routes["blank"], "V18": "NS"},
         "identifier instead of a type": {**selected, "V18": entry["id"]},
         "name instead of a type": {**selected, "V18": entry["name"][:64]},
         # Modalidad 2 does not exist: no field may carry the identifier (AC28-24).

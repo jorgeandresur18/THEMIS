@@ -5,7 +5,7 @@ import { unitName } from "./catalog";
 import { PixelIcon, PixelText } from "../pixel";
 import { Choice } from "./choice";
 import { Combobox } from "./combobox";
-import { describeAnswer, type Pin } from "./employer";
+import { OMISSION_TEXT, describeAnswer, type Pin } from "./employer";
 import { EmployerSelector } from "./employer-selector";
 import {
   EMPLOYER, advance, answerConsent, answerEmployer, answerF1, answerF2, answerItem, back, buildRecord,
@@ -448,7 +448,7 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
           onAnswer={(answer) => setFlow(answerEmployer(flow, answer))} />}
       </fieldset>
       <p className={styles.current} aria-live="polite">
-        Respuesta actual: <strong>{flow.employer ? describeAnswer(flow.employer) : "En blanco"}</strong>
+        Respuesta actual: <strong>{flow.employer ? describeAnswer(flow.employer) : OMISSION_TEXT}</strong>
       </p>
       <div className={styles.actions}>
         <button type="submit" className={styles.btnPrimary}>Continuar</button>
@@ -498,7 +498,7 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
               <dt>{EMPLOYER_PROMPT}</dt>
               <dd>
                 <span data-blank={!flow.employer || undefined} className={styles.reviewAnswer}>
-                  {flow.employer ? describeAnswer(flow.employer) : "En blanco"}
+                  {flow.employer ? describeAnswer(flow.employer) : OMISSION_TEXT}
                 </span>
                 <button type="button" className={styles.btnLink} onClick={() => apply(revisit(flow, EMPLOYER))}>
                   Revisar<span className={styles.sr}>: {EMPLOYER_PROMPT}</span>

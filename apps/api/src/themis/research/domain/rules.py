@@ -204,6 +204,9 @@ def _check_employer(rec: Record) -> None:
     PAR ``unknown``. Declared type: any V18 category and ``declared``. No type: a state and
     ``unknown``. The registered activity is never declared (protocol §10.5), a blank or
     unreached item leaves the four variables together, and PNR in V20 only with PNR in V18.
+    R10B-09 (024-F.17): with the organisation not found or not identified, a declared type
+    left blank is an omission (V18 ``OM``) while the route itself was answered (V20 ``NS``,
+    not derived); NS in V18 only when the person chose «No sé».
     The server cannot check the derivation itself: it is a claim of the client (OV-05-11).
     """
     v18, p18, v20, par = (rec["V18"], rec["P18"], rec["V20"], rec["PAR"])
@@ -217,7 +220,8 @@ def _check_employer(rec: Record) -> None:
         type_ok
         and (v20 not in STATE_CODES) == (par == DERIVED)
         and (par != DERIVED or p18 == DERIVED)
-        and (not ({v18, v20} & _UNANSWERED) or v18 == v20)
+        and (v20 not in _UNANSWERED or v18 == v20)
+        and (v18 not in _UNANSWERED or v20 == v18 or (v18 == OM and v20 == NS))
         and (v20 != PNR or v18 == PNR)
     ):
         raise Rejection("RL-04 (i)", "combinación incoherente del ítem de organización")

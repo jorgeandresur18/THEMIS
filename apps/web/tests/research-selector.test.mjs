@@ -8,10 +8,11 @@ import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  DEMO_SELECTOR, EMPLOYER_VARIABLES, GROUP_OF_SECTION, MAX_RESULTS, S1_ITEM_ROWS, V18_DECLARABLE,
-  V18_DERIVABLE, describeAnswer, fromRoute, fromSelection, hitLabel, loadSnapshot, normalizeName,
-  parseSnapshot, searchEntries,
+  DEMO_SELECTOR, EMPLOYER_VARIABLES, GROUP_OF_SECTION, MAX_RESULTS, OMISSION_TEXT, S1_ITEM_ROWS,
+  V18_DECLARABLE, V18_DERIVABLE, describeAnswer, fromRoute, fromSelection, hitLabel, loadSnapshot,
+  normalizeName, parseSnapshot, searchEntries, sentSummary,
 } from "../app/research-prototype/employer.ts";
+import { enterAction } from "../app/research-prototype/search.ts";
 import {
   EMPLOYER, FlowError, advance, answerConsent, answerEmployer, answerF1, answerF2, back, buildRecord,
   initialState, requestSubmit, revisit, withVariant,
@@ -149,10 +150,13 @@ test("todas las rutas siguen disponibles y producen solo los cuatro códigos", (
     [fromSelection(withActivity), { V18: withActivity.v18, P18: "derived", V20: GROUP_OF_SECTION[section], PAR: "derived" }],
     [fromSelection(withoutActivity), { V18: withoutActivity.v18, P18: "derived", V20: "NS", PAR: "unknown" }],
     [fromRoute("particular"), { V18: "SYN-V18-PNAT", P18: "declared", V20: "NS", PAR: "unknown" }],
-    [fromRoute("not_found"), { V18: "NS", P18: "unknown", V20: "NS", PAR: "unknown" }],
+    // R10B-09: sin tipo marcado, omisión (OM); NS solo si eligió «No sé».
+    [fromRoute("not_found"), { V18: "OM", P18: "unknown", V20: "NS", PAR: "unknown" }],
+    [fromRoute("not_found", "NS"), { V18: "NS", P18: "unknown", V20: "NS", PAR: "unknown" }],
     [fromRoute("not_found", "SYN-V18-INT"), { V18: "SYN-V18-INT", P18: "declared", V20: "NS", PAR: "unknown" }],
     [fromRoute("not_identified", "PNR"), { V18: "PNR", P18: "unknown", V20: "NS", PAR: "unknown" }],
-    [fromRoute("not_identified", "SYN-V18-PNAT"), { V18: "NS", P18: "unknown", V20: "NS", PAR: "unknown" }],
+    [fromRoute("not_identified"), { V18: "OM", P18: "unknown", V20: "NS", PAR: "unknown" }],
+    [fromRoute("not_identified", "SYN-V18-PNAT"), { V18: "OM", P18: "unknown", V20: "NS", PAR: "unknown" }],
     [fromRoute("dont_know"), { V18: "NS", P18: "unknown", V20: "NS", PAR: "unknown" }],
     [fromRoute("refused"), { V18: "PNR", P18: "unknown", V20: "PNR", PAR: "unknown" }],
   ];
@@ -166,7 +170,8 @@ test("todas las rutas siguen disponibles y producen solo los cuatro códigos", (
       assert.ok(!leaked || !text.includes(leaked), `no se envía: ${leaked}`);
     }
     assert.deepEqual(Object.keys(record).slice(-4), [...EMPLOYER_VARIABLES]);
-    assert.ok(describeAnswer(answer).startsWith("Tipo de organización:"));
+    assert.ok(describeAnswer(answer).includes(`Se enviará: ${sentSummary(answer)}.`));
+    assert.ok(!describeAnswer(answer).includes("SINT"), "la descripción nunca lleva el nombre");
   }
   assert.ok(!V18_DECLARABLE.includes("SYN-V18-PNAT"), "persona particular tiene su propia ruta");
 });
@@ -220,7 +225,7 @@ test("oráculo: el validador del backend admite cada ruta y cada entrada de la i
   const answers = [
     ...SNAPSHOT.entries.map(fromSelection),
     ...["particular", "not_found", "dont_know", "not_identified", "refused"].map((route) => fromRoute(route)),
-    ...[...V18_DECLARABLE, "PNR"].flatMap((code) => [fromRoute("not_found", code), fromRoute("not_identified", code)]),
+    ...[...V18_DECLARABLE, "NS", "PNR"].flatMap((code) => [fromRoute("not_found", code), fromRoute("not_identified", code)]),
     null,
   ];
   const records = answers.map((answer, n) => {
@@ -231,4 +236,41 @@ test("oráculo: el validador del backend admite cada ruta y cada entrada de la i
   const run = spawnSync(python, ["-B", script], { input: JSON.stringify(records), encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(JSON.parse(run.stdout), { checked: records.length, rejected: 0 });
+});
+
+// ---- correcciones de 024-F.17 ----
+
+test("R10B-03: Intro en el buscador nunca envía la pregunta; en las listas de S0 no cambia", () => {
+  assert.equal(enterAction(true, 0, 3, true), "choose");
+  for (const [open, active, count] of [[false, -1, 0], [true, -1, 3], [true, 0, 0], [false, 0, 3], [true, 5, 3]]) {
+    assert.equal(enterAction(open, active, count, true), "block", `${open} ${active} ${count}`);
+    assert.equal(enterAction(open, active, count, false), "pass");
+  }
+  const combobox = readFileSync(join(here, "..", "app", "research-prototype", "combobox.tsx"), "utf8");
+  assert.ok(/enterAction\(open, active, results\.length, search !== undefined\)/.test(combobox));
+});
+
+test("R10B-04 y R10B-09: la confirmación no muestra el nombre y solo se registra lo confirmado", () => {
+  const selector = readFileSync(join(here, "..", "app", "research-prototype", "employer-selector.tsx"), "utf8");
+  assert.ok(!/hitLabel\(candidate/.test(selector), "la confirmación no rotula la entrada");
+  // La única salida hacia el formulario es `settle`, con una ruta, una entrada confirmada o nada.
+  assert.equal(selector.match(/onAnswer\(/g)?.length, 1);
+  assert.ok(/function settle\(next: EmployerAnswer \| null\) \{\s+setCandidate\(null\);\s+onAnswer\(next\);/.test(selector));
+  assert.equal(selector.match(/settle\(fromSelection\(/g)?.length, 1, "solo el botón de confirmar");
+});
+
+test("R10B-09: omisión expresa y respuestas declaradas se distinguen al enviar y al describir", () => {
+  const texts = new Map([
+    ["omisión", OMISSION_TEXT],
+    ["no sé", describeAnswer(fromRoute("dont_know"))],
+    ["no encontrada, sin tipo", describeAnswer(fromRoute("not_found"))],
+    ["no encontrada, no sé", describeAnswer(fromRoute("not_found", "NS"))],
+    ["no responder", describeAnswer(fromRoute("refused"))],
+  ]);
+  assert.equal(new Set(texts.values()).size, texts.size);
+  assert.ok(texts.get("no encontrada, sin tipo").includes("(omitido, OM)"));
+  assert.ok(texts.get("no encontrada, no sé").includes("«no sabe» (NS)"));
+  const blank = buildRecord(requestSubmit(atEmployer()), "SYN-K02-test");
+  const cleared = buildRecord(requestSubmit(answerEmployer(answerEmployer(atEmployer(), fromRoute("refused")), null)), "SYN-K02-test");
+  assert.deepEqual([blank.V18, cleared.V18], ["OM", "OM"]);
 });

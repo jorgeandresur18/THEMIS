@@ -101,17 +101,21 @@ export function fromSelection(entry: Entry): EmployerAnswer {
 }
 
 /**
- * Valores de las demás rutas (diseño §6.1). El tipo declarado es opcional: sin él, V18 es NS.
- * La actividad registrada nunca se declara ni se copia de V03 (OV-06-14).
+ * Valores de las demás rutas (diseño §6.1). La actividad registrada nunca se declara ni se copia
+ * de V03 (OV-06-14): sin entrada confirmada, V20 es NS («no derivada»). En «no la encuentro» y
+ * «prefiero no identificarla», el tipo declarado es opcional. Según el diccionario vigente
+ * (R10B-09), NS solo se registra si la persona eligió «No sé» y PNR si eligió «Prefiero no
+ * responder». Dejar el tipo sin marcar es una omisión: V18 es OM.
  */
 export function fromRoute(route: Exclude<EmployerRoute, "selected">, declared?: string): EmployerAnswer {
   if (route === "particular") return { route, V18: V18_PNAT, P18: DECLARED, V20: NS, PAR: UNKNOWN };
   if (route === "refused") return { route, V18: PNR, P18: UNKNOWN, V20: PNR, PAR: UNKNOWN };
-  if ((route === "not_found" || route === "not_identified") && declared !== undefined) {
-    if (V18_DECLARABLE.includes(declared)) return { route, V18: declared, P18: DECLARED, V20: NS, PAR: UNKNOWN };
-    if (declared === PNR) return { route, V18: PNR, P18: UNKNOWN, V20: NS, PAR: UNKNOWN };
+  if (route === "dont_know") return { route, V18: NS, P18: UNKNOWN, V20: NS, PAR: UNKNOWN };
+  if (declared !== undefined && V18_DECLARABLE.includes(declared)) {
+    return { route, V18: declared, P18: DECLARED, V20: NS, PAR: UNKNOWN };
   }
-  return { route, V18: NS, P18: UNKNOWN, V20: NS, PAR: UNKNOWN };
+  const state = declared === NS || declared === PNR ? declared : OM;
+  return { route, V18: state, P18: UNKNOWN, V20: NS, PAR: UNKNOWN };
 }
 
 /** Ítem presentado y dejado en blanco (OM) o no alcanzado (AB). */
@@ -119,13 +123,45 @@ export function unanswered(state: typeof OM | typeof AB): Readonly<Record<string
   return { V18: state, P18: UNKNOWN, V20: state, PAR: UNKNOWN };
 }
 
-export function describeAnswer(answer: EmployerAnswer): string {
-  const type = V18_LABELS[answer.V18] ?? (answer.V18 === PNR ? "Prefiero no responder" : "No sé");
-  const activity = ACTIVITY_LABELS[answer.V20] ?? "Sin dato";
-  return answer.route === "selected"
-    ? `Tipo de organización: ${type}. Actividad registrada: ${activity}.`
-    : `Tipo de organización: ${type}.`;
+/** Rótulos de las rutas, comunes al ítem, la confirmación y la revisión. */
+export const ROUTE_LABELS: Readonly<Record<EmployerRoute, string>> = {
+  selected: "Organización elegida en la lista y confirmada",
+  particular: "Trabajo o trabajé para una persona particular",
+  not_found: "No encuentro la organización",
+  dont_know: "No sé quién es mi empleador",
+  not_identified: "Prefiero no identificar a mi empleador",
+  refused: "Prefiero no responder",
+};
+
+// Estados del diccionario vigente, tal como se envían. En V18, NS y PNR son respuestas
+// declaradas y OM es la omisión del tipo; V20 nunca se pregunta: NS es «no derivada».
+const TYPE_STATES: Readonly<Record<string, string>> = {
+  [NS]: "«no sabe» (NS)",
+  [PNR]: "«prefiere no responder» (PNR)",
+  [OM]: "sin indicar (omitido, OM)",
+};
+const ACTIVITY_STATES: Readonly<Record<string, string>> = {
+  [NS]: "no derivada (NS)",
+  [PNR]: "«prefiere no responder» (PNR)",
+};
+
+/** Lo que se enviará, en categorías y estados; nunca el nombre ni el identificador (R10B-04). */
+export function sentSummary(answer: EmployerAnswer): string {
+  const type = V18_LABELS[answer.V18] ? `«${V18_LABELS[answer.V18]}»` : TYPE_STATES[answer.V18];
+  const activity = ACTIVITY_LABELS[answer.V20] ? `«${ACTIVITY_LABELS[answer.V20]}»` : ACTIVITY_STATES[answer.V20];
+  return `tipo de organización ${type}; actividad registrada ${activity}`;
 }
+
+/**
+ * Respuesta declarada: la ruta que eligió la persona y lo que se enviará (R10B-09). La omisión
+ * expresa («Dejar en blanco» o continuar sin responder) no es una respuesta: se envía OM y se
+ * describe con `OMISSION_TEXT`.
+ */
+export function describeAnswer(answer: EmployerAnswer): string {
+  return `${ROUTE_LABELS[answer.route]}. Se enviará: ${sentSummary(answer)}.`;
+}
+
+export const OMISSION_TEXT = "En blanco: se registra como pregunta omitida (OM)";
 
 // ---- instantánea ----
 

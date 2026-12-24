@@ -50,7 +50,7 @@ Resueltas para la variante S1 sintética, solo para R0/S0, en el diccionario `SY
 3. Si P18 es `unknown`, V18 es un estado.
 4. V20 tiene valor (no es un estado) si y solo si PAR es `derived`.
 5. Si PAR es `derived`, P18 también lo es.
-6. Si V18 o V20 es OM o AB, los dos son iguales.
+6. Si V20 es OM o AB, V18 es igual. Si V18 es AB, V20 también. Si V18 es OM, V20 es OM (pregunta en blanco) o NS (organización no encontrada o no identificada, con el tipo sin marcar; R10B-09).
 7. Si V20 es PNR, V18 también es PNR.
 
 Además, `require_supported_items` exige las cuatro variables de S1 exactamente como las define Q16, o ninguna.
@@ -64,14 +64,22 @@ Además, `require_supported_items` exige las cuatro variables de S1 exactamente 
 | Organización confirmada | grupo de la entrada | `derived` | grupo de la sección, o NS si no tiene | `derived`, o `unknown` |
 | Persona particular | `SYN-V18-PNAT` | `declared` | NS | `unknown` |
 | No la encuentro / prefiero no identificarla, con un tipo declarado | el tipo | `declared` | NS | `unknown` |
-| La misma ruta, sin tipo | NS | `unknown` | NS | `unknown` |
+| La misma ruta, tipo «No sé» | NS | `unknown` | NS | `unknown` |
 | La misma ruta, tipo «prefiero no responder» | PNR | `unknown` | NS | `unknown` |
+| La misma ruta, tipo sin marcar (omisión) | OM | `unknown` | NS | `unknown` |
 | No sé quién es mi empleador | NS | `unknown` | NS | `unknown` |
 | Prefiero no responder | PNR | `unknown` | PNR | `unknown` |
 | Ítem presentado y en blanco | OM | `unknown` | OM | `unknown` |
 | Ítem no alcanzado | AB | `unknown` | AB | `unknown` |
 
-**Desviación del diseño §6.1 (documentada):** la confirmación muestra el nombre elegido, junto con lo que se enviará y la aclaración de que el nombre y el identificador no se envían. Así la persona puede comprobar que eligió bien. El nombre solo vive en la memoria del componente y se descarta al confirmar o al salir del ítem (AC28-21). Los textos no hacen afirmaciones absolutas de privacidad (OV-07-17).
+**Estados según el diccionario vigente (R10B-09, 024-F.17).** En V18, NS solo se registra si la persona eligió «No sé» (la ruta «No sé quién es mi empleador» o la opción «No sé» del tipo), y PNR, si eligió «Prefiero no responder». La omisión expresa es OM:
+
+- en todo el ítem, al «Dejar en blanco» o al continuar sin responder;
+- en el tipo, al dejarlo sin marcar.
+
+V20 nunca se pregunta: su NS significa «no derivada», es decir, sin entrada confirmada con actividad. La pregunta sigue siendo opcional, y una búsqueda o una entrada sin confirmar nunca se registra como selección.
+
+**Confirmación (R10B-04, 024-F.17).** Los resultados de la búsqueda muestran el nombre, solo en el dispositivo y durante la selección. La confirmación muestra **solo** las categorías que se enviarán: el tipo de organización y la actividad registrada. Añade que el nombre y el identificador no se envían, y que hasta confirmar no se registra nada. Ya no hay desviación del diseño §6.1. La entrada candidata solo vive en la memoria del componente y se descarta al confirmar o al salir del ítem (AC28-21). Los textos no hacen afirmaciones absolutas de privacidad (OV-07-17).
 
 ## 4. Implementación
 
@@ -160,15 +168,81 @@ Medición en Node 24, en un equipo de escritorio, con el código real de `employ
 
 ## 9. Riesgos y limitaciones
 
-1. **R-H10-2** ([registro de riesgos](RISK-REGISTER.md)): observación local de la búsqueda, rendimiento en dispositivos modestos, categorías de V18 sin revisión jurídica, textos sin validación cognitiva y el nombre visible en la confirmación.
+1. **R-H10-2** ([registro de riesgos](RISK-REGISTER.md)): observación local de la búsqueda, rendimiento en dispositivos modestos, categorías de V18 sin revisión jurídica y textos sin validación cognitiva. La confirmación ya no muestra el nombre (R10B-04).
 2. **Integridad, no autenticidad** (R-H10-1): la huella fijada no es una firma.
 3. **La caché de descarga es por página.** Si la instantánea falla, hay que recargar la página para volver a intentarlo. Mientras tanto se ofrecen las demás rutas.
 4. **S1 no tiene análisis.** Hace falta definir T-16 y el control de divulgación de V18 y V20 antes de analizar S1.
-5. **Las baterías no repetidas** de §6 deben ejecutarse antes del cierre.
+5. **Las baterías con la cabecera r0005**: ejecutadas en 024-F.17 (§11).
 6. `/research` sigue sin política de seguridad de contenido (CSP), igual que en HER-06. No se cambia aquí.
 
 ## 10. Condiciones de cierre técnico
 
-1. Revisión independiente de HER-10b y aceptación del responsable.
-2. Recorrido en el navegador real del responsable (§6).
-3. Sin migraciones en DEV ni DEMO. Integrar en `main` requiere una autorización aparte.
+1. Revisión independiente de HER-10b (024-F.16): hecha y aceptada por el responsable. Correcciones de 024-F.17 aplicadas (§11).
+2. Recorrido en el navegador real del responsable (§6), con el resultado anotado.
+3. Acta de cierre.
+4. Sin migraciones en DEV ni DEMO. Integrar en `main` requiere una autorización aparte y, antes, la reconciliación de §11.3.
+
+## 11. Revisión independiente 024-F.16 y correcciones 024-F.17
+
+El dictamen fue **FAVORABLE CON OBSERVACIONES** y el responsable lo aceptó en 024-F.17.
+
+### 11.1 Hallazgos
+
+| ID | Clase | Resolución |
+|---|---|---|
+| R10B-01 | Bloqueante | **Corregido.** `FormService.submit` solo valida respuestas de la versión que sirve el proceso y, en S1, solo si la campaña tiene su instantánea fijada. En cualquier otro caso, el envío llega a la base sin respuestas, que aplica la matriz de admisión (`invalid` o la precedencia de la campaña), y no se guarda nada. Prueba: `test_submissions_validate_only_the_served_version_with_its_snapshot` |
+| R10B-02 | Bloqueante | **Ejecutadas**, una sola vez y en secuencia (§11.2) |
+| R10B-03 | Bloqueante | **Corregido.** En el buscador del selector, Intro elige la opción activa o no hace nada: nunca envía la pregunta. Las listas de S0 conservan su comportamiento. La decisión está en la función pura `enterAction` (`search.ts`), con su prueba |
+| R10B-04 | Decisión | **Resuelto** según el responsable: la confirmación solo muestra las categorías que se enviarán; el nombre solo se ve durante la selección (§3) |
+| R10B-05 | Diferible | **Corregido.** Tras confirmar, el foco pasa al aviso de la organización confirmada |
+| R10B-06 | Diferible | **Pendiente para la reconciliación.** Falta la protección contra `TRUNCATE` de `admission.campaign_selectors` (§11.3) |
+| R10B-07 | Diferible | **Pendiente para la auditoría integral.** `register_selector` no comprueba que la campaña sea S1 |
+| R10B-08 | Diferible | **Pendiente para la auditoría integral.** La búsqueda por identificador no tolera separadores (DU-07) |
+| R10B-09 | Decisión | **Resuelto** según el responsable: la pregunta sigue siendo opcional y una búsqueda sin confirmar nunca se registra. La omisión expresa (OM) se distingue de las respuestas declaradas (NS, PNR), conforme al diccionario vigente (§3). Se añaden «No sé» al tipo declarado y el tipo sin marcar como OM, y RL-04 (i) admite V18 = OM con V20 = NS (§2). Los códigos y los estados del instrumento no cambian, y las huellas tampoco. Pruebas: el oráculo de `test_research_s1.py` (78 combinaciones admitidas de 1 056), `research-selector.test.mjs` y la fase `s1` de `check_form_http.py` |
+| R10B-10 | Diferible | **Pendiente para la auditoría integral.** Trazar RL-04 (i) en la ERS siguiente, y alinear `SYN-V18-OTR` (derivable en la correspondencia de HER-08, solo declarada en el diseño §3.1) |
+
+**R10-07 (HER-10a).** Resuelta por decisión del responsable. El [acta de HER-08](HERMES-HER-08-CLOSURE.md) vuelve al contenido exacto que aceptó (`a95d6b2`). La actualización de la normalización queda documentada en el [registro de HER-10a §1](HERMES-HER-10A-RECORD.md#1-decisiones-aplicadas). El acta de HER-10a, también aceptada, no se modifica.
+
+### 11.2 Baterías de R10B-02
+
+Ejecutadas una sola vez y en secuencia: `check_withdrawal.ps1 -Regression -Prefix themis-research-h10b`, en proyectos desechables nuevos con la cabecera r0005.
+
+| Batería | Resultado |
+|---|---|
+| `check_gate.ps1` | **`failures=0`**: 18 alteraciones rechazadas y restauradas, incluida T10d (cabecera anterior r0004) |
+| `check_batches.py` (`research-integration-batches`) | **24 de 24** |
+| `check_snapshots.py` (`research-integration-snapshots`) | **11 de 11** (548 s) |
+| `check_archive.ps1` y `research-integration` | `failures=0`; **5 de 5** |
+| Servicio de retiro real (`prepare-service`, `research-withdraw` ×3, `verify-service`) | **OK** |
+| `check_withdrawal.py` | **Falló en la preparación (0 pruebas)**: el script seguía esperando `r0004_withdrawal` |
+| `check_postgres_extended.py` (`research-integration-extended`) | **53 de 55**: sus inventarios cerrados no incluían `register_selector`, `selector_pin` ni las columnas de `campaign_selectors` |
+
+**Los dos fallos eran del arnés, no del esquema:**
+
+1. **`check_withdrawal.py`.** El registro de 024-F.15 afirmaba, por error, que su cabecera ya era r0005. El reemplazo automático no se aplicó: un arreglo de un solo par quedó aplanado y sustituyó un espacio por otro espacio. Se corrigió la cabecera esperada.
+2. **`check_postgres_extended.py`.** Los dos inventarios cerrados (privilegios de ejecución, AC-09) se ampliaron solo con los objetos de r0005: la fijación la registra únicamente `research_operator` y solo la lee `research_app`, y la tabla contiene código, formato y huella, nunca contenido.
+
+**Repetición, justificada técnicamente y limitada a las dos baterías que fallaron:**
+
+- `check_withdrawal.ps1` sin `-Regression`: batería con **12 pruebas aprobadas (1 omitida, la pesada)** y servicio real **OK**, con **`failures: 0`**.
+- `check_postgres_extended.py` en un proyecto nuevo: **55 de 55**.
+
+### 11.3 Reconciliación con `work/r1-preparation-e0` (aceptada provisionalmente, sin ejecutar)
+
+Las dos ramas crean una r0005 sobre `r0004_withdrawal`: `r0005_robust_submission` y `r0005_campaign_selector`. No comparten ningún objeto SQL, pero las dos fijan `SCHEMA_REVISION`, la cabecera de los scripts, la lista AC-17 y partes de la admisión, el formulario y el contrato.
+
+Estrategia aceptada provisionalmente por el responsable en 024-F.17:
+
+1. **Historia lineal**, sin revisión de fusión de Alembic.
+2. **`r0005_robust_submission` primero.** HER-10b pasa a `r0006_campaign_selector`:
+   - su revisión anterior y su condición previa son r0005;
+   - `SCHEMA_REVISION` es r0006;
+   - se añade la protección contra `TRUNCATE` de `campaign_selectors`, con su propia comprobación (R10B-06);
+   - en los scripts: la cabecera nueva, la prueba de cabecera anterior r0005 en `check_gate.ps1` y el paso r0005→r0006 en `check_history.ps1`.
+3. **Código:**
+   - la lista AC-17 tiene cinco nombres (`RESEARCH_DB_APP_PASSWORD`, `RESEARCH_FORM_CAMPAIGN`, `RESEARCH_FORM_CODE_SECRET`, `RESEARCH_FORM_INSTRUMENT` y `RESEARCH_FORM_MODE`);
+   - `submit` combina los códigos derivados de la K02 con la comprobación de R10B-01;
+   - el contrato y los tipos se regeneran una sola vez.
+4. **Dónde:** en una rama nueva desde `main`, tras aceptar las dos ramas. Hay que repetir las baterías de compuerta, lotes, instantáneas, retiro y formulario S0 y S1.
+
+No se ejecuta todavía.

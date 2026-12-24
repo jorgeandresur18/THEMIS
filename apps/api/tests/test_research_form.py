@@ -399,6 +399,36 @@ def test_s1_opening_and_submission_carry_only_the_four_codes(
     assert storage.calls[-2][2] is None  # an unknown column never reaches the corpus
 
 
+def test_submissions_validate_only_the_served_version_with_its_snapshot(versions: Any) -> None:
+    """R10B-01 (024-F.16): an S1 campaign without its snapshot, or a version this process does
+    not serve, reaches the database without answers: nothing is stored (AC28-14, D28-08)."""
+    s1 = {**answers(), "V18": "SYN-V18-PUB", "P18": "derived", "V20": "act_g10", "PAR": "derived"}
+
+    def send(service: FormService, version: str, row: dict[str, object]) -> Any:
+        return service.submit(
+            key="SYN-K02-" + secrets.token_hex(16),
+            consent_affirmed=True,
+            consent_version=CONSENT_VERSION,
+            instrument_version=version,
+            answers=row,
+        )[0]
+
+    storage = FakeStorage()
+    unpinned = FormService(storage, versions, "SYN-CAMP-form", instrument=S1_INSTRUMENT_VERSION)
+    assert send(unpinned, S1_INSTRUMENT_VERSION, s1) == "invalid"
+    assert storage.calls[-1][0] == "admit" and storage.calls[-1][2] is None
+    storage.pin = ("SYN-UED-SEL-1.0.0", "ab" * 32)
+    assert send(unpinned, S1_INSTRUMENT_VERSION, s1) == "admitted"
+    assert storage.calls[-1][2] == s1
+    # Each process validates only the version it serves, in both directions.
+    assert send(unpinned, INSTRUMENT_VERSION, answers()) == "invalid"
+    assert storage.calls[-1][2] is None
+    s0 = FormService(storage, versions, "SYN-CAMP-form")
+    assert send(s0, S1_INSTRUMENT_VERSION, s1) == "invalid"
+    assert storage.calls[-1][2] is None
+    assert send(s0, INSTRUMENT_VERSION, answers()) == "admitted"
+
+
 def test_routes_refuse_foreign_origin_media_and_size(
     app: Any, client: TestClient, versions: Any
 ) -> None:

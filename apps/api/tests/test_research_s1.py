@@ -58,6 +58,8 @@ def coherent(v18: str, p18: str, v20: str, par: str) -> bool:
         )
     if p18 == "declared":  # natural person or a declared type: no registered activity
         return v18 in V18_CODES and no_activity
+    if (v18, v20, par) == ("OM", "NS", "unknown"):  # not found, declared type left blank
+        return True
     if v18 in ("OM", "AB"):  # blank or unreached item
         return (v20, par) == (v18, "unknown")
     return (
@@ -83,8 +85,9 @@ def test_every_combination_matches_the_routes() -> None:
             admitted = False
         assert admitted == expected, (v18, p18, v20, par)
         accepted += admitted
-    # 5 derived types x 13 activities, 7 declared types, NS/NS, PNR/NS, PNR/PNR, OM and AB.
-    assert accepted == 5 * 13 + 7 + 5
+    # 5 derived types x 13 activities, 7 declared types, NS/NS, PNR/NS, PNR/PNR, OM/NS (type
+    # omitted, R10B-09), OM and AB.
+    assert accepted == 5 * 13 + 7 + 6
 
 
 def test_only_the_whole_s1_item_is_representable() -> None:

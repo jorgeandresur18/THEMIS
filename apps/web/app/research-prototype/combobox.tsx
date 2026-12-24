@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { PixelIcon } from "../pixel";
-import { filterOptions, type SearchOption } from "./search";
+import { enterAction, filterOptions, type SearchOption } from "./search";
 import styles from "./prototype.module.css";
 
 /**
@@ -75,12 +75,12 @@ export function Combobox({ labelledBy, options, value, onSelect, placeholder, se
       case "End":
         if (open && results.length) { event.preventDefault(); setActive(last); }
         break;
-      case "Enter":
-        if (open && active >= 0 && results[active]) {
-          event.preventDefault();
-          choose(results[active]);
-        }
+      case "Enter": {
+        const action = enterAction(open, active, results.length, search !== undefined);
+        if (action !== "pass") event.preventDefault();
+        if (action === "choose") choose(results[active]);
         break;
+      }
       case "Escape":
         if (open || query) { event.preventDefault(); close(); }
         break;

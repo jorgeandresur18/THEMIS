@@ -123,14 +123,20 @@ class FormService:
         with self._limiter.slot():
             if self._versions.resolve(self._instrument) is None:
                 return False
-            if self._instrument == S1_INSTRUMENT_VERSION and self._pin is None:
-                # S1 fails closed without a registered snapshot (AC28-14, AC28-40).
-                pin = self._storage.selector_pin(self._campaign)
-                if pin is None:
-                    return False
-                self._pin = SelectorPin(*pin)
+            if not self._pinned():
+                return False
             opened = self._storage.record_opening(self._campaign, self._instrument, CHANNEL_A)
             return opened == "recorded"
+
+    def _pinned(self) -> bool:
+        """S1 fails closed without a registered snapshot (AC28-14, AC28-40); S0 needs none."""
+        if self._instrument != S1_INSTRUMENT_VERSION or self._pin is not None:
+            return True
+        pin = self._storage.selector_pin(self._campaign)
+        if pin is None:
+            return False
+        self._pin = SelectorPin(*pin)
+        return True
 
     def record(self, event: FormEvent) -> bool:
         with self._limiter.slot():
@@ -146,8 +152,15 @@ class FormService:
         instrument_version: str,
         answers: Mapping[str, object],
     ) -> tuple[SubmissionResult, str | None]:
-        """The result and, only if this attempt stored the response, its withdrawal code."""
+        """The result and, only if this attempt stored the response, its withdrawal code.
+
+        HER-10b (R10B-01): answers are validated only for the version this process serves and,
+        in S1, only while the campaign has its snapshot. Otherwise they reach the database
+        without answers, which applies the admission matrix as for any version it does not
+        admit (``invalid`` or the campaign precedence); nothing is stored.
+        """
         with self._limiter.slot():
+            served = instrument_version == self._instrument and self._pinned()
             return submit_with_code(
                 self._storage,
                 versions=self._versions,
@@ -156,7 +169,7 @@ class FormService:
                 consent_affirmed=consent_affirmed,
                 consent_version=consent_version,
                 instrument_version=instrument_version,
-                answers=dict(answers),
+                answers=dict(answers) if served else None,
             )
 
     def withdraw(self, code: str) -> WithdrawalResult:
