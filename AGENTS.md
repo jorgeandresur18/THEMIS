@@ -69,6 +69,14 @@ Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF
 
 Sin fuentes reales, sin DEV ni DEMO.
 
+**Actualización 024-F.21 (rama `work/her-07-design`, sin integrar en `main`; prevalece sobre las anteriores en lo relativo a HER-10b):** **HER-10b está cerrado técnicamente, exclusivamente para R0/S0** ([acta](docs/HERMES-HER-10B-CLOSURE.md)), sobre `95cb5be`.
+- **Alcance:** variante S1 sintética (`SYN-INSTR-S1-v0.1`) con Q16 y el selector local sobre `SYN-UED-SEL-1.0.0`. Solo se envían V18, P18, V20 y PAR. S1 solo se admite: no se analiza ni se publica.
+- **Migración `r0005_campaign_selector`:** solo en perfiles desechables. Choca con `r0005_robust_submission` de E2 (`work/r1-preparation-e0`). La reconciliación lineal (r0005 de E2, y HER-10b como `r0006`) está aceptada provisionalmente y **sin ejecutar**.
+- **S1 no se ofrece a personas** hasta aprobar su propia hoja de información (UX-05). La hoja de S1 y la redacción P-v0.1 son solo propuestas.
+- **Pendientes antes del instrumento definitivo:** verificación CIIU, CP-10, revisiones metodológica y jurídica, y versionado del texto visible.
+- **Abiertos:** R10B-06, R10B-07, R10B-10, R-H10-1 y R-H10-2.
+- **Autorizado en 024-F.21:** ejecutar los pendientes 1 a 5 de E2 en el *worktree* `D:\THEMIS-E2`, sin reconciliar ni integrar.
+
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.
 
 ## 3. Jerarquía de fuentes
