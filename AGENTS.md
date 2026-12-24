@@ -61,6 +61,14 @@ Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF
 
 Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF-42 parcial; Puertas B y B-R cerradas.
 
+**Actualización 024-F.14 (rama `work/her-07-design`, sin integrar en `main`; prevalece sobre las anteriores en lo relativo al UED):** **HER-08 y HER-09 están cerrados técnicamente, exclusivamente para R0/S0**, sobre `b57f4d5` ([acta de HER-08](docs/HERMES-HER-08-CLOSURE.md), [acta de HER-09](docs/HERMES-HER-09-CLOSURE.md)).
+- **ADR-0028:** aceptado parcialmente solo para R0/S0.
+- **Migración `0012_ued_directory`:** solo en perfiles desechables. `main` sigue en `0011`.
+- **Residuales:** V-04 y V-06 a V-14, con los plazos del acta de HER-09 §6. Mientras sigan abiertas V-06 y V-07, las instantáneas solo se construyen con entregas P1.
+- **HER-10a** (instantánea `SYN-UED-SEL`) está autorizado. **HER-10b** (selector) no lo está.
+
+Sin fuentes reales, sin DEV ni DEMO.
+
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.
 
 ## 3. Jerarquía de fuentes

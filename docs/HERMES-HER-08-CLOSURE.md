@@ -1,6 +1,6 @@
-# THEMIS — Cierre técnico de HER-08 para R0/S0 (PROPUESTA)
+# THEMIS — Cierre técnico de HER-08 para R0/S0
 
-**024-F.13 · 2026-12-23 · CPU-A.** **Propuesta pendiente de aceptación del responsable.** Hasta que el Ing. Jorge Andrés Urgilés la acepte de forma expresa, HER-08 sigue **sin cierre técnico** y esta acta no produce efecto. La aceptación, con las decisiones del §6, debe constar en un commit posterior que sustituya este encabezado.
+**024-F.14 · 2026-12-23 · CPU-A.** El Ing. Jorge Andrés Urgilés **aceptó formalmente el cierre técnico de HER-08, exclusivamente para R0/S0**, sobre `b57f4d5`, con las decisiones del §6. El acta se propuso en 024-F.13; su texto se conserva y solo cambian este encabezado y el §6.
 
 Base normativa:
 
@@ -8,7 +8,7 @@ Base normativa:
 - [ADR-0028](adr/0028-directorio-unificado-empleadores.md), aceptado parcialmente y solo para R0/S0 (D28-01 a D28-06 y D28-11 a D28-14; D28-07 a D28-10 siguen *Propuestas*);
 - el [diseño de HER-07](HERMES-HER-07-UED-DESIGN.md), §16.
 
-El [registro de HER-08](HERMES-HER-08-RECORD.md) y su [verificación](HERMES-HER-08-VERIFICATION.md) conservan su redacción histórica. **Una vez aceptada, esta acta prevalece sobre ellos.**
+El [registro de HER-08](HERMES-HER-08-RECORD.md) y su [verificación](HERMES-HER-08-VERIFICATION.md) conservan su redacción histórica. **Esta acta prevalece sobre ellos.**
 
 ## 1. Declaraciones
 
@@ -42,7 +42,7 @@ El paquete `apps/api/src/themis/hermes/ued/` en su alcance de HER-08: `canonical
 
 ## 4. Textos desfasados del registro
 
-Una vez aceptada, esta acta corrige el [registro de HER-08](HERMES-HER-08-RECORD.md) sin modificarlo:
+Esta acta corrige el [registro de HER-08](HERMES-HER-08-RECORD.md) sin modificarlo:
 
 | Texto del registro | Situación vigente |
 |---|---|
@@ -61,18 +61,18 @@ Una vez aceptada, esta acta corrige el [registro de HER-08](HERMES-HER-08-RECORD
 
 O-8 quedó resuelta en HER-09, y O-14 en el diseño.
 
-## 6. Decisiones que se solicitan al responsable
+## 6. Decisiones del responsable (024-F.14)
 
 | Decisión | Alcance |
 |---|---|
-| Cierre técnico de HER-08 sobre el commit de 024-F.13, con la huella `51447a48…7354` | Exclusivamente R0/S0 |
-| O-9: aceptación como no bloqueante, con la condición de ADR | R0/S0 |
-| O-11: precisión documental (rige `UED-CANON v1`) | R0/S0 |
-| O-13: residual de R0/S0, con las medidas previas a cualquier catálogo real | R0/S0 |
+| Cierre técnico de HER-08 sobre `b57f4d5`, con la huella `51447a48…7354` | **Aceptada**, exclusivamente R0/S0 |
+| O-9: aceptación como no bloqueante, con la condición de ADR | **Aceptada**, R0/S0 |
+| O-11: precisión documental (rige `UED-CANON v1`) | **Aceptada**, R0/S0 |
+| O-13: residual de R0/S0, con las medidas previas a cualquier catálogo real | **Aceptada**, R0/S0 |
 | Integración en `main` | **Fuera de esta acta**: requiere una autorización aparte |
 
-## 7. Estado posterior a la aceptación
+## 7. Estado posterior
 
 - **HER-08 cerrado técnicamente para R0/S0**, sin integrar en `main`.
-- HER-09: véase su [acta](HERMES-HER-09-CLOSURE.md). HER-10 sigue sin autorización.
+- HER-09: cerrado técnicamente para R0/S0 ([acta](HERMES-HER-09-CLOSURE.md)). HER-10a autorizado en 024-F.14 (incremento aparte); HER-10b sigue sin autorización.
 - Siguen pendientes, antes de cualquier fuente real: D-40, D-33, D-34, D-26, D-24, la cláusula de minimización previa y el procesamiento por flujo.

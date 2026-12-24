@@ -1,6 +1,6 @@
-# THEMIS — Cierre técnico de HER-09 para R0/S0 (PROPUESTA)
+# THEMIS — Cierre técnico de HER-09 para R0/S0
 
-**024-F.13 · 2026-12-23 · CPU-A.** **Propuesta pendiente de aceptación del responsable.** Hasta que el Ing. Jorge Andrés Urgilés la acepte de forma expresa, HER-09 sigue **sin cierre técnico** y esta acta no produce efecto. La aceptación, con las decisiones del §7, debe constar en un commit posterior que sustituya este encabezado.
+**024-F.14 · 2026-12-23 · CPU-A.** El Ing. Jorge Andrés Urgilés **aceptó formalmente el cierre técnico de HER-09, exclusivamente para R0/S0**, sobre `b57f4d5`, con las decisiones del §7. También aceptó como residuales V-04 y V-06 a V-14, con las condiciones y plazos del §6, y autorizó HER-10a. El acta se propuso en 024-F.13; su texto se conserva y solo cambian este encabezado, el §7 y el §9.
 
 Base normativa:
 
@@ -9,7 +9,7 @@ Base normativa:
 - [diseño de HER-07](HERMES-HER-07-UED-DESIGN.md);
 - autorización de los bloques 1 a 6 de HER-09.
 
-El [registro](HERMES-HER-09-RECORD.md) y la [verificación](HERMES-HER-09-VERIFICATION.md) conservan su redacción histórica. **Una vez aceptada, esta acta prevalece sobre ellos.**
+El [registro](HERMES-HER-09-RECORD.md) y la [verificación](HERMES-HER-09-VERIFICATION.md) conservan su redacción histórica. **Esta acta prevalece sobre ellos.**
 
 ## 1. Declaraciones
 
@@ -92,14 +92,14 @@ Se proponen como **residuales de R0/S0**, aceptados expresamente, con estos plaz
 | V-14 | Residual de ATLAS | El propietario de las tablas puede desactivar los disparadores | Antes de R1: separar propietario y migrador, o aceptarlo expresamente |
 | R-H9-4 | Riesgo | Proceso en memoria | **Procesamiento por flujo obligatorio antes de cualquier fuente real** |
 
-## 7. Decisiones que se solicitan al responsable
+## 7. Decisiones del responsable (024-F.14)
 
 | Decisión | Alcance |
 |---|---|
-| Cierre técnico de HER-09 sobre el commit de 024-F.13 | Exclusivamente R0/S0 |
-| Aceptación de V-04 y V-06 a V-14 como residuales, con los plazos del §6 | R0/S0 |
-| Restricción: ninguna instantánea se construye sobre una versión con entregas P2 o P3 mientras sigan abiertas V-06 y V-07 | Vinculante para HER-10a |
-| Autorización de HER-10a con el alcance del §8 | Aparte; no está incluida en el cierre |
+| Cierre técnico de HER-09 sobre `b57f4d5` | **Aceptada**, exclusivamente R0/S0 |
+| Aceptación de V-04 y V-06 a V-14 como residuales, con los plazos del §6 | **Aceptada**, R0/S0 |
+| Restricción: las instantáneas solo se construyen con entregas P1 mientras sigan abiertas V-06 y V-07 | **Aceptada**, vinculante para HER-10a |
+| Autorización de HER-10a, con O-15 y DU-10, y aceptación para R0/S0 de las partes de D28-07 y D28-10 necesarias | **Autorizada** (incremento aparte) |
 | Integración de `work/her-07-design` en `main` | **Fuera de esta acta**; autorización aparte |
 
 ## 8. Alcance mínimo recomendado de HER-10a y HER-10b
@@ -128,8 +128,8 @@ Concreta la propuesta de la [verificación §7](HERMES-HER-09-VERIFICATION.md#7-
 
 - **Entrada:** HER-10a cerrado, D-35, D-36, D-41, D28-07, D28-08, D28-10, OV-06-12 a OV-06-14 y la autorización de una variante S1 sintética que no congela el instrumento de R1.
 
-## 9. Estado posterior a la aceptación
+## 9. Estado posterior
 
 - **HER-09 cerrado técnicamente para R0/S0**, sin integrar en `main`.
-- HER-10a y HER-10b siguen sin autorización.
+- HER-10a autorizado en 024-F.14. HER-10b sigue sin autorización.
 - **Antes de cualquier fuente real:** D-40, D-33, D-34, D-26, D-24, la cláusula de minimización previa, el procesamiento por flujo, V-04, V-08, V-09 y V-11.
