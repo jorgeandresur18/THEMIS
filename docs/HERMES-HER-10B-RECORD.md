@@ -197,7 +197,7 @@ El dictamen fue **FAVORABLE CON OBSERVACIONES** y el responsable lo aceptó en 0
 | R10B-05 | Diferible | **Corregido.** Tras confirmar, el foco pasa al aviso de la organización confirmada |
 | R10B-06 | Diferible | **Pendiente para la reconciliación.** Falta la protección contra `TRUNCATE` de `admission.campaign_selectors` (§11.3) |
 | R10B-07 | Diferible | **Pendiente para la auditoría integral.** `register_selector` no comprueba que la campaña sea S1 |
-| R10B-08 | Diferible | **Pendiente para la auditoría integral.** La búsqueda por identificador no tolera separadores (DU-07) |
+| R10B-08 | Diferible | **Corregido en 024-F.19** (auditoría de usabilidad, UX-02-b): el identificador admite espacios, guiones y puntos; un identificador parcial sigue sin coincidir |
 | R10B-09 | Decisión | **Resuelto** según el responsable: la pregunta sigue siendo opcional y una búsqueda sin confirmar nunca se registra. La omisión expresa (OM) se distingue de las respuestas declaradas (NS, PNR), conforme al diccionario vigente (§3). Se añaden «No sé» al tipo declarado y el tipo sin marcar como OM, y RL-04 (i) admite V18 = OM con V20 = NS (§2). Los códigos y los estados del instrumento no cambian, y las huellas tampoco. Pruebas: el oráculo de `test_research_s1.py` (78 combinaciones admitidas de 1 056), `research-selector.test.mjs` y la fase `s1` de `check_form_http.py` |
 | R10B-10 | Diferible | **Pendiente para la auditoría integral.** Trazar RL-04 (i) en la ERS siguiente, y alinear `SYN-V18-OTR` (derivable en la correspondencia de HER-08, solo declarada en el diseño §3.1) |
 
@@ -246,3 +246,27 @@ Estrategia aceptada provisionalmente por el responsable en 024-F.17:
 4. **Dónde:** en una rama nueva desde `main`, tras aceptar las dos ramas. Hay que repetir las baterías de compuerta, lotes, instantáneas, retiro y formulario S0 y S1.
 
 No se ejecuta todavía.
+
+## 12. Recorrido del responsable y auditoría de usabilidad (024-F.18)
+
+El responsable recorrió el formulario S1 con PostgreSQL en Edge y el envío se admitió. `check_form.ps1 -Phase Finish` sobre ese entorno dio `failures=0`. Sus observaciones y la auditoría de las preguntas están en [MNEMOSYNE-S1-USABILITY-AUDIT.md](MNEMOSYNE-S1-USABILITY-AUDIT.md), que es una propuesta y no cambia instrumentos, categorías ni huellas.
+
+- **UX-01, corregido (presentación):** la lista del combobox tapaba los botones de navegación. Ahora ocupa su lugar en el flujo de la página.
+- **UX-02, verificado:** descarga, huella (también con fallo cerrado ante alteración) y búsqueda local, en Edge real.
+- **UX-05, abierto:** la hoja de información de S0, que S1 reutiliza, no describe Q16. Hace falta una hoja propia de S1 antes de usarla con personas.
+
+Las observaciones funcionales pendientes (UX-02-a, UX-05 y las decisiones de la auditoría §8) **impiden el cierre técnico de HER-10b** hasta que el responsable las resuelva.
+
+**024-F.19.** Están aplicadas, solo en la presentación y la búsqueda:
+
+- la corrección del desplegable (UX-01);
+- el aviso del límite de 20 resultados (UX-02-a);
+- los ejemplos de búsqueda, que solo aparecen con una instantánea `SYN-` (UX-02-c);
+- el identificador con separadores (UX-02-b, R10B-08).
+
+Hay 3 pruebas nuevas en `research-selector.test.mjs` y la sonda de Edge se repitió (auditoría §7 y §9). Se redactaron dos propuestas sin aplicar: la [hoja de información de S1](MNEMOSYNE-CONSENT-S1-v0.1-PROPOSAL.md) y la [redacción P-v0.1](MNEMOSYNE-S1-WORDING-PROPOSAL-v0.1.md). La verificación CIIU de los términos de actividad quedó aplazada por el responsable.
+
+Para cerrar HER-10b todavía falta:
+
+- **UX-05**: S1 no se ofrece a personas hasta aprobar su hoja de información;
+- el acta de cierre.

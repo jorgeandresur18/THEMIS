@@ -190,10 +190,9 @@
 }
 .comboHint, .comboEmpty { margin: var(--u) 0 0; font-size: .875rem; }
 .comboHint { color: var(--muted); }
+/* En el flujo del documento (024-F.18): la lista abierta empuja hacia abajo los botones de
+   navegación en lugar de taparlos. */
 .listbox {
-  position: absolute;
-  z-index: 5;
-  inset: 100% 0 auto;
   margin: 0;
   padding: calc(var(--u) / 2);
   list-style: none;

@@ -5,8 +5,8 @@ import { Choice } from "./choice";
 import { Combobox } from "./combobox";
 import {
   ROUTE_LABELS, V18_DECLARABLE, V18_LABELS, describeAnswer, fromRoute, fromSelection, hitLabel,
-  loadSnapshot, searchEntries, sentSummary, type EmployerAnswer, type EmployerRoute, type Hit,
-  type Pin, type Snapshot,
+  loadSnapshot, MORE_RESULTS_TEXT, searchPage, sentSummary, syntheticSearchHint,
+  type EmployerAnswer, type EmployerRoute, type Hit, type Pin, type Snapshot,
 } from "./employer";
 import { NS, PNR } from "./instrument";
 import styles from "./prototype.module.css";
@@ -65,10 +65,10 @@ export function EmployerSelector({ pin, labelledBy, answer, onAnswer }: {
   }, [pin]);
 
   const search = useCallback((query: string) => {
-    if (typeof snapshot !== "object") return [];
-    const found = searchEntries(snapshot, query);
+    if (typeof snapshot !== "object") return { options: [], more: false };
+    const { hits: found, more } = searchPage(snapshot, query);
     hits.current = new Map(found.map((hit) => [hit.entry.id, hit]));
-    return found.map((hit) => ({ code: hit.entry.id, label: hitLabel(hit) }));
+    return { options: found.map((hit) => ({ code: hit.entry.id, label: hitLabel(hit) })), more };
   }, [snapshot]);
 
   function choose(id: string) {
@@ -82,6 +82,7 @@ export function EmployerSelector({ pin, labelledBy, answer, onAnswer }: {
   }
 
   const declaring = answer?.route === "not_found" || answer?.route === "not_identified";
+  const hint = syntheticSearchHint(pin);
 
   return (
     <>
@@ -93,10 +94,12 @@ export function EmployerSelector({ pin, labelledBy, answer, onAnswer }: {
       )}
       {typeof snapshot === "object" && !candidate && (
         <div ref={searchRef}>
+          {hint && <p className={styles.help}>{hint}</p>}
           <Combobox labelledBy={labelledBy} options={[]} value={undefined} onSelect={choose}
             placeholder="Nombre o identificador de la organización" search={search}
             instructions="Escriba al menos 3 letras o números y use las flechas para recorrer los resultados"
-            emptyText="Sin resultados. Escriba al menos 3 letras o números del nombre, o el identificador completo. Si no la encuentra, elija «No encuentro la organización»." />
+            emptyText="Sin resultados. Escriba al menos 3 letras o números del nombre, o el identificador completo. Si no la encuentra, elija «No encuentro la organización»."
+            moreText={MORE_RESULTS_TEXT} />
         </div>
       )}
       {candidate && (

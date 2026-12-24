@@ -284,14 +284,17 @@ export interface Hit {
 
 /**
  * Búsqueda local: subcadena sobre las formas normalizadas o igualdad con el identificador, de 3 a
- * 100 caracteres tras normalizar. Hasta 20 resultados, por forma normalizada y posición.
+ * 100 caracteres tras normalizar. Hasta `limit` resultados (20 por omisión), por forma normalizada
+ * y posición. El identificador admite espacios, guiones y otros separadores (R10B-08, 024-F.19):
+ * se compara la consulta normalizada sin espacios; la normalización UED-NORM-3 no cambia.
  */
-export function searchEntries(snapshot: Snapshot, query: string): Hit[] {
+export function searchEntries(snapshot: Snapshot, query: string, limit: number = MAX_RESULTS): Hit[] {
   const q = normalizeName(query);
   if (q.length < MIN_QUERY || q.length > MAX_QUERY) return [];
+  const id = q.replaceAll(" ", "");
   const found: { hit: Hit; key: string; position: number }[] = [];
   snapshot.entries.forEach((entry, position) => {
-    if (entry.id.toLowerCase() === q) {
+    if (entry.id.toLowerCase() === id) {
       found.push({ hit: { entry }, key: q, position });
       return;
     }
@@ -299,7 +302,28 @@ export function searchEntries(snapshot: Snapshot, query: string): Hit[] {
     if (key) found.push({ hit: { entry, former: key.former }, key: key.norm, position });
   });
   found.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.position - b.position));
-  return found.slice(0, MAX_RESULTS).map((f) => f.hit);
+  return found.slice(0, limit).map((f) => f.hit);
+}
+
+/** Una página de resultados y si quedan más (024-F.19: aviso del límite de 20). */
+export function searchPage(snapshot: Snapshot, query: string): { hits: Hit[]; more: boolean } {
+  const hits = searchEntries(snapshot, query, MAX_RESULTS + 1);
+  return { hits: hits.slice(0, MAX_RESULTS), more: hits.length > MAX_RESULTS };
+}
+
+export const MORE_RESULTS_TEXT =
+  `Se muestran los ${MAX_RESULTS} primeros resultados. Escriba más palabras para encontrar la suya.`;
+
+/**
+ * Ejemplos de búsqueda solo para instantáneas sintéticas (código `SYN-`): ayudan a probar el
+ * listado inventado y nunca se muestran con otro listado (024-F.19, auditoría UX-02-c).
+ */
+export const SYNTHETIC_SEARCH_EXAMPLES: readonly string[] = ["andina volcán", "gobierno autónomo", "SYN-1000000171"];
+
+export function syntheticSearchHint(pin: Pin): string | null {
+  if (!pin.code.startsWith("SYN-")) return null;
+  const examples = SYNTHETIC_SEARCH_EXAMPLES.map((e) => `«${e}»`);
+  return `Listado sintético de prueba: los nombres son inventados. Pruebe, por ejemplo, ${examples.slice(0, -1).join(", ")} o ${examples.at(-1)}.`;
 }
 
 /** Texto de un resultado: nombre, nombre comercial, nombre anterior, provincia y estado. */

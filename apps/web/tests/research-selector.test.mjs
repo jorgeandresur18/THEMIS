@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import {
   DEMO_SELECTOR, EMPLOYER_VARIABLES, GROUP_OF_SECTION, MAX_RESULTS, OMISSION_TEXT, S1_ITEM_ROWS,
   V18_DECLARABLE, V18_DERIVABLE, describeAnswer, fromRoute, fromSelection, hitLabel, loadSnapshot,
-  normalizeName, parseSnapshot, searchEntries, sentSummary,
+  MORE_RESULTS_TEXT, SYNTHETIC_SEARCH_EXAMPLES, normalizeName, parseSnapshot, searchEntries, searchPage,
+  sentSummary, syntheticSearchHint,
 } from "../app/research-prototype/employer.ts";
 import { enterAction } from "../app/research-prototype/search.ts";
 import {
@@ -138,6 +139,40 @@ test("búsqueda: de 3 a 100 caracteres, hasta 20 resultados, por nombre, anterio
   assert.ok(hit && hitLabel(hit).includes(`nombre anterior: ${renamed.former[0].name}`));
   const inactive = SNAPSHOT.entries.find((e) => !e.active);
   assert.ok(hitLabel({ entry: inactive }).includes("ya no está activa"));
+});
+
+test("024-F.19: el identificador sintético admite separadores, pero sigue coincidiendo entero", () => {
+  const [first] = SNAPSHOT.entries;
+  const digits = first.id.slice(3);
+  for (const query of [`SYN-${digits}`, `syn ${digits}`, `SYN.${digits}`, ` SYN - ${digits.slice(0, 4)} ${digits.slice(4)} `]) {
+    assert.deepEqual(searchEntries(SNAPSHOT, query).map((hit) => hit.entry.id), [first.id], query);
+  }
+  assert.deepEqual(searchEntries(SNAPSHOT, `SYN-${digits.slice(0, 5)}`), [], "un identificador parcial no coincide");
+});
+
+test("024-F.19: aviso del límite de 20 resultados solo cuando quedan más", () => {
+  const many = searchPage(SNAPSHOT, "sintética");
+  assert.equal(many.hits.length, MAX_RESULTS);
+  assert.equal(many.more, true);
+  assert.ok(MORE_RESULTS_TEXT.includes(`${MAX_RESULTS} primeros`));
+  const few = searchPage(SNAPSHOT, "páramo costa");
+  assert.equal(few.more, false);
+  assert.ok(few.hits.length >= 1);
+  // Exactamente 20 coincidencias: no hay más, así que no hay aviso.
+  const twenty = { ...SNAPSHOT, entries: SNAPSHOT.entries.filter((e) => /SINT/.test(e.name)).slice(0, MAX_RESULTS) };
+  assert.deepEqual(searchPage(twenty, "sintética"), { hits: searchEntries(twenty, "sintética"), more: false });
+  assert.equal(searchPage(twenty, "sintética").hits.length, MAX_RESULTS);
+  assert.deepEqual(searchPage(SNAPSHOT, "si"), { hits: [], more: false });
+});
+
+test("024-F.19: los ejemplos de búsqueda son sintéticos, existen y solo se muestran con un listado SYN", () => {
+  for (const example of SYNTHETIC_SEARCH_EXAMPLES) {
+    assert.ok(searchEntries(SNAPSHOT, example).length >= 1, example);
+  }
+  const hint = syntheticSearchHint(DEMO_SELECTOR);
+  assert.ok(hint?.startsWith("Listado sintético de prueba"));
+  for (const example of SYNTHETIC_SEARCH_EXAMPLES) assert.ok(hint.includes(`«${example}»`));
+  assert.equal(syntheticSearchHint({ code: "UED-SEL-1.0.0", fingerprint: DEMO_SELECTOR.fingerprint }), null);
 });
 
 // ---- rutas y fila enviada (AC28-14, AC28-15, AC28-21, AC28-24) ----
