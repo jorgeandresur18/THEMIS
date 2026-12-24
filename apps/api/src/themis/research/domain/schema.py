@@ -2,4 +2,4 @@
 
 from __future__ import annotations
 
-SCHEMA_REVISION = "r0004_withdrawal"
+SCHEMA_REVISION = "r0005_campaign_selector"

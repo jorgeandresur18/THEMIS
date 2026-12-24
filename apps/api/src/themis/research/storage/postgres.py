@@ -29,6 +29,7 @@ _REJECT_INVALID = text(
     "SELECT admission.reject_invalid(:campaign, :digest, :affirmed, :consent, :instrument)"
 ).bindparams(bindparam("digest", type_=LargeBinary))
 _RECORD_EVENT = text("SELECT admission.record_event(:campaign, :instrument, :code, :channel)")
+_SELECTOR_PIN = text("SELECT code, fingerprint FROM admission.selector_pin(:campaign)")
 _RESULTS = frozenset(get_args(SubmissionResult))
 _EVENT_RESULTS = frozenset({"recorded", "not_open", "invalid"})
 
@@ -97,6 +98,17 @@ class PostgresSubmissionStorage:
         return cast(
             SubmissionResult, self._execute(_REJECT_INVALID, self._parameters(submission), _RESULTS)
         )
+
+    def selector_pin(self, campaign: str) -> tuple[str, str] | None:
+        """HER-10b: the snapshot registered by the campaign, if any (r0005, read-only)."""
+        try:
+            with self._engine.connect() as connection:
+                row = connection.execute(
+                    _SELECTOR_PIN, {"campaign": synthetic_code(campaign)}
+                ).one_or_none()
+        except SQLAlchemyError:
+            raise ResearchStorageError("Falló la operación de almacenamiento científico") from None
+        return (str(row.code), str(row.fingerprint)) if row is not None else None
 
     def record_event(
         self, campaign: str, instrument: str, code: str, channel: str | None = None

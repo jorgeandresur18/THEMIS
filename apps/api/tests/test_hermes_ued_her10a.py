@@ -21,6 +21,8 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
+from test_hermes_ued_her09 import PINNED_RELEASE
+
 from themis.hermes.ued.__main__ import main
 from themis.hermes.ued.generator import generate
 from themis.hermes.ued.pipeline import PREC_0_2, CatalogRelease, PreviousRelease, SourceInput, build
@@ -262,6 +264,15 @@ class SnapshotTest(unittest.TestCase):
         printed = out.getvalue() + err.getvalue()
         self.assertIsNone(re.search(r"SYN[0-9]{10}|SINT", printed))
         self.assertIn("target_exists", err.getvalue())
+
+    def test_published_selector_snapshot_is_reproducible(self) -> None:
+        """HER-10b publishes SYN-UED-SEL-1.0.0 for the browser: release 1.0.0 with its seed."""
+        published = (ROOT / "apps/web/public/research-selector/SYN-UED-SEL-1.0.0.json").read_bytes()
+        header = verify_snapshot(published)
+        self.assertEqual(header["catalog"]["fingerprint"], PINNED_RELEASE)
+        seed = json.loads(published)["seed"]
+        rebuilt = from_release(self.tmp / "SYN-UED-1.0.0", "SYN-UED-SEL-1.0.0", seed)
+        self.assertEqual(rebuilt, published)
 
     def test_no_public_route_ac28_42(self) -> None:
         contract = json.loads((ROOT / "packages/contracts/openapi.json").read_text("utf-8"))

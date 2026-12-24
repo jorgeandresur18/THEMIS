@@ -1,6 +1,6 @@
 """MNE-09 integration checks of frozen snapshots and their analysis on PostgreSQL 17 (CASA).
 
-Run in a fresh disposable project migrated to the head (r0004_withdrawal since MNE-11) and
+Run in a fresh disposable project migrated to the head (r0005_campaign_selector since HER-10b) and
 provisioned, through the
 ``integration-snapshots`` profile. Evaluated operations use the operational roles (operator
 freezes, analyst reads, importer loads the MNE-08 reference batch); ``research_admin`` is only
@@ -147,7 +147,7 @@ class Snapshots(unittest.TestCase):
                 current_setting('server_version_num')::integer / 10000,
                 (SELECT version_num FROM ops.alembic_version)""",
         )[0]
-        if identity != ("themis_research_test", "research_admin", 17, "r0004_withdrawal"):
+        if identity != ("themis_research_test", "research_admin", 17, "r0005_campaign_selector"):
             raise RuntimeError("Identidad o revisión de PostgreSQL no autorizada")
         if snapshot_count():
             raise RuntimeError("Se requiere un perfil sin instantáneas anteriores")

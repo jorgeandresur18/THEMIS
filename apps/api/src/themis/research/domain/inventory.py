@@ -17,6 +17,9 @@ from .instrument import (
     INSTRUMENT_VERSION,
     ITEMS,
     RETIRED_CODES,
+    S1_DICTIONARY_VERSION,
+    S1_INSTRUMENT_VERSION,
+    S1_ITEMS,
     Item,
     canonical_instrument_payload,
     s0_v01_items,
@@ -109,6 +112,9 @@ def scientific_inventory() -> tuple[Artifact, ...]:
         ),
         _instrument(HISTORICAL_INSTRUMENT, old_items, HISTORICAL_DICTIONARY, FP_V1),
         _instrument(INSTRUMENT_VERSION, ITEMS, DICTIONARY_VERSION, FP_V2),
+        # HER-10b: synthetic S1 variant, with the same consent and catalogue as S0 v0.2.
+        _dictionary(S1_DICTIONARY_VERSION, S1_ITEMS),
+        _instrument(S1_INSTRUMENT_VERSION, S1_ITEMS, S1_DICTIONARY_VERSION, FP_V2),
     )
 
 

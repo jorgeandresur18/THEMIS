@@ -19,6 +19,18 @@
 
 **HER-10a - instantánea del selector:** `tests/test_hermes_ued_her10a.py` verifica, sin base de datos ni red: la proyección minimizada a los campos del diseño §6.2 (AC28-13, AC28-10); la reproducibilidad por semilla; el rechazo de versiones con entregas P2 o P3, de nombres no sintéticos, de duplicados y de tamaños excesivos; la comprobación de cierre del consumidor (formato desconocido, AC28-40; huella; estructura; bytes no canónicos); los comandos sin nombres ni identificadores en su salida; y que OpenAPI no tiene rutas nuevas (AC28-42). El vector compartido de normalización (`UED-NORM-3`, O-15) incluye casos que distinguen la regla anterior, y su equivalencia con la definición del navegador se comprueba en Node; la prueba en navegadores reales es de HER-10b ([registro](HERMES-HER-10A-RECORD.md)).
 
+**HER-10b - selector S1 sintético:** `tests/test_research_s1.py` recorre las 1 056 combinaciones de V18, P18, V20 y PAR contra un oráculo independiente de las rutas del diseño §6.1 (RL-04 (i), AC28-23). Comprueba además que solo se representa el ítem Q16 completo, que S1 se admite pero no se analiza (AC28-28) y que el script de apertura no importa HERMES (AC28-26). `test_research_form.py` cubre la configuración `RESEARCH_FORM_INSTRUMENT`, la apertura S1 con fallo cerrado sin instantánea (AC28-14) y el envío con solo los cuatro códigos (AC28-24). `test_hermes_ued_her10a.py` reproduce la instantánea publicada con su semilla. En `apps/web`, `node --test tests/research-selector.test.mjs` verifica:
+
+- la huella S1 recalculada en el cliente y la de la instantánea;
+- `UED-NORM-3` con el vector compartido (AC28-06, en Node);
+- la tabla de secciones;
+- la descarga sin credenciales ni referer y el fallo cerrado ante la huella, el estado HTTP, el formato o la forma (AC28-18, AC28-25, AC28-40);
+- los límites de búsqueda;
+- todas las rutas, con solo las cuatro variables en la fila (AC28-15, AC28-21) y la navegación;
+- un oráculo con el validador del backend para cada ruta y cada entrada.
+
+`scripts/research/check_form.ps1 -Variant S1 -Tag <tag>` lo comprueba de extremo a extremo en PostgreSQL 17, a través del proxy web: fijación, archivo estático, rutas admitidas y rechazadas, registros sin datos (AC28-22), AC-17 y prueba 9. El recorrido en navegador real (teclado, 320 px, panel de red; AC28-19 a AC28-21) lo hace el responsable ([registro](HERMES-HER-10B-RECORD.md)).
+
 **024-C.12 · HER-04 integrado en CASA:** el perfil `integration` (`check_postgres.py`) y el perfil `integration-extended` (`check_postgres_extended.py`, que usa el superusuario de arranque solo como accesorio de plazo, bloqueo y fallo) se ejecutan sobre un clúster recién migrado y aprovisionado, tras `gate → storage-ready`. `scan_logs.py` debe terminar sin patrones prohibidos en los registros de origen y destino. Resultados, criterios y limitaciones en el [registro de integración](HERMES-HER-04-CASA-INTEGRATION.md).
 
 **024-C.13:** se añaden `check_gate.ps1` (alteraciones de la compuerta, incluidas extensiones), `check_domain_separation.ps1` (crea y elimina un proyecto desechable `themis-dike-test-*` del dominio A; nunca DEV ni DEMO) y el perfil `integration-resumption`. Este perfil se ejecuta solo en un proyecto desechable propio, cuya compuerta debe negarse a abrir después de la prueba.

@@ -11,9 +11,10 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from ..domain.instrument import CONSENT_VERSION, INSTRUMENT_VERSION
+from ..domain.instrument import CONSENT_VERSION, INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION
 from ..domain.withdrawal_codes import canonical_code, code_digest
 from ..storage.submissions import (
     SubmissionResult,
@@ -45,6 +46,16 @@ class FormStorage(SubmissionStorage, Protocol):
     def request_withdrawal(self, code_digest: bytes) -> str:
         """``received`` for any well-formed code, ``throttled`` past the global limit."""
         ...
+
+    def selector_pin(self, campaign: str) -> tuple[str, str] | None:
+        """Code and fingerprint of the one snapshot the campaign registered (AC28-14)."""
+        ...
+
+
+@dataclass(frozen=True)
+class SelectorPin:
+    code: str
+    fingerprint: str
 
 
 class Busy(RuntimeError):
@@ -91,9 +102,15 @@ class FormService:
         versions: VersionResolver,
         campaign: str,
         limiter: GlobalLimiter | None = None,
+        *,
+        instrument: str = INSTRUMENT_VERSION,
     ) -> None:
         self._storage, self._versions, self._campaign = storage, versions, campaign
         self._limiter = limiter or GlobalLimiter()
+        self._instrument = instrument
+        # Registered while the campaign is a draft and immutable afterwards, so it is kept once
+        # found; its absence is never kept.
+        self._pin: SelectorPin | None = None
 
     def open(self) -> bool:
         """Serve the form only if the version is anchored and the campaign admits (V-04).
@@ -104,17 +121,21 @@ class FormService:
         transaction (V-08).
         """
         with self._limiter.slot():
-            if self._versions.resolve(INSTRUMENT_VERSION) is None:
+            if self._versions.resolve(self._instrument) is None:
                 return False
-            opened = self._storage.record_opening(self._campaign, INSTRUMENT_VERSION, CHANNEL_A)
+            if self._instrument == S1_INSTRUMENT_VERSION and self._pin is None:
+                # S1 fails closed without a registered snapshot (AC28-14, AC28-40).
+                pin = self._storage.selector_pin(self._campaign)
+                if pin is None:
+                    return False
+                self._pin = SelectorPin(*pin)
+            opened = self._storage.record_opening(self._campaign, self._instrument, CHANNEL_A)
             return opened == "recorded"
 
     def record(self, event: FormEvent) -> bool:
         with self._limiter.slot():
             code = EVENT_COUNTERS[event]
-            return (
-                self._storage.record_event(self._campaign, INSTRUMENT_VERSION, code) == "recorded"
-            )
+            return self._storage.record_event(self._campaign, self._instrument, code) == "recorded"
 
     def submit(
         self,
@@ -150,6 +171,6 @@ class FormService:
             result = self._storage.request_withdrawal(code_digest(canonical))
         return "throttled" if result == "throttled" else "received"
 
-    @staticmethod
-    def served_versions() -> tuple[str, str]:
-        return INSTRUMENT_VERSION, CONSENT_VERSION
+    def served(self) -> tuple[str, str, SelectorPin | None]:
+        """Versions served after a successful opening and, in S1, the campaign's snapshot."""
+        return self._instrument, CONSENT_VERSION, self._pin

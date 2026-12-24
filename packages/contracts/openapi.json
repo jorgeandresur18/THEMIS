@@ -1575,6 +1575,16 @@
             ],
             "title": "Instrument Version"
           },
+          "selector": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchSelector"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status": {
             "enum": [
               "open",
@@ -1588,6 +1598,25 @@
           "status"
         ],
         "title": "ResearchOpening",
+        "type": "object"
+      },
+      "ResearchSelector": {
+        "description": "S1 (HER-10b): the one snapshot fixed by the campaign; the browser checks its bytes.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "fingerprint"
+        ],
+        "title": "ResearchSelector",
         "type": "object"
       },
       "ResearchSubmissionRequest": {

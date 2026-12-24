@@ -35,6 +35,12 @@
 - `snapshot.freeze` se niega con retiros solicitados sin aplicar y escribe `schema_revision = 'r0004_withdrawal'`. Acciones de auditoría nuevas: `apply_withdrawal` y `record_publication`.
 - Las respuestas anteriores a r0004 no tienen código. Sin bajada: se revierte restaurando un respaldo previo.
 
+**024-F.15 - HER-10b, migración `r0005_campaign_selector` (implementada, sin cierre; solo perfiles desechables, R0/S0; [registro](HERMES-HER-10B-RECORD.md)):**
+- `admission.campaign_selectors (campaign PK → admission.campaigns, code, format, fingerprint, dataset_kind)`, inmutable (`instrument.no_mutation`): la única instantánea del selector que fija una campaña S1. `format` solo admite `UED-SEL v1` (AC28-40) y `code` solo `SYN-UED-SEL-x.y.z`. Nunca guarda el contenido de la instantánea, y las respuestas no llevan ni su código ni su huella (AC28-14).
+- `admission.register_selector(campaña, código, formato, huella)`, solo `research_operator` y solo con la campaña en borrador; acción de auditoría nueva `register_selector`. `admission.selector_pin(campaña)` la lee `research_app` para la apertura.
+- `instrument.register_version` admite además las variables `P18` y `PAR` (procedencias de S1, diccionario `SYN-DICT-S1-v0.1`), con el resto del cuerpo de r0001 sin cambios.
+- `corpus.responses` no cambia: V18, P18, V20 y PAR se guardan como las demás respuestas de la versión S1. `snapshot.freeze` sigue escribiendo `r0004_withdrawal`, porque el formato de las instantáneas no cambia, y el análisis rechaza S1. Sin bajada.
+
 ---
 
 ## 1. Convenciones

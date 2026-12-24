@@ -6,13 +6,18 @@
 // al backend (themis.research.domain.rules.validate_record), que en este prototipo se simula.
 
 import { cantonsOf, isRegularProvince, provinces } from "./catalog.ts";
+import { unanswered, type EmployerAnswer } from "./employer.ts";
 import {
   AB, CONSENT_VERSION, INSTRUMENT_VERSION, ITEM_BY_ID, ITEM_ORDER, MULTI_PROVINCE, NA, NS, OM, PNR,
-  SE, SPECIAL_OR_UNDETERMINED, STATE_LABELS, V13_EXCLUSIVE, type Item, type ItemId, type Option,
+  S1_INSTRUMENT_VERSION, SE, SPECIAL_OR_UNDETERMINED, STATE_LABELS, V13_EXCLUSIVE, type Item,
+  type ItemId, type Option,
 } from "./instrument.ts";
 
 export type Answer = string | readonly string[];
-export type Step = "consent" | "f1" | "f2" | "guide" | ItemId | "review" | "confirm";
+/** Ítem de la organización empleadora: solo en S1, después del último ítem de S0 (diseño §6.1). */
+export const EMPLOYER = "Q16";
+export type Step = "consent" | "f1" | "f2" | "guide" | ItemId | typeof EMPLOYER | "review" | "confirm";
+export type Variant = "S0" | "S1";
 export type Ending = "declined" | "filtered" | "exited";
 
 export interface FlowState {
@@ -25,6 +30,10 @@ export interface FlowState {
   readonly answers: Readonly<Partial<Record<ItemId, Answer>>>;
   readonly presented: readonly ItemId[];
   readonly ending: Ending | null;
+  readonly variant: Variant;
+  /** Solo los cuatro códigos que se enviarán y la ruta; nunca la organización elegida. */
+  readonly employer: EmployerAnswer | null;
+  readonly employerPresented: boolean;
 }
 
 export type SubmissionRecord = Readonly<Record<string, Answer>>;
@@ -38,9 +47,18 @@ export const initialState: FlowState = {
   answers: {},
   presented: [],
   ending: null,
+  variant: "S0",
+  employer: null,
+  employerPresented: false,
 };
 
 export class FlowError extends Error {}
+
+/** La variante la fija la apertura de la campaña, antes de cualquier respuesta. */
+export function withVariant(state: FlowState, variant: Variant): FlowState {
+  if (state.step !== "consent" || state.consent || state.ending) throw new FlowError("la variante se fija al abrir");
+  return { ...state, variant };
+}
 
 const isItem = (step: Step): step is ItemId => (ITEM_ORDER as readonly string[]).includes(step);
 
@@ -77,6 +95,10 @@ function ensureActive(state: FlowState): void {
 }
 
 function goTo(state: FlowState, step: Step): FlowState {
+  if (step === EMPLOYER) {
+    if (state.f2 !== "yes" || state.variant !== "S1") throw new FlowError("el ítem de organización es de S1");
+    return { ...state, step, employerPresented: true };
+  }
   if (isItem(step)) {
     if (state.f2 !== "yes") throw new FlowError("el bloque sustantivo requiere F2 = Sí");
     if (!isEnabled(state, step)) throw new FlowError(`${step} no está habilitado`);
@@ -166,17 +188,19 @@ export function start(state: FlowState): FlowState {
 export function advance(state: FlowState): FlowState {
   ensureActive(state);
   if (state.step === "guide") return start(state);
+  if (state.step === EMPLOYER) return goTo(state, "review");
   if (!isItem(state.step)) throw new FlowError("no hay un ítem activo");
   const after = ITEM_ORDER.slice(ITEM_ORDER.indexOf(state.step) + 1);
   const next = after.find((id) => isEnabled(state, id));
-  return next ? goTo(state, next) : goTo(state, "review");
+  return next ? goTo(state, next) : goTo(state, state.variant === "S1" ? EMPLOYER : "review");
 }
 
 /** Ítem habilitado anterior; desde el primero, la guía. No vuelve a los filtros. */
 export function back(state: FlowState): FlowState {
   ensureActive(state);
   if (state.step === "confirm") return goTo({ ...state, returnTo: null }, state.returnTo ?? "review");
-  if (state.step === "review") {
+  if (state.step === "review" && state.variant === "S1") return goTo(state, EMPLOYER);
+  if (state.step === "review" || state.step === EMPLOYER) {
     const items = enabledItems(state);
     return goTo(state, items[items.length - 1]);
   }
@@ -187,7 +211,7 @@ export function back(state: FlowState): FlowState {
 }
 
 /** Revisar un ítem desde el resumen: lo presenta de nuevo. */
-export function revisit(state: FlowState, id: ItemId): FlowState {
+export function revisit(state: FlowState, id: ItemId | typeof EMPLOYER): FlowState {
   ensureActive(state);
   if (state.step !== "review") throw new FlowError("solo desde la revisión");
   return goTo(state, id);
@@ -196,10 +220,17 @@ export function revisit(state: FlowState, id: ItemId): FlowState {
 /** «Terminar y enviar lo respondido» o «Enviar respuestas» desde la revisión. */
 export function requestSubmit(state: FlowState): FlowState {
   ensureActive(state);
-  if (state.step !== "guide" && state.step !== "review" && !isItem(state.step)) {
+  if (state.step !== "guide" && state.step !== "review" && state.step !== EMPLOYER && !isItem(state.step)) {
     throw new FlowError("el envío solo se solicita tras los filtros");
   }
   return { ...state, returnTo: state.step, step: "confirm" };
+}
+
+/** Respuesta del ítem de organización; `null` lo deja en blanco (OM al enviar). */
+export function answerEmployer(state: FlowState, answer: EmployerAnswer | null): FlowState {
+  ensureActive(state);
+  if (state.step !== EMPLOYER) throw new FlowError("el ítem de organización no está presentado");
+  return { ...state, employer: answer };
 }
 
 export function exit(state: FlowState): FlowState {
@@ -257,7 +288,7 @@ export function buildRecord(state: FlowState, k02: string): SubmissionRecord {
   if (state.step !== "confirm" || state.ending) throw new FlowError("falta la confirmación explícita");
   const record: Record<string, Answer> = {
     K02: k02,
-    M01a: INSTRUMENT_VERSION,
+    M01a: state.variant === "S1" ? S1_INSTRUMENT_VERSION : INSTRUMENT_VERSION,
     M01b: CONSENT_VERSION,
   };
   for (const id of ITEM_ORDER) {
@@ -267,6 +298,11 @@ export function buildRecord(state: FlowState, k02: string): SubmissionRecord {
     else if (answer !== undefined) record[variable] = answer;
     else if (state.presented.includes(id)) record[variable] = OM;
     else record[variable] = AB;
+  }
+  if (state.variant === "S1") {
+    // Solo V18, P18, V20 y PAR: ni la ruta, ni la consulta, ni la organización (AC28-14).
+    const { V18, P18, V20, PAR } = state.employer ?? unanswered(state.employerPresented ? OM : AB);
+    Object.assign(record, { V18, P18, V20, PAR });
   }
   return record;
 }

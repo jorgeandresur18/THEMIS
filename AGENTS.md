@@ -65,7 +65,7 @@ Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF
 - **ADR-0028:** aceptado parcialmente solo para R0/S0.
 - **Migración `0012_ued_directory`:** solo en perfiles desechables. `main` sigue en `0011`.
 - **Residuales:** V-04 y V-06 a V-14, con los plazos del acta de HER-09 §6. Mientras sigan abiertas V-06 y V-07, las instantáneas solo se construyen con entregas P1.
-- **HER-10a** (instantánea `SYN-UED-SEL`, formato `UED-SEL v1`, normalización `UED-NORM-3`) está **cerrado técnicamente solo para R0/S0** ([acta 024-F.15](docs/HERMES-HER-10A-CLOSURE.md)). **HER-10b** (selector, variante S1 sintética) está autorizado en 024-F.15, solo con datos sintéticos.
+- **HER-10a** (instantánea `SYN-UED-SEL`, formato `UED-SEL v1`, normalización `UED-NORM-3`) está **cerrado técnicamente solo para R0/S0** ([acta 024-F.15](docs/HERMES-HER-10A-CLOSURE.md)). **HER-10b** (selector, variante S1 sintética) está autorizado en 024-F.15, solo con datos sintéticos, e **implementado sin cierre técnico** ([registro](docs/HERMES-HER-10B-RECORD.md)). Incluye la migración científica `r0005_campaign_selector`, solo en perfiles desechables. S1 solo se admite: no se analiza ni se publica.
 
 Sin fuentes reales, sin DEV ni DEMO.
 

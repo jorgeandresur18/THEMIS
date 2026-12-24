@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import secrets
 from collections.abc import Iterator, Mapping
 from contextlib import nullcontext
 from pathlib import Path
@@ -18,9 +19,14 @@ from test_research_versions import full_inventory, resolver
 
 from themis.core.config import Settings
 from themis.core.main import create_app
-from themis.research.admission.service import Busy, FormService, GlobalLimiter
+from themis.research.admission.service import Busy, FormService, GlobalLimiter, SelectorPin
 from themis.research.admission.settings import FormSettings, credential_violations
-from themis.research.domain.instrument import CONSENT_VERSION, INSTRUMENT_VERSION, ITEM_BY_VAR
+from themis.research.domain.instrument import (
+    CONSENT_VERSION,
+    INSTRUMENT_VERSION,
+    ITEM_BY_VAR,
+    S1_INSTRUMENT_VERSION,
+)
 from themis.research.domain.withdrawal_codes import canonical_code, code_digest, new_code
 from themis.research.storage.postgres import PostgresSubmissionStorage, ResearchStorageError
 from themis.research.storage.submissions import Submission, SubmissionResult
@@ -47,6 +53,12 @@ class FakeStorage:
         self.calls: list[tuple[str, Submission, Mapping[str, object] | None]] = []
         self.withdrawals: list[bytes] = []
         self.withdrawal_result = "received"
+        self.pin: tuple[str, str] | None = None
+        self.pin_reads = 0
+
+    def selector_pin(self, campaign: str) -> tuple[str, str] | None:
+        self.pin_reads += 1
+        return self.pin
 
     def record_event(
         self, campaign: str, instrument: str, code: str, channel: str | None = None
@@ -103,7 +115,14 @@ def test_settings_are_off_unless_synthetic_and_complete() -> None:
     assert FormSettings.load({**ENV, "RESEARCH_FORM_MODE": "real"}) is None
     settings = FormSettings.load(ENV)
     assert settings is not None and settings.campaign == "SYN-CAMP-form"
-    for broken in ({"RESEARCH_DB_APP_PASSWORD": ""}, {"RESEARCH_FORM_CAMPAIGN": "CAMP-1"}):
+    assert settings.instrument == INSTRUMENT_VERSION
+    s1 = FormSettings.load({**ENV, "RESEARCH_FORM_INSTRUMENT": S1_INSTRUMENT_VERSION})
+    assert s1 is not None and s1.instrument == S1_INSTRUMENT_VERSION  # HER-10b
+    for broken in (
+        {"RESEARCH_DB_APP_PASSWORD": ""},
+        {"RESEARCH_FORM_CAMPAIGN": "CAMP-1"},
+        {"RESEARCH_FORM_INSTRUMENT": "SYN-INSTR-S0-v0.1"},
+    ):
         with pytest.raises(ValueError):
             FormSettings.load({**ENV, **broken})
 
@@ -119,6 +138,24 @@ def test_opening_counts_cnt01_only_when_the_campaign_admits(versions: Any) -> No
     closed = FakeStorage(status="not_open")
     assert FormService(closed, versions, "SYN-CAMP-form").open() is False
     assert closed.events == []
+    assert storage.pin_reads == closed.pin_reads == 0  # S0 never asks for a snapshot
+
+
+def test_s1_opens_only_with_its_registered_snapshot(versions: Any) -> None:
+    """HER-10b (AC28-14): S1 fails closed, without counting, until the campaign has a pin."""
+    storage = FakeStorage()
+    service = FormService(storage, versions, "SYN-CAMP-form", instrument=S1_INSTRUMENT_VERSION)
+    assert service.open() is False and storage.events == []
+    storage.pin = ("SYN-UED-SEL-1.0.0", "ab" * 32)
+    assert service.open() is True and service.open() is True
+    assert storage.pin_reads == 2  # kept once found, never while absent
+    assert service.served() == (
+        S1_INSTRUMENT_VERSION,
+        CONSENT_VERSION,
+        SelectorPin("SYN-UED-SEL-1.0.0", "ab" * 32),
+    )
+    assert service.record("consent_accepted") is True
+    assert {event[1] for event in storage.events} == {S1_INSTRUMENT_VERSION}
 
 
 class _Connection:
@@ -325,6 +362,43 @@ def test_unconfigured_form_is_unavailable(client: TestClient) -> None:
     assert response.headers["cache-control"] == "no-store"
 
 
+def test_s1_opening_and_submission_carry_only_the_four_codes(
+    app: Any, client: TestClient, versions: Any
+) -> None:
+    """HER-10b: the opening names the pinned snapshot; a response holds V18, P18, V20 and PAR
+    in a coherent combination and nothing else (AC28-14, AC28-23, AC28-24)."""
+    storage = FakeStorage()
+    storage.pin = ("SYN-UED-SEL-1.0.0", "cd" * 32)
+    app.state.research_form = FormService(
+        storage, versions, "SYN-CAMP-form", instrument=S1_INSTRUMENT_VERSION
+    )
+    assert post(client, "opening", {}).json() == {
+        "status": "open",
+        "instrument_version": S1_INSTRUMENT_VERSION,
+        "consent_version": CONSENT_VERSION,
+        "selector": {"code": "SYN-UED-SEL-1.0.0", "fingerprint": "cd" * 32},
+    }
+    derived = {"V18": "SYN-V18-PUB", "P18": "derived", "V20": "act_g10", "PAR": "derived"}
+
+    def send(**employer: str) -> Any:
+        body = {
+            "submission_key": "SYN-K02-" + secrets.token_hex(16),
+            "consent_affirmed": True,
+            "consent_version": CONSENT_VERSION,
+            "instrument_version": S1_INSTRUMENT_VERSION,
+            "answers": {**answers(), **employer},
+        }
+        return post(client, "submissions", body).json()["result"]
+
+    assert send(**derived) == "admitted"
+    assert storage.calls[-1][2] == {**answers(), **derived}
+    assert send(**{**derived, "V18": "SYN-V18-PNAT"}) == "invalid"
+    assert send(**{**derived, "EMPLOYER": "SYN0000000102"}) == "invalid"
+    assert send(V18="SYN0000000102", P18="declared", V20="NS", PAR="unknown") == "invalid"
+    assert [call[0] for call in storage.calls[-3:]] == ["reject_invalid", "admit", "reject_invalid"]
+    assert storage.calls[-2][2] is None  # an unknown column never reaches the corpus
+
+
 def test_routes_refuse_foreign_origin_media_and_size(
     app: Any, client: TestClient, versions: Any
 ) -> None:
@@ -343,6 +417,7 @@ def test_opening_events_and_submission(app: Any, client: TestClient, versions: A
         "status": "open",
         "instrument_version": INSTRUMENT_VERSION,
         "consent_version": CONSENT_VERSION,
+        "selector": None,
     }
     assert post(client, "events", {"event": "consent_accepted"}).json() == {"recorded": True}
     assert post(client, "events", {"event": "other"}).status_code == 422
@@ -364,6 +439,7 @@ def test_opening_events_and_submission(app: Any, client: TestClient, versions: A
         "status": "unavailable",
         "instrument_version": None,
         "consent_version": None,
+        "selector": None,
     }
 
 

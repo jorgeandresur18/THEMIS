@@ -11,6 +11,10 @@ export const DICTIONARY_VERSION = "SYN-DICT-v0.2";
 export const CONSENT_VERSION = "SYN-CONSENT-S0-v0.1";
 export const CATALOG_VERSION = "SYN-CAT-v1";
 export const PINNED_FINGERPRINT = "c8c487dda7aca20478d190583dae2b0e1d1902ce46366870ebd90ff487eda6f8";
+// Variante S1 sintética (HER-10b): S0 v0.2 más el ítem de organización (employer.ts).
+export const S1_INSTRUMENT_VERSION = "SYN-INSTR-S1-v0.1";
+export const S1_DICTIONARY_VERSION = "SYN-DICT-S1-v0.1";
+export const S1_PINNED_FINGERPRINT = "3897c9138c7af60ad6a1ba4deb6f0677b30d3a7ed0b97923cd215806bdc05a2b";
 
 export const NS = "NS";
 export const PNR = "PNR";

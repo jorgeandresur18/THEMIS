@@ -4,13 +4,18 @@ Usage (from the repository root, with the disposable stacks of check_form.ps1 ru
     python -B scripts/research/check_form_http.py main --port 13250
     python -B scripts/research/check_form_http.py outage --port 13250 --key-file <file>
     python -B scripts/research/check_form_http.py retry --port 13250 --key-file <file>
+    python -B scripts/research/check_form_http.py s1 --port 13250 --instrument SYN-INSTR-S1-v0.1
 
-Prints only statuses and result codes, never keys or answers. Synthetic data only.
+``--instrument`` selects the served version (S0 v0.2 by default). The ``s1`` phase checks the
+HER-10b selector contract: the pinned snapshot, its static path and the admission of V18, P18,
+V20 and PAR only in coherent combinations. Prints only statuses and result codes, never keys,
+answers, names or identifiers. Synthetic data only.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import secrets
@@ -27,10 +32,16 @@ from themis.research.domain.instrument import (  # noqa: E402
     CONSENT_VERSION,
     INSTRUMENT_VERSION,
     ITEM_BY_VAR,
+    S1_INSTRUMENT_VERSION,
+    V03_SECTIONS,
 )
 from themis.research.domain.withdrawal_codes import new_code  # noqa: E402
 
 FAILURES: list[str] = []
+SERVED = {"instrument": INSTRUMENT_VERSION}
+SELECTOR = "SYN-UED-SEL-1.0.0"
+SNAPSHOT = ROOT / "apps" / "web" / "public" / "research-selector" / f"{SELECTOR}.json"
+GROUP = {section: group for group, sections in V03_SECTIONS.items() for section in sections}
 CODE = re.compile(r"SYN-RET(-[0-9a-f]{4}){9}")
 
 
@@ -73,6 +84,8 @@ def request(
 def answers() -> dict[str, object]:
     row: dict[str, object] = dict.fromkeys(ITEM_BY_VAR, "AB")
     row.update(V16="SE", V06b="SE", V06c="SE")
+    if SERVED["instrument"] == S1_INSTRUMENT_VERSION:
+        row.update(V18="AB", P18="unknown", V20="AB", PAR="unknown")
     return row
 
 
@@ -85,7 +98,7 @@ def submission(key: str, **changes: object) -> dict[str, object]:
         "submission_key": key,
         "consent_affirmed": True,
         "consent_version": CONSENT_VERSION,
-        "instrument_version": INSTRUMENT_VERSION,
+        "instrument_version": SERVED["instrument"],
         "answers": answers(),
         **changes,
     }
@@ -101,7 +114,7 @@ def main_checks(port: int) -> None:
     check("opening open", status == 200 and payload["status"] == "open")
     check(
         "served versions",
-        payload.get("instrument_version") == INSTRUMENT_VERSION
+        payload.get("instrument_version") == SERVED["instrument"]
         and payload.get("consent_version") == CONSENT_VERSION,
     )
     check(
@@ -162,6 +175,60 @@ def main_checks(port: int) -> None:
     check("other research path not routed", request(port, "admin", {})[0] == 404)
 
 
+def s1_checks(port: int) -> None:
+    """HER-10b: AC28-14, AC28-18, AC28-23 and AC28-24 through the web proxy."""
+    pin = request(port, "opening", {})[2].get("selector")
+    expected = hashlib.sha256(SNAPSHOT.read_bytes()).hexdigest()
+    check("S1 opening pins one snapshot", pin == {"code": SELECTOR, "fingerprint": expected})
+    static = urllib.request.Request(f"http://127.0.0.1:{port}/research-selector/{SELECTOR}.json")
+    with urllib.request.urlopen(static, timeout=20) as response:
+        body, headers = response.read(), {k.lower(): v for k, v in response.headers.items()}
+    check(
+        "snapshot served statically with the pinned bytes and no cookie",
+        hashlib.sha256(body).hexdigest() == expected and "set-cookie" not in headers,
+    )
+    entry = next(e for e in json.loads(body)["entries"] if e["v20"] is not None)
+    group = GROUP[entry["v20"].removeprefix("SYN-V20-")]
+    routes = {
+        "selected": {"V18": entry["v18"], "P18": "derived", "V20": group, "PAR": "derived"},
+        "particular": {"V18": "SYN-V18-PNAT", "P18": "declared", "V20": "NS", "PAR": "unknown"},
+        "not found, declared": {
+            "V18": "SYN-V18-INT",
+            "P18": "declared",
+            "V20": "NS",
+            "PAR": "unknown",
+        },
+        "do not know": {"V18": "NS", "P18": "unknown", "V20": "NS", "PAR": "unknown"},
+        "refused": {"V18": "PNR", "P18": "unknown", "V20": "PNR", "PAR": "unknown"},
+        "blank": {"V18": "OM", "P18": "unknown", "V20": "OM", "PAR": "unknown"},
+    }
+    for name, values in routes.items():
+        body_ok = submission(new_key(), answers={**answers(), **values})
+        check(f"S1 route {name} admitted", result(port, body_ok) == (200, "admitted"))
+    selected = routes["selected"]
+    refused = {
+        "natural person derived": {**selected, "V18": "SYN-V18-PNAT"},
+        "activity derived without a group": {**selected, "V20": "NS"},
+        "activity declared": {**routes["particular"], "V20": group, "PAR": "declared"},
+        "derived activity with declared type": {
+            **routes["particular"],
+            "V20": group,
+            "PAR": "derived",
+        },
+        "blank type with an activity state": {**routes["blank"], "V20": "NS"},
+        "identifier instead of a type": {**selected, "V18": entry["id"]},
+        "name instead of a type": {**selected, "V18": entry["name"][:64]},
+        # Modalidad 2 does not exist: no field may carry the identifier (AC28-24).
+        "identifier field": {**selected, "EMPLOYER_ID": entry["id"]},
+    }
+    for name, values in refused.items():
+        check(
+            f"S1 {name} refused",
+            result(port, submission(new_key(), answers={**answers(), **values}))
+            == (200, "invalid"),
+        )
+
+
 def withdrawal(port: int, body: object, origin: str | None = None) -> tuple[int, object]:
     status, headers, payload = request(port, "withdrawals", body, origin=origin)
     if "set-cookie" in headers or headers.get("cache-control") != "no-store":
@@ -220,12 +287,20 @@ def retry(port: int, key_file: Path) -> None:
 
 def run() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("phase", choices=["main", "outage", "retry", "closed"])
+    parser.add_argument("phase", choices=["main", "outage", "retry", "closed", "s1"])
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--key-file", type=Path)
+    parser.add_argument(
+        "--instrument",
+        choices=[INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION],
+        default=INSTRUMENT_VERSION,
+    )
     args = parser.parse_args()
+    SERVED["instrument"] = args.instrument
     if args.phase == "main":
         main_checks(args.port)
+    elif args.phase == "s1":
+        s1_checks(args.port)
     elif args.phase == "closed":
         status, _, payload = request(args.port, "opening", {})
         check(
@@ -236,6 +311,7 @@ def run() -> int:
                 "status": "unavailable",
                 "instrument_version": None,
                 "consent_version": None,
+                "selector": None,
             },
         )
         check(

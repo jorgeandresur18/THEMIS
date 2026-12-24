@@ -26,6 +26,9 @@ PATTERNS = {
     # HER-05 (N23-06): batch row envelopes and synthetic identifying-column fixtures.
     "batch row payload": re.compile(r'"(k02_digest|consent_affirmed|consent_version)"\s*:'),
     "identifying column fixture": re.compile(r"\b(ruc|cedula|nombre)\b", re.IGNORECASE),
+    # HER-10b (AC28-22): UED identifiers and synthetic organisation names.
+    "UED identifier": re.compile(r"SYN[0-9]{10}"),
+    "synthetic organisation name": re.compile(r"SINT[EÉ]TIC", re.IGNORECASE),
 }
 
 

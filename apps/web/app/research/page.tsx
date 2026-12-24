@@ -3,7 +3,9 @@ import Link from "next/link";
 import { ThemisHeader } from "../themis-header";
 import theme from "../themis-theme.module.css";
 import { PrototypeForm } from "../research-prototype/form";
-import { CATALOG_VERSION, CONSENT_VERSION, INSTRUMENT_VERSION, WITHDRAWAL_VARIANT } from "../research-prototype/instrument";
+import {
+  CATALOG_VERSION, CONSENT_VERSION, INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION, WITHDRAWAL_VARIANT,
+} from "../research-prototype/instrument";
 import styles from "../research-prototype/prototype.module.css";
 
 export const metadata: Metadata = {
@@ -38,7 +40,7 @@ export default function ResearchPage() {
             reales. El texto de información no tiene aprobación jurídica ni ética y conserva sus
             marcadores pendientes. Puertas B y B-R cerradas.</p>
           <p>
-            Instrumento {INSTRUMENT_VERSION} (no congelado para R1) · Texto {CONSENT_VERSION},
+            Instrumento {INSTRUMENT_VERSION} o, si la campaña lo fija, {S1_INSTRUMENT_VERSION} (no congelados para R1) · Texto {CONSENT_VERSION},
             variante de retiro {WITHDRAWAL_VARIANT} (D-19 aceptada solo para el entorno sintético) ·{" "}
             <Link href="/research/retiro" prefetch={false}>Retirar una respuesta</Link> · Catálogo {CATALOG_VERSION} sintético
           </p>

@@ -125,6 +125,36 @@ V03_SECTIONS: Mapping[str, tuple[str, ...]] = MappingProxyType(
     }
 )
 
+# --- Variante S1 sintética (HER-10b, 024-F.15; protocolo §10.5, diseño HER-07 §6) ---
+# S0 más el ítem de la organización empleadora (Q16), que solo envía cuatro códigos: V18 y V20
+# con sus procedencias individuales P18 y PAR (OV-06-14). Nunca un nombre ni un identificador.
+# Las categorías de V18 son provisionales (OV-06-12, revisión jurídica pendiente) y V20 usa los
+# grupos de V03 (tabla V03-G), no las secciones CIIU. S1 no congela el instrumento de R1.
+S1_INSTRUMENT_VERSION = "SYN-INSTR-S1-v0.1"
+S1_DICTIONARY_VERSION = "SYN-DICT-S1-v0.1"
+DERIVED, DECLARED, UNKNOWN = "derived", "declared", "unknown"
+V18_DERIVABLE: tuple[str, ...] = (
+    "SYN-V18-PRIV",
+    "SYN-V18-PUB",
+    "SYN-V18-EPS",
+    "SYN-V18-NFL",
+    "SYN-V18-OTR",
+)
+V18_PNAT = "SYN-V18-PNAT"
+V18_CODES: tuple[str, ...] = (*V18_DERIVABLE, "SYN-V18-INT", V18_PNAT)
+S1_ITEMS: tuple[Item, ...] = (
+    *ITEMS,
+    _item("Q16.V18", "V18", V18_CODES, "NS PNR OM AB"),
+    _item("Q16.P18", "P18", (DERIVED, DECLARED, UNKNOWN), ""),
+    _item("Q16.V20", "V20", ITEM_BY_VAR["V03"].codes, "NS PNR OM AB"),
+    # The registered activity is never declared nor copied from V03 (protocol §10.5).
+    _item("Q16.PAR", "PAR", (DERIVED, UNKNOWN), ""),
+)
+S1_VARIABLES: frozenset[str] = frozenset({"V18", "P18", "V20", "PAR"})
+# SYN-FP-2 of S1 v0.1, anchored in docs/HERMES-RESEARCH-ANCHORS.json (PA-16: a change needs a
+# new version).
+S1_PINNED_FINGERPRINT = "3897c9138c7af60ad6a1ba4deb6f0677b30d3a7ed0b97923cd215806bdc05a2b"
+
 # Conjuntos de HE-4 (protocolo §6.2).
 HE4_LEGAL: tuple[str, ...] = ("V04", "V06a", "V06b", "V06c", "V14_01")
 HE4_FACTUAL: tuple[str, ...] = ("V07", "V08")
