@@ -1,6 +1,6 @@
 # HERMES HER-10a — Instantánea del selector `SYN-UED-SEL`: registro
 
-**Estado:** **implementado con datos exclusivamente sintéticos**, en la rama `work/her-07-design` sobre `a95d6b2`, sin integrar en `main` y **sin cierre técnico**. Lo autorizó el responsable en 024-F.14 tras cerrar HER-08 y HER-09 ([acta de HER-09 §7 y §8](HERMES-HER-09-CLOSURE.md#7-decisiones-del-responsable-024-f14)).
+**Estado:** **cerrado técnicamente, exclusivamente para R0/S0** ([acta 024-F.15](HERMES-HER-10A-CLOSURE.md), que prevalece sobre este registro). Implementado con datos exclusivamente sintéticos en la rama `work/her-07-design` sobre `a95d6b2`, con las correcciones de la revisión en `c306c92`; sin integrar en `main`. Lo autorizó el responsable en 024-F.14 tras cerrar HER-08 y HER-09 ([acta de HER-09 §7 y §8](HERMES-HER-09-CLOSURE.md#7-decisiones-del-responsable-024-f14)).
 
 **Límites:**
 

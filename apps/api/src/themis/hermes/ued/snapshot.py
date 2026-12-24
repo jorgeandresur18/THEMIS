@@ -110,7 +110,12 @@ def project(
     seed: str,
     max_bytes: int = DEFAULT_MAX_BYTES,
 ) -> bytes:
-    """Snapshot bytes of one verified catalogue release (pure and deterministic for a seed)."""
+    """Snapshot bytes of one verified catalogue release (pure and deterministic for a seed).
+
+    Expects organisation views as the pipeline writes them; rows of another shape may raise
+    ``KeyError`` or ``AttributeError`` here and are translated to closed codes by
+    :func:`from_release`, the entry point for files (R10-09).
+    """
     if not SNAPSHOT_CODE.fullmatch(code):
         raise SnapshotError("snapshot_code")
     if not SEED.fullmatch(seed):
