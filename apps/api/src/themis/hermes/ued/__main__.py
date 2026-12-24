@@ -84,6 +84,7 @@ def _parser() -> argparse.ArgumentParser:
     check = commands.add_parser("verify-snapshot", help="check a snapshot before using it")
     check.add_argument("--file", type=Path, required=True)
     check.add_argument("--fingerprint")
+    check.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
     return parser
 
 
@@ -91,11 +92,11 @@ def _snapshot(arguments: argparse.Namespace) -> int:
     seed: str = arguments.seed or secrets.token_hex(16)
     try:
         content = from_release(arguments.release, arguments.code, seed, arguments.max_bytes)
+        header = verify_snapshot(content)  # checked before anything is written (R10-02)
         digest = write_snapshot(content, arguments.out)
     except SnapshotError as error:
         print(f"rejected: {error.code}", file=sys.stderr)
         return 3 if error.code in ("target_exists", "write_failed") else 2
-    header = verify_snapshot(content, digest)
     summary = {
         **header,
         "fingerprint": digest,
@@ -109,6 +110,8 @@ def _snapshot(arguments: argparse.Namespace) -> int:
 
 def _verify_snapshot(arguments: argparse.Namespace) -> int:
     try:
+        if arguments.file.stat().st_size > arguments.max_bytes:
+            raise SnapshotError("too_large")
         content = arguments.file.read_bytes()
         header = verify_snapshot(content, arguments.fingerprint)
     except OSError:

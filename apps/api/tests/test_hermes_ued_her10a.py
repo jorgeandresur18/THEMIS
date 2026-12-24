@@ -10,11 +10,12 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import re
 import shutil
 import tempfile
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from hashlib import sha256
 from pathlib import Path
@@ -128,24 +129,66 @@ class SnapshotTest(unittest.TestCase):
         organizations = self.release.organizations
         p3 = json.loads(json.dumps(manifest))
         p3["sources"][0]["descriptor"]["mode"] = "P3_service"
-        unnamed = (*organizations[1:], {**organizations[0], "legal_name": "EMPRESA REAL S.A."})
-        cases: dict[str, Callable[[], bytes]] = {
+        unsourced = {**manifest, "sources": []}
+
+        def changed(**fields: object) -> tuple[dict[str, Any], ...]:
+            return (*organizations[1:], {**organizations[0], **fields})
+
+        def project_with(
+            items: Sequence[Mapping[str, Any]], source: Mapping[str, Any] = manifest
+        ) -> Callable[[], bytes]:
+            return lambda: project("0" * 64, source, items, CODE, SEED)
+
+        def release_with(change: Callable[[Path], object], resum: bool) -> Callable[[], bytes]:
+            target = Path(tempfile.mkdtemp(dir=self.tmp)) / "release"
+            shutil.copytree(self.directory, target)
+            change(target)
+            if resum:  # a coherent forgery: the checksums match the altered files (R10-01)
+                sums = "".join(
+                    f"{sha256((target / name).read_bytes()).hexdigest()}  {name}\n"
+                    for name in sorted(os.listdir(target))
+                    if name != "SHA256SUMS"
+                )
+                (target / "SHA256SUMS").write_text(sums, "utf-8")
+            return lambda: from_release(target, CODE, SEED)
+
+        def rows(change: Callable[[list[str]], list[str]]) -> Callable[[Path], object]:
+            def apply(target: Path) -> None:
+                path = target / "organizations.jsonl"
+                path.write_text("\n".join(change(path.read_text("utf-8").splitlines())) + "\n")
+
+            return apply
+
+        renamed = rows(
+            lambda lines: [lines[0].replace("SINT", "SINTÉTICA OTRA SINT", 1), *lines[1:]]
+        )
+        cases: list[tuple[str, Callable[[], bytes]]] = [
             # P2 and P3 results may be partial or truncated while V-06 and V-07 are open.
-            "not_p1": lambda: project("0" * 64, p3, organizations, CODE, SEED),
-            "not_synthetic": lambda: project("0" * 64, manifest, unnamed, CODE, SEED),
-            "duplicate_identifier": lambda: project(
-                "0" * 64, manifest, (*organizations, organizations[0]), CODE, SEED
+            ("not_p1", project_with(organizations, p3)),
+            ("not_p1", project_with(organizations, unsourced)),  # R10-05
+            ("not_synthetic", project_with(changed(legal_name="EMPRESA REAL S.A."))),
+            ("duplicate_identifier", project_with((*organizations, organizations[0]))),
+            ("too_large", lambda: project("0" * 64, manifest, organizations, CODE, SEED, 1024)),
+            ("snapshot_code", lambda: project("0" * 64, manifest, organizations, "SEL-1", SEED)),
+            ("seed", lambda: project("0" * 64, manifest, organizations, CODE, "seed")),
+            # R10-02 and R10-05: only entries the consumer would accept are projected.
+            (
+                "invalid_release",
+                project_with(changed(registry_province={"canton": "SYN-CANT-0001"})),
             ),
-            "too_large": lambda: project("0" * 64, manifest, organizations, CODE, SEED, 1024),
-            "snapshot_code": lambda: project("0" * 64, manifest, organizations, "SEL-1", SEED),
-            "seed": lambda: project("0" * 64, manifest, organizations, CODE, "seed"),
-        }
-        tampered = self.tmp / "tampered"
-        shutil.copytree(self.directory, tampered)
-        with (tampered / "organizations.jsonl").open("ab") as handle:
-            handle.write(b"{}\n")
-        cases["invalid_release"] = lambda: from_release(tampered, CODE, SEED)
-        for code, attempt in cases.items():
+            ("invalid_release", project_with(changed(v18_group=None))),
+            ("invalid_release", project_with(changed(v20_group="SYN-V20-0"))),
+            ("invalid_release", project_with(())),
+            ("invalid_release", release_with(rows(lambda lines: [*lines, "{}"]), resum=False)),
+            ("invalid_release", release_with(renamed, resum=True)),  # R10-01
+            ("invalid_release", release_with(rows(lambda lines: lines[1:]), resum=True)),
+            ("invalid_release", release_with(rows(lambda lines: ["[" * 100_000]), resum=True)),
+            (
+                "invalid_release",
+                release_with(lambda t: (t / "manifest.json").write_text("[]"), True),
+            ),
+        ]
+        for code, attempt in cases:
             with self.assertRaises(SnapshotError) as caught:
                 attempt()
             self.assertEqual(caught.exception.code, code)
@@ -171,6 +214,21 @@ class SnapshotTest(unittest.TestCase):
             mutated(lambda document: document.update(extra=True)),
             json.dumps(json.loads(self.content), indent=1).encode(),  # not canonical
             b"\xff",
+            # R10-03 and R10-04: hostile nesting, loose types, empty catalogue.
+            b"[" * 100_000,
+            mutated(lambda document: document["entries"][0].update(former=[[[[]]]])),
+            entry(lambda item: item.update(province="x")),
+            mutated(
+                lambda document: document["counts"].update(
+                    inactive=1.0 * document["counts"]["inactive"]
+                )
+            ),
+            mutated(lambda document: document["normalization"].update(unicode="x")),
+            mutated(
+                lambda document: document.update(
+                    entries=[], counts=dict.fromkeys(document["counts"], 0)
+                )
+            ),
         )
         for content in malformed:
             with self.assertRaises(SnapshotError) as caught:
