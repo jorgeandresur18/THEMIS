@@ -171,7 +171,14 @@ Preferencias preliminares para E1: D-29 con formulario propio y HTTPS; D-19 con 
 - documentos de [D-26](R1-D26-LEGAL-REVIEW-REQUEST.md), [CP-12](R1-CP12-OPERATOR-APPROVER-SEPARATION.md) y [D-25](R1-D25-ETHICS-REVIEW-PATHWAY.md), sin ninguna revisión hecha;
 - [propuesta de instrumento sin cantón](MNEMOSYNE-R1-INSTRUMENT-NO-CANTON-PROPOSAL.md), sin congelar y conservando las versiones anteriores.
 
-Pendientes para CASA: `check_form.ps1`, el recorrido en Edge, `check_history.ps1` desde r0004, `check_archive.ps1`, y el lint, tipos y compilación web. También siguen pendientes P10-06 y P10-10. Sin migraciones en DEV o DEMO. R1 no autorizado; Puertas B y B-R cerradas. Siguiente incremento previsto: HER-07 (sin autorizar).
+**024-F.21 y 024-F.22 (CASA, [verificación](R1-PREPARATION-E2-CASA-VERIFICATION.md)):**
+
+- Ejecutados los cinco pendientes de CASA: `check_form.ps1`, el recorrido en Edge, `check_history.ps1` desde r0004 (8 de 8), `check_archive.ps1` con r0005 (`failures=0`), y el lint, tipos y compilación web.
+- **E2-H01, bloqueante**: el proxy web no dejaba pasar la consulta de estado. Corregido con una prueba de regresión que ejecuta el proxy real, y verificado de nuevo con `check_form.ps1` y en Edge.
+- E2-H02 corregido. E2-H03 queda para la reconciliación; E2-H04, recursos conservados.
+- **Sin bloqueantes técnicos para R0/S0.** Para cerrar E2 faltan la revisión independiente de ADR-0027 (alcance en §5 de la verificación), su aceptación (sigue *Propuesto*) y la ratificación de PP-10 (§6). AC27-13 sigue parcial.
+
+También siguen pendientes P10-06 y P10-10. Sin migraciones en DEV o DEMO. R1 no autorizado; Puertas B y B-R cerradas. Siguiente incremento previsto: HER-07 (sin autorizar).
 
 ## Fase 04: APOLLO
 

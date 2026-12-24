@@ -146,7 +146,9 @@ Los dos proyectos se eliminaron con `down -v`, y se comprobó que no quedaban co
 
 ## 5. Pendientes y condiciones de cierre
 
-**Pendientes para CASA principal**, porque faltan `themis-web:test` y su imagen base, y Python con dependencias en el anfitrión:
+**024-F.21 y 024-F.22:** los cinco pendientes siguientes están ejecutados en CASA y el defecto E2-H01 está corregido. Detalle en la [verificación en CASA](R1-PREPARATION-E2-CASA-VERIFICATION.md), que prevalece sobre esta sección en lo relativo a esos pendientes.
+
+**Pendientes para CASA principal** (texto original), porque faltan `themis-web:test` y su imagen base, y Python con dependencias en el anfitrión:
 
 1. `check_form.ps1` completo, con `check_form_http.py`, AC-17, AC-18 y AC27-01 sobre los contenedores reales.
 2. Recorrido integral en Edge con la API real:

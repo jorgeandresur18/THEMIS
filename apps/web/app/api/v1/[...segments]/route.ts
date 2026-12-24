@@ -15,8 +15,11 @@ const financeRoutes: [RegExp, string[]][] = [
   [new RegExp(`^cases/${uuid}/payments/${uuid}/void$`, "i"), ["POST"]],
   [new RegExp(`^cases/${uuid}/payments/${uuid}/allocations$`, "i"), ["PUT"]],
 ];
+// Canal A (HER-06), solo POST. ADR-0027 D27-04 (024-F.22, E2-H01): la comprobación del estado de
+// un envío anterior también pasa por el proxy; ninguna otra ruta nueva.
 const researchRoutes = new Set([
-  "research/s0/opening", "research/s0/events", "research/s0/submissions", "research/s0/withdrawals",
+  "research/s0/opening", "research/s0/events", "research/s0/submissions",
+  "research/s0/submissions/status", "research/s0/withdrawals",
 ]);
 const periodCollection = new RegExp(`^cases/${uuid}/(?:work-periods|affiliation-periods)$`, "i");
 const periodDetail = new RegExp(`^cases/${uuid}/(?:work-periods|affiliation-periods)/${uuid}$`, "i");
