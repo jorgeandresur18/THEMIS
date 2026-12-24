@@ -348,6 +348,49 @@ class ClassificationTest(Workspace):
                 check_release(candidate)
             self.assertEqual(caught.exception.code, code)
 
+    def test_check_release_compares_source_counts_with_records_v03b(self) -> None:
+        release = build("SYN-UED-1.0.0", self.inputs("1.0.0"), PREC_0_2)
+        soc = next(s for s in release.sources if s.descriptor.source_code == "SYN-SOC")
+        for forged in (
+            replace(soc, organizations=soc.organizations + 1),
+            replace(soc, rows_admitted=soc.rows_admitted - 1),
+            replace(soc, rejections={**soc.rejections, "natural_person": 3}),
+        ):
+            candidate = replace(
+                release, sources=tuple(forged if s is soc else s for s in release.sources)
+            )
+            with self.assertRaises(ImportRejected) as caught:
+                check_release(candidate)
+            self.assertEqual(caught.exception.code, "release_inconsistent")
+
+    def test_unclassified_organisation_is_not_carried_as_closed_v17(self) -> None:
+        a, b, c = "SYN0000000101", "SYN0000000102", "SYN0000000103"
+
+        def tax(i: str) -> str:
+            return f"{i},EMPRESA SINTÉTICA {i[-3:]} S.A.,SOC,ACT\n"
+
+        def soc(i: str) -> str:
+            return f"{i},EMPRESA SINTÉTICA {i[-3:]} S.A.,SA,ACTIVA\n"
+
+        first = build(
+            "SYN-UED-1.0.0", self.tax_soc(tax(a) + tax(b) + tax(c), soc(a) + soc(b)), PREC_0_1
+        )
+        published = {item["id"]: item for item in first.organizations}
+        self.assertEqual(sorted(published), [a, b, c])
+        previous = PreviousRelease(first.code, fingerprint(render(first)), first.organizations)
+        # b leaves the classifier but SYN-SOC still states it; c leaves every source.
+        second = build("SYN-UED-1.1.0", self.tax_soc(tax(a), soc(a) + soc(b)), PREC_0_1, previous)
+        orgs = {item["id"]: item for item in second.organizations}
+        self.assertNotIn(b, orgs)  # left out of the new release, never closed
+        self.assertEqual(second.carried, (c,))  # only what no source states is closed
+        self.assertEqual(orgs[c]["history"], ["absent_from_sources"])
+        soc_summary = next(s for s in second.sources if s.descriptor.source_code == "SYN-SOC")
+        self.assertEqual(soc_summary.rejections, {Reason.UNCLASSIFIED_IDENTIFIER.value: 1})
+        check_release(second)
+        # The previous release is untouched.
+        self.assertEqual(previous.organizations, first.organizations)
+        self.assertEqual(published[b]["registry_status"], "active")
+
     def test_real_imports_still_require_pre_minimised_sources(self) -> None:
         base = PROVIDERS["SYN-TAX"]().describe()
         real = replace(base, license_status=LicenseStatus.PERMITTED)

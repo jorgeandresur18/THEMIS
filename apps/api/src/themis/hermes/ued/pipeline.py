@@ -566,21 +566,30 @@ def assemble(
     )
     summaries: list[SourceSummary] = []
     stated: dict[str, dict[str, CanonicalRecord]] = {}
+    # Identifiers still stated by some source but without a trusted classification. Kept in
+    # memory only, like ``excluded``: they are left out of this release, never carried as closed.
+    unclassified: set[str] = set()
     for result in ordered:
         own = result.descriptor.source_code == classifier or result.descriptor.contract.minimized
         summary, admitted = _summary(result, excluded, None if own else trusted)
         summaries.append(summary)
         stated[result.descriptor.source_code] = admitted
+        unclassified |= set(result.admitted) - excluded - set(admitted)
     current = {identifier for records in stated.values() for identifier in records}
     carried: tuple[str, ...] = ()
     if previous is not None:
         if previous.code == release_code:
             raise ImportRejected(None, "previous_release")
+        # Only an organisation that no source states any more is carried as closed. One that a
+        # source still states without a trusted classification is not closed: it is left out of
+        # this release, and earlier releases stay as they are (V-17).
         carried = tuple(
             sorted(
                 item["id"]
                 for item in previous.organizations
-                if item["id"] not in current and item["id"] not in excluded
+                if item["id"] not in current
+                and item["id"] not in excluded
+                and item["id"] not in unclassified
             )
         )
     organizations, claims = views(stated, precedence, previous, carried)
@@ -648,9 +657,11 @@ def check_release(release: CatalogRelease) -> None:
 
     Checks the code, the sources, the precedence coverage, the classification rule, that every
     identifier of a source that is neither minimised nor the classifier is positively
-    classified by one that is, and that organisations, claims and carried organisations are
-    exactly those the records give. It cannot re-read the deliveries: records are trusted as
-    the pipeline produced them, and their fingerprint is stored with each source release.
+    classified by one that is, that the counts of each source agree with its records, and that
+    organisations, claims and carried organisations are exactly those the records give. It
+    cannot re-read the deliveries: records and rejection reasons are trusted as the pipeline
+    produced them, and the records fingerprint is stored with each source release. The previous
+    release is checked against the database by the store (V-16).
     Raises :class:`ImportRejected` with a closed code.
     """
     descriptors = {
@@ -673,6 +684,16 @@ def check_release(release: CatalogRelease) -> None:
             if code != classifier and not descriptors[code].contract.minimized:
                 if set(records) - trusted:
                     raise ImportRejected(code, "unclassified_identifier")
+    for summary in release.sources:
+        # The counts of each source must agree with its records (V-03b). The rejection reasons
+        # themselves cannot be checked without the delivery.
+        code = summary.descriptor.source_code
+        if (
+            summary.organizations != len(release.records[code])
+            or summary.rows_admitted != summary.rows_read - sum(summary.rejections.values())
+            or not summary.organizations <= summary.rows_admitted
+        ):
+            raise ImportRejected(code, "release_inconsistent")
     current = {identifier for records in release.records.values() for identifier in records}
     before = {item["id"] for item in release.previous.organizations} if release.previous else set()
     if (

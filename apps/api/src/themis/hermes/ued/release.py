@@ -93,6 +93,26 @@ def _source(source: SourceSummary) -> dict[str, JSONValue]:
     }
 
 
+def counts(
+    organizations: tuple[dict[str, JSONValue], ...],
+    claims: tuple[dict[str, JSONValue], ...],
+    with_history: bool,
+) -> dict[str, JSONValue]:
+    """The ``counts`` section of a manifest, from the organisation views and claims."""
+    result: dict[str, JSONValue] = {
+        "organizations": len(organizations),
+        "establishments": sum(len(item["establishments"]) for item in organizations),
+        "organizations_with_conflicts": sum(1 for item in organizations if item["conflicts"]),
+        "claims": len(claims),
+    }
+    if with_history:
+        result["history"] = {
+            event: sum(1 for item in organizations if event in item["history"])
+            for event in HISTORY_EVENTS
+        }
+    return result
+
+
 def render(release: CatalogRelease) -> dict[str, bytes]:
     data = {
         "organizations.jsonl": _lines(release.organizations),
@@ -116,26 +136,15 @@ def render(release: CatalogRelease) -> dict[str, bytes]:
             _source(source)
             for source in sorted(release.sources, key=lambda item: item.descriptor.source_code)
         ],
-        "counts": {
-            "organizations": len(release.organizations),
-            "establishments": sum(len(item["establishments"]) for item in release.organizations),
-            "organizations_with_conflicts": sum(
-                1 for item in release.organizations if item["conflicts"]
-            ),
-            "claims": len(release.claims),
-        },
+        # Only releases built on a previous one count history events and carry ``previous``, so
+        # a first release keeps the same bytes as before HER-09.
+        "counts": counts(release.organizations, release.claims, release.previous is not None),
         "files": {name: sha256(content).hexdigest() for name, content in data.items()},
     }
     if release.previous is not None:
-        # Only releases built on a previous one carry these sections, so a first release keeps
-        # the same bytes as before HER-09.
         manifest["previous"] = {
             "release": release.previous.code,
             "fingerprint": release.previous.fingerprint,
-        }
-        manifest["counts"]["history"] = {
-            event: sum(1 for item in release.organizations if event in item["history"])
-            for event in HISTORY_EVENTS
         }
     files = {**data, MANIFEST: dumps(manifest) + b"\n"}
     files[CHECKSUMS] = "".join(

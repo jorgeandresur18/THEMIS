@@ -172,3 +172,64 @@ El responsable autorizó corregir V-01, V-02, V-03 y V-05, con una única verifi
 2. `test-dike.ps1 -Build` con la cabeza `0012`;
 3. una revisión independiente de estas correcciones, que no es la de su autor;
 4. la aceptación del responsable.
+
+## 9. Revisión independiente en CPU-A (024-F.12)
+
+Sobre `f0ead14` (código `d79e83c`), hecha por un agente distinto del autor, en una sesión nueva desde el repositorio. Solo datos sintéticos: contenedores con `--network none` o PostgreSQL 17 desechable en una red Docker interna, con el repositorio montado en solo lectura. Las sondas se guardaron fuera del repositorio.
+
+**Resultado:** V-01, V-02, V-03 y V-05 son **conformes para R0/S0**.
+
+| ID | Comprobación independiente |
+|---|---|
+| V-01 | Un identificador que solo declara SYN-SOC se excluye. Un duplicado en conflicto dentro del clasificador tampoco se admite por SYN-SOC (fallo cerrado) |
+| V-02 | Los mapeadores leen la clase antes que el identificador: una fila de persona natural o de clase desconocida con un identificador ilegible siempre rechaza la entrega (`unidentified_exclusion`) |
+| V-03 | Rechaza un código inválido, la falta de clasificador o de cobertura y los identificadores sin clasificar. Huecos confirmados: V-03b (recuentos falsificados aceptados) y V-16 |
+| V-05 | El sello lo fija el disparador y sustituye un `created_xact` falsificado. La inserción en una versión sellada da `ued_sealed`, y `created_xact` no puede modificarse. El orden de los disparadores es correcto |
+
+**Hallazgos nuevos:**
+
+| ID | Prioridad | Hallazgo |
+|---|---|---|
+| V-16 | Media | `persist()` comprobaba el código y la huella de `release.previous`, pero no sus organizaciones. Una versión anterior falsificada se almacenó, y una organización desaparecida se perdió en lugar de conservarse como cerrada. Como el resultado era coherente consigo mismo, `verify_stored` no lo detectaba |
+| V-17 | Media | Un identificador que el clasificador deja de declarar, mientras SYN-SOC sigue declarándolo activo, se publicaba como `closed` con `absent_from_sources`. La etiqueta era falsa |
+| V-18 | Baja | Con datos almacenados que ya no forman registros válidos, `verify_stored` y `rebuild` lanzaban `CanonicalError` o `KeyError` sin traducir. No exponía valores |
+| D-01 | Media | `scripts/test-dike.ps1` no pasaba con la imagen. Desde HER-04 y HER-06, cinco pruebas del dominio B localizan la raíz del repositorio con `parents[3]`, que no existe en `/app/tests`. No era un efecto de HER-09 |
+
+**Otras comprobaciones:**
+
+- Con una variante desechable del guion, que monta el repositorio en solo lectura: **307 pruebas aprobadas**, 6 omitidas (las del almacén UED) y 175 subpruebas. Cobertura del 86,1 %. El ciclo 0011 > 0010 > 0009 > 0008 > 0012 no pierde datos, y el rollback con datos diarios se rechaza.
+- **Separación de dominios:**
+  - `themis_app` no tiene ningún privilegio sobre `ued_*`;
+  - el importador no tiene privilegios fuera de `ued_*` ni pertenece a ningún rol;
+  - no hay disparadores desactivados;
+  - `themis.hermes.ued` no importa `research`, `dike`, `core`, `apollo`, FastAPI ni SQLAlchemy, y nada lo importa desde fuera;
+  - no hay rutas UED ni contrato OpenAPI.
+
+## 10. Correcciones D-01, V-03b, V-16, V-17 y V-18 (024-F.13)
+
+Autorizadas por el responsable en 024-F.13 y aplicadas sobre `f0ead14`. Sin cambios de esquema ni de migración.
+
+| ID | Corrección | Comprobación |
+|---|---|---|
+| D-01 | La etapa de pytest de `test-dike.ps1` monta el repositorio en solo lectura en `/src` y ejecuta desde allí la batería completa. La imagen aporta Python y las dependencias fijadas. No se omite ninguna prueba ([ATLAS-ENVIRONMENTS §5](ATLAS-ENVIRONMENTS.md#5-pruebas-desechables)) | Ejecución única del guion oficial (§11) |
+| V-16 | `persist()` compara la versión anterior completa con `previous_from_store()`, que la reconstruye y verifica desde la base: `previous_mismatch` | Una versión anterior con la huella correcta, pero sin una organización, se rechaza y las tablas no cambian |
+| V-03b | `check_release()` comprueba que, en cada fuente, `organizations` coincide con sus registros, que `rows_admitted = rows_read − rechazos` y que `organizations ≤ rows_admitted`. `persist()` exige que los archivos sean los de la propia versión (`files_mismatch`). `verify_stored()` coteja **todas** las secciones del manifiesto con la base: archivos, `counts` (función común `release.counts`), precedencia, `previous` con la huella almacenada, recuentos de la versión del catálogo y, por fuente, descriptor fijo, contrato, entrada, filas, organizaciones y rechazos | Tres falsificaciones de recuentos dan `release_inconsistent`. Archivos de otra versión dan `files_mismatch`. Copias manipuladas de un manifiesto almacenado (fuentes, `counts` y `previous`) dan `rebuild_mismatch`, y la copia sin manipular, que actúa como control, se verifica |
+| V-17 | Un identificador que alguna fuente sigue declarando, pero sin clasificación de confianza, no se arrastra como cerrado: queda fuera de la versión nueva y solo se cuenta como `unclassified_identifier`. Solo se arrastra como cerrada una organización que ya no declara ninguna fuente. Las versiones anteriores no cambian | La organización que el clasificador deja de declarar no aparece en la versión siguiente; la que desaparece de todas las fuentes se arrastra con `absent_from_sources`; la versión anterior queda intacta |
+| V-18 | `rebuild()` y `verify_stored()` traducen los errores de reconstrucción y de un manifiesto mal formado a `StoreRefused("rebuild_mismatch")`, sin encadenar la excepción | Un arrastre inconsistente da `rebuild_mismatch`, sin `__cause__` ni `__context__` |
+
+**Límites que se mantienen:**
+
+- `check_release` sigue sin poder volver a leer las entregas: los motivos de rechazo de cada fila no se pueden verificar.
+- El cotejo del manifiesto excluye la modalidad, el origen, la versión publicada y la fecha de obtención, que una entrega reutilizada conserva de su primera importación (V-04, pendiente). Excluye también el estado de la licencia, para que una revocación posterior no invalide las versiones ya almacenadas (AC28-41).
+- Con V-03b, una entrega reutilizada en otra versión debe conservar también sus recuentos de rechazo. Si la misma entrega cambiara solo el reparto entre `excluded_identifier` y `unclassified_identifier`, `persist` la rechazaría (fallo cerrado; se registra junto con V-04).
+
+## 11. Resultados de 024-F.13
+
+| Ejecución | Resultado |
+|---|---|
+| Ruff (`check` y `format --check`) y mypy estricto en `apps/api` | Sin errores (150 archivos; 132 con mypy) |
+| `test_hermes_ued.py`, `test_hermes_ued_her09.py` y `test_hermes_ued_store.py`, sin base de datos | **80 aprobadas**, 7 omitidas (las del almacén). Huellas fijadas sin cambios: HER-08 `51447a48…7354`, generador `6990e98b…8707` y versión 1.0.0 `427dc8ff…fd2f` |
+| `scripts/test-ued.ps1` (PostgreSQL 17 desechable, red interna) | **7 de 7 aprobadas**. Migraciones 0011 > 0012 > 0011 > 0012; con datos, la degradación se rechaza y las 10 942 afirmaciones quedan intactas |
+| `scripts/test-dike.ps1` oficial, con `themis-*:testher09` construidas en 024-F.12 a partir de `f0ead14`, sin reconstruir (no cambian dependencias ni migraciones) | Ciclo de migraciones hasta `0012` sin pérdida. **309 aprobadas**, 7 omitidas (las del almacén) y 175 subpruebas; rollback con datos diarios rechazado. Cobertura del 85,8 % ([acta de cierre propuesta §4](HERMES-HER-09-CLOSURE.md#4-evidencia)) |
+
+No se repitieron las baterías matemáticas de MNEMOSYNE.

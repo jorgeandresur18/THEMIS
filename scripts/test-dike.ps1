@@ -113,9 +113,13 @@ CREATE ROLE themis_rules LOGIN PASSWORD '$($env:DIKE_TEST_RULES_PASSWORD)';
         }
     }
     ProvisionRoles $project $envFile 'themis_dev'
+    # The whole suite runs from the repository mounted read-only (D-01): several domain B tests
+    # read docs/ and packages/contracts/, which the image does not contain. The image provides
+    # Python and the locked dependencies; nothing is written into the working tree.
     Compose run --rm --no-deps -e DIKE_TEST_APP_PASSWORD -e DIKE_TEST_EVIDENCE_PASSWORD `
-        -e DIKE_TEST_RULES_PASSWORD -e PYTHONPATH=/app/src:/app/tests migrate `
-        pytest -q -p _coverage
+        -e DIKE_TEST_RULES_PASSWORD -e PYTHONPATH=/src/apps/api/src:/src/apps/api/tests `
+        -e PYTHONDONTWRITEBYTECODE=1 -v "${root}:/src:ro" -w /src/apps/api migrate `
+        pytest -q -p _coverage -p no:cacheprovider
 
     # With daily-domain data present, rolling back to 0010 must refuse and change nothing.
     $evidenceNow = EvidenceFingerprint

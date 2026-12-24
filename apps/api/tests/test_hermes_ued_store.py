@@ -7,6 +7,7 @@ Without its credentials every test is skipped. Never DEV or DEMO.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import tempfile
@@ -15,7 +16,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date
+from hashlib import sha256
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import URL, Connection, Engine, create_engine, text
 from sqlalchemy.exc import DBAPIError
@@ -29,11 +32,12 @@ from themis.hermes.ued.pipeline import (
     CatalogRelease,
     ImportRejected,
     PrecedenceSet,
+    PreviousRelease,
     SourceInput,
     build,
 )
 from themis.hermes.ued.provider import FileRequest
-from themis.hermes.ued.release import fingerprint, render
+from themis.hermes.ued.release import dumps, fingerprint, render
 from themis.hermes.ued.sources import PROVIDERS
 from themis.hermes.ued_store import (
     StoreRefused,
@@ -231,6 +235,117 @@ class StoreTest(unittest.TestCase):
                 with self.refused() as codes, db.begin_nested():
                     db.execute(text(statement))
                 self.assertEqual(codes, ["ued_sealed"], statement)
+
+    def test_zz_previous_and_manifest_checked_v16_v03b_v18(self) -> None:
+        # SYN-SOC was revoked by test_y: the switched, all-minimised set is used.
+        with self.db.connect() as db:
+            previous = previous_from_store(db, "SYN-UED-1.0.0")
+        # V-16: the right code and fingerprint, but organisations that are not the stored ones.
+        forged = PreviousRelease(previous.code, previous.fingerprint, previous.organizations[1:])
+        release = build("SYN-UED-1.5.0", self.inputs("1.1.0", SWITCHED), PREC_0_3, forged)
+        before = self.counts()
+        with self.assertRaises(StoreRefused) as caught, self.db.begin() as db:
+            persist(db, release, render(release))
+        self.assertEqual(caught.exception.code, "previous_mismatch")
+        # V-03b: the files must be those of the release itself.
+        genuine = build("SYN-UED-1.5.0", self.inputs("1.1.0", SWITCHED), PREC_0_3, previous)
+        other = replace(genuine, code="SYN-UED-1.5.1")
+        with self.assertRaises(StoreRefused) as caught, self.db.begin() as db:
+            persist(db, genuine, render(other))
+        self.assertEqual(caught.exception.code, "files_mismatch")
+        self.assertEqual(self.counts(), before)
+
+        # V-03b: every section of a stored manifest is compared with the database. Copies of
+        # SYN-UED-1.2.0 are registered in a transaction that is always rolled back.
+        def tamper_sources(manifest: dict[str, Any]) -> None:
+            manifest["sources"][0]["rows_read"] += 1
+
+        def tamper_counts(manifest: dict[str, Any]) -> None:
+            manifest["counts"]["organizations_with_conflicts"] += 1
+
+        def tamper_previous(manifest: dict[str, Any]) -> None:
+            manifest["previous"]["fingerprint"] = "0" * 64
+
+        with self.db.connect() as db:
+            outer = db.begin()
+            try:
+                stored = (
+                    db.execute(
+                        text(
+                            "SELECT * FROM atlas.ued_catalog_releases WHERE code = 'SYN-UED-1.2.0'"
+                        )
+                    )
+                    .mappings()
+                    .one()
+                )
+                cases = {
+                    "SYN-UED-9.0.0": None,
+                    "SYN-UED-9.0.1": tamper_sources,
+                    "SYN-UED-9.0.2": tamper_counts,
+                    "SYN-UED-9.0.3": tamper_previous,
+                }
+                for code, tamper in cases.items():
+                    manifest = json.loads(bytes(stored["manifest"]))
+                    manifest["release"] = code
+                    if tamper is not None:
+                        tamper(manifest)
+                    self.copy_catalog(db, stored, code, dumps(manifest) + b"\n")
+                    if tamper is None:
+                        self.assertEqual(len(verify_stored(db, code)), 64)  # the control passes
+                    else:
+                        with self.assertRaises(StoreRefused) as caught:
+                            verify_stored(db, code)
+                        self.assertEqual(caught.exception.code, "rebuild_mismatch", code)
+                # V-18: stored data that no longer rebuild give a closed code, not the error.
+                extra = db.execute(
+                    text("""
+                    INSERT INTO atlas.ued_organizations (id_kind, identifier)
+                    VALUES ('synthetic', 'SYN0000000098') RETURNING id
+                """)
+                ).scalar_one()
+                db.execute(
+                    text("INSERT INTO atlas.ued_catalog_carried VALUES ('SYN-UED-9.0.0', :id)"),
+                    {"id": extra},
+                )
+                with self.assertRaises(StoreRefused) as caught:
+                    verify_stored(db, "SYN-UED-9.0.0")
+                self.assertEqual(caught.exception.code, "rebuild_mismatch")
+                self.assertIsNone(caught.exception.__cause__)
+                self.assertIsNone(caught.exception.__context__)
+            finally:
+                outer.rollback()
+        self.assertEqual(self.counts(), before)
+
+    def copy_catalog(self, db: Connection, stored: Any, code: str, manifest: bytes) -> None:
+        db.execute(
+            text("""
+            INSERT INTO atlas.ued_catalog_releases
+                (code, fingerprint, manifest, precedence_version, previous_code, organizations,
+                 claims)
+            VALUES (:code, :fingerprint, :manifest, :precedence, :previous, :organizations,
+                    :claims)
+        """),
+            {
+                "code": code,
+                "fingerprint": sha256(manifest).hexdigest(),
+                "manifest": manifest,
+                "precedence": stored["precedence_version"],
+                "previous": stored["previous_code"],
+                "organizations": stored["organizations"],
+                "claims": stored["claims"],
+            },
+        )
+        for table, column in (
+            ("ued_catalog_sources", "source_release_id"),
+            ("ued_catalog_carried", "organization_id"),
+        ):
+            db.execute(
+                text(f"""
+                INSERT INTO atlas.{table} (catalog_code, {column})
+                SELECT :code, {column} FROM atlas.{table} WHERE catalog_code = :source
+            """),
+                {"code": code, "source": stored["code"]},
+            )
 
     def test_w_stored_rows_are_immutable_and_never_natural_persons(self) -> None:
         with self.db.connect() as db:

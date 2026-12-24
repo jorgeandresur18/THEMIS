@@ -37,7 +37,7 @@ from themis.hermes.ued.pipeline import (
     check_release,
     views,
 )
-from themis.hermes.ued.release import MANIFEST, dumps, fingerprint, lines
+from themis.hermes.ued.release import MANIFEST, counts, dumps, fingerprint, lines, render
 
 NAMES = ("legal_name", "trade_name", "former_names")
 
@@ -281,6 +281,9 @@ def persist(db: Connection, release: CatalogRelease, files: Mapping[str, bytes])
         failure = error.code
     if failure is not None:
         raise StoreRefused(f"release_{failure}")
+    if dict(files) != render(release):
+        # The stored manifest must be the one of this release, section by section (V-03b).
+        raise StoreRefused("files_mismatch")
     digest = fingerprint(dict(files))
     stored = db.execute(
         text("SELECT fingerprint FROM atlas.ued_catalog_releases WHERE code = :code"),
@@ -312,6 +315,10 @@ def persist(db: Connection, release: CatalogRelease, files: Mapping[str, bytes])
         ).scalar()
         if previous != release.previous.fingerprint:
             raise StoreRefused("previous_missing")
+        # The organisations of the previous release decide what is carried as closed: they must
+        # be those rebuilt from the database, not whatever the caller supplies (V-16).
+        if previous_from_store(db, release.previous.code) != release.previous:
+            raise StoreRefused("previous_mismatch")
     release_ids: list[int] = []
     for summary in release.sources:
         _source(db, summary)
@@ -359,7 +366,8 @@ def _catalog(db: Connection, code: str) -> RowMapping:
     row = (
         db.execute(
             text("""
-            SELECT c.code, c.fingerprint, c.manifest, c.previous_code, p.version, p.rule
+            SELECT c.code, c.fingerprint, c.manifest, c.previous_code, c.organizations,
+                   c.claims, p.version, p.rule
             FROM atlas.ued_catalog_releases c
             JOIN atlas.ued_precedence_sets p ON p.version = c.precedence_version
             WHERE c.code = :code
@@ -374,10 +382,26 @@ def _catalog(db: Connection, code: str) -> RowMapping:
     return row
 
 
-def rebuild(
-    db: Connection, code: str
-) -> tuple[tuple[dict[str, JSONValue], ...], tuple[dict[str, JSONValue], ...]]:
-    """Organisation views and claims of a stored release, rebuilt from its stored claims."""
+Views = tuple[tuple[dict[str, JSONValue], ...], tuple[dict[str, JSONValue], ...]]
+
+
+def rebuild(db: Connection, code: str) -> Views:
+    """Organisation views and claims of a stored release, rebuilt from its stored claims.
+
+    Stored data that no longer form valid records raise :class:`StoreRefused`, never the
+    underlying error, which is neither chained nor kept as context (V-18).
+    """
+    result: Views | None = None
+    try:
+        result = _rebuild(db, code)
+    except (KeyError, TypeError, ValueError):  # CanonicalError is a ValueError
+        result = None
+    if result is None:
+        raise StoreRefused("rebuild_mismatch")
+    return result
+
+
+def _rebuild(db: Connection, code: str) -> Views:
     catalog = _catalog(db, code)
     stated: dict[str, dict[str, dict[str, JSONValue]]] = defaultdict(lambda: defaultdict(dict))
     rows = db.execute(
@@ -416,26 +440,102 @@ def rebuild(
     return views(records, precedence, previous, carried)
 
 
-def verify_stored(db: Connection, code: str) -> str:
-    """Rebuild a stored release and check its data files against the stored manifest."""
-    catalog = _catalog(db, code)
+def _manifest_source(item: Mapping[str, JSONValue]) -> tuple[JSONValue, ...]:
+    """The part of a manifest source the database records for its source release.
+
+    Modality, origin, published version and obtention date are left out: a reused delivery
+    keeps those of its first import (V-04, pending). The licence status may change later by a
+    revocation, which must not invalidate releases already stored (AC28-41).
+    """
+    descriptor, contract = item["descriptor"], item["contract"]
+    return (
+        item["source_code"],
+        descriptor["institution"],
+        descriptor["dataset"],
+        descriptor["terms_reference"],
+        descriptor["terms_verified_on"],
+        contract["version"],
+        contract["sha256"],
+        contract["minimized"],
+        item["input_sha256"],
+        item["rows_read"],
+        item["rows_admitted"],
+        item["organizations"],
+        item["rejections"],
+    )
+
+
+def _stored_sources(db: Connection, code: str) -> list[tuple[JSONValue, ...]]:
+    rows = db.execute(
+        text("""
+        SELECT r.source_code, s.institution, s.dataset, s.terms_reference, s.terms_verified_on,
+               r.contract_version, r.contract_sha256, r.minimized, r.input_sha256, r.rows_read,
+               r.rows_admitted,
+               (SELECT count(DISTINCT c.organization_id) FROM atlas.ued_claims c
+                WHERE c.source_release_id = r.id),
+               COALESCE((SELECT jsonb_object_agg(x.reason, x.rows)
+                         FROM atlas.ued_rejection_counts x WHERE x.source_release_id = r.id),
+                        '{}'::jsonb)
+        FROM atlas.ued_catalog_sources k
+        JOIN atlas.ued_source_releases r ON r.id = k.source_release_id
+        JOIN atlas.ued_sources s ON s.code = r.source_code
+        WHERE k.catalog_code = :code
+        ORDER BY r.source_code, r.id
+    """),
+        {"code": code},
+    )
+    return [
+        (*row[:4], row[4].isoformat() if row[4] is not None else None, *row[5:]) for row in rows
+    ]
+
+
+def _manifest_matches(db: Connection, catalog: RowMapping, rebuilt: Views) -> bool:
+    """Every section of the stored manifest agrees with the database (V-03b)."""
+    organizations, claims = rebuilt
     manifest = json.loads(bytes(catalog["manifest"]))
-    organizations, claims = rebuild(db, code)
-    rebuilt = {
-        "organizations.jsonl": sha256(lines(organizations)).hexdigest(),
-        "claims.jsonl": sha256(lines(claims)).hexdigest(),
-    }
-    if (
-        rebuilt != manifest["files"]
-        or sha256(bytes(catalog["manifest"])).hexdigest() != (catalog["fingerprint"])
-    ):
+    previous: dict[str, JSONValue] | None = None
+    if catalog["previous_code"] is not None:
+        prior = _catalog(db, catalog["previous_code"])
+        previous = {"release": prior["code"], "fingerprint": prior["fingerprint"]}
+    return bool(
+        sha256(bytes(catalog["manifest"])).hexdigest() == catalog["fingerprint"]
+        and manifest["release"] == catalog["code"]
+        and manifest["files"]
+        == {
+            "organizations.jsonl": sha256(lines(organizations)).hexdigest(),
+            "claims.jsonl": sha256(lines(claims)).hexdigest(),
+        }
+        and manifest["counts"] == counts(organizations, claims, previous is not None)
+        and (catalog["organizations"], catalog["claims"]) == (len(organizations), len(claims))
+        and manifest["precedence"] == {"version": catalog["version"], "order": catalog["rule"]}
+        and manifest.get("previous") == previous
+        and [_manifest_source(item) for item in manifest["sources"]]
+        == _stored_sources(db, catalog["code"])
+    )
+
+
+def _verified(db: Connection, code: str) -> tuple[str, Views]:
+    catalog = _catalog(db, code)
+    rebuilt = rebuild(db, code)
+    valid = False
+    try:
+        valid = _manifest_matches(db, catalog, rebuilt)
+    except (KeyError, TypeError, ValueError):
+        valid = False
+    if not valid:
         raise StoreRefused("rebuild_mismatch")
-    return str(catalog["fingerprint"])
+    return str(catalog["fingerprint"]), rebuilt
+
+
+def verify_stored(db: Connection, code: str) -> str:
+    """Rebuild a stored release and check its whole manifest against the database."""
+    digest, _ = _verified(db, code)
+    return digest
 
 
 def previous_from_store(db: Connection, code: str) -> PreviousRelease:
-    organizations, _ = rebuild(db, code)
-    return PreviousRelease(code, verify_stored(db, code), organizations)
+    digest, (organizations, _) = _verified(db, code)
+    return PreviousRelease(code, digest, organizations)
 
 
 def revoke(db: Connection, source_code: str) -> None:
