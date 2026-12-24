@@ -1,0 +1,280 @@
+"""Selector snapshot ``SYN-UED-SEL`` (HER-10a; ADR-0028 D28-07 and D28-10 in part, R0/S0).
+
+A static, minimised projection of one verified catalogue release, the same for everybody, that
+the participant's browser downloads whole and searches locally (HER-10b). It holds only what the
+search and the derivation need (design §6.2): names with their normalised forms, the ``SYN``
+identifier, the V18 and V20 groups, the registry province and an active or inactive label. No
+internal key, establishment, canton, date, source, claim or conflict.
+
+The snapshot is one canonical JSON file whose SHA-256 is its fingerprint: a campaign pins its
+code and fingerprint (D28-10), and the browser checks the bytes before using them. Entries are
+ordered by ``SHA-256(seed ‖ identifier)`` with a seed recorded in the file, so the position of
+an entry changes with every snapshot and is never an identifier. Only formats listed in
+:data:`FORMATS` are accepted; any other fails closed (DU-10, AC28-40).
+
+While V-06 and V-07 are open, only releases built from P1 deliveries can be projected. Pure
+standard library; errors carry closed codes, never values.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import unicodedata
+from collections.abc import Mapping, Sequence
+from hashlib import sha256
+from pathlib import Path
+
+from themis.hermes.ued.canonical import SYNTHETIC_ID
+from themis.hermes.ued.normalize import NORMALIZATION_VERSION, is_synthetic_name, normalize_name
+from themis.hermes.ued.pipeline import RELEASE_CODE, V18_GROUPS, V20_RULE, JSONValue
+from themis.hermes.ued.provider import Mode
+from themis.hermes.ued.release import MANIFEST, ReleaseWriteError, dumps, verify
+
+FORMAT = "UED-SEL v1"
+FORMATS = frozenset({FORMAT})
+SNAPSHOT_CODE = re.compile(r"SYN-UED-SEL-[0-9]+\.[0-9]+\.[0-9]+")
+SEED = re.compile(r"[0-9a-f]{32}")
+V20_GROUP = re.compile(r"SYN-V20-[A-U]")
+FINGERPRINT = re.compile(r"[0-9a-f]{64}")
+# Technical ceiling of the generator, not the DU-02 decision, which stays open.
+DEFAULT_MAX_BYTES = 32 * 1024 * 1024
+HEADER_KEYS = frozenset(
+    {"catalog", "counts", "entries", "format", "groups", "normalization", "seed", "snapshot"}
+)
+ENTRY_KEYS = frozenset(
+    {"former", "id", "name", "name_norm", "province", "status", "trade", "trade_norm", "v18", "v20"}
+)
+GROUPS: dict[str, JSONValue] = {"v18": sorted(V18_GROUPS.values()), "v20_rule": V20_RULE}
+
+
+class SnapshotError(Exception):
+    CODES = frozenset(
+        {
+            "snapshot_code",
+            "seed",
+            "invalid_release",
+            "not_p1",
+            "not_synthetic",
+            "duplicate_identifier",
+            "too_large",
+            "fingerprint_mismatch",
+            "malformed",
+            "unknown_format",
+            "target_exists",
+            "write_failed",
+        }
+    )
+
+    def __init__(self, code: str) -> None:
+        if code not in self.CODES:
+            raise ValueError("unknown snapshot code")
+        super().__init__(code)
+        self.code = code
+
+
+def _position(seed: str, identifier: str) -> bytes:
+    return sha256(bytes.fromhex(seed) + identifier.encode()).digest()
+
+
+def _entry(organization: Mapping[str, JSONValue]) -> dict[str, JSONValue]:
+    name: str = organization["legal_name"]
+    former: list[str] = organization["former_names"]
+    trade: str | None = organization["trade_name"]
+    names = [name, *former, *([trade] if trade is not None else [])]
+    if not SYNTHETIC_ID.fullmatch(organization["id"]) or not all(map(is_synthetic_name, names)):
+        raise SnapshotError("not_synthetic")  # RB-14: nothing but synthetic entries
+    return {
+        "former": [{"name": item, "norm": normalize_name(item)} for item in former],
+        "id": organization["id"],
+        "name": name,
+        "name_norm": normalize_name(name),
+        "province": organization["registry_province"],
+        # Inactive organisations stay, labelled, because the question says «trabaja o trabajó».
+        "status": "active" if organization["registry_status"] == "active" else "inactive",
+        "trade": trade,
+        "trade_norm": normalize_name(trade) if trade is not None else None,
+        "v18": organization["v18_group"],
+        "v20": organization["v20_group"],
+    }
+
+
+def project(
+    fingerprint: str,
+    manifest: Mapping[str, JSONValue],
+    organizations: Sequence[Mapping[str, JSONValue]],
+    code: str,
+    seed: str,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+) -> bytes:
+    """Snapshot bytes of one verified catalogue release (pure and deterministic for a seed)."""
+    if not SNAPSHOT_CODE.fullmatch(code):
+        raise SnapshotError("snapshot_code")
+    if not SEED.fullmatch(seed):
+        raise SnapshotError("seed")
+    if any(source["descriptor"]["mode"] != Mode.FILE.value for source in manifest["sources"]):
+        # P2 and P3 results may be partial or truncated until V-06 and V-07 are resolved.
+        raise SnapshotError("not_p1")
+    entries = [_entry(organization) for organization in organizations]
+    if len({entry["id"] for entry in entries}) != len(entries):
+        raise SnapshotError("duplicate_identifier")
+    entries.sort(key=lambda entry: _position(seed, entry["id"]))
+    document: dict[str, JSONValue] = {
+        "catalog": {"fingerprint": fingerprint, "release": manifest["release"]},
+        "counts": {
+            "entries": len(entries),
+            "former_names": sum(len(entry["former"]) for entry in entries),
+            "inactive": sum(1 for entry in entries if entry["status"] == "inactive"),
+        },
+        "entries": entries,
+        "format": FORMAT,
+        "groups": GROUPS,
+        "normalization": {"unicode": unicodedata.unidata_version, "version": NORMALIZATION_VERSION},
+        "seed": seed,
+        "snapshot": code,
+    }
+    content = dumps(document) + b"\n"
+    if len(content) > max_bytes:
+        raise SnapshotError("too_large")
+    return content
+
+
+def from_release(
+    directory: Path, code: str, seed: str, max_bytes: int = DEFAULT_MAX_BYTES
+) -> bytes:
+    """Snapshot of a written catalogue release, checked against its checksums first."""
+    loaded: tuple[str, dict[str, JSONValue], list[dict[str, JSONValue]]] | None = None
+    try:
+        digest = verify(directory)
+        manifest = json.loads((directory / MANIFEST).read_bytes())
+        rows = (directory / "organizations.jsonl").read_text("utf-8").splitlines()
+        loaded = (digest, manifest, [json.loads(row) for row in rows])
+    except (ReleaseWriteError, OSError, ValueError):
+        loaded = None
+    if loaded is None or not RELEASE_CODE.fullmatch(str(loaded[1].get("release"))):
+        raise SnapshotError("invalid_release")
+    content: bytes | None = None
+    try:
+        content = project(*loaded, code, seed, max_bytes)
+    except (KeyError, TypeError):
+        content = None  # a release without the expected fields; translated below, not chained
+    if content is None:
+        raise SnapshotError("invalid_release")
+    return content
+
+
+def _valid_entry(entry: JSONValue, v18: set[str], same_rules: bool) -> bool:
+    def name_pair(name: JSONValue, norm: JSONValue) -> bool:
+        return (
+            isinstance(name, str)
+            and isinstance(norm, str)
+            and is_synthetic_name(name)
+            and (not same_rules or norm == normalize_name(name))
+        )
+
+    return bool(
+        isinstance(entry, dict)
+        and set(entry) == ENTRY_KEYS
+        and isinstance(entry["id"], str)
+        and SYNTHETIC_ID.fullmatch(entry["id"])
+        and name_pair(entry["name"], entry["name_norm"])
+        and (
+            (entry["trade"] is None and entry["trade_norm"] is None)
+            or name_pair(entry["trade"], entry["trade_norm"])
+        )
+        and isinstance(entry["former"], list)
+        and all(
+            isinstance(item, dict)
+            and set(item) == {"name", "norm"}
+            and name_pair(item["name"], item["norm"])
+            for item in entry["former"]
+        )
+        and entry["v18"] in v18
+        and (
+            entry["v20"] is None
+            or isinstance(entry["v20"], str)
+            and V20_GROUP.fullmatch(entry["v20"])
+        )
+        and (entry["province"] is None or isinstance(entry["province"], str))
+        and entry["status"] in ("active", "inactive")
+    )
+
+
+def verify_snapshot(content: bytes, fingerprint: str | None = None) -> dict[str, JSONValue]:
+    """Check a snapshot as its consumer must before using it; return its header.
+
+    Fails closed: a fingerprint that differs, a format not in :data:`FORMATS` (AC28-40), a
+    structure, group, name or normalisation version that is not the expected one, or bytes that
+    are not the canonical rendering of their own content. Normalised forms are recomputed and
+    compared only when this runtime has the snapshot's Unicode version.
+    """
+    if fingerprint is not None and sha256(content).hexdigest() != fingerprint:
+        raise SnapshotError("fingerprint_mismatch")
+    document: JSONValue = None
+    try:
+        document = json.loads(content.decode("utf-8"))
+    except ValueError:
+        document = None
+    if not isinstance(document, dict) or not isinstance(document.get("format"), str):
+        raise SnapshotError("malformed")
+    if document["format"] not in FORMATS:
+        raise SnapshotError("unknown_format")
+    valid = False
+    try:
+        rules = document["normalization"]
+        # Another Unicode version may normalise a few characters differently: the structure is
+        # still checked, the normalised forms only with the same version.
+        same_rules = rules["unicode"] == unicodedata.unidata_version
+        entries = document["entries"]
+        seed = document["seed"]
+        valid = bool(
+            set(document) == HEADER_KEYS
+            and set(rules) == {"unicode", "version"}
+            and rules["version"] == NORMALIZATION_VERSION
+            and isinstance(rules["unicode"], str)
+            and SNAPSHOT_CODE.fullmatch(document["snapshot"])
+            and SEED.fullmatch(seed)
+            and RELEASE_CODE.fullmatch(document["catalog"]["release"])
+            and FINGERPRINT.fullmatch(document["catalog"]["fingerprint"])
+            and set(document["catalog"]) == {"fingerprint", "release"}
+            and document["groups"] == GROUPS
+            and isinstance(entries, list)
+            and all(_valid_entry(entry, set(GROUPS["v18"]), same_rules) for entry in entries)
+            and len({entry["id"] for entry in entries}) == len(entries)
+            and [entry["id"] for entry in entries]
+            == sorted((entry["id"] for entry in entries), key=lambda item: _position(seed, item))
+            and document["counts"]
+            == {
+                "entries": len(entries),
+                "former_names": sum(len(entry["former"]) for entry in entries),
+                "inactive": sum(1 for entry in entries if entry["status"] == "inactive"),
+            }
+            and dumps(document) + b"\n" == content
+        )
+    except (KeyError, TypeError, ValueError):
+        valid = False
+    if not valid:
+        raise SnapshotError("malformed")
+    return {key: document[key] for key in ("catalog", "counts", "format", "snapshot")}
+
+
+def write_snapshot(content: bytes, target: Path) -> str:
+    """Write the snapshot to a new file, never overwriting; returns its fingerprint."""
+    failure: str | None = None
+    created = False
+    try:
+        with target.open("xb") as handle:
+            created = True
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except FileExistsError:
+        failure = "target_exists"
+    except OSError:
+        failure = "write_failed"
+    if failure is not None:
+        if created:
+            target.unlink(missing_ok=True)  # never leave a partial snapshot behind
+        raise SnapshotError(failure)
+    return sha256(content).hexdigest()

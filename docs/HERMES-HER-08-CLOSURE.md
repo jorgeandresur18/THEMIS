@@ -71,6 +71,8 @@ O-8 quedó resuelta en HER-09, y O-14 en el diseño.
 | O-13: residual de R0/S0, con las medidas previas a cualquier catálogo real | **Aceptada**, R0/S0 |
 | Integración en `main` | **Fuera de esta acta**: requiere una autorización aparte |
 
+**Nota posterior (HER-10a, 024-F.14):** la resolución de O-15 sustituye `UED-NORM-2` por `UED-NORM-3` ([registro de HER-10a §1](HERMES-HER-10A-RECORD.md#1-decisiones-aplicadas)). Los datos de prueba no cambian, pero el manifiesto registra otra versión de normalización, así que la huella de referencia vigente pasa a ser `fee84cc6…c95c`. `51447a48…7354` sigue siendo la huella del alcance cerrado en esta acta, que con la etiqueta `UED-NORM-2` se reproduce igual.
+
 ## 7. Estado posterior
 
 - **HER-08 cerrado técnicamente para R0/S0**, sin integrar en `main`.

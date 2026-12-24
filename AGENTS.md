@@ -65,7 +65,7 @@ Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF
 - **ADR-0028:** aceptado parcialmente solo para R0/S0.
 - **Migración `0012_ued_directory`:** solo en perfiles desechables. `main` sigue en `0011`.
 - **Residuales:** V-04 y V-06 a V-14, con los plazos del acta de HER-09 §6. Mientras sigan abiertas V-06 y V-07, las instantáneas solo se construyen con entregas P1.
-- **HER-10a** (instantánea `SYN-UED-SEL`) está autorizado. **HER-10b** (selector) no lo está.
+- **HER-10a** (instantánea `SYN-UED-SEL`, formato `UED-SEL v1`, normalización `UED-NORM-3`) está autorizado e implementado, sin cierre técnico ([registro](docs/HERMES-HER-10A-RECORD.md)). **HER-10b** (selector) no está autorizado.
 
 Sin fuentes reales, sin DEV ni DEMO.
 

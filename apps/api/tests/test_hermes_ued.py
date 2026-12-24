@@ -204,7 +204,7 @@ class ReleaseTest(Workspace):
         self.assertEqual(self.manifest["canonical_version"], "UED-CANON v1")
         self.assertEqual(
             self.manifest["normalization"],
-            {"version": "UED-NORM-2", "unicode": unicodedata.unidata_version},
+            {"version": "UED-NORM-3", "unicode": unicodedata.unidata_version},
         )
         # Sources are ordered by code (O-1).
         self.assertEqual(
@@ -882,9 +882,10 @@ class ArchitectureTest(unittest.TestCase):
 
 # Fingerprint of the fixture release (manifest SHA-256), UED-RELEASE v2 with Unicode 15.1.0.
 # HER-08 block 0 (before: ea150fad... in 93d3705). Review any change before updating it.
-# V-01 (verification of HER-09): SYN0000000106 is no longer published. Earlier references:
-# f903fea5…ed7f (1f697f3, 65c1009) and ea150fad…a535 (93d3705).
-PINNED_FINGERPRINT = "51447a48fdc52c12658b2f8a06852a4c23a60e6c040321b44242221f1db47354"
+# HER-10a (O-15): UED-NORM-3 only changes the version recorded in the manifest; with the old
+# label the same data give 51447a48…7354 (V-01 of HER-09, closure of HER-08). Earlier
+# references: f903fea5…ed7f (1f697f3, 65c1009) and ea150fad…a535 (93d3705).
+PINNED_FINGERPRINT = "fee84cc68e0b6b5511de24b5feba1b102138a5478a08cde7f66b1cf00db2c95c"
 
 
 if __name__ == "__main__":

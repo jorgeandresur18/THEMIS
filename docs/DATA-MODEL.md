@@ -398,6 +398,7 @@ El registro mínimo de restauración es independiente del conjunto respaldado (A
 - **Privilegios:** retirados a `PUBLIC`. `themis_app` no tiene ninguno. El login dedicado `themis_ued_importer` (`infra/postgres/ued-role-grants.sql`) puede leer, insertar y revocar.
 - **Contenido:** no se guardan personas naturales ni archivos originales.
 - Detalle en el [registro de HER-09](HERMES-HER-09-RECORD.md#3-esquema-0012_ued_directory).
+- **Instantánea del selector (HER-10a):** es un archivo estático en formato `UED-SEL v1`, generado desde una versión escrita y verificada del catálogo. No es una tabla ni cambia el esquema. Su formato está en el [registro de HER-10a §2](HERMES-HER-10A-RECORD.md#2-formato-ued-sel-v1-du-10).
 
 ## 5. Diagrama entidad-relación
 

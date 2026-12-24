@@ -6,6 +6,10 @@
         [--precedence SYN-PREC-0.2] [--previous ./catalogue/releases/SYN-UED-1.0.0]
     python -m themis.hermes.ued generate --size 1000 --edition 1.0.0 --out ./sources
     python -m themis.hermes.ued measure --size 10000
+    python -m themis.hermes.ued snapshot --release ./catalogue/releases/SYN-UED-1.0.0 \
+        --code SYN-UED-SEL-1.0.0 --out ./SYN-UED-SEL-1.0.0.json [--seed HEX32] [--max-bytes N]
+    python -m themis.hermes.ued verify-snapshot --file ./SYN-UED-SEL-1.0.0.json \
+        [--fingerprint SHA256]
 
 ``--out`` writes one new directory; ``--root`` adds an immutable version under a catalogue root
 and moves its ``CURRENT`` pointer only on success. Prints only codes, counts, sizes and
@@ -16,10 +20,13 @@ fingerprints; never paths, names or identifiers. No network, no database. Exit s
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
+import secrets
 import sys
 from collections.abc import Sequence
 from datetime import date
+from hashlib import sha256
 from pathlib import Path
 
 from themis.hermes.ued.generator import EDITIONS, GENERATOR_VERSION, MAX_SIZE, generate
@@ -33,6 +40,13 @@ from themis.hermes.ued.pipeline import (
 )
 from themis.hermes.ued.provider import FileRequest
 from themis.hermes.ued.release import ReleaseWriteError, load_previous, publish, write
+from themis.hermes.ued.snapshot import (
+    DEFAULT_MAX_BYTES,
+    SnapshotError,
+    from_release,
+    verify_snapshot,
+    write_snapshot,
+)
 from themis.hermes.ued.sources import PROVIDERS
 
 
@@ -61,7 +75,50 @@ def _parser() -> argparse.ArgumentParser:
     generator.add_argument("--out", type=Path, required=True)
     measurement = commands.add_parser("measure", help="measure the pipeline in memory")
     measurement.add_argument("--size", type=int, required=True)
+    snapshot = commands.add_parser("snapshot", help="project a release to a selector snapshot")
+    snapshot.add_argument("--release", type=Path, required=True, help="written release directory")
+    snapshot.add_argument("--code", required=True)
+    snapshot.add_argument("--out", type=Path, required=True, help="new snapshot file")
+    snapshot.add_argument("--seed", help="32 hexadecimal digits; random when omitted")
+    snapshot.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
+    check = commands.add_parser("verify-snapshot", help="check a snapshot before using it")
+    check.add_argument("--file", type=Path, required=True)
+    check.add_argument("--fingerprint")
     return parser
+
+
+def _snapshot(arguments: argparse.Namespace) -> int:
+    seed: str = arguments.seed or secrets.token_hex(16)
+    try:
+        content = from_release(arguments.release, arguments.code, seed, arguments.max_bytes)
+        digest = write_snapshot(content, arguments.out)
+    except SnapshotError as error:
+        print(f"rejected: {error.code}", file=sys.stderr)
+        return 3 if error.code in ("target_exists", "write_failed") else 2
+    header = verify_snapshot(content, digest)
+    summary = {
+        **header,
+        "fingerprint": digest,
+        "seed": seed,
+        "bytes": len(content),
+        "gzip_bytes": len(gzip.compress(content, mtime=0)),
+    }
+    print(json.dumps(summary, sort_keys=True))
+    return 0
+
+
+def _verify_snapshot(arguments: argparse.Namespace) -> int:
+    try:
+        content = arguments.file.read_bytes()
+        header = verify_snapshot(content, arguments.fingerprint)
+    except OSError:
+        print("rejected: unreadable", file=sys.stderr)
+        return 2
+    except SnapshotError as error:
+        print(f"rejected: {error.code}", file=sys.stderr)
+        return 2
+    print(json.dumps({**header, "fingerprint": sha256(content).hexdigest()}, sort_keys=True))
+    return 0
 
 
 def _build(arguments: argparse.Namespace) -> int:
@@ -140,6 +197,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = _parser().parse_args(argv)
     if arguments.command == "generate":
         return _generate(arguments)
+    if arguments.command == "snapshot":
+        return _snapshot(arguments)
+    if arguments.command == "verify-snapshot":
+        return _verify_snapshot(arguments)
     if arguments.command == "measure":
         if not 1 <= arguments.size <= MAX_SIZE:
             print("rejected: size", file=sys.stderr)

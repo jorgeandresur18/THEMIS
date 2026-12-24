@@ -2,6 +2,16 @@
 
 The same routine must run in HERMES and, from HER-10, on the participant's device; the shared
 vector ``tests/fixtures/ued/normalization-vectors.json`` pins its behaviour.
+
+``UED-NORM-3`` (O-15) is defined only with operations a browser has with the same meaning, so
+the device can apply it literally::
+
+    value.toLowerCase().normalize("NFD")
+         .replace(/\\p{M}/gu, "")
+         .replace(/[\\p{P}\\p{S}\\p{Z}\\p{C}]/gu, " ")
+         .split(" ").filter(Boolean).join(" ")
+
+Both sides depend on their Unicode version, which the manifests record.
 """
 
 from __future__ import annotations
@@ -11,7 +21,9 @@ import unicodedata
 
 SYNTHETIC_MARKER = "sintetic"
 # UED-NORM-1: HER-08 as committed in 93d3705. UED-NORM-2: «SA» and «SAS» without dots (O-10).
-NORMALIZATION_VERSION = "UED-NORM-2"
+# UED-NORM-3: default lower case instead of casefold, and every mark (category M) dropped instead
+# of the characters with a combining class, as a browser can do (O-15, HER-10a).
+NORMALIZATION_VERSION = "UED-NORM-3"
 _IDENTIFIER = re.compile(r"SYN([0-9]{10})([0-9]{3})?")
 _IDENTIFIER_NOISE = frozenset(" \t-.")
 
@@ -30,14 +42,13 @@ LEGAL_FORMS: tuple[tuple[str, str], ...] = (
 
 
 def normalize_name(value: str) -> str:
-    """Case-fold, drop combining marks, turn punctuation, symbols and controls into spaces."""
-    decomposed = unicodedata.normalize("NFD", value.casefold())
+    """Lower case, drop marks, turn punctuation, symbols, separators and controls into spaces."""
     kept: list[str] = []
-    for char in decomposed:
-        if unicodedata.combining(char):
-            continue
-        kept.append(" " if unicodedata.category(char)[0] in "PSZC" else char)
-    return " ".join("".join(kept).split())
+    for char in unicodedata.normalize("NFD", value.lower()):
+        kind = unicodedata.category(char)[0]
+        if kind != "M":
+            kept.append(" " if kind in "PSZC" else char)
+    return " ".join(part for part in "".join(kept).split(" ") if part)
 
 
 def legal_form(normalized: str) -> str | None:

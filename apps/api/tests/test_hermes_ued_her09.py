@@ -61,9 +61,10 @@ MINIMIZED = ("SYN-EPS", "SYN-NFL", "SYN-PUB", "SYN-HEALTH", "SYN-TAX2", "SYN-SOC
 SWITCHED = ("SYN-TAX2", "SYN-PUB", "SYN-EPS", "SYN-NFL", "SYN-SOC2", "SYN-HEALTH")
 SRC = Path(__file__).resolve().parents[1] / "src"
 UED = SRC / "themis" / "hermes" / "ued"
-# Generated deliveries and the 1.0.0 release of SIZE organisations (Unicode 15.1.0).
+# Generated deliveries and the 1.0.0 release of SIZE organisations (Unicode 15.1.0). The release
+# with UED-NORM-3 (HER-10a); with the UED-NORM-2 label the same data give 427dc8ff…fd2f.
 PINNED_GENERATOR = "6990e98b8fb7cc7c69db703ae55fbcae232d4c096440e15e08e75ff16e088707"
-PINNED_RELEASE = "427dc8ff6f7bdcd55fb3da4e215a5fb19e7377b81b2748ff77f6e33f78f3fd2f"
+PINNED_RELEASE = "46855785b70f3b9ed5f7a278c3c096b861148ded6e32980c5ef8bc688483c1f3"
 
 
 class Workspace(unittest.TestCase):
