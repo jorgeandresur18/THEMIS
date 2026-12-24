@@ -178,6 +178,20 @@ Preferencias preliminares para E1: D-29 con formulario propio y HTTPS; D-19 con 
 - E2-H02 corregido. E2-H03 queda para la reconciliación; E2-H04, recursos conservados.
 - **Sin bloqueantes técnicos para R0/S0.** Para cerrar E2 faltan la revisión independiente de ADR-0027 (alcance en §5 de la verificación), su aceptación (sigue *Propuesto*) y la ratificación de PP-10 (§6). AC27-13 sigue parcial.
 
+**024-F.24 y 024-F.25 (CPU-B, [registro de correcciones](R1-PREPARATION-E2-REVIEW-CORRECTIONS.md)):**
+
+- Revisión independiente favorable con observaciones, aceptada como revisión técnica para R0/S0 con limitaciones de independencia.
+- Correcciones:
+  - **RV-01:** ventana horaria solo con 403, 413, 415 y 422; lo demás es diario; U1 y U8 por día.
+  - **RV-02:** la misma K02 tras `not_stored` y al empezar de nuevo, con la prueba de concurrencia `test_12` (pendiente en CPU-A).
+  - **RV-03:** comprobación con la campaña pausada o cerrada.
+  - **RV-07:** clave obligatoria.
+  - **RV-09:** documentación.
+- RV-04, RV-05, RV-06, RV-08 y RV-10 quedan registrados como R-E2-1 a R-E2-5, y el residual de RV-01 como R-E2-6.
+- PP-10 ratificado provisionalmente solo para pruebas R0/S0.
+- AC27-13: `check_analysis.py` conforme en CPU-B. `check_batches.py` y `check_snapshots.py` siguen pendientes en CPU-A.
+- ADR-0027 sigue *Propuesto*; E2 sigue sin cierre técnico.
+
 También siguen pendientes P10-06 y P10-10. Sin migraciones en DEV o DEMO. R1 no autorizado; Puertas B y B-R cerradas. Siguiente incremento previsto: HER-07 (sin autorizar).
 
 ## Fase 04: APOLLO

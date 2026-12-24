@@ -14,6 +14,8 @@ withdrawals (minutes). ADR-0026, ADR-0021 §8. Synthetic data only.
 K02 and returned again with a duplicate while registered (AC27-07), the status query counts
 nothing (AC27-11), no K02 or code is stored in clear (AC27-08), unknown codes never lock out a
 valid one (AC27-04, replaces the hourly lockout test) and TRUNCATE is refused (RR-M11-8).
+024-F.25 (RV-02): a status query during an admission in flight never yields another code or a
+second response when the web reuses the K02 (test_12).
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ import os
 import secrets
 import tempfile
 import threading
+import time
 import unittest
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
@@ -906,6 +909,78 @@ class Withdrawal(unittest.TestCase):
                     cursor.execute(f"TRUNCATE {table} CASCADE")
                 connection.rollback()
         self.assertGreater(stored(REF), 0)  # nothing was truncated
+
+    # --- Status during an admission in flight (024-F.24 RV-02, 024-F.25) -------------------
+    def test_12_status_during_an_admission_in_flight(self) -> None:
+        """``not_stored`` is not proof that an admission in flight will not be stored. An
+        admission already waiting for the campaign lock is seen by the status query (it waits
+        behind it). One that arrives after the answer is stored later, and the new attempt of
+        the web, which reuses the same K02, gets ``duplicate`` with the same code: never a
+        second response."""
+        name = configure("SYN-CAMP-m11-inflight")
+        service, storage = form_service(name)
+
+        def submit(key: str) -> tuple[str, str | None]:
+            return service.submit(
+                key=key,
+                consent_affirmed=True,
+                consent_version=CONSENT_VERSION,
+                instrument_version=INSTRUMENT_VERSION,
+                answers=ANSWER,
+            )
+
+        def waiting(at_least: int) -> None:
+            query = "SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted"
+            for _ in range(200):
+                if sql("admin", query)[0][0] >= at_least:
+                    return
+                time.sleep(0.05)
+            raise AssertionError("no session is waiting for the campaign lock")
+
+        try:
+            # A. The admission waits for the campaign lock; the status query waits behind it.
+            held = connect("admin")
+            try:
+                with held.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT 1 FROM admission.campaigns WHERE code = %s FOR UPDATE", (name,)
+                    )
+                with ThreadPoolExecutor(2) as pool:
+                    try:
+                        admitted = pool.submit(submit, "SYN-K02-m11-inflight-a")
+                        waiting(1)
+                        status = pool.submit(service.status, "SYN-K02-m11-inflight-a")
+                        waiting(2)
+                    finally:
+                        held.rollback()  # never leave the pool waiting for the lock
+                    outcome, code = admitted.result()
+                    self.assertEqual(outcome, "admitted")
+                    self.assertEqual(status.result(), ("stored", code))
+            finally:
+                held.close()
+            # B. The answer comes first and the admission in flight is stored afterwards.
+            key = "SYN-K02-m11-inflight-b"
+            self.assertEqual(service.status(key), ("not_stored", None))
+            outcome, code = submit(key)
+            self.assertEqual(outcome, "admitted")
+            self.assertEqual(submit(key), ("duplicate", code))  # the web reuses the K02
+            # C. Concurrent status queries and admissions: never another code, never two rows.
+            keys = [f"SYN-K02-m11-inflight-c{i}" for i in range(30)]
+            with ThreadPoolExecutor(8) as pool:
+                submissions = {k: pool.submit(submit, k) for k in keys}
+                statuses = {k: pool.submit(service.status, k) for k in keys}
+                results = {k: submissions[k].result() for k in keys}
+                answers = {k: statuses[k].result() for k in keys}
+            for k in keys:
+                outcome, code = results[k]
+                self.assertEqual(outcome, "admitted")
+                self.assertIn(answers[k], (("not_stored", None), ("stored", code)))
+                self.assertEqual(submit(k), ("duplicate", code))
+        finally:
+            storage.close()
+        self.assertEqual((stored(name), coded(name)), (32, 32))
+        values = counters(name)  # status queries count nothing
+        self.assertEqual((values["CNT-06"], values["CNT-07"]), (32, 31))
 
     # --- Anti-abuse (last: it fills the hourly bucket) ---------------------------------------
     def test_99_unknown_codes_never_lock_out_a_valid_one(self) -> None:

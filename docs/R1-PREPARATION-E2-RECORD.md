@@ -5,6 +5,7 @@
 - [ADR-0027](adr/0027-envio-y-retiro-robustos-con-minimizacion.md) sigue *Propuesto* hasta completar la verificación y la aceptación definitiva.
 - Los parámetros de PP-10 están autorizados solo provisionalmente, para pruebas sintéticas.
 - Solo datos sintéticos. R1 no está habilitado, DEV y DEMO no se tocaron, y las Puertas B y B-R siguen cerradas.
+- **024-F.24 y 024-F.25:** revisión independiente y sus correcciones en el [registro de correcciones](R1-PREPARATION-E2-REVIEW-CORRECTIONS.md), que prevalece sobre este registro en lo que modifica.
 
 ## 1. Autorización y alcance
 
@@ -28,7 +29,7 @@ El responsable autorizó en 024-F.1 E2, tras E1 ([propuestas](R1-PREPARATION-E1.
 Detalle en [DATA-MODEL](DATA-MODEL.md).
 
 - **Sin tablas, columnas ni contadores nuevos.**
-- **Sustituye tres funciones de r0004, sin editarla:**
+- **Sustituye dos funciones de r0004, sin editarla** (corregido en 024-F.25, RV-09: la redacción anterior decía «tres»):
   - `admission.evaluate`, que devuelve `duplicate_coded` si el código derivado sigue registrado;
   - `withdrawal.request`, sin bloqueo global.
 - **Añade dos funciones:**

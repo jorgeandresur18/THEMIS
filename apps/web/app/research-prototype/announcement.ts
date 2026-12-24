@@ -38,7 +38,7 @@ export function announcement(
     case "checking":
       return "Comprobando su envío anterior.";
     case "not_stored":
-      return "Su envío anterior no quedó guardado. Puede responder de nuevo.";
+      return "No encontramos su envío anterior. Puede comprobarlo de nuevo en unos minutos.";
     case "check_uncertain":
       return "No pudimos comprobar su envío anterior. Puede intentarlo de nuevo.";
     case "answering":

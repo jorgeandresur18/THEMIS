@@ -5,8 +5,13 @@ of each response (R-H6-3). Requests are only counted in memory, in fixed windows
 background task emits one line per window at its boundary, also when every count is zero, so
 neither the existence nor the time of a line reveals activity. Lines carry the window, a
 closed list of count names and their values; never a key, code, digest, answer, address, user
-agent or request identifier. Hourly windows (UTC) serve abuse and capacity review; daily
-windows (America/Guayaquil) count outcomes without dating any response (PP-10, CP-06).
+agent or request identifier.
+
+Hourly windows (UTC) only keep the refusals that the form never produces in a normal visit
+(403, 413, 415 and 422), for abuse review. Every count that a participant's visit can produce
+(the request total, 429 and server errors, withdrawals and status queries) is daily (America/
+Guayaquil) together with the outcomes: an hourly total of requests would date each admission to
+the hour (024-F.24 RV-01, corrected in 024-F.25). PP-10, CP-06 and CP-17.
 """
 
 from __future__ import annotations
@@ -20,11 +25,13 @@ from zoneinfo import ZoneInfo
 
 BUSINESS_ZONE = ZoneInfo("America/Guayaquil")
 HOUR_COUNTS = (
-    "requests",
     "http_403",
     "http_413",
     "http_415",
     "http_422",
+)
+DAY_COUNTS = (
+    "requests",
     "http_429",
     "http_503",
     "http_4xx_other",
@@ -32,8 +39,6 @@ HOUR_COUNTS = (
     "storage_error",
     "withdrawal_requests",
     "status_queries",
-)
-DAY_COUNTS = (
     "consent_accepted",
     "submission_admitted",
     "submission_duplicate",
@@ -84,7 +89,7 @@ class Telemetry:
                 raise ValueError("Recuento no declarado")
 
     def observe(self, status: int) -> None:
-        """One scientific response: the total and its status class, nothing else."""
+        """One scientific response: the daily total and its status class, nothing else."""
         if status in _STATUS:
             name = _STATUS[status]
         elif 400 <= status < 500:
@@ -95,9 +100,9 @@ class Telemetry:
             name = ""
         with self._lock:
             self._roll(self._clock())
-            self._hourly["requests"] += 1
+            self._daily["requests"] += 1
             if name:
-                self._hourly[name] += 1
+                (self._hourly if name in self._hourly else self._daily)[name] += 1
 
     # --- windows -------------------------------------------------------------------------
     def _roll(self, now: datetime) -> None:

@@ -90,23 +90,27 @@ def evaluate(
         window = moment.strftime("%Y-%m-%dT%H:00Z") if isinstance(moment, datetime) else str(moment)
         signals.append(Signal(threshold, "pause_proposed" if pause else "review", window, value))
 
-    # U1: 429 per hour; pause after three consecutive flagged hours.
-    def u1_flag(counts: Mapping[str, int]) -> bool:
-        busy, total = counts.get("http_429", 0), counts.get("requests", 0)
-        return busy > 300 or (busy > 0 and 5 * busy > total)  # > 300 or > 20 % of the hour
-
-    u1 = [(h, u1_flag(c)) for h, c in hourly]
-    u1_pause = _consecutive(u1, timedelta(hours=1), 3)
-    # U7: rejected envelopes per hour; same rule for the pause.
+    # U7: refused envelopes per hour (never produced by a normal visit); pause after three
+    # consecutive flagged hours.
     u7 = [(h, sum(c.get(n, 0) for n in _REJECTIONS) > 50) for h, c in hourly]
     u7_pause = _consecutive(u7, timedelta(hours=1), 3)
-    for (moment, counts), (_, f1), (_, f7) in zip(hourly, u1, u7, strict=True):
-        if f1:
-            emit("U1", moment, counts.get("http_429", 0), moment in u1_pause)
+    for (moment, counts), (_, f7) in zip(hourly, u7, strict=True):
         if f7:
             emit("U7", moment, sum(counts.get(n, 0) for n in _REJECTIONS), moment in u7_pause)
+
+    # U1 (daily since 024-F.25, RV-01): 429 over the day's requests; a pause is proposed when
+    # it repeats on the next day, as U4.
+    def u1_flag(counts: Mapping[str, int]) -> bool:
+        busy, total = counts.get("http_429", 0), counts.get("requests", 0)
+        return busy > 300 or (busy > 0 and 5 * busy > total)  # > 300 or > 20 % of the day
+
+    u1 = [(d, u1_flag(c)) for d, c in daily]
+    u1_pause = _consecutive(u1, timedelta(days=1), 2)
+    for (moment, counts), (_, f1) in zip(daily, u1, strict=True):
+        if f1:
+            emit("U1", moment, counts.get("http_429", 0), moment in u1_pause)
         errors = counts.get("storage_error", 0)
-        if errors >= 1:  # U8
+        if errors >= 1:  # U8, daily since 024-F.25
             emit("U8", moment, errors, errors >= 5)
 
     # U2: unknown withdrawal codes per hour (database signal); pause above 1 000 in a day.

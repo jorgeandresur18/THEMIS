@@ -1,6 +1,6 @@
 # ADR-0027: Envío y retiro robustos con minimización de registros (R-H6-1, R-H6-3, RR-M11-2, RR-M11-3)
 
-- **Estado:** **Propuesto** (024-F.1, etapa E1). Pendiente de verificación y de aceptación definitiva del responsable. **Implementado solo para R0/S0 en E2** (024-F.1, rama `work/r1-preparation-e0`, sin integrar en `main`), con autorización expresa del responsable y sin aceptación ([§ Implementación](#implementación-en-r0s0-024-f1-e2)). No autoriza R1, datos reales, migraciones de DEV o DEMO, tres o más publicaciones por campaña ni el selector de empleador.
+- **Estado:** **Propuesto** (024-F.1, etapa E1). Pendiente de verificación y de aceptación definitiva del responsable. **Implementado solo para R0/S0 en E2** (024-F.1, rama `work/r1-preparation-e0`, sin integrar en `main`), con autorización expresa del responsable y sin aceptación ([§ Implementación](#implementación-en-r0s0-024-f1-e2)). Revisado de forma independiente en 024-F.24 y corregido en 024-F.25 (RV-01, RV-02, RV-03, RV-07 y RV-09); sigue *Propuesto*. No autoriza R1, datos reales, migraciones de DEV o DEMO, tres o más publicaciones por campaña ni el selector de empleador.
 - **Ámbito:** R0/S0 y datos sintéticos. Diseñado para que pueda verificarse antes de R1, sin dar por resuelto ningún requisito jurídico o ético. Puertas B y B-R cerradas.
 - **Fecha:** 2026-12-23.
 - **Decisores:** Ing. Jorge Andrés Urgilés (responsable). Redactado con asistencia de IA.
@@ -59,7 +59,9 @@ Las preferencias preliminares del responsable para E1 son: formulario propio con
   - `not_stored` si no hay ninguna admisión con esa K02.
 
   No toca contadores ni consentimientos. La función de base para `research_app` consulta `admission.submission_keys` por huella, sin vínculo con `response_id`.
-- Con `not_stored`, la página explica que el envío anterior no se guardó y que puede responder de nuevo con una K02 nueva. No reconstruye las respuestas, que no se guardaron en el navegador.
+- Con `not_stored`, la página explica que no se encontró el envío anterior y que puede comprobarlo de nuevo o responder de nuevo. No reconstruye las respuestas, que no se guardaron en el navegador.
+- **`not_stored` no es definitivo (024-F.25, RV-02).** Describe el instante de la consulta: un envío que aún no había llegado al bloqueo de la campaña puede guardarse después. Por eso la clave pendiente **no se borra** con `not_stored` ni al empezar de nuevo. El nuevo intento reutiliza la misma K02 mientras siga vigente, sin prolongar su caducidad. Si el envío anterior se guardó entretanto, el nuevo recibe `duplicate` con el mismo código y no se crea una segunda respuesta. La clave solo se descarta con un resultado definitivo (`admitted`, `duplicate`, `stored` o rechazo comprobado) o al caducar.
+- **Campaña pausada o cerrada (024-F.25, RV-03).** La comprobación se ofrece aunque la apertura indique que la campaña no admite respuestas, porque ni la ruta de estado ni la función de base dependen de ese estado. En ese caso la página no permite responder de nuevo, y la base sigue rechazando cualquier admisión.
 - **Riesgo residual declarado:** en un dispositivo compartido, otra persona que use la misma pestaña dentro de los 30 minutos podría consultar el envío y ver el código. Se mitiga con el borrado al resultado definitivo, la caducidad y el aislamiento por pestaña. La información al participante debe advertirlo (revisión jurídica y ética).
 - El duplicado por contenido, cuando la persona responde de nuevo sin comprobar, **sigue siendo posible**. Se declara como residual y se vigila con el umbral de duplicados de PP-10.
 
@@ -69,10 +71,11 @@ Se conservan solo como recuentos agregados en ventanas de tiempo fijas:
 
 | Ventana | Recuentos | Para qué |
 |---|---|---|
-| **Hora UTC** | Peticiones científicas; 403, 413, 415, 422, 429 y 503; otros 4xx y 5xx; `storage_error`; solicitudes de retiro recibidas; consultas de estado | Abuso automatizado, capacidad y disponibilidad (CP-17, PP-10) |
-| **Día (America/Guayaquil)** | Consentimientos aceptados; envíos `admitted`, `duplicate`, `invalid` y demás rechazos; consultas `stored` y `not_stored` | Revisión y parada (CP-06, PA′-11). La granularidad diaria evita fechar cada respuesta |
+| **Hora UTC** | Solo los rechazos 403, 413, 415 y 422, que una visita normal del formulario no produce | Abuso automatizado (U7; CP-17, PP-10) |
+| **Día (America/Guayaquil)** | Peticiones científicas; 429 y 503; otros 4xx y 5xx; `storage_error`; solicitudes de retiro recibidas; consultas de estado; consentimientos aceptados; envíos `admitted`, `duplicate`, `invalid` y demás rechazos; consultas `stored` y `not_stored` | Capacidad, disponibilidad, revisión y parada (U1, U3 a U6 y U8; CP-06, CP-17, PA′-11). La granularidad diaria evita fechar cada respuesta |
 
-- Los retiros con código desconocido **no** pasan por las líneas de la API, porque la API no sabe si un código existe. La señal es `withdrawal.failed_attempts` en la base. El operador la lee con `withdrawal.failure_windows()` (umbral U2), y la base conserva como máximo el día anterior.
+- **Corrección 024-F.25 (RV-01 de la revisión 024-F.24).** En la redacción inicial, la ventana horaria también contaba el total de peticiones, 429, 503, los errores de servidor, los retiros y las consultas de estado. Con poco tráfico, el total horario menos los retiros y las consultas dejaba las aperturas, los eventos y los envíos de cada hora. Junto con la línea diaria y el orden físico, eso fechaba cada admisión a la hora. Todo recuento que pueda producir una visita normal pasa a la ventana diaria; U1 y U8 se evalúan por día.
+- Los retiros con código desconocido **no** pasan por las líneas de la API, porque la API no sabe si un código existe. La señal es `withdrawal.failed_attempts` en la base. El operador la lee con `withdrawal.failure_windows()` (umbral U2). La base purga las horas anteriores al día previo **cuando registra un fallo nuevo**, así que sin fallos nuevos pueden quedar recuentos agregados más antiguos (RV-05, sin datos personales; la retención la fija D-24).
 
 - Una tarea de fondo emite la línea de cada ventana **en su límite y aunque todos los recuentos sean cero**. Así ni la existencia ni el momento de una línea revelan actividad.
 - Las líneas solo contienen la ventana, los nombres de los recuentos y sus valores. Nunca llevan K01, K02, códigos, huellas, respuestas, IP, agente de usuario ni identificadores de petición.
@@ -121,6 +124,9 @@ Canal C, esquema de respuestas, instantáneas, análisis, divulgación, dos publ
 | AC27-12 | La consulta de estado tiene las mismas protecciones que el envío (origen, tipo, tamaño y limitador) y una K02 mal formada se rechaza sin consultar la base. Una K02 inexistente solo puede descubrirse si se conoce, porque tiene 128 bits; por eso no se exige igualar tiempos |
 | AC27-13 | El canal C, las instantáneas, el análisis y el límite de dos publicaciones no cambian (huellas de `check_analysis.py` y `check_batches.py` sin cambios) |
 | AC27-14 | La migración `r0005` se aplica y se verifica solo en perfiles científicos desechables (PostgreSQL 17.12, CASA); DEV y DEMO no se tocan |
+| AC27-15 | (024-F.25, RV-02) Una consulta de estado concurrente con una admisión en curso nunca da otro código, y el nuevo intento con la misma K02 nunca crea una segunda respuesta: si la admisión ya espera el bloqueo de la campaña, la consulta la ve; si la consulta responde antes `not_stored`, el nuevo intento recibe `duplicate` con el mismo código (`check_withdrawal.py` `test_12`). La web conserva la K02 tras `not_stored` y la reutiliza mientras siga vigente |
+| AC27-16 | (024-F.25, RV-03) Con la campaña pausada o cerrada, una clave pendiente puede comprobarse, y la página no ofrece responder de nuevo |
+| AC27-17 | (024-F.25, RV-01) Ninguna ventana horaria cambia por una visita normal (apertura, eventos, envío, consulta y retiro); solo cuenta 403, 413, 415 y 422 |
 
 ## Implementación en R0/S0 (024-F.1 E2)
 
@@ -144,9 +150,19 @@ Autorizada expresamente por el responsable solo para R0/S0. El ADR sigue *Propue
 
 **Sin cambiar:** canal C, instantáneas, análisis, divulgación y el límite de dos publicaciones.
 
+**Correcciones tras la revisión independiente 024-F.24** (024-F.25, solo R0/S0; detalle en el [registro de correcciones](../R1-PREPARATION-E2-REVIEW-CORRECTIONS.md)):
+
+| Hallazgo | Corrección |
+|---|---|
+| RV-01 | `telemetry.py`: la ventana horaria solo cuenta 403, 413, 415 y 422; lo demás es diario. `review.py`: U1 y U8 por día; la pausa de U1 se propone si se repite al día siguiente |
+| RV-02 | `pending-submission.ts` (`claimKey`) y `form.tsx`: la K02 pendiente se conserva tras `not_stored` y al empezar de nuevo, y el nuevo intento la reutiliza sin prolongar su caducidad. Prueba de concurrencia `test_12` de `check_withdrawal.py` |
+| RV-03 | `openingPhase` y `form.tsx`: la comprobación se ofrece con la campaña pausada o cerrada, sin permitir responder |
+| RV-07 | `FormService` exige `code_key`; sin él no se construye (no hay clave de proceso de reserva) |
+
 ## Validación pendiente
 
-- Aceptación del responsable y verificación independiente del diseño antes de implementarlo (E2).
+- Verificación independiente del diseño y del código: hecha en 024-F.24 (dictamen favorable con observaciones, aceptado como revisión técnica para R0/S0 con limitaciones de independencia). Las correcciones de 024-F.25 están pendientes de verificar en PostgreSQL (CPU-A).
+- Aceptación definitiva del responsable, tras completar AC27-13 y las condiciones de cierre de E2.
 - Revisión jurídica y ética de la advertencia de dispositivo compartido, de la granularidad diaria de las líneas agregadas y del retiro con código (D-19). No se presume admisible ninguna variante.
 - Retención de las líneas agregadas y del registro de errores del proxy inverso (D-24, PP-10).
 - Parámetros de PP-10 ([propuesta](../R1-PREPARATION-E1.md#3-propuesta-de-parámetros-de-pp-10)).

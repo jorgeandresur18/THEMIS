@@ -57,7 +57,7 @@ Solo cambian estos; el resto sigue como en el [registro de E2 §4.1](R1-PREPARAT
 | AC27-09 | **Verificado sobre los contenedores** (AC-17 en `Finish`) |
 | AC27-10 | **Verificado en Edge** (escenarios B, B2 y C) |
 | AC27-11 | **Verificado de extremo a extremo**: `check_form_http.py` por el proxy y Edge |
-| AC27-13 | Sigue **parcial**: `check_batches.py`, `check_snapshots.py` y `check_analysis.py` no se han ejecutado con la cabecera de E2. No estaban entre los pendientes autorizados (§5) |
+| AC27-13 | Sigue **parcial**: `check_batches.py`, `check_snapshots.py` y `check_analysis.py` no se han ejecutado con la cabecera de E2. No estaban entre los pendientes autorizados (§5). **024-F.25:** `check_analysis.py` conforme en CPU-B; véase el [registro de correcciones](R1-PREPARATION-E2-REVIEW-CORRECTIONS.md#3-ac27-13) |
 | AC27-14 | **Verificado**: ruta histórica r0004 → r0005 con respaldo y restauración (`check_history.ps1`) y archivo con la cabecera r0005 (`check_archive.ps1`) |
 
 ## 4. Evidencias

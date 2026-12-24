@@ -61,6 +61,8 @@ PP-10 (protocolo §19) y CP-17 exigen un criterio de revisión y parada por abus
 | U7 | Rechazos 403, 413, 415 y 422 (hora) | > 50 | U7 en 3 horas seguidas |
 | U8 | `storage_error` (hora) | ≥ 1 | ≥ 5, o cualquier fallo de la compuerta (incidente, RNF-23) |
 
+**Ajuste 024-F.25 (RV-01, provisional solo para R0/S0).** U1 y U8 se evalúan por **día** (America/Guayaquil), porque el total de peticiones, el 429 y los errores de servidor ya no se cuentan por hora. U1: revisión con > 300 o > 20 % de las peticiones científicas del día; pausa si se repite al día siguiente. U8: los mismos valores, por día. U7 sigue siendo horario. Véase el [registro de correcciones](R1-PREPARATION-E2-REVIEW-CORRECTIONS.md).
+
 **Tratamiento de los datos ante un incidente:**
 
 - **Nunca se excluyen respuestas individuales** por señales técnicas: no hay datos que permitan atribuirlas, y crearlos contradiría la minimización.

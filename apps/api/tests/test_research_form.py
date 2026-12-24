@@ -27,6 +27,8 @@ from themis.research.storage.submissions import StatusResult, StorageResult, Sub
 
 ORIGIN = "http://127.0.0.1:3000"
 KEY = "SYN-K02-" + "a1" * 16
+# ADR-0027 D27-03: the derivation secret is mandatory (024-F.24 RV-07); synthetic test value.
+CODE_KEY = b"\x07" * 32
 ENV = {
     "RESEARCH_FORM_MODE": "synthetic_test",
     "RESEARCH_DB_APP_PASSWORD": "synthetic",
@@ -133,13 +135,13 @@ def test_settings_are_off_unless_synthetic_and_complete() -> None:
 # --- Service --------------------------------------------------------------------------
 def test_opening_counts_cnt01_only_when_the_campaign_admits(versions: Any) -> None:
     storage = FakeStorage()
-    assert FormService(storage, versions, "SYN-CAMP-form").open() is True
+    assert FormService(storage, versions, "SYN-CAMP-form", code_key=CODE_KEY).open() is True
     assert storage.events == [
         ("SYN-CAMP-form", INSTRUMENT_VERSION, "CNT-01", None),
         ("SYN-CAMP-form", INSTRUMENT_VERSION, "CNT-01c", "CH-01"),
     ]
     closed = FakeStorage(status="not_open")
-    assert FormService(closed, versions, "SYN-CAMP-form").open() is False
+    assert FormService(closed, versions, "SYN-CAMP-form", code_key=CODE_KEY).open() is False
     assert closed.events == []
 
 
@@ -213,7 +215,7 @@ def test_unanchored_version_is_never_served() -> None:
     storage = FakeStorage()
     nothing = MagicMock()
     nothing.resolve.return_value = None
-    assert FormService(storage, nothing, "SYN-CAMP-form").open() is False
+    assert FormService(storage, nothing, "SYN-CAMP-form", code_key=CODE_KEY).open() is False
     assert storage.events == []
 
 
@@ -228,13 +230,13 @@ def test_unanchored_version_is_never_served() -> None:
 )
 def test_events_map_to_their_counters(versions: Any, event: Any, code: str) -> None:
     storage = FakeStorage()
-    assert FormService(storage, versions, "SYN-CAMP-form").record(event) is True
+    assert FormService(storage, versions, "SYN-CAMP-form", code_key=CODE_KEY).record(event) is True
     assert storage.events[-1][2] == code
 
 
 def test_submission_validates_and_sends_only_the_key_digest(versions: Any) -> None:
     storage = FakeStorage()
-    service = FormService(storage, versions, "SYN-CAMP-form")
+    service = FormService(storage, versions, "SYN-CAMP-form", code_key=CODE_KEY)
     result = service.submit(
         key=KEY,
         consent_affirmed=True,
@@ -278,7 +280,7 @@ def test_duplicate_returns_the_same_code_only_while_registered(versions: Any) ->
 
 def test_withdrawal_requests_are_uniform_and_typos_stay_local(versions: Any) -> None:
     storage = FakeStorage()
-    service = FormService(storage, versions, "SYN-CAMP-form")
+    service = FormService(storage, versions, "SYN-CAMP-form", code_key=CODE_KEY)
     code = new_code()
     assert service.withdraw(code) == "received"
     assert service.withdraw(code.upper().replace("-", " ")) == "received"
@@ -361,7 +363,9 @@ def test_unconfigured_form_is_unavailable(client: TestClient) -> None:
 def test_routes_refuse_foreign_origin_media_and_size(
     app: Any, client: TestClient, versions: Any
 ) -> None:
-    app.state.research_form = FormService(FakeStorage(), versions, "SYN-CAMP-form")
+    app.state.research_form = FormService(
+        FakeStorage(), versions, "SYN-CAMP-form", code_key=CODE_KEY
+    )
     assert post(client, "opening", {}, Origin="https://example.invalid").status_code == 403
     assert client.post("/v1/research/s0/opening", headers={"Origin": ORIGIN}).status_code == 415
     big = post(client, "events", {"event": "consent_accepted"}, **{"Content-Length": "99999"})
@@ -371,7 +375,7 @@ def test_routes_refuse_foreign_origin_media_and_size(
 
 def test_opening_events_and_submission(app: Any, client: TestClient, versions: Any) -> None:
     storage = FakeStorage()
-    app.state.research_form = FormService(storage, versions, "SYN-CAMP-form")
+    app.state.research_form = FormService(storage, versions, "SYN-CAMP-form", code_key=CODE_KEY)
     assert post(client, "opening", {}).json() == {
         "status": "open",
         "instrument_version": INSTRUMENT_VERSION,
@@ -420,7 +424,7 @@ def test_envelope_is_validated_before_storage(
     app: Any, client: TestClient, versions: Any, changes: dict[str, object]
 ) -> None:
     storage = FakeStorage()
-    app.state.research_form = FormService(storage, versions, "SYN-CAMP-form")
+    app.state.research_form = FormService(storage, versions, "SYN-CAMP-form", code_key=CODE_KEY)
     response = post(client, "submissions", body(**changes))
     assert response.status_code == 422
     assert storage.calls == []
@@ -431,11 +435,13 @@ def test_storage_failure_and_busy_are_uncertain_and_sanitized(
 ) -> None:
     failing = FakeStorage()
     failing.admit = MagicMock(side_effect=ResearchStorageError("secret-marker"))  # type: ignore[method-assign]
-    app.state.research_form = FormService(failing, versions, "SYN-CAMP-form")
+    app.state.research_form = FormService(failing, versions, "SYN-CAMP-form", code_key=CODE_KEY)
     response = post(client, "submissions", body())
     assert response.status_code == 503 and "secret-marker" not in response.text
     busy = GlobalLimiter(concurrency=1, rate=0.0, burst=0)
-    app.state.research_form = FormService(FakeStorage(), versions, "SYN-CAMP-form", busy)
+    app.state.research_form = FormService(
+        FakeStorage(), versions, "SYN-CAMP-form", busy, code_key=CODE_KEY
+    )
     response = post(client, "submissions", body())
     assert response.status_code == 429 and response.headers["retry-after"] == "2"
 
@@ -448,7 +454,9 @@ def test_application_logs_carry_no_keys_codes_or_values(
 ) -> None:
     """AC-18 (application part) and AC27-01: nothing from the body reaches the application log,
     and since ADR-0027 D27-01 no line at all is written per scientific request."""
-    app.state.research_form = FormService(FakeStorage(), versions, "SYN-CAMP-form")
+    app.state.research_form = FormService(
+        FakeStorage(), versions, "SYN-CAMP-form", code_key=CODE_KEY
+    )
     with caplog.at_level(logging.DEBUG):
         post(client, "opening", {})
         post(client, "events", {"event": "ended_by_f1"})
@@ -466,9 +474,10 @@ def test_application_logs_carry_no_keys_codes_or_values(
     assert "/v1/health" in text  # the request log of domain A still exists
     assert not FORBIDDEN.search(text), "forbidden pattern in the application log"
     counts: dict[str, int] = {}
-    for line in app.state.research_telemetry.partial():  # an hour boundary may fall inside
+    # A boundary may fall inside; hourly and daily names are disjoint (024-F.25, RV-01).
+    for line in app.state.research_telemetry.partial():
         entry = json.loads(line)
-        if entry.get("window") == "hour":
+        if entry.get("window") in {"hour", "day"}:
             for name, value in entry["counts"].items():
                 counts[name] = counts.get(name, 0) + value
     assert counts["requests"] == 9 and counts["http_403"] == 1 and counts["http_422"] == 1

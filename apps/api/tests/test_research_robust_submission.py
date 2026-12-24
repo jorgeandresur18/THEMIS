@@ -60,6 +60,15 @@ def test_derived_code_is_stable_canonical_and_keyed() -> None:
         FormService(FakeStorage(), None, "SYN-CAMP-form", code_key=b"\x00" * 16)  # type: ignore[arg-type]
 
 
+def test_the_derivation_secret_is_mandatory(versions: Any) -> None:  # noqa: F811
+    # 024-F.24 RV-07: no fallback key of the process; without the secret nothing is built.
+    with pytest.raises(TypeError):
+        FormService(FakeStorage(), versions, "SYN-CAMP-form")  # type: ignore[call-arg]
+    for bad in (None, "5e" * 32, bytearray(32)):
+        with pytest.raises(ValueError):
+            FormService(FakeStorage(), versions, "SYN-CAMP-form", code_key=bad)  # type: ignore[arg-type]
+
+
 def test_channel_c_and_plain_submit_keep_random_codes(versions: Any) -> None:  # noqa: F811
     storage = FakeStorage()
     kwargs: dict[str, Any] = {
@@ -124,7 +133,7 @@ def test_status_refuses_an_unknown_database_answer(versions: Any) -> None:  # no
     storage = FakeStorage()
     storage.status_result = "invalid"
     with pytest.raises(ResearchStorageError):
-        FormService(storage, versions, "SYN-CAMP-form").status(KEY)
+        FormService(storage, versions, "SYN-CAMP-form", code_key=SECRET).status(KEY)
 
 
 def test_status_route_has_the_submission_protections(
@@ -159,7 +168,11 @@ def test_status_route_has_the_submission_protections(
     )
     assert len(storage.status_calls) == before  # refused before the database
     app.state.research_form = FormService(
-        storage, versions, "SYN-CAMP-form", GlobalLimiter(concurrency=1, rate=0.0, burst=0)
+        storage,
+        versions,
+        "SYN-CAMP-form",
+        GlobalLimiter(concurrency=1, rate=0.0, burst=0),
+        code_key=SECRET,
     )
     busy = post(client, "submissions/status", {"submission_key": KEY})
     assert busy.status_code == 429 and busy.headers["retry-after"] == "2"
@@ -175,7 +188,9 @@ def test_withdrawals_are_never_locked_out(
 ) -> None:
     storage = FakeStorage()
     limiter = GlobalLimiter(rate=10_000.0, burst=10_000)
-    app.state.research_form = FormService(storage, versions, "SYN-CAMP-form", limiter)
+    app.state.research_form = FormService(
+        storage, versions, "SYN-CAMP-form", limiter, code_key=SECRET
+    )
     for _ in range(150):
         assert post(client, "withdrawals", {"code": new_code()}).json() == {"result": "received"}
     valid = new_code()
@@ -233,19 +248,16 @@ def test_windows_count_exactly_and_emit_only_at_boundaries() -> None:
     assert [e["window"] for e in lines] == ["hour", "day"]
     hour, day = lines
     assert hour["start"] == "2026-12-23T04:00Z"
-    assert hour["counts"] == {
-        **dict.fromkeys(HOUR_COUNTS, 0),
-        "requests": 8,
-        "http_429": 1,
-        "http_403": 1,
-        "http_422": 1,
-        "http_4xx_other": 1,
-        "http_503": 1,
-        "http_5xx_other": 1,
-    }
+    # 024-F.25 (RV-01): the hour keeps only refusals a normal visit never produces.
+    assert hour["counts"] == {**dict.fromkeys(HOUR_COUNTS, 0), "http_403": 1, "http_422": 1}
     assert day["date"] == "2026-12-22"
     assert day["counts"] == {
         **dict.fromkeys(DAY_COUNTS, 0),
+        "requests": 8,
+        "http_429": 1,
+        "http_4xx_other": 1,
+        "http_503": 1,
+        "http_5xx_other": 1,
         "submission_admitted": 1,
         "consent_accepted": 1,
     }
@@ -295,7 +307,26 @@ def test_partial_windows_are_marked() -> None:
     telemetry.count("status_queries")
     entries = [json.loads(line) for line in telemetry.partial()]
     assert [e.get("partial") for e in entries] == [True, True]
-    assert entries[0]["counts"]["status_queries"] == 1
+    assert entries[1]["counts"]["status_queries"] == 1
+
+
+def test_no_hourly_count_follows_a_normal_visit() -> None:
+    # 024-F.24 RV-01: a whole visit (opening, events, submission, status query, withdrawal)
+    # leaves every hourly count at zero, so no hour line can date an admission.
+    clock = Clock(datetime(2026, 12, 23, 15, 5, tzinfo=UTC))
+    telemetry = Telemetry(clock)
+    for _ in range(5):
+        telemetry.observe(200)
+    for name in ("consent_accepted", "submission_admitted", "status_queries", "status_stored"):
+        telemetry.count(name)
+    telemetry.count("withdrawal_requests")
+    clock.now += timedelta(hours=1)
+    (hour_line,) = [json.loads(line) for line in telemetry.due()]
+    assert hour_line["window"] == "hour"
+    assert set(hour_line["counts"].values()) == {0}
+    assert set(HOUR_COUNTS) == {"http_403", "http_413", "http_415", "http_422"}
+    for name in ("requests", "http_429", "storage_error", "withdrawal_requests", "status_queries"):
+        assert name in DAY_COUNTS
 
 
 # --- P10-05 and P10-07: thresholds ------------------------------------------------------
@@ -321,17 +352,21 @@ def levels(signals: list[Signal], threshold: str) -> list[str]:
     ],
 )
 def test_u1_fires_just_above_its_value(counts: dict[str, int], expected: list[str]) -> None:
-    assert levels(evaluate([hour("2026-12-23T10:00Z", **counts)], []), "U1") == expected
+    # Daily since 024-F.25 (RV-01); an hour line no longer carries 429 or the request total.
+    assert levels(evaluate([], [day("2026-12-23", **counts)]), "U1") == expected
+    assert levels(evaluate([hour("2026-12-23T10:00Z", **counts)], []), "U1") == []
 
 
-def test_u1_and_u7_propose_a_pause_after_three_consecutive_hours() -> None:
-    hot = {"http_429": 301, "requests": 2000, "http_422": 51}
-    windows = [hour(f"2026-12-23T{h:02}:00Z", **hot) for h in (10, 11, 12)]
-    signals = evaluate(windows, [])
-    assert levels(signals, "U1") == ["review", "review", "pause_proposed"]
-    assert levels(signals, "U7") == ["review", "review", "pause_proposed"]
-    gap = [hour(f"2026-12-23T{h:02}:00Z", **hot) for h in (10, 11, 13)]
-    assert "pause_proposed" not in levels(evaluate(gap, []), "U1")
+def test_u1_pauses_on_the_next_day_and_u7_after_three_consecutive_hours() -> None:
+    busy = {"http_429": 301, "requests": 2000}
+    days = [day(d, **busy) for d in ("2026-12-22", "2026-12-23")]
+    assert levels(evaluate([], days), "U1") == ["review", "pause_proposed"]
+    apart = [day(d, **busy) for d in ("2026-12-21", "2026-12-23")]
+    assert "pause_proposed" not in levels(evaluate([], apart), "U1")
+    windows = [hour(f"2026-12-23T{h:02}:00Z", http_422=51) for h in (10, 11, 12)]
+    assert levels(evaluate(windows, []), "U7") == ["review", "review", "pause_proposed"]
+    gap = [hour(f"2026-12-23T{h:02}:00Z", http_422=51) for h in (10, 11, 13)]
+    assert "pause_proposed" not in levels(evaluate(gap, []), "U7")
     assert levels(evaluate([hour("2026-12-23T10:00Z", http_403=50)], []), "U7") == []
 
 
@@ -373,18 +408,27 @@ def test_daily_thresholds_u3_to_u6() -> None:
 
 
 def test_u8_storage_errors_and_partial_windows_are_ignored() -> None:
-    assert levels(evaluate([hour("2026-12-23T10:00Z", storage_error=1)], []), "U8") == ["review"]
-    assert levels(evaluate([hour("2026-12-23T10:00Z", storage_error=5)], []), "U8") == [
-        "pause_proposed"
-    ]
-    partial = {**hour("2026-12-23T10:00Z", storage_error=9), "partial": True}
-    assert evaluate([partial], []) == []
+    assert levels(evaluate([], [day("2026-12-23", storage_error=1)]), "U8") == ["review"]
+    assert levels(evaluate([], [day("2026-12-23", storage_error=5)]), "U8") == ["pause_proposed"]
+    partial = {**day("2026-12-23", storage_error=9, http_429=999), "partial": True}
+    assert evaluate([], [partial]) == []
+    partial_hour = {**hour("2026-12-23T10:00Z", http_422=99), "partial": True}
+    assert evaluate([partial_hour], []) == []
 
 
 def test_signals_are_counts_and_never_actions_on_data() -> None:
     signals = evaluate(
-        [hour("2026-12-23T10:00Z", http_429=999, requests=1000, storage_error=7)],
-        [day("2026-12-23", submission_admitted=500, submission_invalid=400)],
+        [hour("2026-12-23T10:00Z", http_403=99)],
+        [
+            day(
+                "2026-12-23",
+                http_429=999,
+                requests=1000,
+                storage_error=7,
+                submission_admitted=500,
+                submission_invalid=400,
+            )
+        ],
     )
     assert signals
     for signal in signals:

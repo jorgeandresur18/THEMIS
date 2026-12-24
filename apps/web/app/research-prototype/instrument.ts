@@ -303,8 +303,11 @@ export const MESSAGES = {
   pendingSharedDevice:
     "Si usa un dispositivo compartido, [advertencia aprobada sobre dispositivos compartidos].",
   pendingStored: "Su envío anterior quedó guardado. No hace falta responder de nuevo.",
+  // 024-F.24 RV-02: «no encontrado» no prueba que un envío en curso no vaya a guardarse.
   pendingNotStored:
-    "Su envío anterior no quedó guardado. Puede responder de nuevo; sus respuestas no se conservaron en este dispositivo.",
+    "No encontramos su envío anterior. Si todavía estaba en curso, podría guardarse en unos minutos: puede comprobarlo de nuevo. Si responde de nuevo, se usará la misma clave de envío, así que sus respuestas no se guardarán dos veces. Sus respuestas anteriores no se conservaron en este dispositivo.",
+  // 024-F.24 RV-03: la comprobación sigue disponible aunque la campaña no admita respuestas.
+  pendingClosed: "El cuestionario no admite respuestas nuevas en este momento, pero puede comprobar su envío anterior.",
   pendingUncertain: "No pudimos comprobar su envío anterior. Puede intentarlo de nuevo en unos minutos.",
   withdrawalReceived:
     "Solicitud recibida. Si el código es válido y la respuesta aún existe, se eliminará antes del próximo congelamiento. Por privacidad, esta página no indica si el código existe.",

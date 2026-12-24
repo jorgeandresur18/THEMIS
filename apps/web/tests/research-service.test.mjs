@@ -12,7 +12,7 @@ import { newSubmissionKey } from "../app/research-prototype/mock-service.ts";
 import { createResearchService, envelope, retryDelay } from "../app/research-prototype/research-service.ts";
 import { createSubmissionGate } from "../app/research-prototype/submission-gate.ts";
 import {
-  PENDING_ENTRY, PENDING_TTL_MS, clearPending, loadPending, savePending,
+  PENDING_ENTRY, PENDING_TTL_MS, claimKey, clearPending, loadPending, openingPhase, savePending,
 } from "../app/research-prototype/pending-submission.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -348,10 +348,63 @@ test("the pending key refuses anything else and survives a blocked storage", () 
   assert.equal(loadPending(null, INSTRUMENT_VERSION), null);
 });
 
-test("the form saves the pending key at confirmation and clears it at a definitive outcome", () => {
+test("the form claims the pending key at confirmation and clears it only at a definitive outcome", () => {
   const form = readFileSync(join(app, "research-prototype", "form.tsx"), "utf8");
-  assert.match(form, /savePending\(store, String\(record\.K02\), INSTRUMENT_VERSION\);\s*send\(record\);/);
+  // RV-02 (024-F.24): the K02 comes from claimKey, which reuses a pending key or saves a new one.
+  assert.match(form, /createSubmissionGate<SubmissionRecord>\(\s*\(\) => claimKey\(store, INSTRUMENT_VERSION, newSubmissionKey\),?\s*\)/);
+  assert.doesNotMatch(form, /savePending/);
   assert.match(form, /if \(outcome\.status !== "uncertain"\) clearPending\(store\);/);
   assert.match(form, /const store = useMemo\(\(\) => \(live \? tabStore\(\) : null\), \[live\]\);/);
   assert.match(form, /Comprobar mi envío anterior/);
+  // The status check clears the key only with `stored`; `not_stored` and starting over keep it.
+  const check = form.slice(form.indexOf("async function checkPrevious"), form.indexOf("function send("));
+  assert.equal((check.match(/clearPending\(store\)/g) ?? []).length, 1);
+  assert.match(check, /if \(outcome\.status === "stored"\) \{\s*clearPending\(store\);/);
+  // RV-03: the opening decides through openingPhase, before and whatever the campaign status.
+  assert.match(form, /setPhase\(openingPhase\(open, pending !== null\)\);/);
+  assert.doesNotMatch(form, /if \(status !== "open"\) \{\s*setPhase\("unavailable"\)/);
+  assert.match(form, /if \(canAnswer\) setPhase\("answering"\);/);
+});
+
+// RV-02 (024-F.24): a new attempt reuses the pending K02 within its validity, never extending it.
+test("claimKey reuses the pending K02 until it expires and only then creates a new one", () => {
+  const store = memoryStore();
+  let made = 0;
+  const fresh = () => { made += 1; return newSubmissionKey(); };
+  const first = claimKey(store, INSTRUMENT_VERSION, fresh, 1000);
+  assert.equal(made, 1);
+  assert.deepEqual(JSON.parse(store.data.get(PENDING_ENTRY)), { k02: first, version: INSTRUMENT_VERSION, expires: 1000 + PENDING_TTL_MS });
+  assert.equal(claimKey(store, INSTRUMENT_VERSION, fresh, 1000 + PENDING_TTL_MS - 1), first);
+  assert.equal(made, 1, "no new key while the pending one is valid");
+  assert.equal(JSON.parse(store.data.get(PENDING_ENTRY)).expires, 1000 + PENDING_TTL_MS, "validity not extended");
+  const second = claimKey(store, INSTRUMENT_VERSION, fresh, 1000 + PENDING_TTL_MS);
+  assert.notEqual(second, first, "expired: a new key");
+  clearPending(store);
+  assert.notEqual(claimKey(store, INSTRUMENT_VERSION, fresh, 5000), second, "cleared: a new key");
+  assert.equal(claimKey(null, INSTRUMENT_VERSION, () => "SYN-K02-" + "c3".repeat(16)), "SYN-K02-" + "c3".repeat(16));
+});
+
+// RV-02: not_stored while the first attempt is still in flight; that attempt is stored later, and
+// the new attempt with the same K02 gets the same code instead of a second response.
+test("after not_stored, answering again reuses the K02 and a late admission is not duplicated", async () => {
+  const store = memoryStore();
+  const key = claimKey(store, INSTRUMENT_VERSION, newSubmissionKey);
+  const { fetcher, calls } = fake([
+    { body: { result: "not_stored" } },
+    { body: { result: "duplicate", withdrawal_code: CODE } },
+  ]);
+  const service = createResearchService(fetcher, noWait);
+  assert.deepEqual(await service.status(key), { status: "not_stored" });
+  assert.equal(loadPending(store, INSTRUMENT_VERSION)?.k02, key, "not_stored keeps the key");
+  const again = { ...record(), K02: claimKey(store, INSTRUMENT_VERSION, newSubmissionKey) };
+  assert.deepEqual(await service.submit(again), { status: "admitted", duplicate: true, code: CODE });
+  assert.equal(calls[1].body.submission_key, key);
+});
+
+// RV-03 (024-F.24): a pending key is checked even if the campaign is paused or closed.
+test("the opening offers the pending check whatever the campaign status", () => {
+  assert.equal(openingPhase(true, true), "pending");
+  assert.equal(openingPhase(false, true), "pending");
+  assert.equal(openingPhase(true, false), "answering");
+  assert.equal(openingPhase(false, false), "unavailable");
 });

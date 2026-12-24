@@ -67,3 +67,27 @@ export function loadPending(store: PendingStore | null, version: string, now = D
   clearPending(store);
   return null;
 }
+
+/**
+ * 024-F.24 RV-02. La K02 de un nuevo intento: la pendiente vigente si existe (sin prolongar su
+ * caducidad), o una nueva, que queda pendiente. Así, si un envío anterior seguía en curso cuando
+ * la consulta respondió `not_stored` y se guarda después, el nuevo intento recibe `duplicate`
+ * con el mismo código en lugar de crear una segunda respuesta. Solo se descarta con un
+ * resultado definitivo, al reiniciar o al caducar.
+ */
+export function claimKey(store: PendingStore | null, version: string, fresh: () => string, now = Date.now()): string {
+  const pending = loadPending(store, version, now);
+  if (pending) return pending.k02;
+  const k02 = fresh();
+  savePending(store, k02, version, now);
+  return k02;
+}
+
+/**
+ * 024-F.24 RV-03. Vista inicial: una clave pendiente se puede comprobar aunque la campaña no
+ * admita respuestas (pausada o cerrada); solo se responde si la apertura lo confirma.
+ */
+export function openingPhase(open: boolean, pending: boolean): "pending" | "answering" | "unavailable" {
+  if (pending) return "pending";
+  return open ? "answering" : "unavailable";
+}

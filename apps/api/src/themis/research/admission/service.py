@@ -8,7 +8,6 @@ anti-abuse limits that identify nobody (OV-07-12): no IP, user agent, cookie or 
 from __future__ import annotations
 
 import hashlib
-import secrets
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
@@ -108,15 +107,16 @@ class FormService:
         campaign: str,
         limiter: GlobalLimiter | None = None,
         *,
-        code_key: bytes | None = None,
+        code_key: bytes,
     ) -> None:
         self._storage, self._versions, self._campaign = storage, versions, campaign
         self._limiter = limiter or GlobalLimiter()
-        # ADR-0027 D27-03: the secret of the scientific profile (wiring). Without one, a key
-        # of this process only: codes are then recoverable only until the process restarts.
-        self._code_key = code_key if code_key is not None else secrets.token_bytes(CODE_KEY_BYTES)
-        if len(self._code_key) != CODE_KEY_BYTES:
+        # ADR-0027 D27-03: the configured secret of the scientific profile (wiring). It is
+        # mandatory and never replaced by a key of this process (024-F.24 RV-07): without it
+        # the form is not built at all (fail closed).
+        if not isinstance(code_key, bytes) or len(code_key) != CODE_KEY_BYTES:
             raise ValueError("Clave de derivación no válida")
+        self._code_key = code_key
 
     def _code(self, key: str) -> str:
         return derived_code(self._code_key, key)

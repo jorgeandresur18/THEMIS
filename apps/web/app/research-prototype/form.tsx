@@ -16,7 +16,7 @@ import {
   PERSISTENT_HELP, REMOTE_NOTE, STATE_LABELS, WITHDRAWAL_PARAGRAPH, type Item, type ItemId, type Option,
 } from "./instrument";
 import { createMockService, newSubmissionKey, type Scenario } from "./mock-service";
-import { clearPending, loadPending, savePending, tabStore } from "./pending-submission";
+import { claimKey, clearPending, loadPending, openingPhase, tabStore } from "./pending-submission";
 import { createSubmissionGate } from "./submission-gate";
 import {
   createResearchService, type FormEvent as CountedEvent, type LiveOutcome, type ResearchService,
@@ -130,13 +130,18 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   // Solo el canal real guarda la clave pendiente (ADR-0027 D27-04); la demostración no.
   const store = useMemo(() => (live ? tabStore() : null), [live]);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
+  // 024-F.24 RV-03: una clave pendiente se comprueba aunque la campaña no admita respuestas.
+  const [canAnswer, setCanAnswer] = useState(!live);
   const checking = useRef(false);
   const [flow, setFlow] = useState<FlowState>(initialState);
   const [phase, setPhase] = useState<Phase>(live ? "opening" : "answering");
   const opened = useRef(false);
   const [scenario, setScenario] = useState<Scenario>("admitted");
   const [payload, setPayload] = useState<SubmissionRecord | null>(null);
-  const [gate] = useState(() => createSubmissionGate<SubmissionRecord>(newSubmissionKey));
+  // 024-F.24 RV-02: la K02 de un nuevo intento es la pendiente vigente de esta pestaña, si la hay.
+  const [gate] = useState(() => createSubmissionGate<SubmissionRecord>(
+    () => claimKey(store, INSTRUMENT_VERSION, newSubmissionKey),
+  ));
   const [admittedRecord, setAdmittedRecord] = useState<SubmissionRecord | null>(null);
   const [duplicate, setDuplicate] = useState(false);
   const [withdrawalCode, setWithdrawalCode] = useState<string | null>(null);
@@ -159,14 +164,13 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
     if (!research || opened.current) return;
     opened.current = true;
     void research.open().then(({ status }) => {
-      if (status !== "open") {
-        setPhase("unavailable");
-        return;
-      }
-      // Un envío anterior sin confirmar en esta pestaña se comprueba antes de responder de nuevo.
+      // Un envío anterior sin confirmar en esta pestaña se comprueba antes de responder de nuevo,
+      // también con la campaña pausada o cerrada (RV-03); solo se responde si está abierta.
+      const open = status === "open";
       const pending = loadPending(store, INSTRUMENT_VERSION);
+      setCanAnswer(open);
       setPendingKey(pending?.k02 ?? null);
-      setPhase(pending ? "pending" : "answering");
+      setPhase(openingPhase(open, pending !== null));
     });
   }, [research, store]);
 
@@ -232,21 +236,22 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
       setPhase("check_uncertain");
       return;
     }
-    clearPending(store);
-    setPendingKey(null);
     if (outcome.status === "stored") {
+      clearPending(store);
+      setPendingKey(null);
       setDuplicate(true);
       setWithdrawalCode(outcome.code);
       setPhase("admitted");
     } else {
+      // RV-02: `not_stored` no prueba que un envío en curso no vaya a guardarse. La clave se
+      // conserva y el nuevo intento la reutiliza (claimKey) mientras siga vigente.
       setPhase("not_stored");
     }
   }
 
   function startOver() {
-    clearPending(store);
-    setPendingKey(null);
-    setPhase("answering");
+    // RV-02: responder de nuevo conserva la K02 pendiente; no se crea una segunda respuesta.
+    if (canAnswer) setPhase("answering");
   }
 
   function send(record: SubmissionRecord) {
@@ -277,10 +282,9 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   function confirmSubmit() {
     // La clave del envío se fija al confirmar, de forma síncrona, y se conserva en los reintentos
     // (RL-07); el estado de React no sirve para esto porque se actualiza después del evento.
+    // ADR-0027 D27-04: claimKey guarda solo la K02, la versión y la caducidad, nunca respuestas.
     const record = gate.fix((key) => buildRecord(flow, key));
     setPayload(record);
-    // ADR-0027 D27-04: solo la K02, la versión y la caducidad; nunca las respuestas.
-    savePending(store, String(record.K02), INSTRUMENT_VERSION);
     send(record);
   }
 
@@ -373,13 +377,14 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
     const key = pendingKey;
     return frame("Envío anterior sin confirmar", <>
       <p className={styles.lead}>{phase === "pending" ? MESSAGES.pendingCheck : MESSAGES.pendingUncertain}</p>
+      {!canAnswer && <p>{MESSAGES.pendingClosed}</p>}
       <p><Rich text={MESSAGES.pendingSharedDevice} /></p>
       <div className={styles.actions}>
         <button type="button" className={styles.btnPrimary} disabled={!research || !key}
           onClick={() => { if (research && key) void checkPrevious(research, key); }}>
           Comprobar mi envío anterior
         </button>
-        <button type="button" className={styles.btnSecondary} onClick={startOver}>Empezar de nuevo</button>
+        {canAnswer && <button type="button" className={styles.btnSecondary} onClick={startOver}>Empezar de nuevo</button>}
       </div>
     </>, undefined, true);
   }
@@ -389,12 +394,18 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
     </p>, undefined, true);
   }
   if (phase === "not_stored") {
-    return frame("Envío no guardado", <>
+    const key = pendingKey;
+    return frame("Envío anterior no encontrado", <>
       <p className={styles.lead}>{MESSAGES.pendingNotStored}</p>
+      {!canAnswer && <p>{MESSAGES.pendingClosed}</p>}
       <div className={styles.actions}>
-        <button type="button" className={styles.btnPrimary} onClick={() => setPhase("answering")}>
-          Responder de nuevo
+        <button type="button" className={canAnswer ? styles.btnSecondary : styles.btnPrimary} disabled={!research || !key}
+          onClick={() => { if (research && key) void checkPrevious(research, key); }}>
+          Comprobar de nuevo
         </button>
+        {canAnswer && <button type="button" className={styles.btnPrimary} onClick={startOver}>
+          Responder de nuevo
+        </button>}
       </div>
     </>, undefined, true);
   }

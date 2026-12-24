@@ -265,9 +265,10 @@ Mismas protecciones que el envío (origen, formato, tamaño, capacidad global, `
 | POST | `/v1/research/s0/submissions/status` | `{submission_key}` (la K02, mismo patrón) | `{result, withdrawal_code}`: `stored`, con el código si sigue registrado, o `not_stored`. No cuenta ni guarda nada |
 | POST | `/v1/research/s0/withdrawals` | (sin cambios) | `{result}`: `received` o `malformed`. Desaparece `throttled`: ya no hay bloqueo global |
 
-- La consulta de estado tiene las mismas protecciones que el envío. Una K02 mal formada se rechaza con 422 sin consultar la base.
-- Las rutas `/v1/research/*` **no escriben ninguna línea de registro por petición**. Se cuentan en memoria y se emiten como líneas agregadas `research_window`: por hora (UTC) y por día (America/Guayaquil), en el límite de cada ventana y aunque todo esté a cero (D27-01, D27-05).
-- El proceso `api` necesita además `RESEARCH_FORM_CODE_SECRET`, de 64 hexadecimales, para derivar los códigos. La web no recibe ninguna variable `RESEARCH_*`.
+- La consulta de estado tiene las mismas protecciones que el envío. Una K02 mal formada se rechaza con 422 sin consultar la base. No depende del estado de la campaña: también responde con la campaña pausada o cerrada, sin habilitar admisiones (024-F.25, RV-03).
+- `not_stored` describe el instante de la consulta y **no prueba** que un envío en curso no vaya a guardarse. La web conserva la misma K02 para el nuevo intento mientras siga vigente, de modo que una admisión tardía produce `duplicate` con el mismo código (024-F.25, RV-02).
+- Las rutas `/v1/research/*` **no escriben ninguna línea de registro por petición**. Se cuentan en memoria y se emiten como líneas agregadas `research_window`, en el límite de cada ventana y aunque todo esté a cero (D27-01, D27-05). **Desde 024-F.25 (RV-01):** la ventana horaria (UTC) solo cuenta los rechazos 403, 413, 415 y 422. El total de peticiones, 429, 503, los demás 4xx y 5xx, `storage_error`, las solicitudes de retiro y las consultas de estado pasan a la ventana diaria (America/Guayaquil), junto con los resultados.
+- El proceso `api` necesita además `RESEARCH_FORM_CODE_SECRET`, de 64 hexadecimales, para derivar los códigos. Es obligatorio: sin él, el formulario no se construye (024-F.25, RV-07). La web no recibe ninguna variable `RESEARCH_*`.
 - `apps/web/lib/api-types.ts` no se regenera, igual que en HER-06 y MNE-11. El formulario usa tipos propios.
 
 ## 13. Rutas excluidas (por diseño)
