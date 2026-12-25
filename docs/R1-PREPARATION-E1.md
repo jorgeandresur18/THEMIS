@@ -76,7 +76,7 @@ PP-10 (protocolo §19) y CP-17 exigen un criterio de revisión y parada por abus
 |---|---|---|
 | Líneas agregadas de la API (D27-05) | Recuentos por hora y por día | 30 días; después se purgan |
 | Registro de errores del proxy inverso | Sin rutas con parámetros, cuerpos ni cabeceras | 7 días |
-| Registro de accesos del proxy inverso para `/research*` y `/api/v1/research/*` | Desactivado | – |
+| Registro de accesos del proxy inverso para `/research*`, `/api/v1/research/*` y `/research-selector/*` (este último por D-R2, 024-F.26B) | Desactivado | – |
 | Búfer antiabuso operativo | Solo los recuentos de las ventanas abiertas | En memoria; no se persiste |
 | Contadores CNT y bitácora del dominio B | Sin cambios (ADR-0021 y ADR-0022) | Según D-24 |
 

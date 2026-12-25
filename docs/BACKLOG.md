@@ -192,6 +192,27 @@ Preferencias preliminares para E1: D-29 con formulario propio y HTTPS; D-19 con 
 - AC27-13: `check_analysis.py` conforme en CPU-B. `check_batches.py` y `check_snapshots.py` siguen pendientes en CPU-A.
 - ADR-0027 sigue *Propuesto*; E2 sigue sin cierre técnico.
 
+**024-F.26 (CPU-A, [dictamen final](R1-PREPARATION-E2-FINAL-VERIFICATION.md)):**
+
+- **Verificaciones pendientes ejecutadas una sola vez y conformes**, todas sobre la cabecera r0005:
+  - pytest 62 de 62, Ruff y mypy estricto;
+  - web 61 de 61, ESLint, `tsc` y build;
+  - `check_withdrawal.ps1 -Regression` con 0 fallos, incluidos `test_12` (AC27-15), `check_batches.py` 24 de 24 y `check_snapshots.py` 11 de 11 (AC27-13 completo);
+  - `check_form.ps1 -Tag teste2f26` con 0 fallos;
+  - Edge con B2, B3 y E (RV-02), P con la campaña pausada (AC27-16) y CSP sin violaciones.
+- **E2-H05** (error de tipos en `review.py`, sin efecto en ejecución): corregido.
+- **E2-H03** resuelto en la rama con `check_form.ps1 -Tag`.
+- **D-R2** incorporada en ADR-0027 D27-01 y en PP-10 §3.3.
+- Dictamen favorable para el cierre R0/S0. [Acta de cierre](R1-PREPARATION-E2-CLOSURE.md) preparada como **borrador**. ADR-0027 sigue *Propuesto* hasta la aceptación del responsable.
+- Sin integrar en `main`; la reconciliación con HER-10b no se ha ejecutado.
+
+**024-F.27: E2 cerrada técnicamente, exclusivamente para R0/S0** ([acta](R1-PREPARATION-E2-CLOSURE.md)):
+
+- ADR-0027 aceptado solo para R0/S0, con D-R2.
+- El responsable acepta el dictamen 024-F.26 con sus limitaciones de independencia.
+- PP-10 sigue provisional; R-E2-1 a R-E2-6 y los demás pendientes antes de R1 siguen abiertos.
+- La rama `work/r1-preparation-e0` queda lista para la reconciliación con HER-10b, que no está autorizada. No se integra en `main`; HER-11 y R1 siguen sin autorizar.
+
 También siguen pendientes P10-06 y P10-10. Sin migraciones en DEV o DEMO. R1 no autorizado; Puertas B y B-R cerradas. Siguiente incremento previsto: HER-07 (sin autorizar).
 
 ## Fase 04: APOLLO

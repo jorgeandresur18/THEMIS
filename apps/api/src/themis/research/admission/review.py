@@ -106,12 +106,12 @@ def evaluate(
 
     u1 = [(d, u1_flag(c)) for d, c in daily]
     u1_pause = _consecutive(u1, timedelta(days=1), 2)
-    for (moment, counts), (_, f1) in zip(daily, u1, strict=True):
+    for (day, counts), (_, f1) in zip(daily, u1, strict=True):
         if f1:
-            emit("U1", moment, counts.get("http_429", 0), moment in u1_pause)
+            emit("U1", day, counts.get("http_429", 0), day in u1_pause)
         errors = counts.get("storage_error", 0)
         if errors >= 1:  # U8, daily since 024-F.25
-            emit("U8", moment, errors, errors >= 5)
+            emit("U8", day, errors, errors >= 5)
 
     # U2: unknown withdrawal codes per hour (database signal); pause above 1 000 in a day.
     per_day: dict[date, int] = {}

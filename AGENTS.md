@@ -61,6 +61,21 @@ Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF
 
 Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF-42 parcial; Puertas B y B-R cerradas.
 
+**Actualización 024-F.27 (prevalece sobre las anteriores en lo relativo a la etapa E2 de preparación de R1):** **E2 está cerrada técnicamente, exclusivamente para R0/S0** ([acta](docs/R1-PREPARATION-E2-CLOSURE.md)), en la rama `work/r1-preparation-e0`, **sin integrar en `main`**. [ADR-0027](docs/adr/0027-envio-y-retiro-robustos-con-minimizacion.md) está aceptado solo para R0/S0, con D-R2 (`/research-selector/*`) incluida. El responsable aceptó el [dictamen 024-F.26](docs/R1-PREPARATION-E2-FINAL-VERIFICATION.md) con sus limitaciones de independencia.
+- **Alcance:**
+  - migración `r0005_robust_submission`;
+  - código de retiro derivado de la K02 y recuperable;
+  - consulta de estado;
+  - clave pendiente en `sessionStorage`;
+  - ventanas agregadas sin línea por petición;
+  - disparadores contra TRUNCATE (RR-M11-8).
+- **PP-10 sigue provisional**, solo para pruebas R0/S0.
+- **Riesgos residuales antes de R1:** R-E2-1 a R-E2-6, LIM-M10-5, P10-06, P10-10, D-24 a D-26, CP-12, RR-M11-1, RR-M11-4, RR-M11-6, RR-M11-7, las revisiones jurídica y ética y PP-14.
+- **Siguiente paso, sin autorizar:** la reconciliación con HER-10b (`work/her-07-design`), sobre la que hay que repetir una sola vez las pruebas de la cabecera fusionada.
+- **Sin autorizar:** la reconciliación, la integración en `main`, HER-11, R1 y los datos reales.
+
+Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF-42 parcial; Puertas B y B-R cerradas.
+
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.
 
 ## 3. Jerarquía de fuentes

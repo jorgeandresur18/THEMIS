@@ -1,6 +1,6 @@
 # ADR-0027: Envío y retiro robustos con minimización de registros (R-H6-1, R-H6-3, RR-M11-2, RR-M11-3)
 
-- **Estado:** **Propuesto** (024-F.1, etapa E1). Pendiente de verificación y de aceptación definitiva del responsable. **Implementado solo para R0/S0 en E2** (024-F.1, rama `work/r1-preparation-e0`, sin integrar en `main`), con autorización expresa del responsable y sin aceptación ([§ Implementación](#implementación-en-r0s0-024-f1-e2)). Revisado de forma independiente en 024-F.24 y corregido en 024-F.25 (RV-01, RV-02, RV-03, RV-07 y RV-09); sigue *Propuesto*. No autoriza R1, datos reales, migraciones de DEV o DEMO, tres o más publicaciones por campaña ni el selector de empleador.
+- **Estado:** **Aceptado exclusivamente para R0/S0** (024-F.27, 2026-12-24, [acta de cierre de E2](../R1-PREPARATION-E2-CLOSURE.md)), tras la verificación final 024-F.26 ([dictamen](../R1-PREPARATION-E2-FINAL-VERIFICATION.md)), aceptada con sus limitaciones de independencia. Incluye D-R2. PP-10 sigue provisional. No autoriza R1, datos reales, la integración en `main` ni la reconciliación con HER-10b. Historial: **Propuesto** (024-F.1, etapa E1). **Implementado solo para R0/S0 en E2** (024-F.1, rama `work/r1-preparation-e0`, sin integrar en `main`), con autorización expresa del responsable y sin aceptación ([§ Implementación](#implementación-en-r0s0-024-f1-e2)). Revisado de forma independiente en 024-F.24 y corregido en 024-F.25 (RV-01, RV-02, RV-03, RV-07 y RV-09); sigue *Propuesto*. No autoriza R1, datos reales, migraciones de DEV o DEMO, tres o más publicaciones por campaña ni el selector de empleador.
 - **Ámbito:** R0/S0 y datos sintéticos. Diseñado para que pueda verificarse antes de R1, sin dar por resuelto ningún requisito jurídico o ético. Puertas B y B-R cerradas.
 - **Fecha:** 2026-12-23.
 - **Decisores:** Ing. Jorge Andrés Urgilés (responsable). Redactado con asistencia de IA.
@@ -30,7 +30,8 @@ Las preferencias preliminares del responsable para E1 son: formulario propio con
 - El middleware `request_context` **no emite línea alguna** por petición cuya ruta empiece por `/v1/research/`. Se conservan las cabeceras `X-Request-ID` y `Cache-Control`. El resto de rutas no cambia.
 - Lo que se necesita para la seguridad se cuenta en memoria del proceso y se publica en **ventanas agregadas** (D27-05), nunca por evento.
 - Los errores de almacenamiento de esas rutas también se cuentan (`storage_error`) en lugar de registrarse uno a uno. Los fallos de arranque, de la compuerta y de configuración, que no dependen de un participante, se siguen registrando de inmediato y saneados.
-- Condición para el despliegue (D-29, E6): el proxy inverso no registra accesos a `/research*` ni a `/api/v1/research/*`. Su registro de errores no incluye rutas con parámetros ni cuerpos y tiene una retención acotada (PP-10, D-24).
+- Condición para el despliegue (D-29, E6): el proxy inverso no registra accesos a `/research*`, a `/api/v1/research/*` ni a `/research-selector/*`. Su registro de errores no incluye rutas con parámetros ni cuerpos y tiene una retención acotada (PP-10, D-24).
+- **Extensión D-R2 (024-F.26B, incorporada en 024-F.26 antes de la aceptación).** El responsable extiende las garantías de privacidad de esta condición a `/research-selector/*`, la descarga estática de la instantánea del selector de HER-10b (rama `work/her-07-design`). Esa descarga no pasa por la API ni por sus ventanas agregadas, así que solo la protege la configuración del proxy inverso. Rige desde la reconciliación de E2 con HER-10b; en la rama de E2 no existe esa ruta. La misma regla figura en la retención de PP-10 ([R1-PREPARATION-E1 §3.3](../R1-PREPARATION-E1.md#33-registros-y-retención-sujeta-a-d-24)).
 
 ### D27-02. Retiro sin bloqueo global (RR-M11-2)
 
@@ -161,8 +162,8 @@ Autorizada expresamente por el responsable solo para R0/S0. El ADR sigue *Propue
 
 ## Validación pendiente
 
-- Verificación independiente del diseño y del código: hecha en 024-F.24 (dictamen favorable con observaciones, aceptado como revisión técnica para R0/S0 con limitaciones de independencia). Las correcciones de 024-F.25 están pendientes de verificar en PostgreSQL (CPU-A).
-- Aceptación definitiva del responsable, tras completar AC27-13 y las condiciones de cierre de E2.
+- Verificación independiente del diseño y del código: hecha en 024-F.24 (dictamen favorable con observaciones, aceptado como revisión técnica para R0/S0 con limitaciones de independencia). Las correcciones de 024-F.25 están **verificadas en CPU-A (024-F.26)**: PostgreSQL 17 (`test_12`), API, web y Edge. AC27-13 está completo y AC27-15 a AC27-17 están verificados ([dictamen final](../R1-PREPARATION-E2-FINAL-VERIFICATION.md)). D-R2 está incorporada (D27-01).
+- ~~Aceptación definitiva del responsable~~: **hecha en 024-F.27, solo para R0/S0** ([acta de cierre de E2](../R1-PREPARATION-E2-CLOSURE.md)). Lo que sigue en esta lista continúa pendiente antes de R1.
 - Revisión jurídica y ética de la advertencia de dispositivo compartido, de la granularidad diaria de las líneas agregadas y del retiro con código (D-19). No se presume admisible ninguna variante.
 - Retención de las líneas agregadas y del registro de errores del proxy inverso (D-24, PP-10).
 - Parámetros de PP-10 ([propuesta](../R1-PREPARATION-E1.md#3-propuesta-de-parámetros-de-pp-10)).

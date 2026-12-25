@@ -7,11 +7,14 @@
 #   -Phase Finish  pause the campaign and check refusal, AC-17/test 9, counters and AC-18.
 #   -Phase Down    remove only the two projects created by Up, with their volumes.
 # Never touches DEV, DEMO or earlier evidence (O-1). Secrets live in .verify/ (git-ignored).
-param([ValidateSet('Up', 'Finish', 'Down')][string]$Phase = 'Up', [int]$Port = 13250)
+# -Tag names the derived images, so earlier evidence tags are kept (E2-H03, same parameter as
+# HER-10b); Finish and Down read the tag of the Up run from its environment file.
+param([ValidateSet('Up', 'Finish', 'Down')][string]$Phase = 'Up', [int]$Port = 13250,
+      [ValidatePattern('^test[a-z0-9]+$')][string]$Tag = 'testher06')
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $state = Join-Path $root '.verify/her06-state.json'
-$tag = 'testher06'
+$tag = $Tag
 $script:failures = 0
 
 function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
