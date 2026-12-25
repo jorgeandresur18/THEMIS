@@ -280,5 +280,7 @@ Mismas protecciones que el envío (origen, formato, tamaño, capacidad global, `
 
 La instantánea es un archivo estático de `web` (`/research-selector/<code>.json`) y no pasa por esta API. El navegador la pide sin cookies ni referer, comprueba su SHA-256 con la huella de la apertura y busca solo en memoria.
 
+**024-F.28 (reconciliación de E2 y HER-10b; rama `work/r1-reconciliation`, sin integrar en `main`; solo R0/S0; [registro](R1-RECONCILIATION-RECORD.md)):** sin rutas nuevas. Las dos ampliaciones se suman: en S1 valen también el código de retiro derivado, `duplicate` con código, la consulta de estado y la ausencia de registro por petición de E2. El proceso `api` recibe `RESEARCH_FORM_CODE_SECRET` y `RESEARCH_FORM_INSTRUMENT` (AC-17 con cinco nombres `RESEARCH_*`). La clave pendiente guarda la versión realmente enviada, y al abrir la página se aceptan las claves de S0 y de S1, también con la campaña pausada (SC-03). El contrato `packages/contracts/openapi.json` y `apps/web/lib/api-types.ts` se regeneraron una sola vez desde la aplicación (SC-09).
+
 ## 13. Rutas excluidas (por diseño)
 No existen: búsquedas masivas o exportación del directorio, consulta de afiliación individual, rankings, listas, publicación de expedientes, endpoints de captura remota ni conectores institucionales.

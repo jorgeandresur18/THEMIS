@@ -220,6 +220,14 @@ Preferencias preliminares para E1: D-29 con formulario propio y HTTPS; D-19 con 
 
 También siguen pendientes P10-06 y P10-10. Sin migraciones en DEV o DEMO. R1 no autorizado; Puertas B y B-R cerradas. Siguiente incremento previsto: HER-07 (sin autorizar).
 
+**024-F.28: reconciliación de E2 y HER-10b, solo R0/S0** ([registro y dictamen](R1-RECONCILIATION-RECORD.md)), en la rama `work/r1-reconciliation`, **sin integrar en `main`**:
+
+- `merge --no-ff` de `058fd67` sobre `d9462f1` (`5aa39ef`), sin *rebase* ni *squash*. Cadena científica única r0004 → `r0005_robust_submission` → `r0006_campaign_selector`, con 14 tablas protegidas contra TRUNCATE (SC-02, R10B-06 resuelto en su mecanismo).
+- Contrato y tipos regenerados una sola vez (SC-09). REC-01 corregido (matriz de rutas). REC-02: `check_history.ps1` aprovisiona tras migrar a r0006 (R-REC-1 abierto para el procedimiento de R1).
+- Las nueve verificaciones del relevo §7, cada una una sola vez y conformes. V-R1 demuestra que las huellas nuevas de D-R1 proceden solo del inventario. S0 y S1 verificados en Edge, también con la campaña pausada y una clave S1 pendiente (SC-03).
+- Dictamen técnico favorable a la rama para R0/S0, sin revisión independiente. Mejoras no bloqueantes REC-03 a REC-05.
+- Sin autorizar: la integración en `main`, HER-11, R1 y los datos reales.
+
 ## Fase 04: APOLLO
 
 | ID | Ítem | Prior. | Requisitos | PA |

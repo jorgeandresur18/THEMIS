@@ -92,6 +92,12 @@ Sin fuentes reales, sin DEV ni DEMO.
 - **Abiertos:** R10B-06, R10B-07, R10B-10, R-H10-1 y R-H10-2.
 - **Autorizado en 024-F.21:** ejecutar los pendientes 1 a 5 de E2 en el *worktree* `D:\THEMIS-E2`, sin reconciliar ni integrar.
 
+**Actualización 024-F.28 (prevalece sobre las anteriores en lo relativo a la reconciliación de E2 y HER-10b):** la reconciliación está **ejecutada y verificada, exclusivamente para R0/S0**, en la rama `work/r1-reconciliation`, **sin integrar en `main`** ([registro y dictamen](docs/R1-RECONCILIATION-RECORD.md)).
+- **Esquema:** una sola cadena científica, r0004 → `r0005_robust_submission` → `r0006_campaign_selector` (antes `r0005_campaign_selector`), con 14 tablas protegidas contra TRUNCATE.
+- **Migración de un clúster existente a r0006:** exige repetir `research-provision` (REC-02, R-REC-1).
+- **Verificación:** las nueve comprobaciones del relevo, conformes. V-R1 acredita que las huellas nuevas de D-R1 proceden solo del inventario. El dictamen es favorable pero no independiente.
+- **Sin autorizar:** la integración en `main`, HER-11, R1 y los datos reales.
+
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.
 
 ## 3. Jerarquía de fuentes

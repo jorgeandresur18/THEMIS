@@ -51,6 +51,12 @@
 - `instrument.register_version` admite además las variables `P18` y `PAR` (procedencias de S1, diccionario `SYN-DICT-S1-v0.1`), con el resto del cuerpo de r0001 sin cambios.
 - `corpus.responses` no cambia: V18, P18, V20 y PAR se guardan como las demás respuestas de la versión S1. `snapshot.freeze` sigue escribiendo `r0004_withdrawal`, porque el formato de las instantáneas no cambia, y el análisis rechaza S1. Sin bajada.
 
+**024-F.28 - reconciliación de E2 y HER-10b (rama `work/r1-reconciliation`, sin integrar en `main`; solo R0/S0; [registro](R1-RECONCILIATION-RECORD.md)):**
+- Cadena científica única y lineal: `r0004_withdrawal` → `r0005_robust_submission` (E2) → **`r0006_campaign_selector`** (HER-10b, antes `r0005_campaign_selector`, con el mismo contenido). `SCHEMA_REVISION = 'r0006_campaign_selector'`.
+- `admission.campaign_selectors` recibe también el disparador `no_truncate` (SC-02, R10B-06): son **14 tablas** con protección contra TRUNCATE y r0006 falla si falta alguno.
+- Un clúster existente migrado a r0006 debe ejecutar de nuevo `research-provision`, que solo registra las entradas del inventario que faltan (diccionario e instrumento S1) y rechaza las incompatibles; sin ese paso, la compuerta lo rechaza (REC-02).
+- `snapshot.freeze` sigue escribiendo `r0004_withdrawal`. Sin bajada: se revierte restaurando un respaldo previo.
+
 ---
 
 ## 1. Convenciones
