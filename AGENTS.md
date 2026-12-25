@@ -104,6 +104,16 @@ Sin fuentes reales, sin DEV ni DEMO.
 - **Deuda documentada para 024-F.31:** F29-M01, M02, M04 y M05. No es indispensable para `main` en R0/S0 y es obligatoria antes de R1.
 - **Sin autorizar:** la integración en `main`, HER-11, R1 y los datos reales.
 
+**Actualización 024-F.34 (prevalece sobre todas las anteriores en lo relativo a `main` y a la reconciliación):** **R0/S0 está consolidado en `main`** ([acta](docs/R1-CONSOLIDATION-CLOSURE.md)).
+- **Aceptado por el responsable:** los dictámenes 024-F.29, 024-F.31 y 024-F.33, las correcciones de 024-F.30 y 024-F.32 y el aplazamiento documentado.
+- **Integración:** `main` avanzó de `8849947` a `a19bee3` por avance rápido, con todo el historial. Incluye E2, HER-08 a HER-10b, la reconciliación (r0004 → r0005 → r0006) y la remediación, solo para R0/S0. Las ramas históricas se conservan.
+- **Migraciones:** `0012_ued_directory`, r0005 y r0006 están en `main`, pero solo se ejecutan en perfiles desechables; **nunca en DEV ni DEMO** sin autorización.
+- **Hallazgos aplazados:** los del acta §4. El incremento de deuda que el registro de 024-F.30 llamaba «024-F.31» es ahora la «remediación de prioridad 1 de 024-F.29», sin autorizar.
+- **HER-11 preparado, sin autorizar** ([preparación](docs/HERMES-HER-11-PREPARATION.md)): catastro del RUC del SRI de una sola provincia por P1, en perfiles desechables y con respuestas sintéticas. Requiere la autorización de la fuente y del tratamiento y una decisión expresa sobre datos reales con la Puerta B cerrada (§4.4). No se ha obtenido ningún dato real.
+- **Sin autorizar:** R1, datos reales, DEV, DEMO y la ejecución de HER-11.
+
+Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF-42 parcial; Puertas B y B-R cerradas.
+
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.
 
 ## 3. Jerarquía de fuentes
