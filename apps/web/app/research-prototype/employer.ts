@@ -22,6 +22,15 @@ export const MAX_RESULTS = 20;
 const SNAPSHOT_CODE = /^SYN-UED-SEL-[0-9]+\.[0-9]+\.[0-9]+$/;
 const FINGERPRINT = /^[0-9a-f]{64}$/;
 const SYNTHETIC_ID = /^SYN[0-9]{10}$/;
+// Modo H11 (ADR-0029, HER-11): instantánea local con identificadores opacos, servida por
+// /research-selector-h11/ solo en la interfaz de bucle local; nunca se versiona en public/.
+const H11_SNAPSHOT_CODE = /^H11-UED-SEL-[0-9]+\.[0-9]+\.[0-9]+$/;
+const H11_ID = /^(?:SYN)?[0-9]{13}$/;
+export const H11_SNAPSHOT_PATH = "/research-selector-h11/";
+const LOOPBACK = new Set(["localhost", "127.0.0.1"]);
+
+/** ¿Es un pin de una instantánea H11? */
+export const isH11 = (pin: Pin): boolean => H11_SNAPSHOT_CODE.test(pin.code);
 const PROVINCE = /^SYN-PROV-[0-9]{2}$/;
 const V20_SECTION = /^SYN-V20-([A-U])$/;
 
@@ -201,12 +210,12 @@ const isPair = (value: unknown): value is { name: string; norm: string } =>
   typeof value === "object" && value !== null && isText((value as { name?: unknown }).name)
   && isText((value as { norm?: unknown }).norm);
 
-function entryOf(raw: unknown): Entry | null {
+function entryOf(raw: unknown, h11: boolean): Entry | null {
   if (typeof raw !== "object" || raw === null) return null;
   const e = raw as Record<string, unknown>;
   const former = e.former;
   if (
-    !isText(e.id) || !SYNTHETIC_ID.test(e.id) || !isText(e.name) || !isText(e.name_norm)
+    !isText(e.id) || !(h11 ? H11_ID : SYNTHETIC_ID).test(e.id) || !isText(e.name) || !isText(e.name_norm)
     || !(e.trade === null ? e.trade_norm === null : isText(e.trade) && isText(e.trade_norm))
     || !Array.isArray(former) || !former.every(isPair)
     || !isText(e.v18) || !V18_DERIVABLE.includes(e.v18)
@@ -243,7 +252,8 @@ export function parseSnapshot(text: string, code: string): Snapshot | null {
   if (document?.format !== SNAPSHOT_FORMAT || document.snapshot !== code
     || rules?.version !== NORMALIZATION_VERSION || !Array.isArray(document.entries)
     || document.entries.length === 0) return null;
-  const entries = document.entries.map(entryOf);
+  const h11 = H11_SNAPSHOT_CODE.test(code);
+  const entries = document.entries.map((raw) => entryOf(raw, h11));
   return entries.every((e) => e !== null) ? { code, entries: entries as Entry[] } : null;
 }
 
@@ -255,10 +265,17 @@ function hex(buffer: ArrayBuffer): string {
  * Descarga común de la instantánea fijada (AC28-18): sin cookies, sin referer, sin K02 ni ningún
  * identificador. Devuelve `null` ante cualquier fallo; las demás rutas siguen disponibles (AC28-25).
  */
-export async function loadSnapshot(pin: Pin, fetcher: typeof fetch = globalThis.fetch.bind(globalThis)): Promise<Snapshot | null> {
-  if (!SNAPSHOT_CODE.test(pin.code) || !FINGERPRINT.test(pin.fingerprint)) return null;
+export async function loadSnapshot(
+  pin: Pin,
+  fetcher: typeof fetch = globalThis.fetch.bind(globalThis),
+  hostname: string | undefined = globalThis.location?.hostname,
+): Promise<Snapshot | null> {
+  const h11 = isH11(pin);
+  // H11 solo en la interfaz de bucle local; el resto, solo instantáneas sintéticas.
+  if (h11 ? !LOOPBACK.has(hostname ?? "") : !SNAPSHOT_CODE.test(pin.code)) return null;
+  if (!FINGERPRINT.test(pin.fingerprint)) return null;
   try {
-    const response = await fetcher(`${SNAPSHOT_PATH}${pin.code}.json`, {
+    const response = await fetcher(`${h11 ? H11_SNAPSHOT_PATH : SNAPSHOT_PATH}${pin.code}.json`, {
       method: "GET",
       credentials: "omit",
       referrerPolicy: "no-referrer",

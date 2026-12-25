@@ -26,9 +26,11 @@ from collections.abc import Mapping, Sequence
 from hashlib import sha256
 from pathlib import Path
 
-from themis.hermes.ued.canonical import PROVINCE, SYNTHETIC_ID
+from themis.hermes.ued.canonical import H11_ID, PROVINCE, SYNTHETIC_ID
+from themis.hermes.ued.h11 import H11
+from themis.hermes.ued.h11 import SNAPSHOT_CODE as H11_SNAPSHOT_CODE
 from themis.hermes.ued.normalize import NORMALIZATION_VERSION, is_synthetic_name, normalize_name
-from themis.hermes.ued.pipeline import RELEASE_CODE, V18_GROUPS, V20_RULE, JSONValue
+from themis.hermes.ued.pipeline import V18_GROUPS, V20_RULE, JSONValue, release_code_rule
 from themis.hermes.ued.provider import Mode
 from themis.hermes.ued.release import DATA_FILES, MANIFEST, ReleaseWriteError, dumps, verify
 
@@ -80,12 +82,26 @@ def _position(seed: str, identifier: str) -> bytes:
     return sha256(bytes.fromhex(seed) + identifier.encode()).digest()
 
 
-def _entry(organization: Mapping[str, JSONValue]) -> dict[str, JSONValue]:
+def _snapshot_code(h11: H11 | None) -> re.Pattern[str]:
+    return H11_SNAPSHOT_CODE if h11 is not None else SNAPSHOT_CODE
+
+
+def _acceptable(identifier: JSONValue, names: Sequence[JSONValue], h11: H11 | None) -> bool:
+    """RB-14 in ordinary mode; in H11 mode (ADR-0029) opaque identifiers and any names."""
+    if not isinstance(identifier, str) or not all(isinstance(n, str) and n for n in names):
+        return False
+    if h11 is not None:
+        return bool(H11_ID.fullmatch(identifier))
+    return bool(SYNTHETIC_ID.fullmatch(identifier)) and all(map(is_synthetic_name, names))
+
+
+def _entry(organization: Mapping[str, JSONValue], h11: H11 | None) -> dict[str, JSONValue]:
     name: str = organization["legal_name"]
     former: list[str] = organization["former_names"]
     trade: str | None = organization["trade_name"]
     names = [name, *former, *([trade] if trade is not None else [])]
-    if not SYNTHETIC_ID.fullmatch(organization["id"]) or not all(map(is_synthetic_name, names)):
+    expected_kind = "h11_ruc" if h11 is not None else "synthetic"
+    if organization["id_kind"] != expected_kind or not _acceptable(organization["id"], names, h11):
         raise SnapshotError("not_synthetic")  # RB-14: nothing but synthetic entries
     return {
         "former": [{"name": item, "norm": normalize_name(item)} for item in former],
@@ -109,6 +125,7 @@ def project(
     code: str,
     seed: str,
     max_bytes: int = DEFAULT_MAX_BYTES,
+    h11: H11 | None = None,
 ) -> bytes:
     """Snapshot bytes of one verified catalogue release (pure and deterministic for a seed).
 
@@ -116,7 +133,7 @@ def project(
     ``KeyError`` or ``AttributeError`` here and are translated to closed codes by
     :func:`from_release`, the entry point for files (R10-09).
     """
-    if not SNAPSHOT_CODE.fullmatch(code):
+    if not _snapshot_code(h11).fullmatch(code):
         raise SnapshotError("snapshot_code")
     if not SEED.fullmatch(seed):
         raise SnapshotError("seed")
@@ -124,8 +141,8 @@ def project(
     if not sources or any(source["descriptor"]["mode"] != Mode.FILE.value for source in sources):
         # P2 and P3 results may be partial or truncated until V-06 and V-07 are resolved.
         raise SnapshotError("not_p1")
-    entries = [_entry(organization) for organization in organizations]
-    if not entries or not all(_valid_entry(entry, V18, same_rules=True) for entry in entries):
+    entries = [_entry(organization, h11) for organization in organizations]
+    if not entries or not all(_valid_entry(entry, V18, True, h11) for entry in entries):
         raise SnapshotError("invalid_release")  # R10-02, R10-05: only what the consumer accepts
     if len({entry["id"] for entry in entries}) != len(entries):
         raise SnapshotError("duplicate_identifier")
@@ -151,7 +168,11 @@ def project(
 
 
 def from_release(
-    directory: Path, code: str, seed: str, max_bytes: int = DEFAULT_MAX_BYTES
+    directory: Path,
+    code: str,
+    seed: str,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+    h11: H11 | None = None,
 ) -> bytes:
     """Snapshot of a written catalogue release.
 
@@ -165,11 +186,11 @@ def from_release(
         data = {name: (directory / name).read_bytes() for name in DATA_FILES}
         rows = [json.loads(row) for row in data["organizations.jsonl"].decode().splitlines()]
         if (
-            RELEASE_CODE.fullmatch(manifest["release"])
+            release_code_rule(h11).fullmatch(manifest["release"])
             and manifest["files"] == {name: sha256(body).hexdigest() for name, body in data.items()}
             and manifest["counts"]["organizations"] == len(rows)
         ):
-            content = project(digest, manifest, rows, code, seed, max_bytes)
+            content = project(digest, manifest, rows, code, seed, max_bytes, h11)
     except (ReleaseWriteError, OSError, ValueError, LookupError, TypeError, AttributeError):
         content = None  # translated below, never chained (ValueError covers UnicodeError)
     except RecursionError:
@@ -179,21 +200,21 @@ def from_release(
     return content
 
 
-def _valid_entry(entry: JSONValue, v18: frozenset[str], same_rules: bool) -> bool:
+def _valid_entry(
+    entry: JSONValue, v18: frozenset[str], same_rules: bool, h11: H11 | None = None
+) -> bool:
     def name_pair(name: JSONValue, norm: JSONValue) -> bool:
-        return (
-            isinstance(name, str)
-            and isinstance(norm, str)
-            and is_synthetic_name(name)
-            # With another Unicode version at least the synthetic marker must survive (R10-04).
-            and (norm == normalize_name(name) if same_rules else "sintetic" in norm)
-        )
+        if not isinstance(norm, str) or not _acceptable(entry["id"], [name], h11):
+            return False
+        if same_rules:
+            return norm == normalize_name(name)
+        # With another Unicode version at least the synthetic marker must survive (R10-04).
+        return bool(norm) and (h11 is not None or "sintetic" in norm)
 
     return bool(
         isinstance(entry, dict)
         and set(entry) == ENTRY_KEYS
-        and isinstance(entry["id"], str)
-        and SYNTHETIC_ID.fullmatch(entry["id"])
+        and _acceptable(entry["id"], [entry["name"]], h11)
         and name_pair(entry["name"], entry["name_norm"])
         and (
             (entry["trade"] is None and entry["trade_norm"] is None)
@@ -221,7 +242,9 @@ def _valid_entry(entry: JSONValue, v18: frozenset[str], same_rules: bool) -> boo
     )
 
 
-def verify_snapshot(content: bytes, fingerprint: str | None = None) -> dict[str, JSONValue]:
+def verify_snapshot(
+    content: bytes, fingerprint: str | None = None, h11: H11 | None = None
+) -> dict[str, JSONValue]:
     """Check a snapshot as its consumer must before using it; return its header.
 
     Fails closed: a fingerprint that differs, a format not in :data:`FORMATS` (AC28-40), a
@@ -254,15 +277,15 @@ def verify_snapshot(content: bytes, fingerprint: str | None = None) -> dict[str,
             and rules["version"] == NORMALIZATION_VERSION
             and isinstance(rules["unicode"], str)
             and UNICODE_VERSION.fullmatch(rules["unicode"])
-            and SNAPSHOT_CODE.fullmatch(document["snapshot"])
+            and _snapshot_code(h11).fullmatch(document["snapshot"])
             and SEED.fullmatch(seed)
-            and RELEASE_CODE.fullmatch(document["catalog"]["release"])
+            and release_code_rule(h11).fullmatch(document["catalog"]["release"])
             and FINGERPRINT.fullmatch(document["catalog"]["fingerprint"])
             and set(document["catalog"]) == {"fingerprint", "release"}
             and document["groups"] == GROUPS
             and isinstance(entries, list)
             and entries
-            and all(_valid_entry(entry, V18, same_rules) for entry in entries)
+            and all(_valid_entry(entry, V18, same_rules, h11) for entry in entries)
             and len({entry["id"] for entry in entries}) == len(entries)
             and [entry["id"] for entry in entries]
             == sorted((entry["id"] for entry in entries), key=lambda item: _position(seed, item))

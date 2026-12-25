@@ -799,6 +799,7 @@ class ArchitectureTest(unittest.TestCase):
             "normalize.py",
             "simulated.py",
             "sri_ruc.py",
+            "h11.py",
         ):
             path = UED / name
             imported = set(_imports(path))

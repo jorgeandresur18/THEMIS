@@ -314,10 +314,11 @@ test("el prototipo no usa red, almacenamiento del navegador ni recursos externos
   const dir = join(here, "..", "app", "research-prototype");
   // HER-06: research-service.ts tiene red (fetch same-origin relativo al proxy). HER-10b:
   // employer.ts solo descarga la instantánea estática (una única llamada, a SNAPSHOT_PATH).
+  // HER-11 (ADR-0029): la misma llamada puede ir a H11_SNAPSHOT_PATH, solo en bucle local.
   const withNetwork = new Set(["research-service.ts", "employer.ts"]);
   const employer = readFileSync(join(dir, "employer.ts"), "utf8");
   assert.equal(employer.match(/fetcher\(/g)?.length, 1);
-  assert.ok(/fetcher\(`\$\{SNAPSHOT_PATH\}\$\{pin\.code\}\.json`/.test(employer));
+  assert.ok(/fetcher\(`\$\{h11 \? H11_SNAPSHOT_PATH : SNAPSHOT_PATH\}\$\{pin\.code\}\.json`/.test(employer));
   for (const file of readdirSync(dir)) {
     const source = readFileSync(join(dir, file), "utf8");
     const network = withNetwork.has(file) ? [] : [/\bfetch\b/];

@@ -8,6 +8,11 @@ import {
   CATALOG_VERSION, CONSENT_VERSION, INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION, WITHDRAWAL_VARIANT,
 } from "./instrument";
 import styles from "./prototype.module.css";
+import { h11Pin } from "../../lib/h11-snapshot";
+
+// Atribución provisional (acta H11-0, L-1): pendiente de fijar por el responsable.
+const H11_ATTRIBUTION =
+  "Fuente: Servicio de Rentas Internas (SRI), Catastro RUC, datos abiertos, licencia CC BY 4.0.";
 
 export const metadata: Metadata = {
   title: "THEMIS — Prototipo del formulario científico (demostración)",
@@ -15,11 +20,16 @@ export const metadata: Metadata = {
 };
 
 // HER-10b: `?variante=S1` muestra el selector de organización con la instantánea sintética
-// publicada (SYN-UED-SEL-1.0.0). Cualquier otro valor muestra S0.
+// publicada (SYN-UED-SEL-1.0.0). HER-11 (ADR-0029): `?variante=H11` usa la instantánea local
+// H11 solo si el servidor se arrancó con THEMIS_H11_ACT y THEMIS_H11_SELECTOR_PIN; si no,
+// muestra S0. Cualquier otro valor muestra S0.
 export default async function ResearchPrototypePage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const s1 = (await searchParams).variante === "S1";
+  const variant = (await searchParams).variante;
+  const h11 = variant === "H11" ? h11Pin(process.env) : null;
+  const s1 = variant === "S1" || h11 !== null;
+  const selector = h11 ?? (s1 ? DEMO_SELECTOR : undefined);
   return (
     <div className={`${theme.surface} ${styles.page}`}>
       <a href="#contenido" className={styles.skip}>Saltar al cuestionario</a>
@@ -28,14 +38,16 @@ export default async function ResearchPrototypePage({ searchParams }: {
         <div className={styles.demoStripInner}>
           <strong>Demostración local. Solo respuestas sintéticas.</strong>
           <span>Sin recopilación real ni persistencia: nada se guarda ni se envía a ningún servicio.
-            {s1 && " El listado de organizaciones es sintético y se busca en este dispositivo."}</span>
+            {s1 && !h11 && " El listado de organizaciones es sintético y se busca en este dispositivo."}
+            {h11 && ` Prueba local H11: el listado contiene organizaciones reales (sin personas
+              naturales) del catastro del RUC y se busca solo en este equipo. ${H11_ATTRIBUTION}`}</span>
         </div>
       </div>
       <main id="contenido" tabIndex={-1} className={styles.main}>
         <div className={styles.intro}>
           <h1 className={styles.title}>Cuestionario sobre condiciones de trabajo</h1>
         </div>
-        <PrototypeForm demoSelector={s1 ? DEMO_SELECTOR : undefined} />
+        <PrototypeForm demoSelector={selector} />
         <details className={styles.about}>
           <summary>Acerca de esta demostración</summary>
           <p>Prototipo aislado del formulario científico (PROMPT 024-D.8). No recopila respuestas

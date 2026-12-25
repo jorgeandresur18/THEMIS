@@ -5,6 +5,8 @@
   "reference": "Adendum al convenio SRI-IESS de 2007, anexo, p. 3, campo TIPO_CONTRIBUYENTE, valores dados como «Ejemplo» (PDF publicado por el IESS, SHA-256 72af032bb8f40ddddda42654960045aff63de227b3e2057549640b003067a24d)",
   "natural_person_values": ["PERSONAS NATURALES"],
   "organization_values": ["SOCIEDADES", "SECTOR PRIVADO", "SECTOR PUBLICO"],
+  "status_values": {},
+  "status_note": "ESTADO_CONTRIBUYENTE sin valores documentados (M-2); el importador H11 exige asignarlos a active, suspended o closed",
   "encoding": null,
   "delimiter": null
 }

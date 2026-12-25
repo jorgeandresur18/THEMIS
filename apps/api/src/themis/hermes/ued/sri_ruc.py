@@ -15,8 +15,8 @@ nor the format of ``CODIGO_CIIU``. No value is inferred from them or from the di
 until they are documented, :data:`OFFICIAL_VOCABULARY` is ``None`` and :func:`mapper` refuses it
 (fail closed). The tests use :data:`SYN_VOCABULARY`, whose values are invented.
 
-Nothing here is registered in ``PROVIDERS`` and no real descriptor exists: the ordinary
-synthetic environment is unchanged, and the future H11 mode (ADR-0029) is not implemented.
+Nothing here is registered in ``PROVIDERS``: the ordinary synthetic environment is unchanged.
+The real descriptor exists only in :mod:`themis.hermes.ued.h11`, usable after activation.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from dataclasses import dataclass
 
 from themis.hermes.ued.canonical import (
     ACTIVITY_SCHEME,
+    H11_ID,
     CanonicalRecord,
     OrganizationClass,
     Reason,
@@ -136,15 +137,29 @@ def _code(row: Row, column: str) -> str:
     return clean(row.get(column, "")).upper()
 
 
-def _excluded(row: Row) -> str | None:
-    parsed = canonical_identifier(row.get("NUMERO_RUC", ""))
-    return parsed[0] if parsed is not None else None
+def _synthetic_id(raw: str) -> str | None:
+    """``SYN`` + 10 digits + the 3 final digits the dictionary requires (13 in all)."""
+    parsed = canonical_identifier(raw)
+    return parsed[0] if parsed is not None and parsed[1] is not None else None
 
 
-def mapper(vocabulary: Vocabulary | None) -> Mapper:
+def _h11_id(raw: str) -> str | None:
+    """H11 mode (ADR-0029 D29-07): the whole value, opaque, digits never interpreted."""
+    value = raw.strip()
+    return value if H11_ID.fullmatch(value) else None
+
+
+IDENTIFIERS = {"synthetic": _synthetic_id, "h11_ruc": _h11_id}
+
+
+def mapper(vocabulary: Vocabulary | None, id_kind: str = "synthetic") -> Mapper:
     """Row mapper for one verified vocabulary; refuses an unverified one (fail closed)."""
     if vocabulary is None:
         raise ValueError("unverified vocabulary")
+    identify = IDENTIFIERS[id_kind]
+
+    def _excluded(row: Row) -> str | None:
+        return identify(row.get("NUMERO_RUC", ""))
 
     def map_row(row: Row) -> CanonicalRecord | Rejection:
         # The type is decided first; a natural person or an unknown type is rejected before any
@@ -159,9 +174,9 @@ def mapper(vocabulary: Vocabulary | None) -> Mapper:
         raw_id = row["NUMERO_RUC"]
         if not raw_id.strip():
             return Rejection(Reason.MISSING_IDENTIFIER)
-        parsed = canonical_identifier(raw_id)
+        identifier = identify(raw_id)
         # The dictionary fixes 13 characters: the short form is not accepted.
-        if parsed is None or parsed[1] is None:
+        if identifier is None:
             return Rejection(Reason.INVALID_IDENTIFIER)
         status = vocabulary.status.get(_code(row, "ESTADO_CONTRIBUYENTE"))
         if status is None:
@@ -169,7 +184,8 @@ def mapper(vocabulary: Vocabulary | None) -> Mapper:
         activity = _code(row, "CODIGO_CIIU")
         known = bool(_CIIU.fullmatch(activity))
         return CanonicalRecord(
-            id=parsed[0],
+            id=identifier,
+            id_kind=id_kind,
             organization_class=organization_class,
             legal_name=clean(row["RAZON_SOCIAL"]),
             registry_status=status,

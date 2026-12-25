@@ -29,6 +29,10 @@ from themis.hermes.ued.canonical import (
     Rejection,
 )
 from themis.hermes.ued.contract import ContractViolation
+from themis.hermes.ued.h11 import H11
+from themis.hermes.ued.h11 import ID_KIND as H11_ID_KIND
+from themis.hermes.ued.h11 import RELEASE_CODE as H11_RELEASE_CODE
+from themis.hermes.ued.h11 import SOURCES as H11_SOURCES
 from themis.hermes.ued.normalize import legal_form, normalize_name
 from themis.hermes.ued.provider import (
     AcquireRequest,
@@ -42,7 +46,7 @@ from themis.hermes.ued.sources import NATURAL_PERSON_CLASSIFIERS
 LOGGER = logging.getLogger("themis.hermes.ued")
 RELEASE_CODE = re.compile(r"SYN-UED-[0-9]+\.[0-9]+\.[0-9]+")
 
-PRECEDENCE_CODE = re.compile(r"SYN-PREC-[0-9]+\.[0-9]+")
+PRECEDENCE_CODE = re.compile(r"(?:SYN|H11)-PREC-[0-9]+\.[0-9]+")
 ATTRIBUTES = (
     "organization_class",
     "legal_name",
@@ -100,6 +104,13 @@ PREC_0_3 = _uniform(
     "SYN-PREC-0.3", ("SYN-TAX2", "SYN-PUB", "SYN-EPS", "SYN-NFL", "SYN-SOC2", "SYN-HEALTH")
 )
 PRECEDENCE_SETS = {item.version: item for item in (PREC_0_1, PREC_0_2, PREC_0_3)}
+# H11 mode only (ADR-0029): one source; not offered to ordinary builds.
+PREC_H11 = _uniform("H11-PREC-0.1", tuple(sorted(H11_SOURCES)))
+
+
+def release_code_rule(h11: H11 | None) -> re.Pattern[str]:
+    return H11_RELEASE_CODE if h11 is not None else RELEASE_CODE
+
 
 # Provisional synthetic groups. V18 and V20 belong to the MNEMOSYNE dictionary (OV-06-12);
 # HERMES only maps towards them, so changing a provider never changes MNEMOSYNE (design §14).
@@ -229,8 +240,8 @@ def _trusted(
     }
 
 
-def _check(descriptor: Descriptor) -> None:
-    problems = descriptor.violations()
+def _check(descriptor: Descriptor, h11: H11 | None = None) -> None:
+    problems = descriptor.violations(H11_SOURCES if h11 is not None else frozenset())
     if problems:
         # An invalid source code is never echoed in messages or logs (O-5).
         code = None if "source_code" in problems else descriptor.source_code
@@ -268,14 +279,17 @@ def _acquire(entry: SourceInput, code: str) -> Delivery:
     return delivery
 
 
-def ingest(entry: SourceInput) -> SourceResult:
+def ingest(entry: SourceInput, h11: H11 | None = None) -> SourceResult:
     """Check, acquire and map one source, or raise :class:`ImportRejected` (all or nothing).
 
-    Used by :func:`build` and, without any precedence, by shadow imports (design §14.2).
+    Used by :func:`build` and, without any precedence, by shadow imports (design §14.2). A
+    record whose identifier kind is not the one of the mode refuses the delivery: ordinary
+    builds accept only synthetic records, H11 builds only H11 records.
     """
     descriptor = entry.provider.describe()
     # Checked before acquiring: nothing of a disabled source is read (AC28-01, AC28-31).
-    _check(descriptor)
+    _check(descriptor, h11)
+    id_kind = H11_ID_KIND if h11 is not None else "synthetic"
     code = descriptor.source_code
     delivery = _acquire(entry, code)
     if delivery.source_code != code or sha256(delivery.content).hexdigest() != delivery.sha256:
@@ -303,6 +317,9 @@ def ingest(entry: SourceInput) -> SourceResult:
                     excluded.add(item.excluded_id)
                 rejections[item.reason.value] += 1
             elif isinstance(item, CanonicalRecord):
+                if item.id_kind != id_kind:
+                    failure = "id_kind"
+                    break
                 groups.setdefault(item.id, []).append(item)
             else:
                 failure = "unexpected_item"
@@ -443,7 +460,8 @@ def _organization(
     former: list[str] = resolved["former_names"] or []
     activity: str | None = resolved["activity_code"]
     organization = {
-        "id_kind": "synthetic",
+        # Every source of a release has the identifier kind of its mode (checked in ingest).
+        "id_kind": next(iter(stated.values())).id_kind,
         "id": identifier,
         "organization_class": resolved["organization_class"],
         "v18_group": V18_GROUPS[resolved["organization_class"]],
@@ -610,10 +628,11 @@ def build(
     inputs: Sequence[SourceInput],
     precedence: PrecedenceSet = PREC_0_1,
     previous: PreviousRelease | None = None,
+    h11: H11 | None = None,
 ) -> CatalogRelease:
     """Build one release from every source, or raise :class:`ImportRejected`."""
     try:
-        release = _build(release_code, inputs, precedence, previous)
+        release = _build(release_code, inputs, precedence, previous, h11)
     except ImportRejected as error:
         LOGGER.warning(
             "ued_release_rejected source=%s reason=%s", error.source_code or "-", error.code
@@ -634,14 +653,17 @@ def _build(
     inputs: Sequence[SourceInput],
     precedence: PrecedenceSet,
     previous: PreviousRelease | None,
+    h11: H11 | None = None,
 ) -> CatalogRelease:
-    if not RELEASE_CODE.fullmatch(release_code):
+    if not release_code_rule(h11).fullmatch(release_code):
         raise ImportRejected(None, "release_code")
     if not inputs:
         raise ImportRejected(None, "no_sources")
+    if h11 is not None and previous is not None:
+        raise ImportRejected(None, "previous_release")  # no history in H11 (D-H11-5 out)
     descriptors = [entry.provider.describe() for entry in inputs]
     for descriptor in descriptors:
-        _check(descriptor)
+        _check(descriptor, h11)
     codes = [descriptor.source_code for descriptor in descriptors]
     if len(set(codes)) != len(codes):
         raise ImportRejected(None, "duplicate_source")
@@ -649,10 +671,11 @@ def _build(
         if not precedence.covers(code):
             raise ImportRejected(code, "no_precedence")
     classification(descriptors, precedence)
-    return assemble(release_code, [ingest(entry) for entry in inputs], precedence, previous)
+    results = [ingest(entry, h11) for entry in inputs]
+    return assemble(release_code, results, precedence, previous)
 
 
-def check_release(release: CatalogRelease) -> None:
+def check_release(release: CatalogRelease, h11: H11 | None = None) -> None:
     """Applies the release rules again to a release about to be stored (V-03).
 
     Checks the code, the sources, the precedence coverage, the classification rule, that every
@@ -668,7 +691,7 @@ def check_release(release: CatalogRelease) -> None:
         summary.descriptor.source_code: summary.descriptor for summary in release.sources
     }
     if (
-        not RELEASE_CODE.fullmatch(release.code)
+        not release_code_rule(h11).fullmatch(release.code)
         or not descriptors
         or len(descriptors) != len(release.sources)
         or set(release.records) != set(descriptors)

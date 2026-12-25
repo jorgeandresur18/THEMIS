@@ -57,8 +57,14 @@ class Descriptor:
     terms_verified_on: date | None = None
     origin: str | None = None
 
-    def violations(self) -> tuple[str, ...]:
-        """Closed codes that keep the provider disabled (fail closed, AC28-31)."""
+    def violations(self, h11_sources: frozenset[str] = frozenset()) -> tuple[str, ...]:
+        """Closed codes that keep the provider disabled (fail closed, AC28-31).
+
+        ``h11_sources`` is non-empty only in an activated H11 build (ADR-0029): then the source
+        must be one of them, with a permitted licence, a minimised contract and a P1 file.
+        """
+        if h11_sources:
+            return self._h11_violations(h11_sources)
         found: list[str] = []
         if not SOURCE_CODE.fullmatch(self.source_code):
             found.append("source_code")
@@ -81,6 +87,19 @@ class Descriptor:
             # Only the loopback simulators: no external network in R0 (HER-09, condition 6).
             found.append("mode_not_enabled")
         return tuple(found)
+
+    def _h11_violations(self, sources: frozenset[str]) -> tuple[str, ...]:
+        checks = (
+            ("source_code", self.source_code in sources),
+            ("license", self.license_status is LicenseStatus.PERMITTED),
+            ("contract", self.contract.source_code == self.source_code),
+            ("not_minimized", self.contract.minimized),
+            ("mode_not_enabled", self.mode is Mode.FILE),
+            ("origin", self.origin is None),
+            ("terms", bool(self.terms_reference.strip())),
+            ("identity", bool(self.institution.strip() and self.dataset.strip())),
+        )
+        return tuple(code for code, passed in checks if not passed)
 
 
 @dataclass(frozen=True)

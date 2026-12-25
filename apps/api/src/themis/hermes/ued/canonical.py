@@ -14,6 +14,9 @@ from themis.hermes.ued.normalize import is_synthetic_name
 
 CANONICAL_VERSION = "UED-CANON v1"
 SYNTHETIC_ID = re.compile(r"SYN[0-9]{10}")
+# H11 mode only (ADR-0029 D29-07): the whole RUC, opaque; ``SYN`` keeps the tests synthetic.
+H11_ID = re.compile(r"(?:SYN)?[0-9]{13}")
+ID_PATTERNS = {"synthetic": SYNTHETIC_ID, "h11_ruc": H11_ID}
 ESTABLISHMENT_CODE = re.compile(r"[0-9]{3}")
 PROVINCE = re.compile(r"SYN-PROV-[0-9]{2}")
 CANTON = re.compile(r"SYN-CANT-[0-9]{4}")
@@ -116,7 +119,8 @@ class CanonicalRecord:
     id_kind: str = "synthetic"
 
     def __post_init__(self) -> None:
-        if self.id_kind != "synthetic" or not SYNTHETIC_ID.fullmatch(self.id):
+        pattern = ID_PATTERNS.get(self.id_kind)
+        if pattern is None or not pattern.fullmatch(self.id):
             raise CanonicalError(Reason.INVALID_IDENTIFIER)
         names = [self.legal_name, *self.former_names]
         if self.trade_name is not None:
@@ -125,7 +129,8 @@ class CanonicalRecord:
             not name or len(name) > MAX_NAME or name != name.strip() for name in names
         ):
             raise CanonicalError(Reason.INVALID_VALUE)
-        if not all(is_synthetic_name(name) for name in names):
+        # Only H11 records (accepted only by an activated H11 build) may carry real names.
+        if self.id_kind == "synthetic" and not all(is_synthetic_name(name) for name in names):
             raise CanonicalError(Reason.NOT_SYNTHETIC)
         if (self.activity_code is None) != (self.activity_scheme is None) or (
             self.activity_code is not None and not ACTIVITY.fullmatch(self.activity_code)
