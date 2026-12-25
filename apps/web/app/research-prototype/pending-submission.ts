@@ -91,6 +91,38 @@ export function claimKey(store: PendingStore | null, version: string, fresh: () 
 }
 
 /**
+ * F29-A02 (024-F.30). La K02 que la página tiene en memoria solo se usa mientras su entrada
+ * pendiente siga vigente: se revalida justo antes de cada uso (comprobar, reintentar), con un
+ * temporizador y al volver a la pestaña. `loadPending` borra la entrada caducada. Sin
+ * almacenamiento disponible no hay entrada que caduque y la página conserva el reintento (RL-07).
+ * - `keep`: vigente (o sin almacenamiento);
+ * - `forget`: caducada mientras se responde: se olvida la K02 y se sigue respondiendo;
+ * - `expired`: caducada mientras se esperaba su resultado: se descarta el envío fijado.
+ */
+export function revalidate(
+  store: PendingStore | null, k02: string | null, versions: readonly string[], awaiting: boolean, now = Date.now(),
+): "keep" | "forget" | "expired" {
+  if (!store || k02 === null || loadPending(store, versions, now)?.k02 === k02) return "keep";
+  return awaiting ? "expired" : "forget";
+}
+
+/** F29-A02: milisegundos hasta que caduque la entrada pendiente, o `null` si no hay ninguna. */
+export function untilExpiry(store: PendingStore | null, versions: readonly string[], now = Date.now()): number | null {
+  const pending = loadPending(store, versions, now);
+  return pending ? pending.expires - now : null;
+}
+
+/**
+ * F29-A02: una terminación voluntaria (no aceptar, un filtro o «Salir sin enviar»), también
+ * después de recuperar un envío pendiente, borra la K02 pendiente. Devuelve si la borró.
+ */
+export function releaseOnEnding(store: PendingStore | null, ending: string | null): boolean {
+  if (ending === null) return false;
+  clearPending(store);
+  return true;
+}
+
+/**
  * 024-F.24 RV-03. Vista inicial: una clave pendiente se puede comprobar aunque la campaña no
  * admita respuestas (pausada o cerrada); solo se responde si la apertura lo confirma.
  */

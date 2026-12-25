@@ -7,7 +7,9 @@
 export type AnnouncedPhase =
   | "opening" | "unavailable" | "answering" | "sending" | "admitted" | "rejected" | "uncertain"
   // ADR-0027 D27-04 (propuesto): comprobación de un envío anterior tras recargar.
-  | "pending" | "checking" | "not_stored" | "check_uncertain";
+  | "pending" | "checking" | "not_stored" | "check_uncertain"
+  // F29-A02 (024-F.30): la clave pendiente caducó.
+  | "expired";
 
 export function announcement(
   phase: AnnouncedPhase,
@@ -41,6 +43,8 @@ export function announcement(
       return "No encontramos su envío anterior. Puede comprobarlo de nuevo en unos minutos.";
     case "check_uncertain":
       return "No pudimos comprobar su envío anterior. Puede intentarlo de nuevo.";
+    case "expired":
+      return "La clave de su envío anterior caducó y se borró de esta pestaña.";
     case "answering":
       return "";
   }

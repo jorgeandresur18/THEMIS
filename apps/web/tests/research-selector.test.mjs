@@ -19,7 +19,7 @@ import {
   initialState, requestSubmit, revisit, withVariant,
 } from "../app/research-prototype/flow.ts";
 import {
-  ACTIVITY_LABELS, CATALOG_VERSION, ITEMS, S1_DICTIONARY_VERSION, S1_INSTRUMENT_VERSION,
+  ACTIVITY_LABELS, CATALOG_VERSION, CONSENT_VERSION, ITEMS, S1_DICTIONARY_VERSION, S1_INSTRUMENT_VERSION,
   S1_PINNED_FINGERPRINT,
 } from "../app/research-prototype/instrument.ts";
 import { createResearchService } from "../app/research-prototype/research-service.ts";
@@ -238,7 +238,7 @@ test("navegación de Q16: tras el último ítem, antes de la revisión, y revisa
 
 test("apertura S1: sin instantánea fijada no se abre", async () => {
   const opening = (selector) => createResearchService(async () => new Response(JSON.stringify({
-    status: "open", instrument_version: S1_INSTRUMENT_VERSION, consent_version: "x", selector,
+    status: "open", instrument_version: S1_INSTRUMENT_VERSION, consent_version: CONSENT_VERSION, selector,
   }), { status: 200, headers: { "Content-Type": "application/json" } })).open();
   assert.deepEqual(await opening(DEMO_SELECTOR), { status: "open", selector: DEMO_SELECTOR });
   assert.deepEqual(await opening(null), { status: "unavailable" });

@@ -28,9 +28,10 @@ from dataclasses import dataclass
 
 from ..domain.catalog import derive_region
 from ..domain.instrument import STATE_CODES
+from ..domain.rules import require_derivable
 from .disclosure import K_THRESHOLD
-from .report import ANALYSIS_VERSION, _catalog_for
-from .snapshot import Snapshot, dumps, fingerprint, ordered_rows, validate
+from .report import ANALYSIS_VERSION, AnalysisError, _catalog_for
+from .snapshot import Snapshot, dumps, fingerprint, instrument_items, ordered_rows, validate
 
 ASSESSMENT_VERSION = "SYN-PA23-S0-v0.1"
 Record = Mapping[str, object]
@@ -98,8 +99,17 @@ def _substantive(value: object) -> bool:
 
 
 def assess(snapshot: Snapshot, k: int = K_THRESHOLD) -> dict[str, object]:
-    """Aggregated PA-23 indicators of one snapshot (internal)."""
+    """Aggregated PA-23 indicators of one snapshot (internal).
+
+    F29-A03 (024-F.30): the same instrument check as the analysis (``build_tables``). S1 is
+    admitted only (decision 024-F.15): its assessment would omit V18, P18, V20 and PAR, so it
+    stops here until S1 has its own authorized methodology.
+    """
     validate(snapshot)
+    try:
+        require_derivable(instrument_items(snapshot))
+    except ValueError as error:
+        raise AnalysisError(str(error)) from None
     catalog = _catalog_for(snapshot)
     records = [dict(row.answers) for row in ordered_rows(snapshot)]
 

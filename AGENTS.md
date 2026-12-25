@@ -98,6 +98,12 @@ Sin fuentes reales, sin DEV ni DEMO.
 - **Verificación:** las nueve comprobaciones del relevo, conformes. V-R1 acredita que las huellas nuevas de D-R1 proceden solo del inventario. El dictamen es favorable pero no independiente.
 - **Sin autorizar:** la integración en `main`, HER-11, R1 y los datos reales.
 
+**Actualización 024-F.30 (prevalece sobre las anteriores en lo relativo a la auditoría integral 024-F.29):** el dictamen 024-F.29 fue **FAVORABLE CON CORRECCIONES OBLIGATORIAS**, solo para R0/S0. En `work/r1-reconciliation`, **sin integrar en `main`** ([registro](docs/R1-RECONCILIATION-F29-REMEDIATION.md)):
+- **Corregidos:** F29-A01, F29-A02, F29-A03 y F29-M03, con las pruebas T-F29-01 a T-F29-06.
+- **Sin cambios en:** migraciones, esquema, contrato y dependencias.
+- **Deuda documentada para 024-F.31:** F29-M01, M02, M04 y M05. No es indispensable para `main` en R0/S0 y es obligatoria antes de R1.
+- **Sin autorizar:** la integración en `main`, HER-11, R1 y los datos reales.
+
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.
 
 ## 3. Jerarquía de fuentes

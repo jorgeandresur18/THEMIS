@@ -20,7 +20,9 @@ import {
   type ItemId, type Option,
 } from "./instrument";
 import { createMockService, newSubmissionKey, type Scenario } from "./mock-service";
-import { claimKey, clearPending, loadPending, openingPhase, tabStore } from "./pending-submission";
+import {
+  claimKey, clearPending, loadPending, openingPhase, releaseOnEnding, revalidate, tabStore, untilExpiry,
+} from "./pending-submission";
 import { createSubmissionGate } from "./submission-gate";
 import {
   createResearchService, type FormEvent as CountedEvent, type LiveOutcome, type ResearchService,
@@ -35,7 +37,11 @@ import styles from "./prototype.module.css";
 type Phase =
   | "opening" | "unavailable" | "answering" | "sending" | "admitted" | "rejected" | "uncertain"
   // ADR-0027 D27-04 (propuesto): envío anterior sin confirmar en esta pestaña.
-  | "pending" | "checking" | "not_stored" | "check_uncertain";
+  | "pending" | "checking" | "not_stored" | "check_uncertain"
+  // F29-A02 (024-F.30): la K02 caducó mientras se esperaba su resultado.
+  | "expired";
+// Fases en las que la página espera el resultado de una K02 ya enviada (F29-A02).
+const AWAITING: ReadonlySet<Phase> = new Set(["pending", "check_uncertain", "not_stored", "uncertain"]);
 
 const SCENARIOS: readonly { code: Scenario; label: string }[] = [
   { code: "admitted", label: "Envío admitido" },
@@ -182,11 +188,45 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
     });
   }, [research, store]);
 
+  // F29-A02 (024-F.30): la K02 en memoria se revalida al volver a la pestaña y al caducar; los
+  // temporizadores se suspenden en segundo plano, por eso se revalida también antes de cada uso.
+  useEffect(() => {
+    if (!store || !keyIsLive()) return;
+    const delay = untilExpiry(store, KNOWN_VERSIONS);
+    const timer = delay === null ? undefined : window.setTimeout(keyIsLive, delay + 50);
+    const onReturn = () => { if (document.visibilityState === "visible") keyIsLive(); };
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+    };
+  });
+
+  /** F29-A02: si la K02 en uso sigue vigente; si caducó, se olvida (y su envío, si se esperaba). */
+  function keyIsLive(): boolean {
+    if (phase === "sending" || phase === "checking") return true;
+    const fixed = gate.current();
+    const key = pendingKey ?? (fixed ? String(fixed.K02) : null);
+    const verdict = revalidate(store, key, KNOWN_VERSIONS, AWAITING.has(phase));
+    if (verdict === "keep") return true;
+    if (verdict === "expired") {
+      reset();
+      setPhase("expired");
+    } else {
+      setPendingKey(null);
+    }
+    return false;
+  }
+
   function count(event: CountedEvent) {
     if (research) void research.record(event);
   }
 
   function apply(next: FlowState) {
+    // F29-A02: una terminación voluntaria borra la K02 pendiente (T-F29-04).
+    if (releaseOnEnding(store, next.ending)) setPendingKey(null);
     setFlow(next);
     setChoice(null);
     setError("");
@@ -230,6 +270,8 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
   async function checkPrevious(live: ResearchService, key: string) {
     // Una sola comprobación en vuelo; la reserva se libera siempre (O-R3-1).
     if (checking.current) return;
+    // F29-A02: la K02 se revalida justo antes de consultarla (T-F29-03).
+    if (!keyIsLive()) return;
     checking.current = true;
     setPhase("checking");
     let outcome: StatusOutcome = { status: "uncertain" };
@@ -418,6 +460,15 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
     </>, undefined, true);
   }
 
+  if (phase === "expired") {
+    return frame("Comprobación caducada", <>
+      <p className={styles.lead}>{MESSAGES.pendingExpired}</p>
+      {canAnswer && <div className={styles.actions}>
+        <button type="button" className={styles.btnSecondary} onClick={reset}>Empezar de nuevo</button>
+      </div>}
+    </>, undefined, true);
+  }
+
   // ---- terminaciones y resultados ----
   if (flow.ending === "declined") return frame("Gracias", <p className={styles.lead}>{MESSAGES.declined}</p>, undefined, true);
   if (flow.ending === "filtered") return frame("Gracias", <p className={styles.lead}>{MESSAGES.filtered}</p>, undefined, true);
@@ -449,7 +500,7 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
     return frame("Resultado sin confirmar", <>
       <p className={styles.lead}>{MESSAGES.uncertain}</p>
       <div className={styles.actions}>
-        <button type="button" className={styles.btnPrimary} onClick={() => { const fixed = gate.current(); if (fixed) send(fixed); }}>
+        <button type="button" className={styles.btnPrimary} onClick={() => { const fixed = gate.current(); if (fixed && keyIsLive()) send(fixed); }}>
           Reintentar el mismo envío
         </button>
       </div>

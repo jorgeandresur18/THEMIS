@@ -228,6 +228,13 @@ También siguen pendientes P10-06 y P10-10. Sin migraciones en DEV o DEMO. R1 no
 - Dictamen técnico favorable a la rama para R0/S0, sin revisión independiente. Mejoras no bloqueantes REC-03 a REC-05.
 - Sin autorizar: la integración en `main`, HER-11, R1 y los datos reales.
 
+**024-F.30: remediación acotada de la auditoría integral 024-F.29, solo R0/S0** ([registro](R1-RECONCILIATION-F29-REMEDIATION.md)), en `work/r1-reconciliation`, **sin integrar en `main`**:
+
+- Corregidos F29-A01 (recuperación tras cierre o pausa, en el cliente), F29-A02 (caducidad y borrado de la K02 en una pestaña abierta), F29-A03 (PA-23 rechaza S1) y F29-M03 (apertura con versiones desconocidas). Pruebas T-F29-01 a T-F29-06.
+- Sin migraciones, esquema, contrato ni dependencias. Huellas de D-R1 conservadas.
+- F29-M01, M02, M04 y M05: deuda documentada para 024-F.31, no indispensable para `main` en R0/S0 y obligatoria antes de R1. Residuales R-F30-1 a R-F30-3.
+- Sin autorizar: la integración en `main`, HER-11, R1 y los datos reales.
+
 ## Fase 04: APOLLO
 
 | ID | Ítem | Prior. | Requisitos | PA |

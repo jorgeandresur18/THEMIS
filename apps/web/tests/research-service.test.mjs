@@ -5,14 +5,15 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { answerConsent, answerF1, answerF2, buildRecord, requestSubmit } from "../app/research-prototype/flow.ts";
+import { answerConsent, answerF1, answerF2, buildRecord, exit, requestSubmit } from "../app/research-prototype/flow.ts";
 import { initialState } from "../app/research-prototype/flow.ts";
 import { CONSENT_VERSION, INSTRUMENT_VERSION, ITEMS, S1_INSTRUMENT_VERSION } from "../app/research-prototype/instrument.ts";
 import { newSubmissionKey } from "../app/research-prototype/mock-service.ts";
 import { createResearchService, envelope, retryDelay } from "../app/research-prototype/research-service.ts";
 import { createSubmissionGate } from "../app/research-prototype/submission-gate.ts";
 import {
-  PENDING_ENTRY, PENDING_TTL_MS, claimKey, clearPending, loadPending, openingPhase, savePending,
+  PENDING_ENTRY, PENDING_TTL_MS, claimKey, clearPending, loadPending, openingPhase, releaseOnEnding, revalidate,
+  savePending, untilExpiry,
 } from "../app/research-prototype/pending-submission.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -42,6 +43,8 @@ function fake(responses) {
 
 const noWait = async () => {};
 const busy = { status: 429, body: {}, headers: { "Retry-After": "2" } };
+// F29-M03: an opening states the versions it serves.
+const OPEN_S0 = { status: "open", instrument_version: INSTRUMENT_VERSION, consent_version: CONSENT_VERSION };
 
 test("envelope separates the key and versions from the answers by variable", () => {
   const row = record();
@@ -56,7 +59,7 @@ test("envelope separates the key and versions from the answers by variable", () 
 });
 
 test("requests are same-origin JSON without credentials", async () => {
-  const { fetcher, calls } = fake([{ body: { status: "open" } }, { body: { recorded: true } }]);
+  const { fetcher, calls } = fake([{ body: OPEN_S0 }, { body: { recorded: true } }]);
   const service = createResearchService(fetcher);
   assert.deepEqual(await service.open(), { status: "open" });
   await service.record("consent_accepted");
@@ -92,8 +95,10 @@ test("submission outcomes: admitted, duplicate, verified rejection and uncertain
       { status: "admitted", duplicate: true, code: CODE }],
     [{ body: { result: "duplicate", withdrawal_code: null } },
       { status: "admitted", duplicate: true, code: null }],
-    ...["invalid", "consent_missing", "not_open", "paused", "limit", "deadline", "closed_limit",
-      "closed_deadline", "closed_early"].map((r) => [{ body: { result: r } }, { status: "rejected" }]),
+    ...["invalid", "consent_missing", "not_open"].map((r) => [{ body: { result: r } }, { status: "rejected" }]),
+    // F29-A01: a campaign-state refusal is a verified rejection only once the K02 is not stored.
+    ...["paused", "limit", "deadline", "closed_limit", "closed_deadline", "closed_early"].map((r) => [
+      [{ body: { result: r } }, { body: { result: "not_stored" } }], { status: "rejected" }]),
     [{ status: 422, body: {} }, { status: "rejected" }],
     [{ status: 413, body: {} }, { status: "rejected" }],
     // 429 on every automatic attempt (R-H6-2): still uncertain, the same K02 may be retried.
@@ -160,7 +165,7 @@ test("429 is retried after Retry-After with the same body, at most twice", async
 });
 
 test("opening, events and withdrawals also wait for capacity", async () => {
-  const { fetcher: f1, calls: c1 } = fake([busy, { body: { status: "open" } }]);
+  const { fetcher: f1, calls: c1 } = fake([busy, { body: OPEN_S0 }]);
   assert.deepEqual(await createResearchService(f1, noWait).open(), { status: "open" });
   assert.equal(c1.length, 2);
   const { fetcher: f2, calls: c2 } = fake([busy, { body: { recorded: true } }]);
@@ -424,4 +429,110 @@ test("the opening offers the pending check whatever the campaign status", () => 
   assert.equal(openingPhase(false, true), "pending");
   assert.equal(openingPhase(true, false), "answering");
   assert.equal(openingPhase(false, false), "unavailable");
+});
+// ---- 024-F.30: remediation of the integral audit 024-F.29 (synthetic data only) ----
+
+const KNOWN = [INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION];
+
+// T-F29-01 (F29-A01): the 500th admission closes the campaign; its confirmation is lost and the
+// retry with the same K02 gets closed_limit. The status of that K02 recovers the response.
+test("T-F29-01: a lost confirmation of the 500th admission is recovered with its code", async () => {
+  const store = memoryStore();
+  const row = { ...record(), K02: claimKey(store, INSTRUMENT_VERSION, newSubmissionKey) };
+  const { fetcher, calls } = fake([
+    { status: 503, body: {} },
+    { body: { result: "closed_limit" } },
+    { body: { result: "stored", withdrawal_code: CODE } },
+  ]);
+  const service = createResearchService(fetcher, noWait);
+  assert.deepEqual(await service.submit(row), { status: "uncertain" });
+  assert.equal(loadPending(store, KNOWN)?.k02, row.K02, "uncertain keeps the key");
+  assert.deepEqual(await service.submit(row), { status: "admitted", duplicate: true, code: CODE });
+  assert.equal(calls[2].url, "/api/v1/research/s0/submissions/status");
+  assert.deepEqual(calls[2].body, { submission_key: row.K02 });
+});
+
+// T-F29-02 (F29-A01): the same after a pause or a deadline; only not_stored is a rejection and,
+// while the status is unknown, the outcome stays uncertain (the form keeps the K02).
+test("T-F29-02: a lost confirmation followed by a pause or a deadline is not reported as rejected", async () => {
+  for (const refusal of ["paused", "deadline", "closed_deadline", "closed_early", "limit"]) {
+    const row = record();
+    const cases = [
+      [{ body: { result: "stored", withdrawal_code: null } }, { status: "admitted", duplicate: true, code: null }],
+      [{ body: { result: "not_stored" } }, { status: "rejected" }],
+      [{ status: 503, body: {} }, { status: "uncertain" }],
+      [new Error("offline"), { status: "uncertain" }],
+    ];
+    for (const [status, expected] of cases) {
+      const { fetcher, calls, pending } = fake([{ body: { result: refusal } }, status]);
+      assert.deepEqual(await createResearchService(fetcher, noWait).submit(row), expected, refusal);
+      assert.equal(pending(), 0);
+      assert.equal(calls[1].body.submission_key, row.K02);
+    }
+  }
+  // Refusals decided before any K02 check are still rejections without a status query.
+  for (const refusal of ["invalid", "consent_missing", "not_open"]) {
+    const { fetcher, calls } = fake([{ body: { result: refusal } }]);
+    assert.deepEqual(await createResearchService(fetcher, noWait).submit(record()), { status: "rejected" });
+    assert.equal(calls.length, 1);
+  }
+});
+
+// T-F29-03 (F29-A02): the K02 held by an open tab expires at 30 minutes without a reload; the
+// check right before use drops the stored entry and the copy in memory.
+test("T-F29-03: the pending K02 expires without reloading the tab", () => {
+  const store = memoryStore();
+  const key = claimKey(store, INSTRUMENT_VERSION, newSubmissionKey, 1000);
+  const end = 1000 + PENDING_TTL_MS;
+  assert.equal(untilExpiry(store, KNOWN, end - 1), 1, "the timer is set to the expiry");
+  assert.equal(revalidate(store, key, KNOWN, true, end - 1), "keep");
+  assert.equal(revalidate(store, key, KNOWN, true, end), "expired", "awaiting its result: discarded");
+  assert.equal(store.data.size, 0, "the stored entry is deleted");
+  assert.equal(untilExpiry(store, KNOWN, end), null);
+  assert.equal(revalidate(store, key, KNOWN, false, end), "forget", "while answering: only forgotten");
+  // Another key in the tab (after a restart) is not the one in memory.
+  const other = claimKey(store, INSTRUMENT_VERSION, newSubmissionKey, end);
+  assert.notEqual(other, key);
+  assert.equal(revalidate(store, key, KNOWN, true, end + 1), "expired");
+  assert.equal(revalidate(store, null, KNOWN, true, end + 1), "keep", "no key in use");
+  assert.equal(revalidate(null, key, KNOWN, true, end + 1), "keep", "no storage: RL-07 retry only");
+});
+
+// T-F29-04 (F29-A02): after recovering a pending submission and starting over, a voluntary
+// ending deletes the pending K02.
+test("T-F29-04: a voluntary exit after recovering a pending submission deletes the K02", () => {
+  for (const end of [(s) => exit(s), (s) => answerConsent(s, "decline")]) {
+    const store = memoryStore();
+    const key = claimKey(store, INSTRUMENT_VERSION, newSubmissionKey);
+    const pending = loadPending(store, KNOWN);
+    assert.equal(openingPhase(true, pending !== null), "pending");
+    // «Empezar de nuevo» keeps the key (RV-02); the participant then leaves without sending.
+    assert.equal(claimKey(store, INSTRUMENT_VERSION, newSubmissionKey), key);
+    const next = end(initialState);
+    assert.notEqual(next.ending, null);
+    assert.equal(releaseOnEnding(store, next.ending), true);
+    assert.equal(store.data.size, 0);
+    assert.equal(loadPending(store, KNOWN), null);
+  }
+  const store = memoryStore();
+  claimKey(store, INSTRUMENT_VERSION, newSubmissionKey);
+  assert.equal(releaseOnEnding(store, answerConsent(initialState, "accept").ending), false);
+  assert.equal(store.data.size, 1, "answering keeps it");
+});
+
+// T-F29-06 (F29-M03): an opening with an unknown instrument or consent fails closed.
+test("T-F29-06: an opening with an unknown instrument or consent is unavailable", async () => {
+  const cases = [
+    [OPEN_S0, { status: "open" }],
+    [{ ...OPEN_S0, instrument_version: "SYN-INSTR-S0-v9.9" }, { status: "unavailable" }],
+    [{ ...OPEN_S0, instrument_version: undefined }, { status: "unavailable" }],
+    [{ ...OPEN_S0, consent_version: "SYN-CONSENT-S0-v9.9" }, { status: "unavailable" }],
+    [{ ...OPEN_S0, consent_version: undefined }, { status: "unavailable" }],
+    [{ ...OPEN_S0, instrument_version: S1_INSTRUMENT_VERSION, consent_version: "SYN-CONSENT-x",
+      selector: { code: "SYN-UED-SEL-1.0.0", fingerprint: "0".repeat(64) } }, { status: "unavailable" }],
+  ];
+  for (const [body, expected] of cases) {
+    const { fetcher } = fake([{ body }]);
+    assert.deepEqual(await createResearchService(fetcher).open(), expected, JSON.stringify(body));
+  }
 });

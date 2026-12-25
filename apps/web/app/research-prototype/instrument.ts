@@ -313,6 +313,9 @@ export const MESSAGES = {
   // 024-F.24 RV-03: la comprobación sigue disponible aunque la campaña no admita respuestas.
   pendingClosed: "El cuestionario no admite respuestas nuevas en este momento, pero puede comprobar su envío anterior.",
   pendingUncertain: "No pudimos comprobar su envío anterior. Puede intentarlo de nuevo en unos minutos.",
+  // F29-A02 (024-F.30): texto propio del prototipo, sin revisión jurídica ni ética.
+  pendingExpired:
+    "Pasaron más de 30 minutos y la clave de su envío anterior se borró de esta pestaña, como estaba previsto. Ya no se puede comprobar desde aquí si quedó guardado.",
   withdrawalReceived:
     "Solicitud recibida. Si el código es válido y la respuesta aún existe, se eliminará antes del próximo congelamiento. Por privacidad, esta página no indica si el código existe.",
   withdrawalMalformed: "El código no tiene el formato esperado. Revise que lo copió completo.",

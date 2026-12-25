@@ -246,6 +246,29 @@ class DerivationVersionTest(unittest.TestCase):
         self.assertEqual(derive(rec, CATALOG).CD3, IND)
         self.assertEqual(derive(rec, CATALOG, items).CD3, F)
 
+    def test_pa23_refuses_an_s1_snapshot_t_f29_05(self) -> None:
+        """F29-A03: S1 is admitted only (024-F.15); PA-23 stops as the analysis does."""
+        from themis.research.analysis.reidentification import assess
+        from themis.research.domain.instrument import S1_INSTRUMENT_VERSION, S1_ITEMS
+
+        extra = {item.variable for item in S1_ITEMS} - ITEM_BY_VAR.keys()
+        self.assertEqual(extra, {"V18", "P18", "V20", "PAR"})
+        answers = synthetic_answers(5, 12)
+        s0 = snapshot(answers)
+        assess(s0)  # S0 is still assessed
+        rows = tuple(
+            replace(
+                row,
+                instrument_version=S1_INSTRUMENT_VERSION,
+                answers={**row.answers} | dict.fromkeys(extra, "AB"),
+            )
+            for row in s0.rows
+        )
+        s1 = replace(s0, rows=rows, counters=())
+        validate(s1)
+        with self.assertRaisesRegex(AnalysisError, "variante S1"):
+            assess(s1)
+
 
 class ReportTest(unittest.TestCase):
     answers: list[dict[str, object]]

@@ -5,7 +5,7 @@
 
 import type { Pin } from "./employer.ts";
 import type { SubmissionRecord } from "./flow.ts";
-import { S1_INSTRUMENT_VERSION } from "./instrument.ts";
+import { CONSENT_VERSION, INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION } from "./instrument.ts";
 
 const BASE = "/api/v1/research/s0";
 const METADATA = new Set(["K02", "M01a", "M01b"]);
@@ -44,10 +44,14 @@ export function retryDelay(header: string | null): number {
 const wait: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Resultados de la base que confirman que el envío NO quedó guardado. */
-const REJECTED = new Set([
-  "closed_limit", "closed_deadline", "closed_early", "deadline", "not_open", "paused", "limit",
-  "consent_missing", "invalid",
-]);
+const REJECTED = new Set(["not_open", "consent_missing", "invalid"]);
+/**
+ * F29-A01 (024-F.30). La base aplica el estado de la campaña antes de reconocer una K02 ya
+ * admitida: un reintento tras perder la confirmación (por ejemplo, la admisión 500, que cierra
+ * la campaña) recibe el cierre o la pausa aunque su respuesta esté guardada. Antes de darlo por
+ * rechazado se consulta el estado de esa K02, que no depende de la campaña.
+ */
+const CAMPAIGN_STATE = new Set(["closed_limit", "closed_deadline", "closed_early", "deadline", "paused", "limit"]);
 
 async function post(fetcher: Fetch, path: string, body: unknown): Promise<Response> {
   return fetcher(`${BASE}/${path}`, {
@@ -86,6 +90,24 @@ async function postWithRetry(fetcher: Fetch, sleep: Sleep, path: string, body: u
 
 export function createResearchService(fetcher: Fetch = globalThis.fetch.bind(globalThis), sleep: Sleep = wait) {
   const send = (path: string, body: unknown) => postWithRetry(fetcher, sleep, path, body);
+
+  /** ADR-0027 D27-04: ¿quedó guardado el envío con esta K02? No cuenta ni guarda nada. */
+  async function status(k02: string): Promise<StatusOutcome> {
+    try {
+      const response = await send("submissions/status", { submission_key: k02 });
+      if (!response.ok) return { status: "uncertain" };
+      const { result, withdrawal_code: code } = (await response.json()) as {
+        result?: string;
+        withdrawal_code?: string | null;
+      };
+      if (result === "stored") return { status: "stored", code: typeof code === "string" ? code : null };
+      if (result === "not_stored") return { status: "not_stored" };
+    } catch {
+      // Sin conexión o respuesta ilegible: resultado incierto.
+    }
+    return { status: "uncertain" };
+  }
+
   return {
     async open(): Promise<Opening> {
       try {
@@ -94,10 +116,15 @@ export function createResearchService(fetcher: Fetch = globalThis.fetch.bind(glo
         const data = (await response.json()) as {
           status?: string;
           instrument_version?: string;
+          consent_version?: string;
           selector?: { code?: unknown; fingerprint?: unknown } | null;
         };
         if (data.status !== "open") return { status: "unavailable" };
-        if (data.instrument_version !== S1_INSTRUMENT_VERSION) return { status: "open" };
+        // F29-M03 (024-F.30): solo se presenta un instrumento y un consentimiento que esta web
+        // conoce; cualquier otra apertura falla de forma cerrada.
+        if (data.consent_version !== CONSENT_VERSION) return { status: "unavailable" };
+        if (data.instrument_version === INSTRUMENT_VERSION) return { status: "open" };
+        if (data.instrument_version !== S1_INSTRUMENT_VERSION) return { status: "unavailable" };
         const { code, fingerprint } = data.selector ?? {};
         // S1 sin instantánea fijada no es una apertura válida: falla de forma cerrada.
         if (typeof code !== "string" || typeof fingerprint !== "string") return { status: "unavailable" };
@@ -139,28 +166,19 @@ export function createResearchService(fetcher: Fetch = globalThis.fetch.bind(glo
         if (result === "admitted") return { status: "admitted", duplicate: false, code: shown };
         if (result === "duplicate") return { status: "admitted", duplicate: true, code: shown };
         if (result !== undefined && REJECTED.has(result)) return { status: "rejected" };
+        if (result === undefined || !CAMPAIGN_STATE.has(result)) return { status: "uncertain" };
       } catch {
         // Respuesta ilegible: resultado incierto.
+        return { status: "uncertain" };
       }
-      return { status: "uncertain" };
+      // F29-A01: guardada, la misma respuesta con su código (si sigue registrado); no
+      // encontrada, rechazo comprobado; sin respuesta, incierto, y la K02 se conserva.
+      const previous = await status(String(record.K02));
+      if (previous.status === "stored") return { status: "admitted", duplicate: true, code: previous.code };
+      return previous.status === "not_stored" ? { status: "rejected" } : { status: "uncertain" };
     },
 
-    /** ADR-0027 D27-04: ¿quedó guardado el envío con esta K02? No cuenta ni guarda nada. */
-    async status(k02: string): Promise<StatusOutcome> {
-      try {
-        const response = await send("submissions/status", { submission_key: k02 });
-        if (!response.ok) return { status: "uncertain" };
-        const { result, withdrawal_code: code } = (await response.json()) as {
-          result?: string;
-          withdrawal_code?: string | null;
-        };
-        if (result === "stored") return { status: "stored", code: typeof code === "string" ? code : null };
-        if (result === "not_stored") return { status: "not_stored" };
-      } catch {
-        // Sin conexión o respuesta ilegible: resultado incierto.
-      }
-      return { status: "uncertain" };
-    },
+    status,
 
     /** MNE-11: la respuesta es la misma exista o no el código; el código solo viaja en el cuerpo. */
     async withdraw(code: string): Promise<WithdrawalOutcome> {
