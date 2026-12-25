@@ -1,4 +1,6 @@
-# Autorización única de HER-11: aceptación de ADR-0029 e incorporación del directorio del SRI (preparada, sin firmar)
+# Autorización única de HER-11: aceptación de ADR-0029 e incorporación del directorio del SRI
+
+> **025-H · 2026-12-25: aceptada por el responsable.** El responsable acepta el alcance de ADR-0029 revisión 3 para la prueba local de HER-11. Autoriza la excepción limitada a la Puerta B para el directorio empresarial (A-1), la incorporación progresiva de las provincias empezando por Los Ríos (A-2) y la custodia proporcional (A-5). Encarga completar esta acta y ejecutar el procedimiento. Precisa A-4 (véase el §5). El texto de abajo es el preparado en 025-G; prevalecen las decisiones del §5. R1 y la recopilación de respuestas reales siguen deshabilitados.
 
 **025-G · 2026-12-25 · Alcance: el directorio empresarial local de HER-11. No es R1.** Sustituye la versión sin firmar de 025-F, que sigue en el historial de Git, y reúne en una sola solicitud todas las decisiones pendientes del acta H11-0 y de los incrementos 025-A a 025-G.
 
@@ -76,8 +78,14 @@ Firmar **no** autoriza R1, participantes reales, publicación de resultados cien
 
 ## 5. Firma
 
-Responsable: Ing. Jorge Andrés Urgilés — **pendiente**. Fecha: ‹pendiente›.
+Responsable: Ing. Jorge Andrés Urgilés. **Aceptada** el 2026-12-25 (025-H), por instrucción expresa en la sesión de trabajo. El agente completa los campos por encargo.
 
-- A-4, vía elegida: ‹a / b›. Respaldo: ‹referencia›.
-- A-6, texto final: ‹texto›.
-- A-7, identificador: ‹ID›.
+- **A-1, A-2 y A-5:** autorizadas expresamente.
+- **A-3:** incluida en la aceptación del alcance y del acta consolidada. Finalidad: buscador local de empresas; la revisión jurídica (D-26) y 40-6 se aplazan a R1.
+- **A-4, precisada por el responsable:** el documento de 2007 **no acredita por sí solo** el formato vigente. Regla aplicable:
+  - las clasificaciones se verifican en el archivo vigente (P-FMT) antes de importar;
+  - una etiqueta solo se asigna si su significado es inequívoco en el propio archivo, cotejado con la documentación oficial disponible (diccionario DD-08-2022-V01 y, como antecedente, el adendum de 2007);
+  - ante una clasificación ambigua, sin respaldo suficiente u oculta por baja frecuencia, **se detiene el procesamiento** y se consulta al responsable;
+  - nunca se clasifica por los dígitos del RUC.
+- **A-6, texto:** «Fuente: Servicio de Rentas Internas (SRI), Catastro RUC, datos abiertos, licencia CC BY 4.0, versión del ‹fecha de la ficha›». La fecha se completa con la de la versión descargada.
+- **A-7, identificador:** `H11-025H`.
