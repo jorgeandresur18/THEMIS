@@ -312,11 +312,16 @@ test("servicio simulado: reintento con la misma K02 no duplica; rechazo no guard
 
 test("el prototipo no usa red, almacenamiento del navegador ni recursos externos", () => {
   const dir = join(here, "..", "app", "research-prototype");
-  // HER-06: research-service.ts es el único módulo con red (fetch same-origin relativo al proxy).
+  // HER-06: research-service.ts tiene red (fetch same-origin relativo al proxy). HER-10b:
+  // employer.ts solo descarga la instantánea estática (una única llamada, a SNAPSHOT_PATH).
+  const withNetwork = new Set(["research-service.ts", "employer.ts"]);
+  const employer = readFileSync(join(dir, "employer.ts"), "utf8");
+  assert.equal(employer.match(/fetcher\(/g)?.length, 1);
+  assert.ok(/fetcher\(`\$\{SNAPSHOT_PATH\}\$\{pin\.code\}\.json`/.test(employer));
   for (const file of readdirSync(dir)) {
     const source = readFileSync(join(dir, file), "utf8");
-    const network = file === "research-service.ts" ? [] : [/\bfetch\b/];
-    // ADR-0027 D27-04 (proposed): pending-submission.ts is the only module with sessionStorage.
+    const network = withNetwork.has(file) ? [] : [/\bfetch\b/];
+    // ADR-0027 D27-04: pending-submission.ts is the only module with sessionStorage.
     const storage = file === "pending-submission.ts" ? [] : [/sessionStorage/];
     for (const forbidden of [...network, ...storage, /localStorage/, /indexedDB/, /document\.cookie/,
       /navigator\.(userAgent|sendBeacon)/, /https?:\/\//, /<script/i, /XMLHttpRequest/, /WebSocket/]) {

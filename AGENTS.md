@@ -76,6 +76,22 @@ Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF
 
 Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF-42 parcial; Puertas B y B-R cerradas.
 
+**Actualización 024-F.14 (rama `work/her-07-design`, sin integrar en `main`; prevalece sobre las anteriores en lo relativo al UED):** **HER-08 y HER-09 están cerrados técnicamente, exclusivamente para R0/S0**, sobre `b57f4d5` ([acta de HER-08](docs/HERMES-HER-08-CLOSURE.md), [acta de HER-09](docs/HERMES-HER-09-CLOSURE.md)).
+- **ADR-0028:** aceptado parcialmente solo para R0/S0.
+- **Migración `0012_ued_directory`:** solo en perfiles desechables. `main` sigue en `0011`.
+- **Residuales:** V-04 y V-06 a V-14, con los plazos del acta de HER-09 §6. Mientras sigan abiertas V-06 y V-07, las instantáneas solo se construyen con entregas P1.
+- **HER-10a** (instantánea `SYN-UED-SEL`, formato `UED-SEL v1`, normalización `UED-NORM-3`) está **cerrado técnicamente solo para R0/S0** ([acta 024-F.15](docs/HERMES-HER-10A-CLOSURE.md)). **HER-10b** (selector, variante S1 sintética) está autorizado en 024-F.15, solo con datos sintéticos, e **implementado sin cierre técnico** ([registro](docs/HERMES-HER-10B-RECORD.md)). Incluye la migración científica `r0005_campaign_selector`, solo en perfiles desechables. S1 solo se admite: no se analiza ni se publica.
+
+Sin fuentes reales, sin DEV ni DEMO.
+
+**Actualización 024-F.21 (rama `work/her-07-design`, sin integrar en `main`; prevalece sobre las anteriores en lo relativo a HER-10b):** **HER-10b está cerrado técnicamente, exclusivamente para R0/S0** ([acta](docs/HERMES-HER-10B-CLOSURE.md)), sobre `95cb5be`.
+- **Alcance:** variante S1 sintética (`SYN-INSTR-S1-v0.1`) con Q16 y el selector local sobre `SYN-UED-SEL-1.0.0`. Solo se envían V18, P18, V20 y PAR. S1 solo se admite: no se analiza ni se publica.
+- **Migración `r0005_campaign_selector`:** solo en perfiles desechables. Choca con `r0005_robust_submission` de E2 (`work/r1-preparation-e0`). La reconciliación lineal (r0005 de E2, y HER-10b como `r0006`) está aceptada provisionalmente y **sin ejecutar**.
+- **S1 no se ofrece a personas** hasta aprobar su propia hoja de información (UX-05). La hoja de S1 y la redacción P-v0.1 son solo propuestas.
+- **Pendientes antes del instrumento definitivo:** verificación CIIU, CP-10, revisiones metodológica y jurídica, y versionado del texto visible.
+- **Abiertos:** R10B-06, R10B-07, R10B-10, R-H10-1 y R-H10-2.
+- **Autorizado en 024-F.21:** ejecutar los pendientes 1 a 5 de E2 en el *worktree* `D:\THEMIS-E2`, sin reconciliar ni integrar.
+
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.
 
 ## 3. Jerarquía de fuentes

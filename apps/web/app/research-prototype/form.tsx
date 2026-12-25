@@ -4,16 +4,20 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { unitName } from "./catalog";
 import { PixelIcon, PixelText } from "../pixel";
 import { announcement } from "./announcement";
+import { Choice } from "./choice";
 import { Combobox } from "./combobox";
+import { OMISSION_TEXT, describeAnswer, type Pin } from "./employer";
+import { EmployerSelector } from "./employer-selector";
 import {
-  advance, answerConsent, answerF1, answerF2, answerItem, back, buildRecord, enabledItems, exit,
-  initialState, requestSubmit, revisit, toggleMulti,
+  EMPLOYER, advance, answerConsent, answerEmployer, answerF1, answerF2, answerItem, back, buildRecord,
+  enabledItems, exit, initialState, requestSubmit, revisit, toggleMulti, withVariant,
   type Answer, type FlowState, type SubmissionRecord,
 } from "./flow";
 import {
   C1_OPTIONS, C1_PROMPT, CONSENT_PARAGRAPHS, CONSENT_TITLE, F1_OPTIONS, F1_PROMPT, F2_HELP, F2_OPTIONS,
   F2_PROMPT, GUIDE_PARAGRAPHS, INSTRUMENT_VERSION, ITEM_BY_ID, MESSAGES, NA, PERIOD_REMINDERS,
-  PERSISTENT_HELP, REMOTE_NOTE, STATE_LABELS, WITHDRAWAL_PARAGRAPH, type Item, type ItemId, type Option,
+  PERSISTENT_HELP, REMOTE_NOTE, S1_INSTRUMENT_VERSION, STATE_LABELS, WITHDRAWAL_PARAGRAPH, type Item,
+  type ItemId, type Option,
 } from "./instrument";
 import { createMockService, newSubmissionKey, type Scenario } from "./mock-service";
 import { claimKey, clearPending, loadPending, openingPhase, tabStore } from "./pending-submission";
@@ -44,6 +48,18 @@ const PLACEHOLDERS: Partial<Record<ItemId, string>> = {
   Q3: "Cantón o ciudad cabecera",
   Q4: "Por ejemplo: hospital, tienda, construcción",
 };
+
+const EMPLOYER_PROMPT = "¿En qué empresa, institución u organización trabaja o trabajó?";
+// Borrador Q4a (diseño HER-07 §6.1), pendiente de validación cognitiva y de revisión jurídica.
+const EMPLOYER_HELP =
+  "Es opcional y se refiere al trabajo que eligió. Puede buscarla por su nombre o su identificador, o elegir otra opción. La búsqueda se hace en este dispositivo, sobre un listado igual para todas las personas. Lo que escriba y la organización que elija no forman parte del envío: solo se enviarán el tipo de organización y su actividad registrada.";
+
+// SC-03 (024-F.28): versiones cuya clave pendiente se puede comprobar al abrir la página.
+const KNOWN_VERSIONS = [INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION] as const;
+
+function start(selector: Pin | null): FlowState {
+  return selector ? withVariant(initialState, "S1") : initialState;
+}
 
 function describe(item: Item, answer: Answer | undefined): string {
   if (answer === undefined) return "En blanco";
@@ -100,31 +116,11 @@ function Progress({ stage, question }: {
   );
 }
 
-function Choice({ type, name, option, checked, onChange, describedBy }: {
-  type: "radio" | "checkbox";
-  name: string;
-  option: Option;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  describedBy?: string;
-}) {
-  return (
-    <label className={styles.choice} data-kind={type}>
-      <input type={type} name={name} value={option.code} checked={checked} className={styles.choiceInput}
-        onChange={(e) => onChange(e.target.checked)} aria-describedby={describedBy} />
-      <span className={styles.choiceMark} aria-hidden="true">
-        {type === "checkbox" && <PixelIcon name="check" />}
-      </span>
-      <span className={styles.choiceText}>{option.label}</span>
-    </label>
-  );
-}
-
 /**
  * `live`: canal A real (HER-06) contra el proxy same-origin; sin controles de demostración.
  * Sin `live`: demostración aislada con el servicio simulado (024-D.8).
  */
-export function PrototypeForm({ live = false }: { live?: boolean }) {
+export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; demoSelector?: Pin }) {
   const service = useMemo(() => createMockService(), []);
   const research = useMemo(() => (live ? createResearchService() : null), [live]);
   // Solo el canal real guarda la clave pendiente (ADR-0027 D27-04); la demostración no.
@@ -133,14 +129,19 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   // 024-F.24 RV-03: una clave pendiente se comprueba aunque la campaña no admita respuestas.
   const [canAnswer, setCanAnswer] = useState(!live);
   const checking = useRef(false);
-  const [flow, setFlow] = useState<FlowState>(initialState);
+  // S1 (HER-10b): la variante y la instantánea las fija la apertura de la campaña o, en la
+  // demostración, la página.
+  const [pin, setPin] = useState<Pin | null>(demoSelector ?? null);
+  const [flow, setFlow] = useState<FlowState>(() => start(demoSelector ?? null));
+  // SC-03 (024-F.28): la clave pendiente guarda la versión realmente servida (S0 o S1).
+  const sentVersion = useRef(demoSelector ? S1_INSTRUMENT_VERSION : INSTRUMENT_VERSION);
   const [phase, setPhase] = useState<Phase>(live ? "opening" : "answering");
   const opened = useRef(false);
   const [scenario, setScenario] = useState<Scenario>("admitted");
   const [payload, setPayload] = useState<SubmissionRecord | null>(null);
   // 024-F.24 RV-02: la K02 de un nuevo intento es la pendiente vigente de esta pestaña, si la hay.
   const [gate] = useState(() => createSubmissionGate<SubmissionRecord>(
-    () => claimKey(store, INSTRUMENT_VERSION, newSubmissionKey),
+    () => claimKey(store, sentVersion.current, newSubmissionKey),
   ));
   const [admittedRecord, setAdmittedRecord] = useState<SubmissionRecord | null>(null);
   const [duplicate, setDuplicate] = useState(false);
@@ -163,11 +164,18 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   useEffect(() => {
     if (!research || opened.current) return;
     opened.current = true;
-    void research.open().then(({ status }) => {
-      // Un envío anterior sin confirmar en esta pestaña se comprueba antes de responder de nuevo,
-      // también con la campaña pausada o cerrada (RV-03); solo se responde si está abierta.
+    void research.open().then(({ status, selector }) => {
       const open = status === "open";
-      const pending = loadPending(store, INSTRUMENT_VERSION);
+      if (open && selector) {
+        setPin(selector);
+        setFlow(start(selector));
+        sentVersion.current = S1_INSTRUMENT_VERSION;
+      }
+      // Un envío anterior sin confirmar en esta pestaña se comprueba antes de responder de nuevo,
+      // también con la campaña pausada o cerrada (RV-03); solo se responde si está abierta. Con
+      // la campaña no abierta la apertura no dice la variante: se acepta la clave de cualquier
+      // versión conocida, porque la consulta de estado no depende de ella (SC-03).
+      const pending = loadPending(store, KNOWN_VERSIONS);
       setCanAnswer(open);
       setPendingKey(pending?.k02 ?? null);
       setPhase(openingPhase(open, pending !== null));
@@ -185,7 +193,7 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   }
 
   function reset() {
-    setFlow(initialState);
+    setFlow(start(pin));
     setPhase("answering");
     clearPending(store);
     setPendingKey(null);
@@ -553,6 +561,37 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   }
 
   const enabled = enabledItems(flow);
+  // S1: el ítem de organización cuenta como una pregunta más, la última.
+  const total = enabled.length + (flow.variant === "S1" ? 1 : 0);
+
+  if (flow.step === EMPLOYER) {
+    return frame(`Pregunta ${total} de ${total}`, <form
+      onSubmit={(e) => { e.preventDefault(); apply(advance(flow)); }} noValidate>
+      <fieldset className={styles.question}>
+        <legend id="legend-Q16" className={styles.prompt}>
+          <span className={styles.reminder}>{PERIOD_REMINDERS.H}</span>
+          {EMPLOYER_PROMPT}
+        </legend>
+        <p className={styles.persistent}>{PERSISTENT_HELP}</p>
+        <p className={styles.help}>{EMPLOYER_HELP}</p>
+        {/* S1 solo se activa con una instantánea fijada (withVariant). */}
+        {pin && <EmployerSelector pin={pin} labelledBy="legend-Q16" answer={flow.employer}
+          onAnswer={(answer) => setFlow(answerEmployer(flow, answer))} />}
+      </fieldset>
+      <p className={styles.current} aria-live="polite">
+        Respuesta actual: <strong>{flow.employer ? describeAnswer(flow.employer) : OMISSION_TEXT}</strong>
+      </p>
+      <div className={styles.actions}>
+        <button type="submit" className={styles.btnPrimary}>Continuar</button>
+        <button type="button" className={styles.btnSecondary} onClick={() => apply(back(flow))}>Volver</button>
+        <button type="button" className={styles.btnSecondary} disabled={!flow.employer}
+          onClick={() => setFlow(answerEmployer(flow, null))}>
+          Dejar en blanco
+        </button>
+        <div className={styles.secondaryActions}>{submitEarly}{exitButton}</div>
+      </div>
+    </form>, { position: total, total, topic: "Organización empleadora" });
+  }
 
   if (flow.step === "review") {
     const shown = enabled.filter((id) => flow.presented.includes(id));
@@ -582,6 +621,24 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
           </section>
         );
       })}
+      {flow.employerPresented && (
+        <section className={styles.reviewBlock}>
+          <h3>Organización empleadora</h3>
+          <dl className={styles.review}>
+            <div className={styles.reviewRow}>
+              <dt>{EMPLOYER_PROMPT}</dt>
+              <dd>
+                <span data-blank={!flow.employer || undefined} className={styles.reviewAnswer}>
+                  {flow.employer ? describeAnswer(flow.employer) : OMISSION_TEXT}
+                </span>
+                <button type="button" className={styles.btnLink} onClick={() => apply(revisit(flow, EMPLOYER))}>
+                  Revisar<span className={styles.sr}>: {EMPLOYER_PROMPT}</span>
+                </button>
+              </dd>
+            </div>
+          </dl>
+        </section>
+      )}
       <div className={styles.actions}>
         <button type="button" className={styles.btnPrimary} onClick={() => apply(requestSubmit(flow))}>Enviar respuestas</button>
         <button type="button" className={styles.btnSecondary} onClick={() => apply(back(flow))}>Volver</button>
@@ -599,7 +656,7 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
   const position = enabled.indexOf(id) + 1;
   const legendId = `legend-${id.replace(".", "-")}`;
 
-  return frame(`Pregunta ${position} de ${enabled.length}`, <form
+  return frame(`Pregunta ${position} de ${total}`, <form
     onSubmit={(e) => { e.preventDefault(); apply(advance(flow)); }} noValidate>
     <fieldset className={styles.question}>
       <legend id={legendId} className={styles.prompt}>
@@ -634,5 +691,5 @@ export function PrototypeForm({ live = false }: { live?: boolean }) {
       </button>
       <div className={styles.secondaryActions}>{submitEarly}{exitButton}</div>
     </div>
-  </form>, { position, total: enabled.length, topic: blockOf(id) });
+  </form>, { position, total, topic: blockOf(id) });
 }

@@ -14,6 +14,8 @@ from decimal import Decimal
 from .catalog import Catalog, derive_region
 from .instrument import (
     AB,
+    DECLARED,
+    DERIVED,
     ITEM_BY_VAR,
     MULTI_PROVINCE,
     NA,
@@ -23,10 +25,13 @@ from .instrument import (
     PNR,
     RECORD_COLUMNS,
     RETIRED_CODES,
+    S1_ITEMS,
+    S1_VARIABLES,
     SE,
     STATE_CODES,
     TECHNICAL_COLUMNS,
     V13_EXCLUSIVE,
+    V18_DERIVABLE,
     Item,
     VersionEntry,
 )
@@ -188,6 +193,40 @@ _REFERENCED_CODES: Mapping[str, frozenset[str]] = {
 }
 
 
+_S1_ITEM: Mapping[str, Item] = {i.variable: i for i in S1_ITEMS if i.variable in S1_VARIABLES}
+_UNANSWERED = frozenset({OM, AB})
+
+
+def _check_employer(rec: Record) -> None:
+    """RL-04 (i), S1 only: V18, P18, V20 and PAR as one of the routes of the employer item.
+
+    Selected entry: V18 derivable and ``derived``; V20 a group with PAR ``derived``, or NS with
+    PAR ``unknown``. Declared type: any V18 category and ``declared``. No type: a state and
+    ``unknown``. The registered activity is never declared (protocol §10.5), a blank or
+    unreached item leaves the four variables together, and PNR in V20 only with PNR in V18.
+    R10B-09 (024-F.17): with the organisation not found or not identified, a declared type
+    left blank is an omission (V18 ``OM``) while the route itself was answered (V20 ``NS``,
+    not derived); NS in V18 only when the person chose «No sé».
+    The server cannot check the derivation itself: it is a claim of the client (OV-05-11).
+    """
+    v18, p18, v20, par = (rec["V18"], rec["P18"], rec["V20"], rec["PAR"])
+    if p18 == DERIVED:
+        type_ok = v18 in V18_DERIVABLE
+    elif p18 == DECLARED:
+        type_ok = v18 not in STATE_CODES
+    else:
+        type_ok = v18 in STATE_CODES
+    if not (
+        type_ok
+        and (v20 not in STATE_CODES) == (par == DERIVED)
+        and (par != DERIVED or p18 == DERIVED)
+        and (v20 not in _UNANSWERED or v18 == v20)
+        and (v18 not in _UNANSWERED or v20 == v18 or (v18 == OM and v20 == NS))
+        and (v20 != PNR or v18 == PNR)
+    ):
+        raise Rejection("RL-04 (i)", "combinación incoherente del ítem de organización")
+
+
 class UnsupportedInstrument(ValueError):
     """The version needs rules this validator cannot represent; it is never validated."""
 
@@ -219,6 +258,11 @@ def require_supported_items(items: Sequence[Item]) -> None:
     for variable in _TERRITORIAL:
         if by_variable[variable].codes != ITEM_BY_VAR[variable].codes:
             raise UnsupportedInstrument(f"semántica territorial no representable en {variable}")
+    # S1 (HER-10b): the four employer variables come together, with exactly the codes whose
+    # combinations ``_check_employer`` knows; any other set is not representable.
+    s1 = S1_VARIABLES & by_variable.keys()
+    if s1 and (s1 != S1_VARIABLES or any(by_variable[v] != _S1_ITEM[v] for v in s1)):
+        raise UnsupportedInstrument("ítem de organización no representable")
     for variable, referenced in _REFERENCED_CODES.items():
         if not referenced <= set(by_variable[variable].codes):
             raise UnsupportedInstrument(f"condición de presentación no representable en {variable}")
@@ -277,6 +321,8 @@ def validate_record(
             raise Rejection("RL-04 (a)", f"{col} no sintético")
     for variable, item in spec.items():
         _check_value(variable, rec[variable], cat, item)
+    if "V18" in spec:  # require_supported_items guarantees the other three
+        _check_employer(rec)
     # Saltos (c), multi_province (f), pertenencia del cantón (e)
     for variable in ("V02", "V16", "V06b", "V06c"):
         if variable not in spec:
@@ -378,8 +424,12 @@ def require_derivable(items: Mapping[str, Item]) -> None:
     """Refuse to derive E1-E4, CD-1 to CD-5, IL-1 and groups for a version whose codes differ.
 
     There is no fallback to S0 v0.2: a version with new or missing codes in a derivation input
-    is not analysed until its derivations are reviewed (O-A, HER-04 closure).
+    is not analysed until its derivations are reviewed (O-A, HER-04 closure). The S1 variant is
+    admitted but never analysed or published until T-16 and its disclosure control are defined
+    (decision 024-F.15): AC28-28 is met by publishing nothing.
     """
+    if S1_VARIABLES & items.keys():
+        raise UnsupportedInstrument("variante S1: solo admisión, sin análisis ni publicación")
     for variable, codes in DERIVATION_CODES.items():
         item = items.get(variable)
         if item is None:

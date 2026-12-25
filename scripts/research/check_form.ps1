@@ -7,10 +7,11 @@
 #   -Phase Finish  pause the campaign and check refusal, AC-17/test 9, counters and AC-18.
 #   -Phase Down    remove only the two projects created by Up, with their volumes.
 # Never touches DEV, DEMO or earlier evidence (O-1). Secrets live in .verify/ (git-ignored).
-# -Tag names the derived images, so earlier evidence tags are kept (E2-H03, same parameter as
-# HER-10b); Finish and Down read the tag of the Up run from its environment file.
+# HER-10b: -Variant S1 serves SYN-INSTR-S1-v0.1 with the selector snapshot SYN-UED-SEL-1.0.0
+# and adds the s1 HTTP checks. -Tag names the derived images, so earlier evidence tags are kept
+# (E2-H03, HER-10b); Finish and Down read the tag of the Up run from its environment file.
 param([ValidateSet('Up', 'Finish', 'Down')][string]$Phase = 'Up', [int]$Port = 13250,
-      [ValidatePattern('^test[a-z0-9]+$')][string]$Tag = 'testher06')
+      [ValidateSet('S0', 'S1')][string]$Variant = 'S0', [ValidatePattern('^test[a-z0-9]+$')][string]$Tag = 'testher06')
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $state = Join-Path $root '.verify/her06-state.json'
@@ -36,8 +37,10 @@ try {
         $hex = (Secret).Substring(0, 8)
         $s = [ordered]@{
             research = "themis-research-her06-$hex"; domainA = "themis-her06-a-$hex"
-            campaign = "SYN-CAMP-her06-$hex"; port = $Port
+            campaign = "SYN-CAMP-her06-$hex"; port = $Port; variant = $Variant
         }
+        $instrument = if ($Variant -eq 'S1') { 'SYN-INSTR-S1-v0.1' } else { 'SYN-INSTR-S0-v0.2' }
+        $selector = if ($Variant -eq 'S1') { 'SYN-UED-SEL-1.0.0' } else { '' }
         New-Item -ItemType Directory -Force .verify | Out-Null
         $s | ConvertTo-Json | Set-Content -LiteralPath $state -Encoding ascii
         $rEnv = ".verify/$($s.research).env"; $aEnv = ".verify/$($s.domainA).env"
@@ -53,13 +56,15 @@ try {
 
         $roles = 'ADMIN', 'MIGRATOR', 'APP', 'OPERATOR', 'APPROVER', 'ANALYST', 'BACKUP', 'IMPORTER'
         $r = @{}; foreach ($role in $roles) { $r[$role] = Secret }
-        ($roles | ForEach-Object { "RESEARCH_DB_${_}_PASSWORD=$($r[$_])" }) + "RESEARCH_FORM_CAMPAIGN=$($s.campaign)" |
+        ($roles | ForEach-Object { "RESEARCH_DB_${_}_PASSWORD=$($r[$_])" }) + "RESEARCH_FORM_CAMPAIGN=$($s.campaign)" +
+            "RESEARCH_FORM_INSTRUMENT=$instrument" + "RESEARCH_FORM_SELECTOR=$selector" |
             Out-File -LiteralPath $rEnv -Encoding ascii -NoClobber
         @("THEMIS_MODE=dev", "THEMIS_WEB_PORT=$Port", "THEMIS_IMAGE_TAG=$tag", "THEMIS_SCHEMA_REVISION=$head",
           "DB_ADMIN_PASSWORD=$(Secret)", "DB_APP_PASSWORD=$(Secret)", "DB_MIGRATION_PASSWORD=$(Secret)",
           "RESEARCH_DB_APP_PASSWORD=$($r['APP'])", "RESEARCH_FORM_CAMPAIGN=$($s.campaign)",
-          # ADR-0027 D27-03 (Proposed): disposable derivation secret, 64 hexadecimal digits.
+          # ADR-0027 D27-03: disposable derivation secret, 64 hexadecimal digits.
           "RESEARCH_FORM_CODE_SECRET=$(Secret)$(Secret)",
+          "RESEARCH_FORM_INSTRUMENT=$instrument",
           "RESEARCH_NETWORK=$($s.research)_research-backend") |
             Out-File -LiteralPath $aEnv -Encoding ascii -NoClobber
         $r = $null
@@ -76,15 +81,20 @@ try {
         docker @A run --rm --no-deps migrate python -m themis.dike.lifecycle.operator initialize; Need 'diario del dominio A'
         docker @A up -d --no-build --wait --wait-timeout 240; Need 'pila del dominio A con el formulario'
 
-        python -B scripts/research/check_form_http.py main --port $Port
+        $I = @('--instrument', $instrument)
+        python -B scripts/research/check_form_http.py main --port $Port @I
         Check 'HTTP main' ($LASTEXITCODE -eq 0)
+        if ($Variant -eq 'S1') {
+            python -B scripts/research/check_form_http.py s1 --port $Port @I
+            Check 'HTTP S1 selector' ($LASTEXITCODE -eq 0)
+        }
         $keyFile = ".verify/$($s.research).k02"
         docker stop "$($s.research)-research-db-1" | Out-Null
-        python -B scripts/research/check_form_http.py outage --port $Port --key-file $keyFile
+        python -B scripts/research/check_form_http.py outage --port $Port --key-file $keyFile @I
         Check 'HTTP outage' ($LASTEXITCODE -eq 0)
         docker start "$($s.research)-research-db-1" | Out-Null
         docker @R up -d --wait --wait-timeout 120 research-db | Out-Null
-        python -B scripts/research/check_form_http.py retry --port $Port --key-file $keyFile
+        python -B scripts/research/check_form_http.py retry --port $Port --key-file $keyFile @I
         Check 'HTTP retry after outage' ($LASTEXITCODE -eq 0)
         Remove-Item -LiteralPath $keyFile -ErrorAction SilentlyContinue
         "Formulario: http://127.0.0.1:$Port/research (pilas en ejecución para el recorrido)"
@@ -118,7 +128,8 @@ try {
             -d themis_research_test -c "SELECT admission.pause_campaign('$($s.campaign)', 'pause')" | Out-Null
         $operator = $null
         Check 'campaign paused by research_operator' ($LASTEXITCODE -eq 0)
-        python -B scripts/research/check_form_http.py closed --port $s.port
+        $instrument = if ($s.variant -eq 'S1') { 'SYN-INSTR-S1-v0.1' } else { 'SYN-INSTR-S0-v0.2' }
+        python -B scripts/research/check_form_http.py closed --port $s.port --instrument $instrument
         Check 'HTTP paused campaign' ($LASTEXITCODE -eq 0)
 
         # AC-17 and negative test 9: names only, never values.
@@ -127,7 +138,8 @@ try {
         $webEnv = docker inspect "$($s.domainA)-web-1" --format '{{range .Config.Env}}{{println .}}{{end}}' |
             Where-Object { $_ } | ForEach-Object { ($_ -split '=', 2)[0] }
         $apiResearch = @($apiEnv | Where-Object { $_ -like 'RESEARCH_*' } | Sort-Object)
-        Check 'AC-17 api holds only research_app and the code secret (AC27-09)' (($apiResearch -join ',') -eq 'RESEARCH_DB_APP_PASSWORD,RESEARCH_FORM_CAMPAIGN,RESEARCH_FORM_CODE_SECRET,RESEARCH_FORM_MODE') ($apiResearch -join ',')
+        # SC-06 (024-F.28): research_app, the campaign, the code secret (AC27-09), the variant and the mode.
+        Check 'AC-17 api holds only research_app, the code secret and the variant (AC27-09)' (($apiResearch -join ',') -eq 'RESEARCH_DB_APP_PASSWORD,RESEARCH_FORM_CAMPAIGN,RESEARCH_FORM_CODE_SECRET,RESEARCH_FORM_INSTRUMENT,RESEARCH_FORM_MODE') ($apiResearch -join ',')
         Check 'AC-17 web holds no RESEARCH_*' (@($webEnv | Where-Object { $_ -like 'RESEARCH_*' }).Count -eq 0)
         $webNets = docker inspect "$($s.domainA)-web-1" --format '{{range $k, $v := .NetworkSettings.Networks}}{{println $k}}{{end}}' | Where-Object { $_ }
         Check 'web is not on the scientific network' (-not ($webNets -contains "$($s.research)_research-backend"))

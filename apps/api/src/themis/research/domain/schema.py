@@ -2,4 +2,4 @@
 
 from __future__ import annotations
 
-SCHEMA_REVISION = "r0005_robust_submission"
+SCHEMA_REVISION = "r0006_campaign_selector"

@@ -2,19 +2,31 @@
 
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { PixelIcon } from "../pixel";
-import { filterOptions, type SearchOption } from "./search";
+import { enterAction, filterOptions, type SearchOption } from "./search";
 import styles from "./prototype.module.css";
+
+/** Resultado de una búsqueda propia: las opciones mostradas y si quedan más sin mostrar. */
+export interface SearchResult {
+  readonly options: readonly SearchOption[];
+  readonly more: boolean;
+}
 
 /**
  * Combobox con lista (patrón WAI-ARIA «combobox» con «listbox»). La consulta vive solo en el
  * estado del componente: nunca se guarda ni se envía, y elegir una opción solo entrega su código.
  */
-export function Combobox({ labelledBy, options, value, onSelect, placeholder }: {
+export function Combobox({ labelledBy, options, value, onSelect, placeholder, search, emptyText, instructions, moreText }: {
   labelledBy: string;
   options: readonly SearchOption[];
   value: string | undefined;
   onSelect: (code: string) => void;
   placeholder: string;
+  /** Búsqueda propia (selector de organización, HER-10b); también local y solo en memoria. */
+  search?: (query: string) => SearchResult;
+  emptyText?: string;
+  instructions?: string;
+  /** Aviso cuando la búsqueda propia corta los resultados (024-F.19). */
+  moreText?: string;
 }) {
   const base = useId();
   const inputId = `${base}-input`;
@@ -25,7 +37,10 @@ export function Combobox({ labelledBy, options, value, onSelect, placeholder }: 
   const [active, setActive] = useState(-1);
 
   const selected = options.find((o) => o.code === value);
-  const results = useMemo(() => filterOptions(options, query), [options, query]);
+  const { options: results, more } = useMemo(
+    () => (search ? search(query) : { options: filterOptions(options, query), more: false }),
+    [options, query, search],
+  );
   const optionId = (i: number) => `${base}-opt-${i}`;
 
   useEffect(() => {
@@ -68,12 +83,12 @@ export function Combobox({ labelledBy, options, value, onSelect, placeholder }: 
       case "End":
         if (open && results.length) { event.preventDefault(); setActive(last); }
         break;
-      case "Enter":
-        if (open && active >= 0 && results[active]) {
-          event.preventDefault();
-          choose(results[active]);
-        }
+      case "Enter": {
+        const action = enterAction(open, active, results.length, search !== undefined);
+        if (action !== "pass") event.preventDefault();
+        if (action === "choose") choose(results[active]);
         break;
+      }
       case "Escape":
         if (open || query) { event.preventDefault(); close(); }
         break;
@@ -89,7 +104,7 @@ export function Combobox({ labelledBy, options, value, onSelect, placeholder }: 
   return (
     <div className={styles.combo}>
       <label id={`${base}-label`} htmlFor={inputId} className={styles.comboLabel}>
-        Escriba para buscar o use las flechas para ver la lista
+        {instructions ?? "Escriba para buscar o use las flechas para ver la lista"}
       </label>
       <div className={styles.comboAnchor}>
       <div className={styles.comboField} data-open={(open && count > 0) || undefined}>
@@ -147,11 +162,12 @@ export function Combobox({ labelledBy, options, value, onSelect, placeholder }: 
         {selected ? <>Elegida: <strong>{selected.label}</strong>. </> : "Sin respuesta elegida. "}
         La búsqueda no se envía.
       </p>
+      {open && count > 0 && more && moreText && <p className={styles.comboHint}>{moreText}</p>}
       {open && !count && (
-        <p className={styles.comboEmpty}>Sin resultados. Pruebe otra palabra o elija una de las otras opciones.</p>
+        <p className={styles.comboEmpty}>{emptyText ?? "Sin resultados. Pruebe otra palabra o elija una de las otras opciones."}</p>
       )}
       <p className={styles.sr} role="status" aria-live="polite">
-        {open ? `${count} ${count === 1 ? "opción" : "opciones"} disponibles` : ""}
+        {open ? `${count} ${count === 1 ? "opción" : "opciones"} disponibles${more && moreText ? `. ${moreText}` : ""}` : ""}
       </p>
     </div>
   );

@@ -41,8 +41,15 @@ export function clearPending(store: PendingStore | null): void {
   }
 }
 
-/** La clave pendiente vigente de esta versión; cualquier otra cosa se borra y se ignora. */
-export function loadPending(store: PendingStore | null, version: string, now = Date.now()): Pending | null {
+/**
+ * La clave pendiente vigente de esta versión (o de una de estas versiones); cualquier otra cosa
+ * se borra y se ignora. SC-03 (024-F.28): al abrir la página se aceptan las versiones conocidas
+ * (S0 y S1), porque con la campaña no abierta la apertura no dice cuál se sirve.
+ */
+export function loadPending(
+  store: PendingStore | null, version: string | readonly string[], now = Date.now(),
+): Pending | null {
+  const versions: readonly string[] = typeof version === "string" ? [version] : version;
   if (!store) return null;
   let raw: string | null = null;
   try {
@@ -57,10 +64,10 @@ export function loadPending(store: PendingStore | null, version: string, now = D
       value !== null && typeof value === "object" &&
       Object.keys(value).sort().join(",") === FIELDS.join(",") &&
       typeof value.k02 === "string" && K02.test(value.k02) &&
-      value.version === version &&
+      typeof value.version === "string" && versions.includes(value.version) &&
       typeof value.expires === "number" && Number.isFinite(value.expires) &&
       value.expires > now && value.expires <= now + PENDING_TTL_MS;
-    if (valid) return { k02: value.k02 as string, version, expires: value.expires as number };
+    if (valid) return { k02: value.k02 as string, version: value.version as string, expires: value.expires as number };
   } catch {
     // Entrada ilegible.
   }

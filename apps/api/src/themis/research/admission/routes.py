@@ -29,10 +29,18 @@ _Variable = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_]{1,16}$")]
 _Answer = _Code | Annotated[list[_Code], Field(max_length=24)]
 
 
+class ResearchSelector(BaseModel):
+    """S1 (HER-10b): the one snapshot fixed by the campaign; the browser checks its bytes."""
+
+    code: str
+    fingerprint: str
+
+
 class ResearchOpening(BaseModel):
     status: Literal["open", "unavailable"]
     instrument_version: str | None = None
     consent_version: str | None = None
+    selector: ResearchSelector | None = None
 
 
 class ResearchEventRequest(BaseModel):
@@ -145,8 +153,13 @@ def opening(request: Request, service: Guarded) -> ResearchOpening | JSONRespons
         return result
     if not result:
         return ResearchOpening(status="unavailable")
-    instrument, consent = service.served_versions()
-    return ResearchOpening(status="open", instrument_version=instrument, consent_version=consent)
+    instrument, consent, pin = service.served()
+    return ResearchOpening(
+        status="open",
+        instrument_version=instrument,
+        consent_version=consent,
+        selector=ResearchSelector(code=pin.code, fingerprint=pin.fingerprint) if pin else None,
+    )
 
 
 @router.post("/events", response_model=ResearchEventResult)

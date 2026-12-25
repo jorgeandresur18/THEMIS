@@ -537,10 +537,14 @@ class Privileges(unittest.TestCase):
                 ("withdrawal.pending", "research_operator"),
                 ("withdrawal.apply", "research_operator"),
                 ("snapshot.record_publication", "research_analyst"),
-                # 024-F.1 E2 (r0005, ADR-0027 Proposed): the form asks the status of an earlier
+                # 024-F.1 E2 (r0005, ADR-0027): the form asks the status of an earlier
                 # submission; only the operator reads the aggregate failure signal (U2).
                 ("admission.submission_status", "research_app"),
                 ("withdrawal.failure_windows", "research_operator"),
+                # HER-10b (r0006 since 024-F.28): the operator fixes the snapshot of a draft S1
+                # campaign; the form only reads it for the opening.
+                ("admission.register_selector", "research_operator"),
+                ("admission.selector_pin", "research_app"),
                 # HER-05 (ADR-0023 §7, AC23-08): batch functions only for the importer.
                 ("admission.batch_status", "research_importer"),
                 ("admission.batch_capacity", "research_importer"),
@@ -1575,6 +1579,11 @@ class SchemaAndIsolation(unittest.TestCase):
                     "actor",
                     "dataset_kind",
                 )
+            ),
+            # HER-10b (r0006): code, format and fingerprint of the snapshot, never its content.
+            *(
+                f"admission.campaign_selectors.{c}"
+                for c in ("campaign", "code", "format", "fingerprint", "dataset_kind")
             ),
         }
         self.assertEqual(columns, allowed)

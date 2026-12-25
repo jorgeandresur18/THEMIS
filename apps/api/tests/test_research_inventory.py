@@ -6,6 +6,8 @@ from pathlib import Path
 from themis.research.domain.instrument import (
     INSTRUMENT_VERSION,
     PINNED_FINGERPRINT,
+    S1_INSTRUMENT_VERSION,
+    S1_PINNED_FINGERPRINT,
     V01_FINGERPRINT,
 )
 from themis.research.domain.inventory import HISTORICAL_INSTRUMENT, retired_scientific_codes
@@ -16,11 +18,16 @@ class ScientificInventoryTest(unittest.TestCase):
     def test_complete_inventory_keeps_both_oracle_fingerprints(self) -> None:
         manifest = Path(__file__).resolve().parents[3] / "docs/HERMES-RESEARCH-ANCHORS.json"
         pinned, artifacts = load_inventory_manifest(manifest)
-        self.assertEqual(len(artifacts), 8)
+        self.assertEqual(len(artifacts), 10)
         self.assertEqual(pinned[HISTORICAL_INSTRUMENT][1], V01_FINGERPRINT)
         self.assertEqual(pinned[INSTRUMENT_VERSION][1], PINNED_FINGERPRINT)
+        self.assertEqual(pinned[S1_INSTRUMENT_VERSION][1], S1_PINNED_FINGERPRINT)  # HER-10b
         self.assertEqual(
             [(item.code, item.retired) for item in artifacts if item.kind == "instrument"],
-            [(HISTORICAL_INSTRUMENT, True), (INSTRUMENT_VERSION, False)],
+            [
+                (HISTORICAL_INSTRUMENT, True),
+                (INSTRUMENT_VERSION, False),
+                (S1_INSTRUMENT_VERSION, False),
+            ],
         )
         self.assertEqual({item[2] for item in retired_scientific_codes()}, {INSTRUMENT_VERSION})

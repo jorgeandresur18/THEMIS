@@ -1,5 +1,5 @@
-﻿# MNE-11 runner (ADR-0026): synthetic withdrawal with a code on PostgreSQL 17 (R0/S0).
-#   1. Battery: a new disposable scientific project migrated to head (r0004_withdrawal) and
+# MNE-11 runner (ADR-0026): synthetic withdrawal with a code on PostgreSQL 17 (R0/S0).
+#   1. Battery: a new disposable scientific project migrated to head (r0006_campaign_selector) and
 #      provisioned runs check_withdrawal.py (profile integration-withdrawal). -Heavy adds the
 #      joint audit of a second publication after withdrawals (minutes).
 #   2. Real service: a second new project, prepared by `check_withdrawal.py prepare-service`,

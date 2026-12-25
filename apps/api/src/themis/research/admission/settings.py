@@ -13,6 +13,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..domain.instrument import INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION
+
 APP_CREDENTIAL = "RESEARCH_DB_APP_PASSWORD"
 # 256 bits in hexadecimal; never given to the web, the database, logs or backups.
 CODE_SECRET = "RESEARCH_FORM_CODE_SECRET"
@@ -35,6 +37,8 @@ class FormSettings:
     campaign: str
     anchors: Path
     code_key: bytes = field(repr=False)
+    # HER-10b: the synthetic S1 variant is served only when declared; S0 v0.2 otherwise.
+    instrument: str = INSTRUMENT_VERSION
 
     @classmethod
     def load(cls, environ: Mapping[str, str]) -> FormSettings | None:
@@ -46,11 +50,18 @@ class FormSettings:
         password = environ.get(APP_CREDENTIAL, "")
         campaign = environ.get("RESEARCH_FORM_CAMPAIGN", "")
         secret = environ.get(CODE_SECRET, "")
-        if not password or not _CAMPAIGN.fullmatch(campaign) or not _CODE_SECRET.fullmatch(secret):
+        instrument = environ.get("RESEARCH_FORM_INSTRUMENT", INSTRUMENT_VERSION)
+        if (
+            not password
+            or not _CAMPAIGN.fullmatch(campaign)
+            or not _CODE_SECRET.fullmatch(secret)
+            or instrument not in (INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION)
+        ):
             raise ValueError("Configuración del formulario científico incompleta")
         return cls(
             password,
             campaign,
             Path(environ.get("RESEARCH_ANCHORS", "/research/anchors.json")),
             bytes.fromhex(secret),
+            instrument,
         )

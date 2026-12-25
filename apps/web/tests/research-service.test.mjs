@@ -7,7 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { answerConsent, answerF1, answerF2, buildRecord, requestSubmit } from "../app/research-prototype/flow.ts";
 import { initialState } from "../app/research-prototype/flow.ts";
-import { CONSENT_VERSION, INSTRUMENT_VERSION, ITEMS } from "../app/research-prototype/instrument.ts";
+import { CONSENT_VERSION, INSTRUMENT_VERSION, ITEMS, S1_INSTRUMENT_VERSION } from "../app/research-prototype/instrument.ts";
 import { newSubmissionKey } from "../app/research-prototype/mock-service.ts";
 import { createResearchService, envelope, retryDelay } from "../app/research-prototype/research-service.ts";
 import { createSubmissionGate } from "../app/research-prototype/submission-gate.ts";
@@ -351,7 +351,10 @@ test("the pending key refuses anything else and survives a blocked storage", () 
 test("the form claims the pending key at confirmation and clears it only at a definitive outcome", () => {
   const form = readFileSync(join(app, "research-prototype", "form.tsx"), "utf8");
   // RV-02 (024-F.24): the K02 comes from claimKey, which reuses a pending key or saves a new one.
-  assert.match(form, /createSubmissionGate<SubmissionRecord>\(\s*\(\) => claimKey\(store, INSTRUMENT_VERSION, newSubmissionKey\),?\s*\)/);
+  // SC-03 (024-F.28): with the version actually served (S0, or S1 once the opening pins it).
+  assert.match(form, /createSubmissionGate<SubmissionRecord>\(\s*\(\) => claimKey\(store, sentVersion\.current, newSubmissionKey\),?\s*\)/);
+  assert.match(form, /sentVersion\.current = S1_INSTRUMENT_VERSION;/);
+  assert.match(form, /const pending = loadPending\(store, KNOWN_VERSIONS\);/);
   assert.doesNotMatch(form, /savePending/);
   assert.match(form, /if \(outcome\.status !== "uncertain"\) clearPending\(store\);/);
   assert.match(form, /const store = useMemo\(\(\) => \(live \? tabStore\(\) : null\), \[live\]\);/);
@@ -399,6 +402,20 @@ test("after not_stored, answering again reuses the K02 and a late admission is n
   const again = { ...record(), K02: claimKey(store, INSTRUMENT_VERSION, newSubmissionKey) };
   assert.deepEqual(await service.submit(again), { status: "admitted", duplicate: true, code: CODE });
   assert.equal(calls[1].body.submission_key, key);
+});
+
+// SC-03 (024-F.28): a paused S1 campaign does not say its variant at the opening; the pending S1
+// key must survive the opening so that it can still be checked (RV-03 in S1).
+test("a pending S1 key survives the opening of a paused campaign", () => {
+  const store = memoryStore();
+  const key = claimKey(store, S1_INSTRUMENT_VERSION, newSubmissionKey, 1000);
+  const known = [INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION];
+  const pending = loadPending(store, known, 2000);
+  assert.deepEqual(pending, { k02: key, version: S1_INSTRUMENT_VERSION, expires: 1000 + PENDING_TTL_MS });
+  assert.equal(openingPhase(false, pending !== null), "pending");
+  assert.equal(claimKey(store, S1_INSTRUMENT_VERSION, newSubmissionKey, 3000), key, "same K02 when answering again");
+  assert.equal(loadPending(store, ["SYN-INSTR-S0-v9.9"], 2000), null, "an unknown version is still dropped");
+  assert.equal(store.data.size, 0);
 });
 
 // RV-03 (024-F.24): a pending key is checked even if the campaign is paused or closed.

@@ -9,6 +9,8 @@ services:
     environment:
       RESEARCH_FORM_MODE: synthetic_test
       RESEARCH_FORM_CAMPAIGN: ${RESEARCH_FORM_CAMPAIGN:?Declare the synthetic campaign}
+      # HER-10b: SYN-INSTR-S1-v0.1 serves the selector; S0 v0.2 otherwise.
+      RESEARCH_FORM_INSTRUMENT: ${RESEARCH_FORM_INSTRUMENT:-SYN-INSTR-S0-v0.2}
       RESEARCH_DB_APP_PASSWORD: ${RESEARCH_DB_APP_PASSWORD:?Declare the research_app secret}
       # ADR-0027 D27-03 (Proposed): derivation secret of the withdrawal codes; never for web.
       RESEARCH_FORM_CODE_SECRET: ${RESEARCH_FORM_CODE_SECRET:?Declare the code derivation secret}

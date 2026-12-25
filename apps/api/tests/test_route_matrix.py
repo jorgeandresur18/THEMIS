@@ -42,6 +42,8 @@ def test_dike_method_route_inventory_and_error_contract() -> None:
         ("POST", "/v1/research/s0/events"): "anonymous+origin",
         ("POST", "/v1/research/s0/submissions"): "anonymous+origin",
         ("POST", "/v1/research/s0/withdrawals"): "anonymous+origin",  # MNE-11 (ADR-0026)
+        # ADR-0027 D27-04: status of an earlier submission (REC-01, 024-F.28).
+        ("POST", "/v1/research/s0/submissions/status"): "anonymous+origin",
     }
     for collection in ("work-periods", "affiliation-periods"):
         path = f"/v1/cases/{{case_id}}/{collection}"

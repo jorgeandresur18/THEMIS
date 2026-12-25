@@ -3,13 +3,16 @@
 // solo al reintentar el mismo envío (RL-07). Este módulo no usa almacenamiento del navegador; la
 // única clave pendiente la gestiona pending-submission.ts (ADR-0027 D27-04, propuesto).
 
+import type { Pin } from "./employer.ts";
 import type { SubmissionRecord } from "./flow.ts";
+import { S1_INSTRUMENT_VERSION } from "./instrument.ts";
 
 const BASE = "/api/v1/research/s0";
 const METADATA = new Set(["K02", "M01a", "M01b"]);
 
 export type FormEvent = "consent_accepted" | "consent_declined" | "ended_by_f1" | "ended_by_f2";
-export type Opening = { readonly status: "open" | "unavailable" | "uncertain" };
+/** En S1 (HER-10b), la apertura trae la instantánea que fija la campaña. */
+export type Opening = { readonly status: "open" | "unavailable" | "uncertain"; readonly selector?: Pin };
 export type LiveOutcome =
   | { readonly status: "admitted"; readonly duplicate: boolean; readonly code: string | null }
   | { readonly status: "rejected" }
@@ -88,8 +91,17 @@ export function createResearchService(fetcher: Fetch = globalThis.fetch.bind(glo
       try {
         const response = await send("opening", {});
         if (!response.ok) return { status: response.status === 429 || response.status >= 500 ? "uncertain" : "unavailable" };
-        const data = (await response.json()) as { status?: string };
-        return { status: data.status === "open" ? "open" : "unavailable" };
+        const data = (await response.json()) as {
+          status?: string;
+          instrument_version?: string;
+          selector?: { code?: unknown; fingerprint?: unknown } | null;
+        };
+        if (data.status !== "open") return { status: "unavailable" };
+        if (data.instrument_version !== S1_INSTRUMENT_VERSION) return { status: "open" };
+        const { code, fingerprint } = data.selector ?? {};
+        // S1 sin instantánea fijada no es una apertura válida: falla de forma cerrada.
+        if (typeof code !== "string" || typeof fingerprint !== "string") return { status: "unavailable" };
+        return { status: "open", selector: { code, fingerprint } };
       } catch {
         return { status: "uncertain" };
       }

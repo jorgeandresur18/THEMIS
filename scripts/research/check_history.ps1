@@ -11,9 +11,12 @@
 # MNE-11 (ADR-0026): -E1Revision r0003_snapshots runs r0003 -> r0004 (E1 = 5580b50).
 # 024-F.1 E2 (ADR-0027, Proposed): -E1Revision r0004_withdrawal runs r0004 -> r0005 (E1 = 004b7bf);
 # the exercise after the migration is the withdrawal battery and the parity marker is 'robust'.
+# 024-F.28 (reconciliation): -E1Revision r0005_robust_submission runs r0005 -> r0006 (E1 = the E2
+# closure d9462f1); the exercise registers the selector snapshot of a synthetic S1 campaign while
+# it is a draft and opens it (research-form-campaign), and the parity marker is 'selector'.
 param(
     [Parameter(Mandatory = $true)][string]$E1Commit,
-    [ValidateSet('r0001_scientific_storage', 'r0002_batch_intake', 'r0003_snapshots', 'r0004_withdrawal')][string]$E1Revision = 'r0001_scientific_storage',
+    [ValidateSet('r0001_scientific_storage', 'r0002_batch_intake', 'r0003_snapshots', 'r0004_withdrawal', 'r0005_robust_submission')][string]$E1Revision = 'r0001_scientific_storage',
     [string]$Prefix = 'themis-research-prh',
     [string]$Environment = 'SYN-CASA-PRH'
 )
@@ -69,10 +72,11 @@ UNION ALL SELECT 'revision', version_num FROM ops.alembic_version
 UNION ALL SELECT 'batches', CASE WHEN to_regclass('admission.batches') IS NULL THEN 'absent' ELSE 'present' END
 UNION ALL SELECT 'snapshots', CASE WHEN to_regclass('snapshot.rows') IS NULL THEN 'absent' ELSE (xpath('/row/c/text()', query_to_xml('SELECT count(*) || ''/'' || coalesce(md5(string_agg(encode(sort_key, ''hex'') || answers::text, ''|'' ORDER BY snapshot, sort_key)), ''none'') AS c FROM snapshot.rows', false, true, '')))[1]::text END
 UNION ALL SELECT 'withdrawal', CASE WHEN to_regclass('withdrawal.codes') IS NULL THEN 'absent' ELSE (xpath('/row/c/text()', query_to_xml('SELECT (SELECT count(*) FROM withdrawal.codes) || ''/'' || (SELECT count(*) FROM withdrawal.applied_entries) || ''/'' || (SELECT count(*) FROM snapshot.publications) AS c', false, true, '')))[1]::text END
-UNION ALL SELECT 'robust', CASE WHEN to_regprocedure('admission.submission_status(text, bytea, bytea)') IS NULL THEN 'absent' ELSE 'present' END;
+UNION ALL SELECT 'robust', CASE WHEN to_regprocedure('admission.submission_status(text, bytea, bytea)') IS NULL THEN 'absent' ELSE 'present' END
+UNION ALL SELECT 'selector', CASE WHEN to_regclass('admission.campaign_selectors') IS NULL THEN 'absent' ELSE (xpath('/row/c/text()', query_to_xml('SELECT count(*) AS c FROM admission.campaign_selectors', false, true, '')))[1]::text END;
 '@
-$next = @{ 'r0001_scientific_storage' = 'r0002_batch_intake'; 'r0002_batch_intake' = 'r0003_snapshots'; 'r0003_snapshots' = 'r0004_withdrawal'; 'r0004_withdrawal' = 'r0005_robust_submission' }[$E1Revision]
-$feature = @{ 'r0001_scientific_storage' = 'batches'; 'r0002_batch_intake' = 'snapshots'; 'r0003_snapshots' = 'withdrawal'; 'r0004_withdrawal' = 'robust' }[$E1Revision]
+$next = @{ 'r0001_scientific_storage' = 'r0002_batch_intake'; 'r0002_batch_intake' = 'r0003_snapshots'; 'r0003_snapshots' = 'r0004_withdrawal'; 'r0004_withdrawal' = 'r0005_robust_submission'; 'r0005_robust_submission' = 'r0006_campaign_selector' }[$E1Revision]
+$feature = @{ 'r0001_scientific_storage' = 'batches'; 'r0002_batch_intake' = 'snapshots'; 'r0003_snapshots' = 'withdrawal'; 'r0004_withdrawal' = 'robust'; 'r0005_robust_submission' = 'selector' }[$E1Revision]
 $exercise = if ($feature -eq 'robust') { 'withdrawal' } else { $feature }
 $e2Head = ((Get-Content (Join-Path $repo 'apps/api/src/themis/research/domain/schema.py') -Raw) -replace '(?s).*SCHEMA_REVISION = "([^"]+)".*', '$1')
 function Parity([string]$Container, [string]$Database) {
@@ -140,14 +144,24 @@ try {
     }
     # MNE-09: analyst session defaults for a cluster created before them (operational step).
     # A cluster created at r0003 (MNE-11 path) already has them and the script refuses it.
-    if ($E1Revision -notin 'r0003_snapshots', 'r0004_withdrawal') {
+    if ($E1Revision -notin 'r0003_snapshots', 'r0004_withdrawal', 'r0005_robust_submission') {
         $defaults = Get-Content (Join-Path $repo 'scripts/research/add_analyst_defaults.sql') -Raw
         $defaults | docker exec -i "$src-research-db-1" psql -XAtq -v ON_ERROR_STOP=1 -U research_admin -d themis_research_test 2>&1 | Out-Null
         $ok = $ok -and $LASTEXITCODE -eq 0
     }
     $ok = $ok -and (Compose $repo $src $base @('--profile', 'migration', 'run', '--rm', '--no-deps', 'research-migrate')) -eq 0
-    $suite = "research-integration-$exercise"
-    $ok = $ok -and (Compose $repo $src $base @('--profile', "integration-$exercise", 'run', '--rm', $suite)) -eq 0
+    if ($feature -eq 'selector') {
+        # 024-F.28: a synthetic S1 campaign registers its snapshot as a draft and opens.
+        $env:RESEARCH_FORM_CAMPAIGN = "SYN-CAMP-prh-s1-$run"
+        $env:RESEARCH_FORM_INSTRUMENT = 'SYN-INSTR-S1-v0.1'
+        $env:RESEARCH_FORM_SELECTOR = 'SYN-UED-SEL-1.0.0'
+        $ok = $ok -and (Compose $repo $src $base @('--profile', 'form', 'run', '--rm', 'research-form-campaign')) -eq 0
+        Remove-Item Env:RESEARCH_FORM_CAMPAIGN, Env:RESEARCH_FORM_INSTRUMENT, Env:RESEARCH_FORM_SELECTOR
+    }
+    else {
+        $suite = "research-integration-$exercise"
+        $ok = $ok -and (Compose $repo $src $base @('--profile', "integration-$exercise", 'run', '--rm', $suite)) -eq 0
+    }
     $r = Archive $repo @('backup')
     $b1 = ($r.out | Select-Object -Last 1)
     $after = Parity "$src-research-db-1" 'themis_research_test'

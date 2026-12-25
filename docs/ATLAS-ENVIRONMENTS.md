@@ -25,6 +25,7 @@
 | Elemento | Valor |
 |---|---|
 | Cabeza Alembic del código (`main`) | `0011_temporal_attribution` (PROMPT 023-B) |
+| Cabeza Alembic de la rama `work/her-07-design` | `0012_ued_directory` (HER-09, sin integrar en `main`). Solo se ha aplicado en perfiles desechables (`scripts/test-ued.ps1`); nunca en DEV ni en DEMO sin autorización expresa |
 | DEV habitual (`themis-dev`, puerto 3000) | `0008_case_periods`, verificado el 2026-12-14 sin arrancar `migrate`, `api` ni `web`. Imagen `themis-api:prompt013` / `themis-web:prompt013` |
 | DEMO habitual (`themis-demo`, puerto 3010) | `0008_case_periods`, verificado igual que DEV |
 | Política de reinicio de contenedores | `no` (ningún contenedor habitual se reinicia solo al abrir Docker) |
@@ -81,3 +82,5 @@ Las verificaciones de A-04 (arranque sin migrar, `schema-gate`, autorización de
 Desde `0011`, las escrituras del registro de reglas requieren el login dedicado `themis_rules`, provisto por el administrador local igual que los roles de evidencia (`infra/postgres/rules-role-grants.sql`); `test-dike.ps1` lo crea solo en sus bases desechables.
 
 El script rechaza etiquetas que no empiecen por `test` o que coincidan con un entorno habitual. Crea un proyecto y credenciales propias, migra solo dentro de él con autorización explícita y elimina proyecto, volúmenes y archivos de entorno al terminar. En Windows PowerShell 5.1 no redirigir su salida de error (`2>&1`, `*>`): convierte los avisos de Docker en errores terminales.
+
+La batería de pytest se ejecuta en la imagen de prueba, pero con el repositorio montado en solo lectura en `/src` (D-01, 024-F.13). Varias pruebas del dominio B leen `docs/` y `packages/contracts/`, que la imagen no contiene. Por eso el código probado es el del árbol de trabajo, no el copiado en la imagen: la imagen solo aporta Python y las dependencias fijadas. Para no omitir ninguna prueba, el árbol debe estar en el commit que se quiere verificar.

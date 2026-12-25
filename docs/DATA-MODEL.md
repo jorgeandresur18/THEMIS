@@ -45,6 +45,12 @@
 - `snapshot.freeze` no cambia: las instantáneas siguen registrando el formato `schema_revision = 'r0004_withdrawal'`.
 - Las respuestas anteriores a r0005 conservan sus códigos aleatorios. Sin bajada: se revierte restaurando un respaldo previo.
 
+**024-F.15 - HER-10b, migración `r0005_campaign_selector` (implementada, sin cierre; solo perfiles desechables, R0/S0; [registro](HERMES-HER-10B-RECORD.md)):**
+- `admission.campaign_selectors (campaign PK → admission.campaigns, code, format, fingerprint, dataset_kind)`, inmutable (`instrument.no_mutation`): la única instantánea del selector que fija una campaña S1. `format` solo admite `UED-SEL v1` (AC28-40) y `code` solo `SYN-UED-SEL-x.y.z`. Nunca guarda el contenido de la instantánea, y las respuestas no llevan ni su código ni su huella (AC28-14).
+- `admission.register_selector(campaña, código, formato, huella)`, solo `research_operator` y solo con la campaña en borrador; acción de auditoría nueva `register_selector`. `admission.selector_pin(campaña)` la lee `research_app` para la apertura.
+- `instrument.register_version` admite además las variables `P18` y `PAR` (procedencias de S1, diccionario `SYN-DICT-S1-v0.1`), con el resto del cuerpo de r0001 sin cambios.
+- `corpus.responses` no cambia: V18, P18, V20 y PAR se guardan como las demás respuestas de la versión S1. `snapshot.freeze` sigue escribiendo `r0004_withdrawal`, porque el formato de las instantáneas no cambia, y el análisis rechaza S1. Sin bajada.
+
 ---
 
 ## 1. Convenciones
@@ -385,6 +391,30 @@ El estado (`certificate_status`) **no se almacena**: lo calcula la regla PAT-001
 | metadata | jsonb | Lista blanca por acción; sin importes, nombres ni correos |
 
 El registro mínimo de restauración es independiente del conjunto respaldado (ADR-0020). Una tabla local en la BD, si se utiliza para seguimiento de purga, no sustituye ese registro. Referencias históricas a cuentas (p. ej. revisión o importación) no retienen la cuenta: FKs opcionales `ON DELETE SET NULL` cuando se requiera trazabilidad, con evento separado de auditoría y plazo acotado. Sesiones, invitaciones asociadas y roles de la cuenta se eliminan; evaluar las referencias de otros objetos al purgar.
+
+### 4.8 `ued` (HER-09, solo en la rama `work/her-07-design` y en perfiles desechables)
+
+`0012_ued_directory` (después de `0011_temporal_attribution`) añade al esquema `atlas` el almacenamiento sintético del Directorio Unificado de Empleadores (ADR-0028 D28-01, aceptado solo para R0/S0). No se ha aplicado en DEV ni en DEMO, y `main` no la contiene.
+
+| Tabla | Clave y restricciones principales |
+|---|---|
+| `ued_sources` | PK `code` (`SYN-…`). `license_status` `synthetic` o `revoked`, coherente con `revoked_at`. Solo admite la revocación, una única vez |
+| `ued_source_releases` | PK identidad. FK a `ued_sources`. `mode` P1/P2/P3. `origin` nulo en P1 y de bucle local en P2 y P3. Huellas SHA-256 de entrada, contrato y registros; `minimized`; filas leídas ≥ admitidas. Única por (`source_code`, `input_sha256`, `contract_sha256`, `records_sha256`) |
+| `ued_rejection_counts` | PK (`source_release_id`, `reason`). Motivo cerrado y recuento > 0, sin valores |
+| `ued_organizations` | PK identidad. Única por (`id_kind` = `synthetic`, `identifier` `SYN` + 10 dígitos) |
+| `ued_establishments` | PK (`organization_id`, `code` de tres dígitos) |
+| `ued_claims` | PK (`source_release_id`, `organization_id`, `attribute`). `value` y `value_norm` jsonb (este último solo para nombres). La clase solo admite las cinco clases de organización |
+| `ued_precedence_sets` | PK `version` (`SYN-PREC-n.n`); `rule` jsonb |
+| `ued_catalog_releases` | PK `code` (`SYN-UED-x.y.z`). Huella única igual a `sha256(manifest)`. FK al conjunto de precedencia y a la versión anterior |
+| `ued_catalog_sources`, `ued_catalog_carried` | Composición de cada versión y organizaciones arrastradas como cerradas |
+
+- **Inmutabilidad:** todas las tablas rechazan `UPDATE`, `DELETE` y `TRUNCATE` (`ued_immutable`), salvo la revocación en `ued_sources`.
+- **Fuentes revocadas:** no admiten nuevas entregas ni nuevas versiones de catálogo (`ued_source_revoked`).
+- **Degradación:** se rechaza si hay datos.
+- **Privilegios:** retirados a `PUBLIC`. `themis_app` no tiene ninguno. El login dedicado `themis_ued_importer` (`infra/postgres/ued-role-grants.sql`) puede leer, insertar y revocar.
+- **Contenido:** no se guardan personas naturales ni archivos originales.
+- Detalle en el [registro de HER-09](HERMES-HER-09-RECORD.md#3-esquema-0012_ued_directory).
+- **Instantánea del selector (HER-10a):** es un archivo estático en formato `UED-SEL v1`, generado desde una versión escrita y verificada del catálogo. No es una tabla ni cambia el esquema. Su formato está en el [registro de HER-10a §2](HERMES-HER-10A-RECORD.md#2-formato-ued-sel-v1-du-10).
 
 ## 5. Diagrama entidad-relación
 

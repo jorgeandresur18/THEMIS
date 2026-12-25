@@ -208,11 +208,15 @@ services:
       PYTHONPATH: /research/src
       RESEARCH_INTEGRATION_MODE: synthetic_test
       RESEARCH_FORM_CAMPAIGN: ${RESEARCH_FORM_CAMPAIGN:-}
+      # HER-10b: empty for S0; the S1 version and its snapshot code for the selector.
+      RESEARCH_FORM_INSTRUMENT: ${RESEARCH_FORM_INSTRUMENT:-SYN-INSTR-S0-v0.2}
+      RESEARCH_FORM_SELECTOR: ${RESEARCH_FORM_SELECTOR:-}
       RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?}
       RESEARCH_DB_APPROVER_PASSWORD: ${RESEARCH_DB_APPROVER_PASSWORD:?}
     volumes:
       - ../../apps/api/src:/research/src:ro
       - ./open_form_campaign.py:/research/open_form_campaign.py:ro
+      - ../../apps/web/public/research-selector:/research/selector:ro
     depends_on:
       research-storage-ready:
         condition: service_completed_successfully

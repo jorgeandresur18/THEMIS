@@ -12,9 +12,10 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from ..domain.instrument import CONSENT_VERSION, INSTRUMENT_VERSION
+from ..domain.instrument import CONSENT_VERSION, INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION
 from ..domain.withdrawal_codes import CODE_KEY_BYTES, canonical_code, code_digest, derived_code
 from ..storage.postgres import ResearchStorageError
 from ..storage.submissions import (
@@ -56,6 +57,16 @@ class FormStorage(SubmissionStorage, Protocol):
     ) -> StatusResult:
         """r0005: whether the K02 digest was admitted and its code is still registered."""
         ...
+
+    def selector_pin(self, campaign: str) -> tuple[str, str] | None:
+        """Code and fingerprint of the one snapshot the campaign registered (AC28-14)."""
+        ...
+
+
+@dataclass(frozen=True)
+class SelectorPin:
+    code: str
+    fingerprint: str
 
 
 class Busy(RuntimeError):
@@ -108,6 +119,7 @@ class FormService:
         limiter: GlobalLimiter | None = None,
         *,
         code_key: bytes,
+        instrument: str = INSTRUMENT_VERSION,
     ) -> None:
         self._storage, self._versions, self._campaign = storage, versions, campaign
         self._limiter = limiter or GlobalLimiter()
@@ -117,6 +129,10 @@ class FormService:
         if not isinstance(code_key, bytes) or len(code_key) != CODE_KEY_BYTES:
             raise ValueError("Clave de derivación no válida")
         self._code_key = code_key
+        self._instrument = instrument
+        # Registered while the campaign is a draft and immutable afterwards, so it is kept once
+        # found; its absence is never kept.
+        self._pin: SelectorPin | None = None
 
     def _code(self, key: str) -> str:
         return derived_code(self._code_key, key)
@@ -130,17 +146,27 @@ class FormService:
         transaction (V-08).
         """
         with self._limiter.slot():
-            if self._versions.resolve(INSTRUMENT_VERSION) is None:
+            if self._versions.resolve(self._instrument) is None:
                 return False
-            opened = self._storage.record_opening(self._campaign, INSTRUMENT_VERSION, CHANNEL_A)
+            if not self._pinned():
+                return False
+            opened = self._storage.record_opening(self._campaign, self._instrument, CHANNEL_A)
             return opened == "recorded"
+
+    def _pinned(self) -> bool:
+        """S1 fails closed without a registered snapshot (AC28-14, AC28-40); S0 needs none."""
+        if self._instrument != S1_INSTRUMENT_VERSION or self._pin is not None:
+            return True
+        pin = self._storage.selector_pin(self._campaign)
+        if pin is None:
+            return False
+        self._pin = SelectorPin(*pin)
+        return True
 
     def record(self, event: FormEvent) -> bool:
         with self._limiter.slot():
             code = EVENT_COUNTERS[event]
-            return (
-                self._storage.record_event(self._campaign, INSTRUMENT_VERSION, code) == "recorded"
-            )
+            return self._storage.record_event(self._campaign, self._instrument, code) == "recorded"
 
     def submit(
         self,
@@ -153,8 +179,15 @@ class FormService:
     ) -> tuple[SubmissionResult, str | None]:
         """The result and the withdrawal code of the stored response: with ``admitted``, and
         with ``duplicate`` while the code derived from the same K02 is still registered
-        (ADR-0027 D27-03). Otherwise no code."""
+        (ADR-0027 D27-03). Otherwise no code.
+
+        HER-10b (R10B-01): answers are validated only for the version this process serves and,
+        in S1, only while the campaign has its snapshot. Otherwise they reach the database
+        without answers, which applies the admission matrix as for any version it does not
+        admit (``invalid`` or the campaign precedence); nothing is stored.
+        """
         with self._limiter.slot():
+            served = instrument_version == self._instrument and self._pinned()
             return submit_with_code(
                 self._storage,
                 versions=self._versions,
@@ -163,7 +196,7 @@ class FormService:
                 consent_affirmed=consent_affirmed,
                 consent_version=consent_version,
                 instrument_version=instrument_version,
-                answers=dict(answers),
+                answers=dict(answers) if served else None,
                 codes=self._code,
             )
 
@@ -196,6 +229,6 @@ class FormService:
             self._storage.request_withdrawal(code_digest(canonical))
         return "received"
 
-    @staticmethod
-    def served_versions() -> tuple[str, str]:
-        return INSTRUMENT_VERSION, CONSENT_VERSION
+    def served(self) -> tuple[str, str, SelectorPin | None]:
+        """Versions served after a successful opening and, in S1, the campaign's snapshot."""
+        return self._instrument, CONSENT_VERSION, self._pin
