@@ -1,0 +1,10 @@
+{
+  "format": "H11-SRI-RUC-VOCABULARY v1",
+  "enabled": false,
+  "status": "Antecedente, no confirmación: correspondencia con el catastro vigente sin acreditar (acta H11-0, M-1; registro 025-B)",
+  "reference": "Adendum al convenio SRI-IESS de 2007, anexo, p. 3, campo TIPO_CONTRIBUYENTE, valores dados como «Ejemplo» (PDF publicado por el IESS, SHA-256 72af032bb8f40ddddda42654960045aff63de227b3e2057549640b003067a24d)",
+  "natural_person_values": ["PERSONAS NATURALES"],
+  "organization_values": ["SOCIEDADES", "SECTOR PRIVADO", "SECTOR PUBLICO"],
+  "encoding": null,
+  "delimiter": null
+}
