@@ -331,6 +331,30 @@ class H11Test(unittest.TestCase):
         status = load_vocabulary(path).status
         self.assertIs(status["PASIVO SINTETICO"], RegistryStatus.INACTIVE)
 
+    def test_long_legal_names_are_kept_only_in_h11(self) -> None:
+        # 025-H: real legal names reach 812 characters; synthetic records keep the 300 limit.
+        long = "EMPRESA " + "A" * 800 + " SINTÉTICA"
+        record = CanonicalRecord(
+            id="SYN0000000101001",
+            id_kind="h11_ruc",
+            organization_class=OrganizationClass.OTHER_NON_NATURAL,
+            legal_name=long,
+            registry_status=RegistryStatus.ACTIVE,
+        )
+        self.assertEqual(record.legal_name, long)
+        for kind, ident, name in (
+            ("h11_ruc", "SYN0000000101001", "A" * 1001),
+            ("synthetic", "SYN0000000101", long),
+        ):
+            with self.subTest(kind=kind), self.assertRaises(CanonicalError):
+                CanonicalRecord(
+                    id=ident,
+                    id_kind=kind,
+                    organization_class=OrganizationClass.OTHER_NON_NATURAL,
+                    legal_name=name,
+                    registry_status=RegistryStatus.ACTIVE,
+                )
+
     def test_ordinary_build_refuses_a_vocabulary_argument(self) -> None:
         status, _, err = self.cli(
             "build", "--release", "SYN-UED-1.0.0", "--input", "SYN-TAX", str(self.delivery), "V1",

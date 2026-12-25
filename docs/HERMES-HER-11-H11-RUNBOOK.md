@@ -167,6 +167,55 @@ Solo agregados. Archivo `SRI_RUC_Los_Rios.zip` del SRI, versión del 2026-08-07:
 | Búsqueda (Node, 16 consultas genéricas) | Carga en 79 ms; p50 3,2 ms y p95 6,9 ms; 101 MB de memoria residente |
 | Edge, escritorio | Encuentra por razón social, nombre comercial y RUC, con y sin espacios; latencia de 6 a 17 ms. 16 peticiones, 0 a otros orígenes. Sin almacenamiento local ni cookies. La captura de pantalla se borró porque muestra nombres reales |
 
+## 5 ter. Ejecución real: catálogo nacional (025-H, acta `H11-025H`)
+
+Solo agregados. 24 ZIP del SRI descargados manualmente por el responsable el 2026-12-25 desde las fichas de datosabiertos.gob.ec. Fecha de actualización en la ficha: 2026-08-07 para 22 provincias y **2025-08-04 para Guayas y Pichincha**. La versión publicada se registra como `SRI-2025-08-04_2026-08-07`. Los ZIP se borraron tras la minimización.
+
+**Procedencia** (filas del archivo y SHA-256 del ZIP):
+
+| Provincia | Filas | SHA-256 |
+|---|---|---|
+| Azuay | 415 319 | `1deb71f7022ef6d585fc646b41085414eaae166a652cae5d296269533b98764f` |
+| Bolívar | 87 159 | `67e581c20ec83e8a3afb8726c94f99b3d39e40da09d7a0247906c280696f2b9a` |
+| Cañar | 105 864 | `70689a0039e99f0fe6381aefe560aa2739461cfd7af19afb212cdb6e1b4a8212` |
+| Carchi | 82 504 | `a7e593b9120bef33c624402d399d55a6d26b2f37d4ac9dccecaccced3fd9ea54` |
+| Chimborazo | 238 673 | `95e061f7d70a86d4fb7268b8ebcfc216927c0b6fa411009221b0bf4182ce67b4` |
+| Cotopaxi | 195 671 | `b29381d20b802802b0974aaaac82505186405897094f0c7560820a6f1b99e6c3` |
+| El Oro | 345 813 | `e9071afb659b99e07603806385b1317e7bcd33df4a1dd5a3cd5a704dd3219767` |
+| Esmeraldas | 233 924 | `96fe31c38270601413c8604e0a44f466b23f3e1c91d1646749ef3dd996f49248` |
+| Galápagos | 28 033 | `2cc9e65d8efbdb188a0dbc73e0906b2c74dbfc55bdb67d6f920cc4f9bf658cbc` |
+| Guayas (2025-08-04) | 1 993 060 | `78a96d149e7e98e2b3ccee92b29a8b9584fe450a88aac2fb89c414a40f73d153` |
+| Imbabura | 241 719 | `0d5c1ae6c9771a196c701445032e5ac8f3508d8f42a16a2957b46db133adf02e` |
+| Loja | 265 281 | `8ff7794fb53d29318aae08f87c4f369dd800e0f6031e458c159df9a81bf53d15` |
+| Los Ríos | 327 764 | `75f2496e16f508bd106e9c5cb6e274ab150c2a83f6bc95de955f9f43858ad59b` (igual al de la validación) |
+| Manabí | 658 072 | `5a9d4b04d1a9fa8b1d70c16029c65061c5085c24c46fe9d2d910abc69e59dec6` |
+| Morona Santiago | 80 880 | `94658a13905838403362fec42a79e83e67bfab2734a4c6c94ad20b38de6eb552` |
+| Napo | 58 803 | `1b1e0d80774d92831ab5c4b4e3e6b40363b8eda3ac22306175760709885ab9fd` |
+| Orellana | 87 435 | `06e31a0e365ebef071fd3863c0a6de503098c52b48ac7f1b67ea80707469cd24` |
+| Pastaza | 61 793 | `ac9d8a8a515983113ba752895be9392f5dd399d9e38e64a923215cc8ad58a800` |
+| Pichincha (2025-08-04) | 2 171 518 | `7b560761eb41dadf48d958d9296d7a6ca79f3f5728aa078b60b46be78144fe38` |
+| Santa Elena | 131 301 | `66e687d4c6176f93397127278a1a146a1ec027fe4b75094b91cb5e2c91828096` |
+| Santo Domingo | 267 118 | `d2002d57af3b9a03ce9f0614c53dec32a3a69c5e1a6837e2f0df220fc882c11e` |
+| Sucumbíos | 109 149 | `468cf4c94985f00b8305d146c75d07f83197f0acc2745c159a8971a35857a3f8` |
+| Tungurahua | 305 725 | `306086b2da4f5c55a01bf5c67ed7b0228244abd13f96076f3edfba6f12d5814a` |
+| Zamora Chinchipe | 65 104 | `1914a1bb170b9fe23e0deb16d87f40a563a6c2ec505f93025ba69822f96d1eab` |
+
+| Paso | Resultado |
+|---|---|
+| P-FMT, 24 provincias | Todas con la cabecera `SRI-2026-08`, incluidas Guayas y Pichincha. UTF-8, separador `|` y 0 filas malformadas. RUC de 13 dígitos en todas. Tipo: solo `PERSONA NATURAL` y `SOCIEDAD`. Estado: solo `ACTIVO`, `SUSPENDIDO` y `PASIVO`. Ninguna etiqueta oculta. Vocabulario sin cambios |
+| Minimización (una entrega) | 61 s. 8 557 682 filas leídas; 7 751 100 de personas naturales descartadas; 806 582 escritas (70,1 MB) |
+| Importación | 265 s; memoria máxima 2,4 GB. **576 201 organizaciones**, 0 rechazos, 0 con actividad no determinada y 21 466 con nombre comercial descartado. Estados: 302 425 activas, 86 127 suspendidas y 187 649 inactivas (`PASIVO`) |
+| Instantánea `H11-UED-SEL-1.0.0` | 87 s; memoria máxima 2,6 GB. 145,7 MB, dentro del tope de 160 MiB; 28,6 MB comprimidos. 187 558 con nombre comercial y 273 776 no activas. Huella `a28c224d489c0a2f89fd213f03c44f447f528f245a578cf3232bf735d581e4ee`; verificada en 21 s |
+| Búsqueda (Node, 20 consultas genéricas) | Carga en 3,3 s; p50 119 ms y p95 149 ms; 974 MB de memoria residente |
+| Edge, escritorio | Catálogo listo en 7,0 s; montículo JS de 220 MB. Latencia de 70 a 137 ms. Encuentra por razón social, nombre comercial y RUC, con y sin espacios. 16 peticiones, 0 a otros orígenes, sin almacenamiento ni cookies |
+| Edge, móvil emulado | Catálogo listo en 13,3 s; latencia de 409 a 657 ms; sin desbordamiento horizontal |
+
+**Correcciones indispensables de 025-H, con pruebas:**
+1. **Razones sociales de más de 300 caracteres** (hasta 812): dejaban fuera a 104 RUC. En H11 el límite es de 1 000 caracteres (`MAX_NAME_H11`); el ordinario sigue en 300.
+2. **Nombres que se normalizan como cadena vacía** (solo signos): 1 razón social y 11 nombres comerciales. HERMES los aceptaba y el cargador web rechazaba la instantánea entera. En H11, el cargador web los admite: no coinciden con ninguna búsqueda por nombre, y la organización se encuentra por su RUC.
+
+El primer intento de importación, con 104 RUC menos, se borró sin usarse.
+
 ## 6. Verificación del código (025-G)
 
 - **Python** (contenedor, Python 3.13): 126 pruebas aprobadas en `test_hermes_ued.py`, `_her09`, `_her10a`, `_sri_ruc`, `test_h11_sri_ruc_minimize.py` y `test_hermes_ued_h11.py`.

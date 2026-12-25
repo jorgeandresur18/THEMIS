@@ -120,3 +120,19 @@ test("cada modo admite solo sus identificadores", () => {
   assert.equal(parseSnapshot(shortIds, CODE), null);
   assert.notEqual(parseSnapshot(H11_TEXT, CODE), null);
 });
+
+test("en H11, un nombre hecho solo de signos se admite y se encuentra por el RUC", () => {
+  // 025-H: 12 de 576 201 entradas reales tienen un nombre que se normaliza como "".
+  const signs = { ...entry("SYN0000000102001", "***"), trade: "...", trade_norm: "" };
+  assert.equal(signs.name_norm, "");
+  const text = snapshot(CODE, [entry("SYN0000000101001", "EMPRESA ANDINA SINTÉTICA"), signs]);
+  const parsed = parseSnapshot(text, CODE);
+  assert.notEqual(parsed, null);
+  assert.deepEqual(searchEntries(parsed, "SYN0000000102001").map((h) => h.entry.name), ["***"]);
+  assert.deepEqual(searchEntries(parsed, "***"), []);
+  // El modo ordinario mantiene la exigencia de una forma normalizada no vacía.
+  const valid = entry("SYN0000000102", "EMPRESA ANDINA SINTÉTICA");
+  const ordinary = (norm) => snapshot("SYN-UED-SEL-0.1.0", [{ ...valid, name_norm: norm }]);
+  assert.notEqual(parseSnapshot(ordinary(valid.name_norm), "SYN-UED-SEL-0.1.0"), null);
+  assert.equal(parseSnapshot(ordinary(""), "SYN-UED-SEL-0.1.0"), null);
+});

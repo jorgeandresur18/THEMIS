@@ -216,9 +216,12 @@ function entryOf(raw: unknown, h11: boolean): Entry | null {
   if (typeof raw !== "object" || raw === null) return null;
   const e = raw as Record<string, unknown>;
   const former = e.former;
+  // 025-H: en H11, un nombre real hecho solo de signos se normaliza como "" (igual que en HERMES):
+  // no coincide con ninguna consulta, pero la organización sigue encontrándose por su RUC.
+  const isNorm = (value: unknown): value is string => (h11 ? typeof value === "string" : isText(value));
   if (
-    !isText(e.id) || !(h11 ? H11_ID : SYNTHETIC_ID).test(e.id) || !isText(e.name) || !isText(e.name_norm)
-    || !(e.trade === null ? e.trade_norm === null : isText(e.trade) && isText(e.trade_norm))
+    !isText(e.id) || !(h11 ? H11_ID : SYNTHETIC_ID).test(e.id) || !isText(e.name) || !isNorm(e.name_norm)
+    || !(e.trade === null ? e.trade_norm === null : isText(e.trade) && isNorm(e.trade_norm))
     || !Array.isArray(former) || !former.every(isPair)
     || !isText(e.v18) || !V18_DERIVABLE.includes(e.v18)
     || !(e.v20 === null || (isText(e.v20) && V20_SECTION.test(e.v20)))

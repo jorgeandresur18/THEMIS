@@ -24,6 +24,9 @@ ACTIVITY = re.compile(r"[A-U][0-9]{4}(?:\.[0-9]{2})?")
 NATURE_CODE = re.compile(r"[A-Z0-9_]{1,16}")
 ACTIVITY_SCHEME = "CIIU 4.1"
 MAX_NAME = 300
+# 025-H: the SRI catastro has legal names of up to 812 characters (104 RUC nationally, all of
+# whose rows would be lost at 300). H11 records only; the ordinary limit does not change.
+MAX_NAME_H11 = 1000
 MAX_FORMER_NAMES = 5
 
 
@@ -128,8 +131,9 @@ class CanonicalRecord:
         names = [self.legal_name, *self.former_names]
         if self.trade_name is not None:
             names.append(self.trade_name)
+        limit = MAX_NAME_H11 if self.id_kind == "h11_ruc" else MAX_NAME
         if len(self.former_names) > MAX_FORMER_NAMES or any(
-            not name or len(name) > MAX_NAME or name != name.strip() for name in names
+            not name or len(name) > limit or name != name.strip() for name in names
         ):
             raise CanonicalError(Reason.INVALID_VALUE)
         # Only H11 records (accepted only by an activated H11 build) may carry real names.
