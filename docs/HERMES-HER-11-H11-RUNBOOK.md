@@ -69,6 +69,8 @@ python -I -B "$repo\scripts\h11\sri_ruc_minimize.py" profile --act $act --input 
 
 **4.3. Vocabulario habilitado (M-1 y M-2).** Copiar el antecedente fuera del repositorio y completarlo **solo con valores acreditados** por P-FMT y por la fuente vigente: `enabled: true`, `natural_person_values`, `organization_values`, `status_values` y una `reference` que cite el documento que acredita los valores.
 
+Guardar el archivo en **UTF-8 sin BOM**. En el Bloc de notas, elegir «UTF-8», no «UTF-8 con BOM». No usar `Set-Content -Encoding UTF8` de Windows PowerShell 5.1, que añade BOM; el minimizador respondería `vocabulary_unreadable` (ensayo 025-D, H-4).
+
 ```powershell
 Copy-Item "$repo\scripts\h11\sri_ruc_vocabulary.json" "$h11\vocabulario.json"
 notepad "$h11\vocabulario.json"
