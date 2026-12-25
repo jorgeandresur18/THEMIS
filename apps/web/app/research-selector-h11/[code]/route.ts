@@ -3,9 +3,8 @@
 import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { H11_MAX_SNAPSHOT_BYTES as MAX_BYTES } from "../../research-prototype/employer";
 import { h11SnapshotFile, repositoryRoot } from "../../../lib/h11-snapshot";
-
-const MAX_BYTES = 32 * 1024 * 1024;
 const headers = {
   "Cache-Control": "no-store",
   "X-Robots-Tag": "noindex, nofollow",

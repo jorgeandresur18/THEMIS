@@ -28,6 +28,8 @@ const H11_SNAPSHOT_CODE = /^H11-UED-SEL-[0-9]+\.[0-9]+\.[0-9]+$/;
 const H11_ID = /^(?:SYN)?[0-9]{13}$/;
 export const H11_SNAPSHOT_PATH = "/research-selector-h11/";
 const LOOPBACK = new Set(["localhost", "127.0.0.1"]);
+// 025-G: tope de la instantánea H11 (catálogo nacional), igual que en HERMES y en la ruta local.
+export const H11_MAX_SNAPSHOT_BYTES = 160 * 1024 * 1024;
 
 /** ¿Es un pin de una instantánea H11? */
 export const isH11 = (pin: Pin): boolean => H11_SNAPSHOT_CODE.test(pin.code);
@@ -285,7 +287,7 @@ export async function loadSnapshot(
     });
     if (!response.ok) return null;
     const bytes = await response.arrayBuffer();
-    if (bytes.byteLength > MAX_SNAPSHOT_BYTES) return null;
+    if (bytes.byteLength > (h11 ? H11_MAX_SNAPSHOT_BYTES : MAX_SNAPSHOT_BYTES)) return null;
     if (hex(await globalThis.crypto.subtle.digest("SHA-256", bytes)) !== pin.fingerprint) return null;
     return parseSnapshot(new TextDecoder("utf-8", { fatal: true }).decode(bytes), pin.code);
   } catch {
@@ -309,17 +311,30 @@ export function searchEntries(snapshot: Snapshot, query: string, limit: number =
   const q = normalizeName(query);
   if (q.length < MIN_QUERY || q.length > MAX_QUERY) return [];
   const id = q.replaceAll(" ", "");
-  const found: { hit: Hit; key: string; position: number }[] = [];
+  // 025-G: se conservan solo los `limit` mejores (mismo orden que ordenar todo: forma
+  // normalizada y posición), para que una consulta amplia no ordene cientos de miles de filas.
+  const best: { hit: Hit; key: string; position: number }[] = [];
+  const before = (key: string, position: number, other: { key: string; position: number }) =>
+    key < other.key || (key === other.key && position < other.position);
   snapshot.entries.forEach((entry, position) => {
+    let hit: Hit;
+    let key: string;
     if (entry.id.toLowerCase() === id) {
-      found.push({ hit: { entry }, key: q, position });
-      return;
+      hit = { entry };
+      key = q;
+    } else {
+      const match = entry.keys.find((k) => k.norm.includes(q));
+      if (!match) return;
+      hit = { entry, former: match.former };
+      key = match.norm;
     }
-    const key = entry.keys.find((k) => k.norm.includes(q));
-    if (key) found.push({ hit: { entry, former: key.former }, key: key.norm, position });
+    if (best.length === limit && !before(key, position, best[limit - 1])) return;
+    let at = best.length;
+    while (at > 0 && before(key, position, best[at - 1])) at -= 1;
+    best.splice(at, 0, { hit, key, position });
+    if (best.length > limit) best.pop();
   });
-  found.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.position - b.position));
-  return found.slice(0, limit).map((f) => f.hit);
+  return best.map((f) => f.hit);
 }
 
 /** Una página de resultados y si quedan más (024-F.19: aviso del límite de 20). */

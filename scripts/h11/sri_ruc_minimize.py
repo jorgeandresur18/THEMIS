@@ -4,8 +4,8 @@ Two local commands, standard library only, no network:
 
     python -I -B scripts/h11/sri_ruc_minimize.py profile --act ID --input FILE
         [--encoding utf-8|cp1252]
-    python -I -B scripts/h11/sri_ruc_minimize.py minimize --act ID --input FILE --output FILE
-        --vocabulary CONFIG
+    python -I -B scripts/h11/sri_ruc_minimize.py minimize --act ID --input FILE [FILE ...]
+        --output FILE --vocabulary CONFIG
 
 ``profile`` is the aggregated format check: it reports the delimiter that makes the header match
 the official dictionary (DD-08-2022-V01), whether the encoding decodes, row and malformed-row
@@ -13,7 +13,8 @@ counts, the values of the type and status columns only when they look like categ
 appear at least ``MIN_COUNT`` times, character-class masks of the CIIU code and length
 histograms. It never prints a name, an identifier, a row or a path.
 
-``minimize`` keeps the five columns of ``SRI-RUC-CONTRACT-1``. The type column is read before any
+``minimize`` keeps the six columns of ``SRI-RUC-CONTRACT-2`` and writes one delivery from one or
+more provincial files. The type column is read before any
 other: a natural-person value drops the row, an organisation value keeps it and **any other
 value aborts the whole run** without output. The values come from a configuration file that
 must be ``enabled``; the one in the repository is a disabled antecedent. The nature of a
@@ -73,6 +74,7 @@ KEPT_COLUMNS: tuple[str, ...] = (
     "TIPO_CONTRIBUYENTE",
     "ESTADO_CONTRIBUYENTE",
     "CODIGO_CIIU",
+    "NOMBRE_FANTASIA_COMERCIAL",
 )
 TYPE = "TIPO_CONTRIBUYENTE"
 CATEGORY_COLUMNS = (
@@ -286,8 +288,15 @@ def load_vocabulary(path: Path) -> dict[str, Any]:
     return config
 
 
-def minimize(path: Path, output: Path, vocabulary: Path) -> dict[str, Any]:
-    source = _guard(path)
+def minimize(paths: Path | Sequence[Path], output: Path, vocabulary: Path) -> dict[str, Any]:
+    """One minimised delivery from one or more provincial files (025-G), all or nothing.
+
+    Writing every province into one delivery lets the importer consolidate a RUC whose
+    establishments appear in several provincial files.
+    """
+    sources = [_guard(path) for path in ([paths] if isinstance(paths, Path) else paths)]
+    if len(set(sources)) != len(sources):
+        raise Refused("duplicate_input")
     target = _guard(output)
     config = load_vocabulary(vocabulary)
     if target.exists():
@@ -296,32 +305,33 @@ def minimize(path: Path, output: Path, vocabulary: Path) -> dict[str, Any]:
     organization = frozenset(config["organization_values"])
     index = {column: position for position, column in enumerate(RAW_COLUMNS)}
     kept = [index[column] for column in KEPT_COLUMNS]
-    digest, size = _digest(source)
+    inputs = [dict(zip(("sha256", "bytes"), _digest(source), strict=True)) for source in sources]
     partial = target.with_name(target.name + ".partial")
     if partial.exists():
         raise Refused("target_exists", 3)
     rows = dropped = 0
     written: Counter[str] = Counter()
     try:
-        with _rows(source, config["encoding"]) as (delimiter, iterator):
-            if delimiter != config["delimiter"]:
-                raise Refused("delimiter")
-            with partial.open("x", encoding="utf-8", newline="") as handle:
-                writer = csv.writer(handle, lineterminator="\n")
-                writer.writerow(KEPT_COLUMNS)
-                for fields in iterator:
-                    rows += 1
-                    if len(fields) != len(RAW_COLUMNS):
-                        raise Refused("malformed_row")
-                    # The type is read first; nothing else of a natural person is touched.
-                    kind = fields[index[TYPE]].strip()
-                    if kind in natural:
-                        dropped += 1
-                        continue
-                    if kind not in organization:
-                        raise Refused("unknown_type")
-                    writer.writerow([fields[position].strip() for position in kept])
-                    written[kind] += 1
+        with partial.open("x", encoding="utf-8", newline="") as handle:
+            writer = csv.writer(handle, lineterminator="\n")
+            writer.writerow(KEPT_COLUMNS)
+            for source in sources:
+                with _rows(source, config["encoding"]) as (delimiter, iterator):
+                    if delimiter != config["delimiter"]:
+                        raise Refused("delimiter")
+                    for fields in iterator:
+                        rows += 1
+                        if len(fields) != len(RAW_COLUMNS):
+                            raise Refused("malformed_row")
+                        # The type is read first; nothing else of a natural person is touched.
+                        kind = fields[index[TYPE]].strip()
+                        if kind in natural:
+                            dropped += 1
+                            continue
+                        if kind not in organization:
+                            raise Refused("unknown_type")
+                        writer.writerow([fields[position].strip() for position in kept])
+                        written[kind] += 1
         if rows == 0 or not written:
             raise Refused("no_organisations")
         partial.rename(target)
@@ -331,8 +341,9 @@ def minimize(path: Path, output: Path, vocabulary: Path) -> dict[str, Any]:
     out_digest, out_size = _digest(target)
     return {
         "command": "minimize",
-        "input_sha256": digest,
-        "input_bytes": size,
+        "inputs": inputs,
+        "input_sha256": inputs[0]["sha256"] if len(inputs) == 1 else None,
+        "input_bytes": sum(item["bytes"] for item in inputs),
         "vocabulary_reference": config["reference"],
         "rows_read": rows,
         "natural_person_rows_dropped": dropped,
@@ -353,7 +364,7 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("--encoding", choices=ENCODINGS, default="utf-8")
     run = commands.add_parser("minimize", help="write the minimised delivery")
     run.add_argument("--act", required=True, help="identifier of the authorising act")
-    run.add_argument("--input", type=Path, required=True)
+    run.add_argument("--input", type=Path, required=True, nargs="+", help="one or more ZIP or CSV")
     run.add_argument("--output", type=Path, required=True)
     run.add_argument("--vocabulary", type=Path, required=True)
     return parser

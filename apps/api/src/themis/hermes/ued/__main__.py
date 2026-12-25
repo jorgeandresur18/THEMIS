@@ -97,12 +97,12 @@ def _parser() -> argparse.ArgumentParser:
     snapshot.add_argument("--code", required=True)
     snapshot.add_argument("--out", type=Path, required=True, help="new snapshot file")
     snapshot.add_argument("--seed", help="32 hexadecimal digits; random when omitted")
-    snapshot.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
+    snapshot.add_argument("--max-bytes", type=int, help="32 MiB; 160 MiB in H11 mode")
     snapshot.add_argument("--h11-act", help="H11 mode: act identifier, also in THEMIS_H11_ACT")
     check = commands.add_parser("verify-snapshot", help="check a snapshot before using it")
     check.add_argument("--file", type=Path, required=True)
     check.add_argument("--fingerprint")
-    check.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
+    check.add_argument("--max-bytes", type=int, help="32 MiB; 160 MiB in H11 mode")
     check.add_argument("--h11-act", help="H11 mode: act identifier, also in THEMIS_H11_ACT")
     return parser
 
@@ -213,7 +213,10 @@ def _build(arguments: argparse.Namespace, h11: H11 | None) -> int:
                 "rows_admitted": source.rows_admitted,
                 "rejections": source.rejections,
                 **(
-                    {"activity_undetermined": source.activity_undetermined}
+                    {
+                        "activity_undetermined": source.activity_undetermined,
+                        "trade_name_undetermined": source.trade_name_undetermined,
+                    }
                     if source.activity_undetermined is not None
                     else {}
                 ),
@@ -271,6 +274,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except H11Refused as error:
         print(f"refused: {error.code}", file=sys.stderr)
         return 3
+    if arguments.max_bytes is None:
+        arguments.max_bytes = h11_mode.SNAPSHOT_MAX_BYTES if h11 is not None else DEFAULT_MAX_BYTES
     if arguments.command == "snapshot":
         return _snapshot(arguments, h11)
     return _verify_snapshot(arguments, h11)

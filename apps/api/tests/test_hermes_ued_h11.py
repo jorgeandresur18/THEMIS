@@ -46,7 +46,7 @@ class H11Test(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="ued-h11-"))
         self.delivery = self.tmp / "delivery.csv"
         self.delivery.write_text(
-            "\n".join((",".join(KEPT_COLUMNS), *ROWS)) + "\n", encoding="utf-8"
+            "\n".join((",".join(KEPT_COLUMNS[:5]), *ROWS)) + "\n", encoding="utf-8"
         )
         self.vocabulary = self.write_vocabulary()
 
@@ -216,19 +216,20 @@ class H11Test(unittest.TestCase):
         self.assertEqual(status, 0)
 
     def test_h11_consolidates_establishments_and_counts_activity_conflicts(self) -> None:
-        # 025-E (H-1): one row per establishment, as in the SRI file.
-        def write(*rows: tuple[str, str, str, str]) -> None:
+        # 025-E (H-1) and 025-G (trade name): one row per establishment, as in the SRI file.
+        def write(*rows: tuple[str, ...]) -> None:
             lines = [
-                f"{i},{n} SINTÉTICA S.A.,SOCIEDAD SINTETICA,{s} SINTETICO,{c}"
-                for i, n, s, c in rows
+                f"{r[0]},{r[1]} SINTÉTICA S.A.,SOCIEDAD SINTETICA,{r[2]} SINTETICO,{r[3]},"
+                + (f"{r[4]} SINTÉTICA" if len(r) > 4 else "")
+                for r in rows
             ]
             self.delivery.write_text("\n".join((",".join(KEPT_COLUMNS), *lines)) + "\n", "utf-8")
 
         write(
+            ("SYN0000000201001", "SAME CIIU", "ACTIVO", "G4711.01", "TIENDA UNO"),
             ("SYN0000000201001", "SAME CIIU", "ACTIVO", "G4711.01"),
-            ("SYN0000000201001", "SAME CIIU", "ACTIVO", "G4711.01"),
-            ("SYN0000000202001", "MIXED CIIU", "ACTIVO", "G4711.01"),
-            ("SYN0000000202001", "MIXED CIIU", "ACTIVO", "I5610.01"),
+            ("SYN0000000202001", "MIXED CIIU", "ACTIVO", "G4711.01", "LOCAL A"),
+            ("SYN0000000202001", "MIXED CIIU", "ACTIVO", "I5610.01", "LOCAL B"),
             ("SYN0000000202001", "MIXED CIIU", "ACTIVO", "4711"),
             ("SYN0000000203001", "OTHER NAME", "ACTIVO", "G4711.01"),
             ("SYN0000000203001", "RENAMED", "ACTIVO", "I5610.01"),
@@ -246,7 +247,11 @@ class H11Test(unittest.TestCase):
         # Other differences (name, status) are still conflicting duplicates.
         self.assertEqual(source.rejections, {"conflicting_duplicate": 4})
         self.assertEqual(source.activity_undetermined, 1)
+        # One trade name among the establishments is kept; two different ones are not.
+        self.assertEqual(source.trade_name_undetermined, 1)
         rows = {row["id"]: row for row in release.organizations}
+        self.assertEqual(rows["SYN0000000201001"]["trade_name"], "TIENDA UNO SINTÉTICA")
+        self.assertIsNone(rows["SYN0000000202001"]["trade_name"])
         self.assertEqual(set(rows), {"SYN0000000201001", "SYN0000000202001"})
         self.assertEqual(rows["SYN0000000201001"]["v20_group"], "SYN-V20-G")
         self.assertIsNone(rows["SYN0000000202001"]["v20_group"])  # existing «underived» form
@@ -265,6 +270,8 @@ class H11Test(unittest.TestCase):
         entries = {e["id"]: e for e in json.loads(content)["entries"]}
         self.assertEqual(set(entries), {"SYN0000000201001", "SYN0000000202001"})
         self.assertIsNone(entries["SYN0000000202001"]["v20"])
+        self.assertEqual(entries["SYN0000000201001"]["trade"], "TIENDA UNO SINTÉTICA")
+        self.assertEqual(manifest["sources"][0]["trade_name_undetermined"], 1)
 
         # The ordinary rule does not change: mixed activities are a conflicting duplicate.
         write(
@@ -278,7 +285,7 @@ class H11Test(unittest.TestCase):
 
     def test_h11_still_refuses_natural_persons(self) -> None:
         self.delivery.write_text(
-            ",".join(KEPT_COLUMNS) + "\n"
+            ",".join(KEPT_COLUMNS[:5]) + "\n"
             "SYN0000000201001,EMPRESA SINTÉTICA S.A.,SOCIEDAD SINTETICA,ACTIVO SINTETICO,G4711.01\n"
             "SYN0000000299001,PERSONA SINTÉTICA,PERSONA NATURAL SINTETICA,ACTIVO SINTETICO,4711\n",
             encoding="utf-8",

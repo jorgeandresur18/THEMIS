@@ -30,7 +30,8 @@ from themis.hermes.ued.sri_ruc import (
 )
 
 ON = date(2026, 12, 25)
-HEADER = ",".join(KEPT_COLUMNS)
+# The trade name (025-G) is admitted but not required: these rows omit it.
+HEADER = ",".join(KEPT_COLUMNS[:5])
 SOC = "SOCIEDAD SINTETICA"
 PNA = "PERSONA NATURAL SINTETICA"
 ROWS = (
@@ -70,9 +71,11 @@ class SriRucContractTest(unittest.TestCase):
         self.assertEqual(len(set(RAW_COLUMNS)), 21)
         self.assertEqual(set(KEPT_COLUMNS) | set(DISCARDED_COLUMNS), set(RAW_COLUMNS))
         self.assertFalse(set(KEPT_COLUMNS) & set(DISCARDED_COLUMNS))
-        # Dates, places, establishment data and tax marks never reach THEMIS.
+        # Dates, places, establishment data and tax marks never reach THEMIS. The trade name is
+        # kept for the search (025-G, SRI-RUC-CONTRACT-2) and is optional.
+        self.assertIn("NOMBRE_FANTASIA_COMERCIAL", KEPT_COLUMNS)
+        self.assertNotIn("NOMBRE_FANTASIA_COMERCIAL", DELIVERY_CONTRACT.required)
         for column in (
-            "NOMBRE_FANTASIA_COMERCIAL",
             "NUMERO_ESTABLECIMIENTO",
             "PROVINCIA_JURISDICCION",
             "DESCRIPCION_PARROQUIA_EST",
@@ -138,8 +141,8 @@ class SriRucContractTest(unittest.TestCase):
         self.assertEqual(admitted["SYN0000000103"].registry_status, "closed")
 
     def test_a_raw_header_is_refused(self) -> None:
-        # Any column of the published file beyond the five kept ones: not minimised.
-        for extra in ("NOMBRE_FANTASIA_COMERCIAL", "FECHA_INICIO_ACTIVIDADES", "COLUMNA_NUEVA"):
+        # Any column of the published file beyond the six kept ones: not minimised.
+        for extra in ("NUMERO_ESTABLECIMIENTO", "FECHA_INICIO_ACTIVIDADES", "COLUMNA_NUEVA"):
             self.assertEqual(self.rejected(ROWS[0] + ",X", header=f"{HEADER},{extra}"), "header")
 
     def test_a_natural_person_rejects_the_whole_delivery(self) -> None:

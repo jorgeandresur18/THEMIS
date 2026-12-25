@@ -1,146 +1,161 @@
-# HER-11: modo H11 implementado y procedimiento de ejecución (025-C)
+# HER-11: procedimiento único de incorporación del directorio del SRI
 
-**Estado:** el modo H11 está implementado y probado **solo con datos sintéticos**, en la rama `work/her-11-sri`, sin integrar en `main`. **No está autorizado ejecutarlo con el archivo real.** El [ADR-0029](adr/0029-modo-h11-prueba-local-fuente-real.md) sigue *Propuesto* y el [acta H11-0](HERMES-HER-11-H11-0-ACT.md), sin firmar. Las órdenes del §4 solo se ejecutan cuando se hayan cerrado los pendientes del §5.
+**Revisión 025-G.** Sustituye las revisiones 025-C a 025-F de este documento, que siguen en el historial de Git.
 
-## 1. Qué se implementó
+**Estado:** la cadena está implementada y medida **solo con datos sintéticos**, a escala provincial y nacional, en la rama `work/her-11-sri`, sin integrar en `main`. **No se ha descargado ni procesado ningún archivo real.** Ejecutarla con el catastro exige firmar la [autorización única](HERMES-ADR-0029-ACCEPTANCE.md). Primero se hace con Los Ríos y después con las demás provincias.
 
-| Pieza | Comportamiento |
-|---|---|
-| `themis.hermes.ued.h11` | `activate()` es la única forma de habilitar el modo. Exige la opción `--h11-act ‹ID›` **y** la variable `THEMIS_H11_ACT` con el mismo valor. Sin la opción, el modo ordinario no cambia. Con la opción pero sin la variable (o con otro valor), responde `refused: not_activated` |
-| Identificador | Tipo `h11_ruc`, opaco: 13 dígitos, con el prefijo `SYN` opcional para que las pruebas sigan siendo sintéticas (ADR-0010). No se deduce nada de sus dígitos |
-| Códigos | Versión `H11-UED-x.y.z`, instantánea `H11-UED-SEL-x.y.z` y precedencia `H11-PREC-0.1` (una sola fuente). Los consumidores ordinarios los rechazan |
-| Fuente | Solo `SRI-RUC`: licencia `permitted`, contrato minimizado `SRI-RUC-CONTRACT-1` y modo P1. No figura en `PROVIDERS`: una construcción ordinaria la rechaza (`descriptor_source_code`) |
-| Separación de modos | Una construcción ordinaria rechaza los registros `h11_ruc`, y una H11, los sintéticos (`id_kind`). La instantánea y su verificación aplican las reglas del modo; la regla RB-14 solo se omite en el modo H11 |
-| Vocabulario | Formato `H11-SRI-RUC-VOCABULARY v1`, compartido con el minimizador. Añade `status_values` (valor → `active`, `suspended` o `closed`). Se exige `enabled: true`, un archivo fuera del repositorio y una asignación completa. Cualquier valor desconocido rechaza la entrega. El antecedente `scripts/h11/sri_ruc_vocabulary.json` sigue deshabilitado y, como está dentro del repositorio, se rechaza siempre (`inside_repository`) |
-| Establecimientos (025-E) | Regla exclusiva del modo H11. Las filas de un mismo RUC con los mismos datos esenciales (clase, nombre y estado) se consolidan en una organización. Si solo difieren las actividades CIIU, la organización se conserva con la actividad no determinada (sin código ni esquema, la representación existente: V20 no se deriva) y se cuenta en `activity_undetermined`, en la salida y en el manifiesto. Cualquier otra diferencia sigue siendo `conflicting_duplicate`. El modo ordinario no cambia |
-| Línea de órdenes | En el modo H11 rechaza las rutas dentro del repositorio y las opciones `--root`, `--previous` y `--precedence`. Admite una sola entrada. Solo imprime recuentos y códigos cerrados |
-| Web | `/research-prototype?variante=H11` usa la instantánea H11 solo si el servidor tiene `THEMIS_H11_ACT` y `THEMIS_H11_SELECTOR_PIN` (`CÓDIGO:HUELLA`). En otro caso muestra S0. La ruta `/research-selector-h11/‹código›.json` responde 404 salvo que existan `THEMIS_H11_ACT` y `THEMIS_H11_SNAPSHOT_DIR`, una carpeta absoluta fuera del repositorio; además, la petición debe llegar por `127.0.0.1` o `localhost` y el código debe ser H11. El navegador solo pide la instantánea H11 si `location.hostname` es de bucle local. El aviso indica que el listado contiene organizaciones reales sin personas naturales y lleva la atribución provisional (L-1) |
-| Medición | `scripts/h11/measure_search.mjs` usa el mismo código que el navegador (`parseSnapshot` y `searchPage`). Solo imprime agregados: tamaño, entradas, tiempos p50, p95 y máximo, y consultas con y sin resultados. Nunca imprime consultas, nombres, identificadores ni rutas |
+## 1. Qué hace la cadena
 
-Sin PostgreSQL, campañas, envíos, persistencia científica ni proveedores P2 o P3. Por eso V-04 y V-11 (`ued_store`) no intervienen.
+| Paso | Herramienta | Qué hace |
+|---|---|---|
+| P-FMT | `scripts/h11/sri_ruc_minimize.py profile` | Para cada archivo provincial informa del separador, la codificación, la cabecera (DD-08-2022-V01), las filas malformadas y las etiquetas de tipo y estado que aparecen al menos 10 veces. **Nunca** muestra nombres, RUC ni filas |
+| Minimización | `… minimize --input P1.zip P2.zip …` | Lee cada ZIP sin extraerlo. Lee el tipo antes que nada y descarta las personas naturales; un tipo desconocido aborta todo sin salida. Escribe **una** entrega con 6 columnas (`SRI-RUC-CONTRACT-2`): RUC, razón social, tipo, estado, CIIU y nombre comercial |
+| Importación | `python -m themis.hermes.ued build --h11-act` | Contenedor sin red. Consolida por RUC (ADR-0029 D29-11): las actividades distintas quedan «no determinadas» y los nombres comerciales distintos se descartan, y ambos casos se cuentan. Cualquier otra diferencia rechaza ese RUC. Una persona natural rechaza la entrega entera |
+| Instantánea | `… snapshot` y `… verify-snapshot` | Formato `UED-SEL v1`, código `H11-UED-SEL-x.y.z` y tope de 160 MiB, solo en H11 |
+| Medición | `scripts/h11/measure_search.mjs` | Tiempos de carga y búsqueda, y memoria. Solo agregados |
+| Buscador | `/research-prototype?variante=H11` | Busca por razón social, nombre comercial o RUC (con o sin espacios). Se sirve solo en `127.0.0.1`; el contenedor que tiene la instantánea está en una red Docker interna, sin salida |
 
-## 2. Verificación (solo datos sintéticos)
+Fuera de la cadena: PostgreSQL, campañas, respuestas científicas, R1, DEV y DEMO. El directorio y las respuestas siguen separados: la instantánea H11 no es válida para ninguna campaña.
 
-- API, en el contenedor `themis-api:test` (Python 3.13, Unicode 15.1, sin red): 123 pruebas aprobadas en `test_hermes_ued.py`, `test_hermes_ued_her09.py`, `test_hermes_ued_her10a.py`, `test_hermes_ued_sri_ruc.py`, `test_h11_sri_ruc_minimize.py` y la nueva `test_hermes_ued_h11.py` (10). Las huellas fijadas del modo ordinario no cambian. Ruff (lint y formato) y mypy estricto, sin errores.
-- Web: 93 pruebas de Node aprobadas, incluida la nueva `tests/research-h11.test.mjs` (7; en 025-C se indicó 8 por error). `npm run lint`, `npm run typecheck` y `next build` correctos, ejecutados en una imagen `themis-web` existente y sin red.
-- No se ejecutó ninguna prueba con el archivo real ni con la red.
-- El formato que escribe el minimizador (CSV UTF-8 con comas y las cinco columnas del contrato) es el que leen las pruebas del importador. No se probó la cadena completa con el mismo archivo.
+## 2. Custodia proporcional (decisión de 025-G)
 
-## 3. Cifrado y custodia en CPU-A (consulta de solo lectura, 25-12-2026)
+Sin cifrado completo del equipo ni infraestructura nueva:
 
-| Comprobación | Resultado |
-|---|---|
-| Sistema | Windows 11 Home (compilación 26300). No incluye BitLocker completo |
-| Cifrado de volúmenes | `System.Volume.BitLockerProtection = 0` en C:, D:, E: y F:, es decir, **sin cifrado**. `BitLockerStatus\BootStatus = 0`. `Win32_EncryptableVolume` no respondió sin privilegios de administrador; no se ejecutó `manage-bde` con elevación |
-| TPM | 2.0 (Intel), inicializado y listo. Permitiría el cifrado de dispositivo de Windows Home si el equipo cumple sus requisitos; **no se comprobó ni se activó** |
-| Sincronización | OneDrive (`%OneDrive%`, en el perfil de usuario de C:) y Google Drive (G: a J:) están en ejecución. Escritorio, Documentos y Descargas **no** están redirigidos a OneDrive |
-| Herramientas | GnuPG 2.4.5 (de Git for Windows) disponible. No están instalados 7-Zip ni VeraCrypt |
-| Contraseña local | La política no exige longitud mínima (`net accounts`: 0) |
+1. **Carpeta local** `D:\H11-CUSTODIA`, fuera del repositorio, de OneDrive y de Google Drive. El minimizador y la CLI rechazan las rutas del repositorio y las sincronizadas conocidas. Acceso solo para el usuario:
+   `icacls D:\H11-CUSTODIA /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F"`.
+2. **Originales** (ZIP del SRI, con personas naturales):
+   - se conservan solo hasta comprobar la minimización;
+   - después se borran y se registra su SHA-256;
+   - si hace falta, se vuelven a descargar de la fuente pública.
+3. **Derivados** (entrega minimizada, versión e instantánea):
+   - contienen solo organizaciones;
+   - cada actualización sustituye a la anterior, que se borra tras verificar la nueva;
+   - todos se borran al cerrar HER-11.
+4. **Nunca** en GitHub, Google Drive, OneDrive, la memoria de la colmena ni los registros. La CLI, el minimizador, la medición y el servidor solo emiten recuentos, huellas y tiempos.
+5. **Opcional, para conservar más tiempo:** `gpg --symmetric --cipher-algo AES256` (GnuPG ya está instalado).
 
-**Conclusión:** hoy ningún volumen de CPU-A está cifrado. El responsable decide C-1 a C-3; aquí no se decide nada. Opciones, sin aplicar ninguna:
+## 3. Procedimiento
 
-1. **Activar el cifrado de dispositivo** de Windows Home en C: (Configuración → Privacidad y seguridad → Cifrado del dispositivo), si aparece la opción, y custodiar en C:. Es la opción más sencilla; requiere guardar la clave de recuperación, que Windows asocia a la cuenta Microsoft.
-2. **Custodia cifrada con GnuPG** (`gpg --symmetric --cipher-algo AES256`) del ZIP y de la entrega minimizada. Se descifra solo durante la ejecución en una carpeta de trabajo, que se borra al terminar. La copia en claro queda temporalmente en un disco no cifrado; mitigación parcial.
-3. **Instalar VeraCrypt** y crear un contenedor cifrado. Requiere autorizar una instalación nueva.
-
-Sea cual sea la opción, la carpeta de custodia debe estar **fuera del repositorio** y **fuera de OneDrive y de Google Drive** (G: a J:). Se propone `D:\H11-CUSTODIA` (SSD local, no sincronizado), o una carpeta en C: si se elige la opción 1.
-
-## 4. Órdenes exactas (solo tras la autorización del §5)
-
-Variables de PowerShell. `‹ACTA›` es el identificador del acta que autorice la ejecución (mayúsculas, dígitos, `.` y `-`; por ejemplo, `H11-0`).
+Variables de PowerShell. `‹ACTA›` es el identificador fijado en la autorización.
 
 ```powershell
-$repo = "D:\THEMIS-RECONCILIATION"
-$h11  = "D:\H11-CUSTODIA"          # C-1: carpeta de custodia decidida por el responsable
-$act  = "‹ACTA›"
-$zip  = "$h11\SRI_RUC_Los_Rios.zip"
+$repo = "D:\THEMIS-RECONCILIATION"; $h11 = "D:\H11-CUSTODIA"; $act = "‹ACTA›"
+$env:THEMIS_H11_ACT = $act
+New-Item -ItemType Directory -Force "$h11\originales", "$h11\servir" | Out-Null
 ```
 
-**4.1. Descarga manual (T-2).** El responsable descarga el ZIP desde la ficha de datos abiertos con el navegador, lo guarda en `$h11` y anota la fecha, la URL y la huella:
+**3.1. Descarga manual.**
+- El responsable descarga con el navegador el ZIP de cada provincia desde su ficha en `datosabiertos.gob.ec`, conjunto «Registro Único de Contribuyentes (RUC)». El nombre exacto se toma de la ficha.
+- Etapa de validación: solo Los Ríos. Etapa nacional: las 24 provincias.
+- Guardar en `$h11\originales` y registrar la fecha, la URL y la huella:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 $zip
+Get-ChildItem "$h11\originales\*.zip" | Get-FileHash -Algorithm SHA256 | Select-Object Hash, @{n="Archivo";e={Split-Path $_.Path -Leaf}}
 ```
 
-**4.2. P-FMT (solo agregados).** Si responde `refused: encoding`, repetir con `--encoding cp1252`.
+**3.2. P-FMT por provincia** (formato, codificación, separador y valores). Si responde `refused: encoding`, repetir con `--encoding cp1252`. Si responde `refused: header`, el SRI cambió el formato: **detenerse**.
 
 ```powershell
-python -I -B "$repo\scripts\h11\sri_ruc_minimize.py" profile --act $act --input $zip
+Get-ChildItem "$h11\originales\*.zip" | ForEach-Object {
+  python -I -B "$repo\scripts\h11\sri_ruc_minimize.py" profile --act $act --input $_.FullName }
 ```
 
-**4.3. Vocabulario habilitado (M-1 y M-2).** Copiar el antecedente fuera del repositorio y completarlo **solo con valores acreditados** por P-FMT y por la fuente vigente: `enabled: true`, `natural_person_values`, `organization_values`, `status_values` y una `reference` que cite el documento que acredita los valores.
+**3.3. Vocabulario.**
+- Copiar `scripts/h11/sri_ruc_vocabulary.json` a `$h11\vocabulario.json`.
+- Completarlo **solo** con las etiquetas que mostró P-FMT y su correspondencia acreditada (autorización §3, M-1 y M-2):
+  - `natural_person_values`, `organization_values` y `status_values` (cada valor → `active`, `suspended` o `closed`);
+  - `encoding` y `delimiter`, tal como los informó P-FMT;
+  - `reference`, con el respaldo;
+  - `enabled: true`.
+- Guardarlo en UTF-8 **sin BOM**: en el Bloc de notas, «UTF-8».
+- Si una etiqueta no puede asignarse sin dudas, **no** se incluye. El minimizador abortará (`unknown_type`) y no se continúa.
 
-Guardar el archivo en **UTF-8 sin BOM**. En el Bloc de notas, elegir «UTF-8», no «UTF-8 con BOM». No usar `Set-Content -Encoding UTF8` de Windows PowerShell 5.1, que añade BOM; el minimizador respondería `vocabulary_unreadable` (ensayo 025-D, H-4).
+**3.4. Minimización** de todas las provincias en una entrega. Después, borrar los originales.
 
 ```powershell
-Copy-Item "$repo\scripts\h11\sri_ruc_vocabulary.json" "$h11\vocabulario.json"
-notepad "$h11\vocabulario.json"
+$zips = (Get-ChildItem "$h11\originales\*.zip" | Sort-Object Name).FullName
+python -I -B "$repo\scripts\h11\sri_ruc_minimize.py" minimize --act $act --input @zips --output "$h11\entrega-minimizada.csv" --vocabulary "$h11\vocabulario.json"
+Remove-Item "$h11\originales\*.zip"   # solo si el paso anterior terminó con estado 0
 ```
 
-**4.4. Minimización.**
-
-```powershell
-python -I -B "$repo\scripts\h11\sri_ruc_minimize.py" minimize --act $act --input $zip --output "$h11\entrega-minimizada.csv" --vocabulary "$h11\vocabulario.json"
-```
-
-**4.5. Importación, instantánea y verificación** (contenedor sin red; el repositorio se monta en solo lectura y la custodia, en `/h11`). `‹VERSIÓN›` es la versión de la entrega del SRI y `‹AAAA-MM-DD›`, la fecha de obtención.
+**3.5. Importación, instantánea y verificación** (contenedor sin red). `‹N›` es el número de versión: 1 en la primera ejecución, y sube en cada actualización. `‹VERSIÓN›` es la fecha de actualización que indica la ficha del SRI; `‹AAAA-MM-DD›`, la de descarga.
 
 ```powershell
 $run = @("run","--rm","--network","none","-v","${repo}:/src:ro","-v","${h11}:/h11","-w","/tmp",
   "-e","PYTHONPATH=/src/apps/api/src","-e","PYTHONDONTWRITEBYTECODE=1","-e","THEMIS_H11_ACT=$act",
   "themis-api:test","python","-B","-m","themis.hermes.ued")
-docker @run build --h11-act $act --release H11-UED-0.1.0 --input SRI-RUC /h11/entrega-minimizada.csv ‹VERSIÓN› ‹AAAA-MM-DD› --vocabulary /h11/vocabulario.json --out /h11/release
-docker @run snapshot --h11-act $act --release /h11/release --code H11-UED-SEL-0.1.0 --out /h11/H11-UED-SEL-0.1.0.json
-docker @run verify-snapshot --h11-act $act --file /h11/H11-UED-SEL-0.1.0.json --fingerprint ‹HUELLA›
+docker @run build --h11-act $act --release H11-UED-0.‹N›.0 --input SRI-RUC /h11/entrega-minimizada.csv ‹VERSIÓN› ‹AAAA-MM-DD› --vocabulary /h11/vocabulario.json --out /h11/release-‹N›
+docker @run snapshot --h11-act $act --release /h11/release-‹N› --code H11-UED-SEL-0.‹N›.0 --out /h11/servir/H11-UED-SEL-0.‹N›.0.json
+docker @run verify-snapshot --h11-act $act --file /h11/servir/H11-UED-SEL-0.‹N›.0.json --fingerprint ‹HUELLA›
 ```
 
-`‹HUELLA›` es el campo `fingerprint` que imprime `snapshot`.
+`build` informa de las organizaciones, los rechazos, `activity_undetermined` y `trade_name_undetermined`. Si sale `natural_person_present`, el vocabulario está mal: detenerse. `‹HUELLA›` es el `fingerprint` que imprime `snapshot`.
 
-**4.6. Medición agregada del buscador.** El responsable escribe sus consultas, una por línea, en `$h11\consultas.txt`.
+**3.6. Medición.** Escriba en `$h11\consultas.txt` (UTF-8 sin BOM) unas 20 consultas reales: razones sociales, nombres comerciales y RUC.
 
 ```powershell
-node --no-warnings "$repo\scripts\h11\measure_search.mjs" --snapshot "$h11\H11-UED-SEL-0.1.0.json" --fingerprint ‹HUELLA› --queries "$h11\consultas.txt"
+node --no-warnings "$repo\scripts\h11\measure_search.mjs" --snapshot "$h11\servir\H11-UED-SEL-0.‹N›.0.json" --fingerprint ‹HUELLA› --queries "$h11\consultas.txt"
 ```
 
-**4.7. Buscador en el navegador (solo bucle local, sin salida a la red; 025-E).** Se reutiliza una imagen `themis-web` existente y se compila la rama dentro del contenedor, sin `npm ci`.
-
-- El contenedor que tiene la instantánea (`h11-web`) está solo en una red Docker **interna** (`--internal`): no tiene ruta por defecto ni puerto publicado, así que no puede salir a la red.
-- El único puerto publicado, y solo en `127.0.0.1`, es el de un reenviador TCP (`scripts/h11/loopback_forward.mjs`, biblioteca estándar). Tiene el sistema de archivos en solo lectura, no registra nada y solo conecta con `h11-web`.
-- La instantánea se monta en solo lectura.
+**3.7. Buscador en Edge (bucle local, sin salida a la red).** Solo se monta `servir`.
 
 ```powershell
 docker network create --internal h11-internal
-docker run -d --name h11-web --network h11-internal -v "${repo}\apps\web:/src:ro" -v "${h11}:/h11:ro" `
+docker run -d --name h11-web --network h11-internal -v "${repo}\apps\web:/src:ro" -v "${h11}\servir:/h11:ro" `
   -e THEMIS_WEB_PORT=3000 -e THEMIS_H11_ACT=$act -e THEMIS_H11_SNAPSHOT_DIR=/h11 `
-  -e "THEMIS_H11_SELECTOR_PIN=H11-UED-SEL-0.1.0:‹HUELLA›" themis-web:testrecs1 `
+  -e "THEMIS_H11_SELECTOR_PIN=H11-UED-SEL-0.‹N›.0:‹HUELLA›" themis-web:testrecs1 `
   sh -c "cd /src && tar --exclude=./node_modules --exclude=./.next -cf - . | tar -xf - -C /app && cd /app && npx next build && npx next start --hostname 0.0.0.0"
 docker run -d --name h11-forward --read-only -p 127.0.0.1:3000:3000 `
   -v "${repo}\scripts\h11\loopback_forward.mjs:/forward.mjs:ro" themis-web:testrecs1 node /forward.mjs
 docker network connect h11-internal h11-forward
+docker exec h11-web cat /proc/net/route      # debe faltar la fila de destino 00000000 (sin salida)
 ```
 
-**Comprobación de aislamiento, antes de abrir el navegador:**
+- **Escritorio:** abrir `http://127.0.0.1:3000/research-prototype?variante=H11` y avanzar hasta la pregunta de organización.
+- **Móvil:** en el mismo Edge, F12 → «Alternar emulación de dispositivo» (Ctrl+Mayús+M).
+- Un teléfono físico **no** puede usarse sin abrir el puerto a la red local, lo que no está autorizado.
 
-```powershell
-docker network inspect h11-internal --format "internal={{.Internal}}"     # internal=true
-docker exec h11-web cat /proc/net/route                                    # sin fila de destino 00000000
-docker inspect h11-web --format "{{json .NetworkSettings.Ports}}"          # {}
-```
+Al terminar, `docker rm -f h11-web h11-forward` y `docker network rm h11-internal`.
 
-Abrir `http://127.0.0.1:3000/research-prototype?variante=H11`. Al terminar, `docker rm -f h11-web h11-forward` y `docker network rm h11-internal`.
+**3.8. Evidencia y limpieza.**
+- Registrar solo recuentos (`build`), huellas, tamaños, tiempos y memoria (`measure_search`).
+- Borrar `consultas.txt` y la `release-‹N›` anterior.
+- No copiar nada de `$h11` a otro lugar.
 
-**4.8. Cierre.** Registrar solo agregados: recuentos de la versión, tamaño, huellas y tiempos. Después, borrar o cifrar según C-3 la entrega minimizada, la versión, la instantánea y las consultas. Ningún archivo de `$h11` se copia al repositorio, a `public/`, a Drive ni a un evento de la memoria.
+## 4. Etapas y actualización
 
-## 5. Pendientes antes de ejecutar el §4
+1. **Los Ríos (validación).** Pasos 3.1 a 3.8 con un solo ZIP. Criterios para continuar:
+   - P-FMT con cabecera DD-08-2022-V01 y 0 filas malformadas;
+   - vocabulario completo sin etiquetas dudosas;
+   - minimización con estado 0;
+   - `build` sin `natural_person_present`;
+   - búsquedas reales por razón social, nombre comercial y RUC con resultados correctos, comprobadas por el responsable.
+2. **Nacional.** Los mismos pasos con las 24 provincias en una sola minimización, de modo que el mismo RUC presente en varias provincias se consolida. Se puede avanzar por grupos de provincias: cada ejecución incluye todas las ya validadas.
+3. **Actualización mensual** (la frecuencia del metadato PM-08-2022-V01): repetir 3.1 a 3.8 con `‹N›+1`. Antes de minimizar, comparar el P-FMT con el anterior; si aparece una etiqueta nueva, el minimizador aborta hasta asignarla. Borrar la versión anterior tras verificar la nueva.
 
-Siguen abiertos los pendientes del acta H11-0 §3:
+## 5. Rendimiento medido (solo datos sintéticos, 25-12-2026, CPU-A)
 
-- M-1 y M-2: valores oficiales de `TIPO_CONTRIBUYENTE` y `ESTADO_CONTRIBUYENTE`; el modo exige `status_values` completos.
-- T-1: excepción a la Puerta B.
-- T-2: autorización de la descarga manual.
-- T-4: aplazamiento de la revisión jurídica D-26 a R1.
-- C-1 a C-3: custodia y cifrado (§3).
-- L-1: texto de la atribución; el actual es provisional.
-- La firma del acta y la aceptación del ADR-0029.
+Escenario de escala sintético, **no una estimación del SRI**: 400 000 organizaciones (623 908 filas de establecimientos) y 2,4 millones de filas de personas naturales, repartidas en 24 ZIP (44 MB comprimidos).
 
-Sin estos pendientes, ninguna orden del §4 se ejecuta con el archivo real.
+| Paso | Resultado |
+|---|---|
+| P-FMT, 1 provincia (125 580 filas) | 1,3 s |
+| Minimización, 24 provincias (3 023 908 filas) | 16,8 s (Python 3.12 del equipo). Salida: 623 908 filas y 74,6 MB. Personas naturales descartadas: 2 400 000 |
+| Importación (contenedor) | 96 s; memoria máxima 1,69 GB. 400 000 organizaciones, 0 rechazos, 55 710 con actividad no determinada y 11 927 con nombre comercial descartado |
+| Instantánea | 52 s; memoria máxima 1,86 GB. 109,1 MB (11,7 MB comprimidos) |
+| Verificación | 14 s; memoria máxima 0,65 GB |
+| Transferencia local | 11,8 MB comprimidos (gzip de `next start`) |
+| Node (`measure_search`) | Carga y análisis en 1,6 s; memoria residente 847 MB. Búsqueda en 20 consultas: p50 71 ms, p95 84 ms (antes de la selección acotada de 025-G, p95 784 ms) |
+| Edge 159, escritorio | Catálogo listo en 3,5 s; montículo JS de 126 MB usado y 215 MB reservado. Latencia percibida de 56 a 112 ms |
+| Edge 159, móvil **emulado** (390×844, táctil, CPU 4 veces más lenta) | Catálogo listo en 8,3 s y latencia de 371 a 550 ms, sin desbordamiento horizontal. No es un dispositivo real: un teléfono de gama baja puede tener menos memoria |
+
+Con el volumen real de Los Ríos, cuyas cifras aún no se conocen, los valores serán proporcionalmente menores. Si el catálogo nacional real supera los 160 MiB, la instantánea se rechaza (`too_large`), y esa sería la señal para decidir un formato más compacto, no para relajar el tope en silencio.
+
+## 6. Verificación del código (025-G)
+
+- **Python** (contenedor, Python 3.13): 126 pruebas aprobadas en `test_hermes_ued.py`, `_her09`, `_her10a`, `_sri_ruc`, `test_h11_sri_ruc_minimize.py` y `test_hermes_ued_h11.py`.
+  - Incluyen las huellas fijadas del UED R0/S0, que no cambian.
+  - Pruebas nuevas o ajustadas: varias provincias en una entrega, consolidación del nombre comercial y contrato de 6 columnas con el nombre comercial opcional.
+  - Ruff y mypy estricto, sin errores.
+- **Web:** 50 pruebas de Node aprobadas (`research-selector`, `research-h11` y `research-prototype`, que cubren el orden de resultados de la búsqueda). `npm run lint` y `npm run typecheck`, correctos.
+- **Edge:** escritorio y móvil emulado sobre el escenario nacional, con la topología aislada. Peticiones de la página: 16, con 0 a otros orígenes. Sockets del contenedor web: solo el reenviador. Registros sin datos.

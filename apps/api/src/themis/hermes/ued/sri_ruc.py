@@ -3,10 +3,10 @@
 The column names come from the official data dictionary ``DD-08-2022-V01`` (``SRI_RUC_DD.xlsx``)
 and its metadata ``PM-08-2022-V01``; no real value is reproduced here. Two parts:
 
-* ``RAW_COLUMNS``: the 21 columns of the published provincial file, split into the five the trial
-  keeps and the sixteen that the minimisation (D-H11-3, not implemented here) drops before any
+* ``RAW_COLUMNS``: the 21 columns of the published provincial file, split into the six the trial
+  keeps and the fifteen that the minimiser (``scripts/h11/sri_ruc_minimize.py``) drops before any
   other processing.
-* ``DELIVERY_CONTRACT``: the minimised delivery THEMIS may read: those five columns, no natural
+* ``DELIVERY_CONTRACT``: the minimised delivery THEMIS may read: those six columns, no natural
   person (``minimized``: any other column fails the header, a natural-person or unknown-type row
   rejects the whole delivery).
 
@@ -65,29 +65,34 @@ RAW_COLUMNS: tuple[str, ...] = (
     "AGENTE_RETENCION",
     "ESPECIAL",
 )
-# Only what the search and the V18/V20 derivation need. The trade name is per establishment and
-# would make one organisation conflict with itself; it stays out of this first contract.
+# Only what the search and the V18/V20 derivation need. 025-G: the trade name, which is per
+# establishment, is kept for the search; in H11 mode the RUC consolidation keeps it only when the
+# establishments agree (ADR-0029 D29-11). It is admitted but not required.
 KEPT_COLUMNS: tuple[str, ...] = (
     "NUMERO_RUC",
     "RAZON_SOCIAL",
     "TIPO_CONTRIBUYENTE",
     "ESTADO_CONTRIBUYENTE",
     "CODIGO_CIIU",
+    "NOMBRE_FANTASIA_COMERCIAL",
 )
 DISCARDED_COLUMNS: tuple[str, ...] = tuple(c for c in RAW_COLUMNS if c not in KEPT_COLUMNS)
 
 DELIVERY_CONTRACT = Contract(
     source_code="SRI-RUC",
-    version="SRI-RUC-CONTRACT-1",
+    version="SRI-RUC-CONTRACT-2",
     admitted=KEPT_COLUMNS,
     required=KEPT_COLUMNS[:4],
     discarded=(),
+    # 025-G: sized for the whole country in one minimised delivery (measured, see the runbook).
+    max_bytes=256 * 1024 * 1024,
+    max_rows=3_000_000,
     minimized=True,
 )
 # Same meaning under a synthetic code, so that the ordinary checks accept it in the tests.
 SYN_DELIVERY_CONTRACT = Contract(
     source_code="SYN-SRIRUC",
-    version="SYN-SRIRUC-CONTRACT-1",
+    version="SYN-SRIRUC-CONTRACT-2",
     admitted=DELIVERY_CONTRACT.admitted,
     required=DELIVERY_CONTRACT.required,
     discarded=(),
@@ -188,6 +193,7 @@ def mapper(vocabulary: Vocabulary | None, id_kind: str = "synthetic") -> Mapper:
             id_kind=id_kind,
             organization_class=organization_class,
             legal_name=clean(row["RAZON_SOCIAL"]),
+            trade_name=clean(row.get("NOMBRE_FANTASIA_COMERCIAL", "")) or None,
             registry_status=status,
             activity_code=activity if known else None,
             activity_scheme=ACTIVITY_SCHEME if known else None,

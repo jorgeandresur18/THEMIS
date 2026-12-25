@@ -69,4 +69,6 @@ process.stdout.write(`${JSON.stringify({
   queries_without_results: queries.length - found,
   queries_over_20_results: truncated,
   search_ms: { p50: round(at(0.5)), p95: round(at(0.95)), max: round(times.at(-1)) },
+  // 025-G: memoria del proceso con el catálogo cargado (MB).
+  memory_mb: { rss: Math.round(process.memoryUsage().rss / 2 ** 20), heap_used: Math.round(process.memoryUsage().heapUsed / 2 ** 20) },
 })}\n`);

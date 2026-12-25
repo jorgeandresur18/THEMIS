@@ -98,6 +98,8 @@ class MinimizerTest(unittest.TestCase):
         return status, out.getvalue(), err.getvalue()
 
     def assert_no_values(self, text: str) -> None:
+        # Column names are not values (025-G: NOMBRE_FANTASIA_COMERCIAL is a kept column).
+        text = text.replace("NOMBRE_FANTASIA_COMERCIAL", "")
         for leaked in ("SYN0", "SINTÉTIC", "ORGANIZACIÓN", "COMERCIAL", str(self.tmp), "2001-01"):
             self.assertNotIn(leaked, text)
 
@@ -168,7 +170,7 @@ class MinimizerTest(unittest.TestCase):
 
     # --- minimisation ---------------------------------------------------------------------
 
-    def test_minimize_keeps_five_columns_and_drops_natural_persons(self) -> None:
+    def test_minimize_keeps_six_columns_and_drops_natural_persons(self) -> None:
         source = self.raw(raw_row(1, SOC), raw_row(2, PNA), raw_row(3, PUB, "SUSPENDIDO SINTETICO"))
         target = self.tmp / "delivery.csv"
         status, out, err = self.run_main(
@@ -199,9 +201,38 @@ class MinimizerTest(unittest.TestCase):
         self.assertEqual(len(lines), 3)
         text = "\n".join(lines)
         self.assertNotIn("SYN0000000002", text)  # nothing of the natural person
-        self.assertNotIn("COMERCIAL", text)  # discarded columns
-        self.assertNotIn("2001-01", text)
+        self.assertNotIn("COMERCIAL 2 ", text)
+        self.assertIn("COMERCIAL 1 SINTÉTICO", text)  # trade name kept (025-G)
+        self.assertNotIn("2001-01", text)  # discarded columns
+        self.assertNotIn("X_", text)
         self.assertFalse(list(self.tmp.glob("*.partial")))
+
+    def test_several_provinces_make_one_delivery(self) -> None:
+        # 025-G: the same RUC may have establishments in two provincial files.
+        one = self.raw(raw_row(1, SOC), raw_row(2, PNA), name="p01.csv")
+        two = self.raw(raw_row(1, SOC), raw_row(3, SOC), raw_row(4, PNA), name="p02.csv")
+        target = self.tmp / "delivery.csv"
+        status, out, err = self.run_main(
+            "minimize", "--act", "H11-TEST", "--input", str(one), str(two),
+            "--output", str(target), "--vocabulary", str(self.vocabulary()),
+        )  # fmt: skip
+        self.assertEqual((status, err), (0, ""))
+        self.assert_no_values(out)
+        summary = json.loads(out)
+        self.assertEqual(len(summary["inputs"]), 2)
+        self.assertIsNone(summary["input_sha256"])
+        self.assertEqual((summary["rows_read"], summary["natural_person_rows_dropped"]), (5, 2))
+        lines = target.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[0], ",".join(KEPT_COLUMNS))  # one header
+        self.assertEqual(len(lines), 4)
+        # The importer then consolidates the RUC present in both provinces.
+        result = ingest(
+            SourceInput(synthetic_provider(), FileRequest(target, "SYN-1", date(2026, 12, 25)))
+        )
+        self.assertEqual(sorted(result.admitted), ["SYN0000000001", "SYN0000000003"])
+        with self.assertRaises(M.Refused) as caught:
+            M.minimize([one, one], self.tmp / "other.csv", self.vocabulary())
+        self.assertEqual(caught.exception.code, "duplicate_input")
 
     def test_minimised_output_passes_the_importer_contract(self) -> None:
         source = self.raw(raw_row(1, SOC), raw_row(2, PNA), raw_row(3, SOC, ciiu=""))

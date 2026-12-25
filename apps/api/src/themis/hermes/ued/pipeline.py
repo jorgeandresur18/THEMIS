@@ -152,6 +152,7 @@ class SourceSummary:
     rejections: dict[str, int]
     # H11 sources only (025-E); ``None`` keeps ordinary manifests byte for byte unchanged.
     activity_undetermined: int | None = None
+    trade_name_undetermined: int | None = None
 
 
 @dataclass(frozen=True)
@@ -192,18 +193,25 @@ def _merge(records: list[CanonicalRecord]) -> CanonicalRecord | None:
     return replace(base, establishments=tuple(sites[code] for code in sorted(sites)))
 
 
-def _merge_h11(records: list[CanonicalRecord]) -> tuple[CanonicalRecord | None, bool]:
-    """H11 only (025-E, resolves H-1): the SRI file has one row per establishment and its CIIU.
+def _merge_h11(records: list[CanonicalRecord]) -> tuple[CanonicalRecord | None, bool, bool]:
+    """H11 only (ADR-0029 D29-11): the SRI file has one row per establishment.
 
-    Rows of one RUC whose essential data agree are consolidated. If only their activities
-    differ, the organisation is kept with the activity undetermined (no code and no scheme,
-    the existing representation, so V20 is not derived) and the second value is ``True`` so
-    that the conflict is counted. Any other difference is still a conflicting duplicate.
+    Rows of one RUC whose essential data agree are consolidated. Two values may legitimately
+    differ between establishments: the activity, which is then undetermined (no code and no
+    scheme, the existing representation, so V20 is not derived), and the trade name (025-G),
+    kept only when every establishment that has one gives the same. The two flags say whether
+    each was undetermined, so that it is counted. Any other difference is still a conflicting
+    duplicate.
     """
-    if len({(record.activity_code, record.activity_scheme) for record in records}) == 1:
-        return _merge(records), False
-    merged = _merge([replace(r, activity_code=None, activity_scheme=None) for r in records])
-    return merged, merged is not None
+    mixed_activity = len({(r.activity_code, r.activity_scheme) for r in records}) > 1
+    trades = {r.trade_name for r in records if r.trade_name is not None}
+    trade = next(iter(trades)) if len(trades) == 1 else None
+    aligned = [replace(r, trade_name=trade) for r in records]
+    if mixed_activity:
+        aligned = [replace(r, activity_code=None, activity_scheme=None) for r in aligned]
+    merged = _merge(aligned)
+    kept = merged is not None
+    return merged, kept and mixed_activity, kept and len(trades) > 1
 
 
 def classification(descriptors: Sequence[Descriptor], precedence: PrecedenceSet) -> str | None:
@@ -277,6 +285,7 @@ class SourceResult:
     excluded: set[str]
     # H11 only: organisations kept with the activity undetermined (a count, never values).
     activity_undetermined: int = 0
+    trade_name_undetermined: int = 0
 
 
 def _acquire(entry: SourceInput, code: str) -> Delivery:
@@ -349,11 +358,12 @@ def ingest(entry: SourceInput, h11: H11 | None = None) -> SourceResult:
     if failure is not None:
         raise ImportRejected(code, failure)
     admitted: dict[str, CanonicalRecord] = {}
-    undetermined = 0
+    undetermined = trade_undetermined = 0
     for identifier, records in groups.items():
         if h11 is not None:
-            merged, conflict = _merge_h11(records)
+            merged, conflict, trade_conflict = _merge_h11(records)
             undetermined += conflict
+            trade_undetermined += trade_conflict
         else:
             merged = _merge(records)
         if merged is None:
@@ -369,6 +379,7 @@ def ingest(entry: SourceInput, h11: H11 | None = None) -> SourceResult:
         row_counts={identifier: len(records) for identifier, records in groups.items()},
         excluded=excluded,
         activity_undetermined=undetermined,
+        trade_name_undetermined=trade_undetermined,
     )
 
 
@@ -403,6 +414,7 @@ def _summary(
         rejections=dict(sorted(rejections.items())),
         # Ordinary builds refuse H11 sources, so the source code identifies the mode.
         activity_undetermined=source.activity_undetermined if code in H11_SOURCES else None,
+        trade_name_undetermined=source.trade_name_undetermined if code in H11_SOURCES else None,
     )
     return summary, admitted
 

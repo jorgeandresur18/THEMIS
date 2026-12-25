@@ -36,6 +36,9 @@ RELEASE_CODE = re.compile(r"H11-UED-[0-9]+\.[0-9]+\.[0-9]+")
 SNAPSHOT_CODE = re.compile(r"H11-UED-SEL-[0-9]+\.[0-9]+\.[0-9]+")
 SOURCES = frozenset({DELIVERY_CONTRACT.source_code})
 VOCABULARY_FORMAT = "H11-SRI-RUC-VOCABULARY v1"
+# 025-G: a national synthetic scenario of 400 000 organisations gives about 109 MB; the ordinary
+# 32 MB cap stays for synthetic snapshots. Same value in the web loader and route.
+SNAPSHOT_MAX_BYTES = 160 * 1024 * 1024
 STATUS = {status.value: status for status in RegistryStatus}
 _HERE = Path(__file__).resolve()
 
