@@ -7,17 +7,17 @@ import { announcement } from "./announcement";
 import { Choice } from "./choice";
 import { Combobox } from "./combobox";
 import { OMISSION_TEXT, describeAnswer, type Pin } from "./employer";
-import { EmployerSelector } from "./employer-selector";
+import { EmployerSelector, prefetchSnapshot } from "./employer-selector";
 import {
   EMPLOYER, advance, answerConsent, answerEmployer, answerF1, answerF2, answerItem, back, buildRecord,
   enabledItems, exit, initialState, requestSubmit, revisit, toggleMulti, withVariant,
   type Answer, type FlowState, type SubmissionRecord,
 } from "./flow";
 import {
-  C1_OPTIONS, C1_PROMPT, CONSENT_PARAGRAPHS, CONSENT_TITLE, F1_OPTIONS, F1_PROMPT, F2_HELP, F2_OPTIONS,
-  F2_PROMPT, GUIDE_PARAGRAPHS, INSTRUMENT_VERSION, ITEM_BY_ID, MESSAGES, NA, PERIOD_REMINDERS,
-  PERSISTENT_HELP, REMOTE_NOTE, S1_INSTRUMENT_VERSION, STATE_LABELS, WITHDRAWAL_PARAGRAPH, type Item,
-  type ItemId, type Option,
+  C1_OPTIONS, C1_PROMPT, CONSENT_SECTIONS, CONSENT_SUMMARY, CONSENT_TITLE, F1_OPTIONS, F1_PROMPT, F2_HELP,
+  F2_OPTIONS, F2_PROMPT, GUIDE_HELP, GUIDE_STEPS, GUIDE_TITLE, INSTRUMENT_VERSION, INTRO, ITEM_BY_ID,
+  MESSAGES, NA, PERIOD_REMINDERS, REMOTE_NOTE, S1_INSTRUMENT_VERSION, STATE_LABELS, type ConsentPart,
+  type Item, type ItemId, type Option,
 } from "./instrument";
 import { createMockService, newSubmissionKey, type Scenario } from "./mock-service";
 import {
@@ -28,10 +28,7 @@ import {
   createResearchService, type FormEvent as CountedEvent, type LiveOutcome, type ResearchService,
   type StatusOutcome,
 } from "./research-service";
-import {
-  BLOCKS, CONSENT_HEADINGS, CONSENT_LEAD_INS, STAGES, WITHDRAWAL_HEADING, blockOf, markPending,
-  splitOptions, stageOf,
-} from "./presentation";
+import { BLOCKS, STAGES, blockOf, markPending, splitOptions, stageOf } from "./presentation";
 import styles from "./prototype.module.css";
 
 type Phase =
@@ -55,10 +52,10 @@ const PLACEHOLDERS: Partial<Record<ItemId, string>> = {
   Q4: "Por ejemplo: hospital, tienda, construcción",
 };
 
-const EMPLOYER_PROMPT = "¿En qué empresa, institución u organización trabaja o trabajó?";
-// Borrador Q4a (diseño HER-07 §6.1), pendiente de validación cognitiva y de revisión jurídica.
+// Q16 en P-v0.1 (nivel T-b, diseño HER-07 §6.1), pendiente de CP-10 y de revisión jurídica.
+const EMPLOYER_PROMPT = "¿Para qué empresa o institución trabaja o trabajó? (Opcional)";
 const EMPLOYER_HELP =
-  "Es opcional y se refiere al trabajo que eligió. Puede buscarla por su nombre o su identificador, o elegir otra opción. La búsqueda se hace en este dispositivo, sobre un listado igual para todas las personas. Lo que escriba y la organización que elija no forman parte del envío: solo se enviarán el tipo de organización y su actividad registrada.";
+  "Búsquela por su nombre o su RUC. La búsqueda se hace en su dispositivo: solo se envían el tipo de organización y su actividad registrada.";
 
 // SC-03 (024-F.28): versiones cuya clave pendiente se puede comprobar al abrir la página.
 const KNOWN_VERSIONS = [INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION] as const;
@@ -93,6 +90,21 @@ function Rich({ text, leadIns = [] }: { text: string; leadIns?: readonly string[
           : <span key={`${i}-${j}`}>{part.text}</span>))}
     </>
   );
+}
+
+/** Ayuda plegable («Más ayuda», P-v0.1 §1): un párrafo por línea; accesible con el teclado. */
+function MoreHelp({ text, summary = "Más ayuda" }: { text: string; summary?: string }) {
+  return (
+    <details className={styles.more}>
+      <summary>{summary}</summary>
+      {text.split("\n").map((p, i) => <p key={i}>{p}</p>)}
+    </details>
+  );
+}
+
+/** Parte de la hoja de información, con su frase inicial destacada y los marcadores resaltados. */
+function Part({ part }: { part: ConsentPart }) {
+  return <>{part.title && <strong className={styles.leadIn}>{part.title} </strong>}<Rich text={part.text} /></>;
 }
 
 /** Barra segmentada: un bloque por pregunta habilitada (o por etapa antes de las preguntas). */
@@ -156,6 +168,15 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
   const [choice, setChoice] = useState<string | null>(null);
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
+  const consentRef = useRef<HTMLDivElement>(null);
+  const s1 = flow.variant === "S1";
+
+  // 026: la descarga de la lista de organizaciones empieza al superar los requisitos (guía), no
+  // al llegar a la última pregunta, para que en el teléfono ya esté lista. Sigue siendo igual para
+  // todas las personas que llegan a la guía, busquen o no (AC28-19), y queda en la misma caché.
+  useEffect(() => {
+    if (pin && flow.step === "guide") prefetchSnapshot(pin);
+  }, [pin, flow.step]);
 
   const view = `${flow.step}|${flow.ending ?? ""}|${phase}|${askExit}`;
   const previousView = useRef(view);
@@ -544,17 +565,23 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
         <mark className={styles.pending}>[Texto entre corchetes]</mark> marcadores pendientes de aprobación; el
         texto no tiene revisión jurídica ni ética.
       </p>
-      <div className={styles.consent}>
-        {CONSENT_PARAGRAPHS.map((p, i) => (
-          <section key={CONSENT_HEADINGS[i]} className={styles.consentSection}>
-            <h3>{CONSENT_HEADINGS[i]}</h3>
-            <p><Rich text={p} leadIns={CONSENT_LEAD_INS} /></p>
-          </section>
+      {/* Hoja por capas (026): resumen visible y detalle desplegable, que también forma parte de
+          la hoja. «Abrir todos» los despliega a la vez. */}
+      <div className={styles.consent} ref={consentRef}>
+        <ul className={styles.consentSummary}>
+          {CONSENT_SUMMARY.filter((p) => s1 || !p.s1).map((p) => <li key={p.title}><Part part={p} /></li>)}
+        </ul>
+        <p className={styles.lead}>
+          Lea los detalles antes de decidir:{" "}
+          <button type="button" className={styles.btnLink} onClick={() => consentRef.current
+            ?.querySelectorAll("details").forEach((d) => { d.open = true; })}>Abrir todos</button>
+        </p>
+        {CONSENT_SECTIONS.map((section) => (
+          <details key={section.heading} className={styles.more}>
+            <summary>{section.heading}</summary>
+            {section.parts.filter((p) => s1 || !p.s1).map((p, i) => <p key={i}><Part part={p} /></p>)}
+          </details>
         ))}
-        <section className={styles.consentSection}>
-          <h3>{WITHDRAWAL_HEADING}</h3>
-          <p><Rich text={WITHDRAWAL_PARAGRAPH} /></p>
-        </section>
       </div>
       <fieldset className={styles.question}>
         <legend className={styles.prompt}>{C1_PROMPT}</legend>
@@ -572,7 +599,7 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
     return frame(step === "f1" ? "Requisito 1 de 2" : "Requisito 2 de 2", <form onSubmit={(e) => filterSubmit(e, step)} noValidate>
       <fieldset className={styles.question}>
         <legend className={styles.prompt}>{step === "f1" ? F1_PROMPT : F2_PROMPT}</legend>
-        {step === "f2" && <p className={styles.help}>{F2_HELP}</p>}
+        {step === "f2" && <MoreHelp text={F2_HELP} summary="Qué trabajos cuentan" />}
         {radios(step, step === "f1" ? F1_OPTIONS : F2_OPTIONS)}
       </fieldset>
       {errorBox}
@@ -590,9 +617,11 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
   );
 
   if (flow.step === "guide") {
-    return frame("Un solo trabajo de referencia", <>
+    return frame(GUIDE_TITLE, <>
       <div className={styles.guide}>
-        {GUIDE_PARAGRAPHS.map((p, i) => <p key={i} className={i === GUIDE_PARAGRAPHS.length - 1 ? styles.example : undefined}>{p}</p>)}
+        <ol>{GUIDE_STEPS.map((p, i) => <li key={i}>{p}</li>)}</ol>
+        <MoreHelp text={GUIDE_HELP} />
+        <p className={styles.lead}>{INTRO}</p>
       </div>
       <div className={styles.actions}>
         <button type="button" className={styles.btnPrimary} onClick={() => apply(advance(flow))}>Empezar las preguntas</button>
@@ -623,7 +652,6 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
           <span className={styles.reminder}>{PERIOD_REMINDERS.H}</span>
           {EMPLOYER_PROMPT}
         </legend>
-        <p className={styles.persistent}>{PERSISTENT_HELP}</p>
         <p className={styles.help}>{EMPLOYER_HELP}</p>
         {/* S1 solo se activa con una instantánea fijada (withVariant). */}
         {pin && <EmployerSelector pin={pin} labelledBy="legend-Q16" answer={flow.employer}
@@ -714,8 +742,8 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
         <span className={styles.reminder}>{PERIOD_REMINDERS[item.period]}</span>
         {item.prompt}
       </legend>
-      <p className={styles.persistent}>{PERSISTENT_HELP}</p>
-      {item.help && <p className={styles.help}>{item.help}</p>}
+      {item.note && <p className={styles.help}>{item.note}</p>}
+      {item.help && <MoreHelp text={item.help} />}
       {id === "Q2" && flow.answers.Q1 === "remote" && <p className={styles.help}>{REMOTE_NOTE}</p>}
       {list.length > 0 && (
         <Combobox key={id} labelledBy={legendId} options={list}

@@ -138,9 +138,9 @@ export function unanswered(state: typeof OM | typeof AB): Readonly<Record<string
 export const ROUTE_LABELS: Readonly<Record<EmployerRoute, string>> = {
   selected: "Organización elegida en la lista y confirmada",
   particular: "Trabajo o trabajé para una persona particular",
-  not_found: "No encuentro la organización",
+  not_found: "No la encuentro en la lista",
   dont_know: "No sé quién es mi empleador",
-  not_identified: "Prefiero no identificar a mi empleador",
+  not_identified: "Prefiero no decir cuál es",
   refused: "Prefiero no responder",
 };
 

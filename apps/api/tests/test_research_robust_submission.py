@@ -223,6 +223,32 @@ def test_limiter_defaults_are_the_pp10_proposal() -> None:
         pass
 
 
+def test_an_unexpected_error_leaves_no_line_and_is_counted(
+    app: Any,  # noqa: F811
+    client: TestClient,  # noqa: F811
+    versions: Any,  # noqa: F811
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # R-E2-4 (026): no traceback line, no time; one generic problem and one daily count.
+    service = FormService(FakeStorage(), versions, "SYN-CAMP-form", code_key=SECRET)
+
+    def boom(_key: str) -> Any:
+        raise RuntimeError("SYN-K02-should-never-be-logged")
+
+    service.status = boom  # type: ignore[method-assign, assignment]
+    app.state.research_form = service
+    caplog.clear()
+    response = post(client, "submissions/status", {"submission_key": KEY})
+    assert response.status_code == 500
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert response.headers["cache-control"] == "no-store"
+    assert "SYN-K02" not in response.text
+    assert caplog.records == []
+    lines = [json.loads(line) for line in app.state.research_telemetry.partial()]
+    day = next(e for e in lines if e.get("window") == "day")
+    assert day["counts"]["http_5xx_other"] == 1
+
+
 # --- P10-03, P10-04 and P10-08: windows ---------------------------------------------------
 class Clock:
     def __init__(self, start: datetime) -> None:

@@ -134,10 +134,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def request_context(request: Request, call_next: RequestResponseEndpoint) -> Response:
         request.state.request_id = uuid4()
         start = perf_counter()
-        response = await call_next(request)
+        research = request.url.path.startswith(RESEARCH_PREFIX)
+        try:
+            response = await call_next(request)
+        except Exception:
+            if not research:
+                raise
+            # R-E2-4 (026): an unexpected error on a scientific route leaves no line with a
+            # traceback or a time; it is only counted as http_5xx_other below.
+            response = problem(request, 500, "internal_error", "Servicio no disponible")
         response.headers["X-Request-ID"] = str(request.state.request_id)
         response.headers["Cache-Control"] = "no-store"
-        if request.url.path.startswith(RESEARCH_PREFIX):
+        if research:
             # No line, no timestamp: only the aggregated count of this response (R-H6-3).
             request.app.state.research_telemetry.observe(response.status_code)
             return response

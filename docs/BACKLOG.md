@@ -278,6 +278,28 @@ APO-07 sigue pendiente. APO-08 sigue como propuesta, fuera del backlog operativo
 | MNE-03 | Localización y verificación de la bibliografía (RESEARCH-METHODOLOGY §9) | P2 |
 | MNE-04 | Elicitación de tablas de calidad con especialistas | P3 |
 
+### PROMPT 026 — Preparación del piloto (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (solo demostración local; R1 no habilitado):**
+- redacción P-v0.1 aplicada al formulario, sin cambiar códigos, estados, saltos ni huellas;
+- hoja de información por capas, con todos sus marcadores pendientes;
+- Q16 con el buscador nacional H11, solo en `127.0.0.1`;
+- descarga anticipada del catálogo desde la guía;
+- R-E2-4 resuelto.
+
+Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 a B-8) y C (trabajo técnico tras las decisiones): [preparación del piloto](PILOT-026-READINESS.md) §4.
+
+**Mejoras no esenciales** (§5):
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PIL-01 | Brotli precomprimido como archivo estático en el proxy, si se publica el catálogo (19,2 MB frente a 28,5 MB) | P3 |
+| PIL-02 | Formato compacto `UED-SEL v2` (10,9 MB) | P3 |
+| PIL-03 | Búsqueda en un Web Worker | P3 |
+| PIL-04 | Caché del catálogo por huella | P3 |
+| PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
+| PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
+
 ### Planificación documental R0 (fuera del backlog operativo)
 
 | ID | Alcance documental | Estado |

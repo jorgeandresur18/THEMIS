@@ -258,7 +258,19 @@
 .consentSection h3, .reviewBlock h3 { margin: 0 0 calc(var(--u) / 2); font-size: 1.0625rem; font-weight: 600; }
 .consentSection p, .guide p { margin: 0; max-width: 66ch; }
 .guide p + p { margin-top: calc(var(--u) * 1.5); }
-.leadIn { display: block; margin-top: var(--u); font-weight: 600; }
+.leadIn { font-weight: 600; }
+/* 026 (P-v0.1): ayuda y secciones plegables; el resumen se toca con el dedo (44 px). */
+.more { margin: 0 0 calc(var(--u) * 2); max-width: 66ch; border-top: 1px solid var(--line); }
+.more > summary { min-height: 44px; display: flex; align-items: center; gap: .5em; cursor: pointer; font-weight: 600; color: inherit; list-style: none; }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary::before { content: "▸"; }
+.more[open] > summary::before { content: "▾"; }
+.more > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.more > p { margin: 0 0 var(--u); font-size: .95rem; }
+.consentSummary { margin: 0 0 calc(var(--u) * 2); padding-left: 1.2em; max-width: 66ch; }
+.consentSummary li + li { margin-top: var(--u); }
+.guide ol { margin: 0 0 calc(var(--u) * 2); padding-left: 1.4em; max-width: 66ch; }
+.guide li + li { margin-top: var(--u); }
 
 .reviewBlock { margin-top: calc(var(--u) * 2.5); }
 .review { margin: var(--u) 0 0; display: grid; gap: calc(var(--u) / 2); }

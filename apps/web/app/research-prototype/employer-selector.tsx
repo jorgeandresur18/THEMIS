@@ -29,6 +29,11 @@ function cachedLoad(pin: Pin): Promise<Snapshot | null> {
   return loads.get(key)!;
 }
 
+/** 026: descarga anticipada en la misma caché; el ítem Q16 la reutiliza sin volver a pedirla. */
+export function prefetchSnapshot(pin: Pin): void {
+  void cachedLoad(pin);
+}
+
 /**
  * Ítem Q16 de la variante S1. La instantánea se pide al mostrar el ítem, elija o no la persona
  * buscar (AC28-19). La consulta vive en el combobox y la entrada candidata en este componente;
@@ -135,7 +140,7 @@ export function EmployerSelector({ pin, labelledBy, answer, onAnswer }: {
       </div>
       {declaring && (
         <fieldset className={styles.question}>
-          <legend className={styles.prompt}>Si desea indicarlo, ¿qué tipo de organización es?</legend>
+          <legend className={styles.prompt}>¿Qué tipo de organización es? (Opcional)</legend>
           <p className={styles.help}>Es opcional. Si lo deja sin marcar, se registra como no indicado.</p>
           <div className={styles.choices}>
             {DECLARED_OPTIONS.map((option) => (

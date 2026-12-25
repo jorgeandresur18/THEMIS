@@ -37,23 +37,6 @@ export function blockOf(id: ItemId): string {
   return BLOCKS.find((b) => b.items.includes(id))?.title ?? "";
 }
 
-/** Títulos de sección para los párrafos de la hoja de información, en su orden. */
-export const CONSENT_HEADINGS: readonly string[] = [
-  "El estudio",
-  "Su participación",
-  "Qué se pregunta y qué riesgos tiene",
-  "Uso de las respuestas",
-  "Responsable, tratamiento y conservación",
-];
-export const WITHDRAWAL_HEADING = "Retiro";
-
-/** Etiquetas internas del párrafo de responsable (consentimiento §1), que se destacan. */
-export const CONSENT_LEAD_INS: readonly string[] = [
-  "Quién trata los datos y cómo puede contactarle:",
-  "Cómo se tratarán:",
-  "Cuánto tiempo se conservarán:",
-];
-
 /** Ítems cuyas opciones sustantivas se eligen en un combobox con búsqueda. */
 export const COMBOBOX_ITEMS: readonly ItemId[] = ["Q2", "Q3", "Q4"];
 

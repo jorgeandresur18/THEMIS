@@ -18,10 +18,10 @@ import {
 } from "../app/research-prototype/instrument.ts";
 import { createMockService, newSubmissionKey } from "../app/research-prototype/mock-service.ts";
 import {
-  BLOCKS, COMBOBOX_ITEMS, CONSENT_HEADINGS, markPending, splitOptions, stageOf,
+  BLOCKS, COMBOBOX_ITEMS, markPending, splitOptions, stageOf,
 } from "../app/research-prototype/presentation.ts";
 import { ACTIVITY_SEARCH_TERMS, filterOptions, normalize } from "../app/research-prototype/search.ts";
-import { CONSENT_PARAGRAPHS, ITEM_ORDER } from "../app/research-prototype/instrument.ts";
+import { CONSENT_SECTIONS, CONSENT_SUMMARY, ITEM_ORDER } from "../app/research-prototype/instrument.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..", "..", "..");
@@ -285,10 +285,19 @@ test("combobox de cantón: alias de cabecera dentro de la provincia elegida", ()
 
 test("presentación: etapas, bloques y hoja de información completos", () => {
   assert.deepEqual(BLOCKS.flatMap((b) => b.items), [...ITEM_ORDER]);
-  assert.equal(CONSENT_HEADINGS.length, CONSENT_PARAGRAPHS.length);
   assert.deepEqual(["consent", "f1", "guide", "Q5", "review", "confirm"].map(stageOf), [0, 1, 2, 3, 4, 4]);
   assert.deepEqual(markPending("Hola [D-26] fin").map((p) => p.pending), [false, true, false]);
-  assert.equal(markPending(CONSENT_PARAGRAPHS[4]).map((p) => p.text).join(""), CONSENT_PARAGRAPHS[4]);
+  // 026: la hoja por capas conserva los marcadores pendientes del consentimiento S0 y la variante A.
+  const sheet = [...CONSENT_SUMMARY, ...CONSENT_SECTIONS.flatMap((s) => s.parts)].map((p) => p.text).join(" ");
+  for (const marker of ["D-26", "revisión jurídica", "D-24", "[canal aprobado]", "[tratamiento aprobado para respaldos]",
+    "[límite y vía de atención aprobados]", "[fuente del listado aprobada]", "No podemos garantizar el anonimato"]) {
+    assert.ok(sheet.includes(marker), marker);
+  }
+  // Solo el contenido del ítem de organización depende de S1.
+  assert.ok([...CONSENT_SUMMARY, ...CONSENT_SECTIONS.flatMap((s) => s.parts)].filter((p) => p.s1)
+    .every((p) => /organizaci/.test(p.text)));
+  // Las ayudas que definen límites (HARM-01, HARM-02, Q4) siguen visibles, no plegadas.
+  assert.ok(["Q4", "Q13", "Q15.01"].every((id) => ITEM_BY_ID[id].note));
 });
 
 // ---- servicio simulado ----
