@@ -33,10 +33,13 @@ export default async function ResearchPrototypePage({ searchParams }: {
   return (
     <div className={`${theme.surface} ${styles.page}`}>
       <a href="#contenido" className={styles.skip}>Saltar al cuestionario</a>
-      <ThemisHeader context={s1 ? "Prototipo S1" : "Prototipo S0"} />
+      {/* 025-E (H-3): el modo H11 se identifica como tal, no como el prototipo S1 sintético. */}
+      <ThemisHeader context={h11 ? "Prueba local H11" : s1 ? "Prototipo S1" : "Prototipo S0"} />
       <div className={styles.demoStrip} role="note" aria-label="Entorno de demostración">
         <div className={styles.demoStripInner}>
-          <strong>Demostración local. Solo respuestas sintéticas.</strong>
+          <strong>{h11
+            ? "Prueba local H11 con un catálogo de prueba. Las respuestas no se guardan."
+            : "Demostración local. Solo respuestas sintéticas."}</strong>
           <span>Sin recopilación real ni persistencia: nada se guarda ni se envía a ningún servicio.
             {s1 && !h11 && " El listado de organizaciones es sintético y se busca en este dispositivo."}
             {h11 && ` Prueba local H11: el listado contiene organizaciones reales (sin personas

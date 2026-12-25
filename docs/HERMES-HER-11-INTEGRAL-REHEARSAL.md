@@ -106,8 +106,67 @@ Todas las órdenes son de lectura. Ninguna activa, suspende ni modifica el cifra
 
 Estado comprobado hoy, sin privilegios: los volúmenes C: y D: devuelven `0`. No se ejecutó ninguna orden elevada porque la sesión no tiene privilegios de administrador. **No consta que ningún volumen esté cifrado**; C-1 a C-3 siguen pendientes.
 
-## 7. Pendiente
+## 7. Pendiente (en 025-D)
 
-- Decidir H-1 (contrato o regla de fusión) y H-2.
+- Decidir H-1 (contrato o regla de fusión) y H-2. **Resueltos en 025-E (§8).**
 - Siguen abiertos todos los pendientes del acta H11-0 (M-1, M-2, T-1, T-2, T-4, C-1 a C-3 y L-1), además de la firma del acta y la aceptación del ADR-0029.
 - No se autoriza ejecutar con el archivo real.
+
+## 8. Ajuste final del importador H11 (025-E)
+
+Autorizado por el responsable en 025-E. Solo datos sintéticos.
+
+### 8.1 Cambios
+
+| Hallazgo | Corrección |
+|---|---|
+| H-1 | Regla exclusiva del modo H11 (`pipeline._merge_h11`). Las filas de un mismo RUC con los mismos datos esenciales se consolidan. Si solo difieren las actividades CIIU (incluida una no canónica frente a una canónica), la organización se conserva con `activity_code` y `activity_scheme` nulos, la representación existente de la actividad no derivada: V20 queda nulo y el buscador muestra «actividad registrada no derivada (NS)». Cada organización así resuelta suma 1 a `activity_undetermined` en la salida de `build` y en el manifiesto. No se registran valores. Las demás diferencias (nombre, estado, clase) siguen rechazándose como `conflicting_duplicate`, y la persona natural sigue rechazando toda la entrega minimizada (`natural_person_present`). El modo ordinario no cambia: el campo no aparece en sus manifiestos y las huellas fijadas siguen siendo las mismas |
+| H-2 | En el modo H11, la confirmación dice «Son datos del catálogo de prueba H11 (catastro del RUC del SRI), no una comprobación» |
+| H-3 | En el modo H11, la cabecera dice «Prueba local H11», y la primera línea del aviso, «Prueba local H11 con un catálogo de prueba. Las respuestas no se guardan.» |
+| Aislamiento de red (límite del §4) | Nueva topología del procedimiento §4.7. El contenedor con la instantánea queda solo en una red Docker interna, sin ruta por defecto ni puerto publicado. Un reenviador TCP de solo lectura (`scripts/h11/loopback_forward.mjs`) es el único con puerto, y solo en `127.0.0.1` |
+
+### 8.2 Regresión dirigida
+
+**Pruebas automáticas:**
+- `test_hermes_ued_h11.py`, con dos pruebas nuevas:
+  - consolidación con la misma CIIU; CIIU mixtas con la actividad no determinada y contada; nombre o estado distintos rechazados; el recuento en la CLI y en el manifiesto; las dos organizaciones en la instantánea; la regla ordinaria sin cambios;
+  - la persona natural sigue rechazando la entrega.
+- `test_hermes_ued.py`, con las huellas ordinarias fijadas.
+- Resultado: 60 pruebas aprobadas en el contenedor. Ruff y mypy estricto, sin errores.
+- Web: `tests/research-h11.test.mjs` (7) aprobadas; `npm run lint` y `npm run typecheck` correctos.
+
+**Cadena con la entrega minimizada sintética de 025-D** (misma huella `d66daaa2…`):
+
+| Paso | Resultado |
+|---|---|
+| `build` (`H11-UED-0.2.0`) | 24 filas leídas y 24 admitidas, **16 organizaciones de 16**, `activity_undetermined: 1`, sin rechazos. Huella `8b03eba61ac86e6152540746d46543cbfc584b30cdf5c1456c23c7d5ededfd4e` |
+| Instantánea (`H11-UED-SEL-0.2.0`) | 16 entradas, 4 inactivas, 4180 bytes. Verificación correcta. Huella `318bef637dc59dc0b4f304d63376adcb101e2cf59799dd9d8b6efa50be6d6f00` |
+
+**Edge 159**, con la topología aislada:
+- Las organizaciones con varios establecimientos **aparecen en el buscador**:
+  - 3 establecimientos → 1 resultado;
+  - 2 → 1 resultado;
+  - 2 → 1 resultado;
+  - 4 → 1 resultado;
+  - la de CIIU mixtas → 1 resultado, encontrada por las dos palabras de su nombre.
+- «persona» → 0.
+- Al confirmar la de CIIU mixtas: tipo «Otro tipo de organización» y «actividad registrada no derivada (NS)», con el texto H-2. La cabecera muestra «Prueba local H11».
+- Peticiones de la página: 16, con 0 a otros orígenes. Almacenamiento del navegador vacío.
+- Único error de consola: `favicon.ico` 404.
+
+### 8.3 Comprobación del aislamiento de red (resuelta)
+
+| Comprobación | Resultado |
+|---|---|
+| Red `h11-internal` | `internal=true` |
+| Rutas de `h11-web` | Solo la de su subred interna; **sin ruta por defecto** |
+| Puertos de `h11-web` | Ninguno publicado |
+| Reenviador | Redes `bridge` e `h11-internal`, puerto `127.0.0.1:3000` y sistema de archivos en solo lectura |
+| Sockets de `h11-web` tras la prueba | Solo hacia el reenviador (`192.168.16.3`), más su escucha en el puerto 3000 |
+| Sockets del reenviador | Solo hacia la pasarela local de Docker (`172.17.0.1`, por donde entran las peticiones del equipo) y hacia `h11-web:3000` |
+| Peticiones de la página en Edge | Todas a `127.0.0.1:3000` |
+| Registros de ambos contenedores | Sin nombres, identificadores, códigos de instantánea ni rutas de custodia |
+| Limpieza | Contenedores y red eliminados al terminar; `git status` sin archivos de datos |
+| CLI | Sigue con `--network none` |
+
+**Límite que persiste:** el tráfico propio de Edge, ajeno a la página (servicios del navegador), no se observa por CDP. Se reduce con un perfil desechable y las opciones `--disable-background-networking`, `--disable-sync` y `--disable-component-update`. La instantánea nunca sale del contenedor sin red salvo hacia la página local.

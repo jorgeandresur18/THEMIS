@@ -90,6 +90,12 @@ def _source(source: SourceSummary) -> dict[str, JSONValue]:
         "rows_admitted": source.rows_admitted,
         "organizations": source.organizations,
         "rejections": source.rejections,
+        # H11 only (025-E): organisations kept with the activity undetermined.
+        **(
+            {"activity_undetermined": source.activity_undetermined}
+            if source.activity_undetermined is not None
+            else {}
+        ),
     }
 
 

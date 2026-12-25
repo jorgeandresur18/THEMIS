@@ -12,6 +12,7 @@
 | Fuente | Solo `SRI-RUC`: licencia `permitted`, contrato minimizado `SRI-RUC-CONTRACT-1` y modo P1. No figura en `PROVIDERS`: una construcción ordinaria la rechaza (`descriptor_source_code`) |
 | Separación de modos | Una construcción ordinaria rechaza los registros `h11_ruc`, y una H11, los sintéticos (`id_kind`). La instantánea y su verificación aplican las reglas del modo; la regla RB-14 solo se omite en el modo H11 |
 | Vocabulario | Formato `H11-SRI-RUC-VOCABULARY v1`, compartido con el minimizador. Añade `status_values` (valor → `active`, `suspended` o `closed`). Se exige `enabled: true`, un archivo fuera del repositorio y una asignación completa. Cualquier valor desconocido rechaza la entrega. El antecedente `scripts/h11/sri_ruc_vocabulary.json` sigue deshabilitado y, como está dentro del repositorio, se rechaza siempre (`inside_repository`) |
+| Establecimientos (025-E) | Regla exclusiva del modo H11. Las filas de un mismo RUC con los mismos datos esenciales (clase, nombre y estado) se consolidan en una organización. Si solo difieren las actividades CIIU, la organización se conserva con la actividad no determinada (sin código ni esquema, la representación existente: V20 no se deriva) y se cuenta en `activity_undetermined`, en la salida y en el manifiesto. Cualquier otra diferencia sigue siendo `conflicting_duplicate`. El modo ordinario no cambia |
 | Línea de órdenes | En el modo H11 rechaza las rutas dentro del repositorio y las opciones `--root`, `--previous` y `--precedence`. Admite una sola entrada. Solo imprime recuentos y códigos cerrados |
 | Web | `/research-prototype?variante=H11` usa la instantánea H11 solo si el servidor tiene `THEMIS_H11_ACT` y `THEMIS_H11_SELECTOR_PIN` (`CÓDIGO:HUELLA`). En otro caso muestra S0. La ruta `/research-selector-h11/‹código›.json` responde 404 salvo que existan `THEMIS_H11_ACT` y `THEMIS_H11_SNAPSHOT_DIR`, una carpeta absoluta fuera del repositorio; además, la petición debe llegar por `127.0.0.1` o `localhost` y el código debe ser H11. El navegador solo pide la instantánea H11 si `location.hostname` es de bucle local. El aviso indica que el listado contiene organizaciones reales sin personas naturales y lleva la atribución provisional (L-1) |
 | Medición | `scripts/h11/measure_search.mjs` usa el mismo código que el navegador (`parseSnapshot` y `searchPage`). Solo imprime agregados: tamaño, entradas, tiempos p50, p95 y máximo, y consultas con y sin resultados. Nunca imprime consultas, nombres, identificadores ni rutas |
@@ -21,7 +22,7 @@ Sin PostgreSQL, campañas, envíos, persistencia científica ni proveedores P2 o
 ## 2. Verificación (solo datos sintéticos)
 
 - API, en el contenedor `themis-api:test` (Python 3.13, Unicode 15.1, sin red): 123 pruebas aprobadas en `test_hermes_ued.py`, `test_hermes_ued_her09.py`, `test_hermes_ued_her10a.py`, `test_hermes_ued_sri_ruc.py`, `test_h11_sri_ruc_minimize.py` y la nueva `test_hermes_ued_h11.py` (10). Las huellas fijadas del modo ordinario no cambian. Ruff (lint y formato) y mypy estricto, sin errores.
-- Web: 93 pruebas de Node aprobadas, incluida la nueva `tests/research-h11.test.mjs` (8). `npm run lint`, `npm run typecheck` y `next build` correctos, ejecutados en una imagen `themis-web` existente y sin red.
+- Web: 93 pruebas de Node aprobadas, incluida la nueva `tests/research-h11.test.mjs` (7; en 025-C se indicó 8 por error). `npm run lint`, `npm run typecheck` y `next build` correctos, ejecutados en una imagen `themis-web` existente y sin red.
 - No se ejecutó ninguna prueba con el archivo real ni con la red.
 - El formato que escribe el minimizador (CSV UTF-8 con comas y las cinco columnas del contrato) es el que leen las pruebas del importador. No se probó la cadena completa con el mismo archivo.
 
@@ -101,16 +102,32 @@ docker @run verify-snapshot --h11-act $act --file /h11/H11-UED-SEL-0.1.0.json --
 node --no-warnings "$repo\scripts\h11\measure_search.mjs" --snapshot "$h11\H11-UED-SEL-0.1.0.json" --fingerprint ‹HUELLA› --queries "$h11\consultas.txt"
 ```
 
-**4.7. Buscador en el navegador (solo bucle local).** Se reutiliza una imagen `themis-web` existente y se compila la rama dentro del contenedor, sin `npm ci`. El puerto se publica solo en `127.0.0.1`; la instantánea se monta en solo lectura.
+**4.7. Buscador en el navegador (solo bucle local, sin salida a la red; 025-E).** Se reutiliza una imagen `themis-web` existente y se compila la rama dentro del contenedor, sin `npm ci`.
+
+- El contenedor que tiene la instantánea (`h11-web`) está solo en una red Docker **interna** (`--internal`): no tiene ruta por defecto ni puerto publicado, así que no puede salir a la red.
+- El único puerto publicado, y solo en `127.0.0.1`, es el de un reenviador TCP (`scripts/h11/loopback_forward.mjs`, biblioteca estándar). Tiene el sistema de archivos en solo lectura, no registra nada y solo conecta con `h11-web`.
+- La instantánea se monta en solo lectura.
 
 ```powershell
-docker run --rm -p 127.0.0.1:3000:3000 -v "${repo}\apps\web:/src:ro" -v "${h11}:/h11:ro" `
+docker network create --internal h11-internal
+docker run -d --name h11-web --network h11-internal -v "${repo}\apps\web:/src:ro" -v "${h11}:/h11:ro" `
   -e THEMIS_WEB_PORT=3000 -e THEMIS_H11_ACT=$act -e THEMIS_H11_SNAPSHOT_DIR=/h11 `
   -e "THEMIS_H11_SELECTOR_PIN=H11-UED-SEL-0.1.0:‹HUELLA›" themis-web:testrecs1 `
   sh -c "cd /src && tar --exclude=./node_modules --exclude=./.next -cf - . | tar -xf - -C /app && cd /app && npx next build && npx next start --hostname 0.0.0.0"
+docker run -d --name h11-forward --read-only -p 127.0.0.1:3000:3000 `
+  -v "${repo}\scripts\h11\loopback_forward.mjs:/forward.mjs:ro" themis-web:testrecs1 node /forward.mjs
+docker network connect h11-internal h11-forward
 ```
 
-Abrir `http://127.0.0.1:3000/research-prototype?variante=H11`. Al terminar, `Ctrl+C` detiene y elimina el contenedor.
+**Comprobación de aislamiento, antes de abrir el navegador:**
+
+```powershell
+docker network inspect h11-internal --format "internal={{.Internal}}"     # internal=true
+docker exec h11-web cat /proc/net/route                                    # sin fila de destino 00000000
+docker inspect h11-web --format "{{json .NetworkSettings.Ports}}"          # {}
+```
+
+Abrir `http://127.0.0.1:3000/research-prototype?variante=H11`. Al terminar, `docker rm -f h11-web h11-forward` y `docker network rm h11-internal`.
 
 **4.8. Cierre.** Registrar solo agregados: recuentos de la versión, tamaño, huellas y tiempos. Después, borrar o cifrar según C-3 la entrega minimizada, la versión, la instantánea y las consultas. Ningún archivo de `$h11` se copia al repositorio, a `public/`, a Drive ni a un evento de la memoria.
 

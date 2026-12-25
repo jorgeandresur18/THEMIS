@@ -212,6 +212,11 @@ def _build(arguments: argparse.Namespace, h11: H11 | None) -> int:
                 "rows_read": source.rows_read,
                 "rows_admitted": source.rows_admitted,
                 "rejections": source.rejections,
+                **(
+                    {"activity_undetermined": source.activity_undetermined}
+                    if source.activity_undetermined is not None
+                    else {}
+                ),
             }
             for source in release.sources
         ],

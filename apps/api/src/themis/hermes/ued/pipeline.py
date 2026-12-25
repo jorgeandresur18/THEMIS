@@ -150,6 +150,8 @@ class SourceSummary:
     rows_admitted: int
     organizations: int
     rejections: dict[str, int]
+    # H11 sources only (025-E); ``None`` keeps ordinary manifests byte for byte unchanged.
+    activity_undetermined: int | None = None
 
 
 @dataclass(frozen=True)
@@ -188,6 +190,20 @@ def _merge(records: list[CanonicalRecord]) -> CanonicalRecord | None:
             if sites.setdefault(site.code, site) != site:
                 return None
     return replace(base, establishments=tuple(sites[code] for code in sorted(sites)))
+
+
+def _merge_h11(records: list[CanonicalRecord]) -> tuple[CanonicalRecord | None, bool]:
+    """H11 only (025-E, resolves H-1): the SRI file has one row per establishment and its CIIU.
+
+    Rows of one RUC whose essential data agree are consolidated. If only their activities
+    differ, the organisation is kept with the activity undetermined (no code and no scheme,
+    the existing representation, so V20 is not derived) and the second value is ``True`` so
+    that the conflict is counted. Any other difference is still a conflicting duplicate.
+    """
+    if len({(record.activity_code, record.activity_scheme) for record in records}) == 1:
+        return _merge(records), False
+    merged = _merge([replace(r, activity_code=None, activity_scheme=None) for r in records])
+    return merged, merged is not None
 
 
 def classification(descriptors: Sequence[Descriptor], precedence: PrecedenceSet) -> str | None:
@@ -259,6 +275,8 @@ class SourceResult:
     admitted: dict[str, CanonicalRecord]
     row_counts: dict[str, int]
     excluded: set[str]
+    # H11 only: organisations kept with the activity undetermined (a count, never values).
+    activity_undetermined: int = 0
 
 
 def _acquire(entry: SourceInput, code: str) -> Delivery:
@@ -331,8 +349,13 @@ def ingest(entry: SourceInput, h11: H11 | None = None) -> SourceResult:
     if failure is not None:
         raise ImportRejected(code, failure)
     admitted: dict[str, CanonicalRecord] = {}
+    undetermined = 0
     for identifier, records in groups.items():
-        merged = _merge(records)
+        if h11 is not None:
+            merged, conflict = _merge_h11(records)
+            undetermined += conflict
+        else:
+            merged = _merge(records)
         if merged is None:
             rejections[Reason.CONFLICTING_DUPLICATE.value] += len(records)
         else:
@@ -345,6 +368,7 @@ def ingest(entry: SourceInput, h11: H11 | None = None) -> SourceResult:
         admitted=admitted,
         row_counts={identifier: len(records) for identifier, records in groups.items()},
         excluded=excluded,
+        activity_undetermined=undetermined,
     )
 
 
@@ -377,6 +401,8 @@ def _summary(
         rows_admitted=source.rows - sum(rejections.values()),
         organizations=len(admitted),
         rejections=dict(sorted(rejections.items())),
+        # Ordinary builds refuse H11 sources, so the source code identifies the mode.
+        activity_undetermined=source.activity_undetermined if code in H11_SOURCES else None,
     )
     return summary, admitted
 

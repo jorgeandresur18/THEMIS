@@ -215,6 +215,81 @@ class H11Test(unittest.TestCase):
         )
         self.assertEqual(status, 0)
 
+    def test_h11_consolidates_establishments_and_counts_activity_conflicts(self) -> None:
+        # 025-E (H-1): one row per establishment, as in the SRI file.
+        def write(*rows: tuple[str, str, str, str]) -> None:
+            lines = [
+                f"{i},{n} SINTÉTICA S.A.,SOCIEDAD SINTETICA,{s} SINTETICO,{c}"
+                for i, n, s, c in rows
+            ]
+            self.delivery.write_text("\n".join((",".join(KEPT_COLUMNS), *lines)) + "\n", "utf-8")
+
+        write(
+            ("SYN0000000201001", "SAME CIIU", "ACTIVO", "G4711.01"),
+            ("SYN0000000201001", "SAME CIIU", "ACTIVO", "G4711.01"),
+            ("SYN0000000202001", "MIXED CIIU", "ACTIVO", "G4711.01"),
+            ("SYN0000000202001", "MIXED CIIU", "ACTIVO", "I5610.01"),
+            ("SYN0000000202001", "MIXED CIIU", "ACTIVO", "4711"),
+            ("SYN0000000203001", "OTHER NAME", "ACTIVO", "G4711.01"),
+            ("SYN0000000203001", "RENAMED", "ACTIVO", "I5610.01"),
+            ("SYN0000000204001", "STATUS", "ACTIVO", "G4711.01"),
+            ("SYN0000000204001", "STATUS", "CERRADO", "G4711.01"),
+        )
+        request = FileRequest(self.delivery, "V1", ON)
+        vocabulary = load_vocabulary(self.vocabulary)
+        release = build(
+            "H11-UED-0.1.0", [SourceInput(provider(vocabulary), request)], PREC_H11, h11=self.h11()
+        )
+        (source,) = release.sources
+        # Kept: same CIIU (merged) and mixed CIIU (activity undetermined, counted once).
+        self.assertEqual((source.rows_read, source.rows_admitted, source.organizations), (9, 5, 2))
+        # Other differences (name, status) are still conflicting duplicates.
+        self.assertEqual(source.rejections, {"conflicting_duplicate": 4})
+        self.assertEqual(source.activity_undetermined, 1)
+        rows = {row["id"]: row for row in release.organizations}
+        self.assertEqual(set(rows), {"SYN0000000201001", "SYN0000000202001"})
+        self.assertEqual(rows["SYN0000000201001"]["v20_group"], "SYN-V20-G")
+        self.assertIsNone(rows["SYN0000000202001"]["v20_group"])  # existing «underived» form
+        mixed = next(r for r in release.records["SRI-RUC"].values() if r.id == "SYN0000000202001")
+        self.assertEqual((mixed.activity_code, mixed.activity_scheme), (None, None))
+
+        # The command line reports only the count; the snapshot keeps both organisations.
+        out = self.tmp / "release"
+        status, stdout, err = self.cli(*self.build_args(out))
+        self.assertEqual((status, err), (0, ""))
+        self.assert_no_values(stdout)
+        self.assertEqual(json.loads(stdout)["sources"][0]["activity_undetermined"], 1)
+        manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["sources"][0]["activity_undetermined"], 1)
+        content = from_release(out, "H11-UED-SEL-0.1.0", SEED, h11=self.h11())
+        entries = {e["id"]: e for e in json.loads(content)["entries"]}
+        self.assertEqual(set(entries), {"SYN0000000201001", "SYN0000000202001"})
+        self.assertIsNone(entries["SYN0000000202001"]["v20"])
+
+        # The ordinary rule does not change: mixed activities are a conflicting duplicate.
+        write(
+            ("SYN0000000202001", "MIXED CIIU", "ACTIVO", "G4711.01"),
+            ("SYN0000000202001", "MIXED CIIU", "ACTIVO", "I5610.01"),
+            ("SYN0000000203001", "ONE", "ACTIVO", "G4711.01"),
+        )
+        ordinary = ingest(SourceInput(synthetic_provider(), request))
+        self.assertEqual(ordinary.rejections, {"conflicting_duplicate": 2})
+        self.assertEqual(ordinary.activity_undetermined, 0)
+
+    def test_h11_still_refuses_natural_persons(self) -> None:
+        self.delivery.write_text(
+            ",".join(KEPT_COLUMNS) + "\n"
+            "SYN0000000201001,EMPRESA SINTÉTICA S.A.,SOCIEDAD SINTETICA,ACTIVO SINTETICO,G4711.01\n"
+            "SYN0000000299001,PERSONA SINTÉTICA,PERSONA NATURAL SINTETICA,ACTIVO SINTETICO,4711\n",
+            encoding="utf-8",
+        )
+        source = SourceInput(
+            provider(load_vocabulary(self.vocabulary)), FileRequest(self.delivery, "V1", ON)
+        )
+        with self.assertRaises(ImportRejected) as caught:
+            build("H11-UED-0.1.0", [source], PREC_H11, h11=self.h11())
+        self.assertEqual(caught.exception.code, "natural_person_present")
+
     def test_h11_refuses_paths_inside_the_repository(self) -> None:
         inside = REPO / "h11-must-not-exist"
         status, out, err = self.cli(*self.build_args(inside))
