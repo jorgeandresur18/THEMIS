@@ -96,9 +96,10 @@ test("submission outcomes: admitted, duplicate, verified rejection and uncertain
     [{ body: { result: "duplicate", withdrawal_code: null } },
       { status: "admitted", duplicate: true, code: null }],
     ...["invalid", "consent_missing", "not_open"].map((r) => [{ body: { result: r } }, { status: "rejected" }]),
-    // F29-A01: a campaign-state refusal is a verified rejection only once the K02 is not stored.
+    // F29-A01 (024-F.32): a campaign-state refusal is never definitive; with not_stored the
+    // outcome stays uncertain and the same K02 is kept (ADR-0027, RV-02).
     ...["paused", "limit", "deadline", "closed_limit", "closed_deadline", "closed_early"].map((r) => [
-      [{ body: { result: r } }, { body: { result: "not_stored" } }], { status: "rejected" }]),
+      [{ body: { result: r } }, { body: { result: "not_stored" } }], { status: "uncertain" }]),
     [{ status: 422, body: {} }, { status: "rejected" }],
     [{ status: 413, body: {} }, { status: "rejected" }],
     // 429 on every automatic attempt (R-H6-2): still uncertain, the same K02 may be retried.
@@ -452,14 +453,14 @@ test("T-F29-01: a lost confirmation of the 500th admission is recovered with its
   assert.deepEqual(calls[2].body, { submission_key: row.K02 });
 });
 
-// T-F29-02 (F29-A01): the same after a pause or a deadline; only not_stored is a rejection and,
-// while the status is unknown, the outcome stays uncertain (the form keeps the K02).
+// T-F29-02 (F29-A01, 024-F.32): the same after a pause or a deadline; only stored resolves the
+// outcome. not_stored, a failed check or no connection stay uncertain (the form keeps the K02).
 test("T-F29-02: a lost confirmation followed by a pause or a deadline is not reported as rejected", async () => {
   for (const refusal of ["paused", "deadline", "closed_deadline", "closed_early", "limit"]) {
     const row = record();
     const cases = [
       [{ body: { result: "stored", withdrawal_code: null } }, { status: "admitted", duplicate: true, code: null }],
-      [{ body: { result: "not_stored" } }, { status: "rejected" }],
+      [{ body: { result: "not_stored" } }, { status: "uncertain" }],
       [{ status: 503, body: {} }, { status: "uncertain" }],
       [new Error("offline"), { status: "uncertain" }],
     ];
@@ -535,4 +536,33 @@ test("T-F29-06: an opening with an unknown instrument or consent is unavailable"
     const { fetcher } = fake([{ body }]);
     assert.deepEqual(await createResearchService(fetcher).open(), expected, JSON.stringify(body));
   }
+});
+
+// 024-F.32 (F29-A01): pause, negative check, resumption and late admission. The first attempt is
+// still in flight when the campaign pauses; the retry gets paused and the check not_stored. The
+// K02 must survive (same key, same expiry) so that, once the campaign resumes and the first
+// attempt is stored, the next retry gets duplicate with its code instead of a second response.
+test("024-F.32: pause, not_stored, resumption and late admission keep a single response", async () => {
+  const store = memoryStore();
+  const key = claimKey(store, INSTRUMENT_VERSION, newSubmissionKey, 1000);
+  const saved = store.data.get(PENDING_ENTRY);
+  const row = { ...record(), K02: key };
+  const { fetcher, calls, pending } = fake([
+    { status: 503, body: {} }, // first attempt: confirmation lost, admission still in flight
+    { body: { result: "paused" } }, // retry while the campaign is paused
+    { body: { result: "not_stored" } }, // the first attempt has not been stored yet
+    { body: { result: "duplicate", withdrawal_code: CODE } }, // resumed; first attempt stored
+  ]);
+  const service = createResearchService(fetcher, noWait);
+  assert.deepEqual(await service.submit(row), { status: "uncertain" });
+  assert.deepEqual(await service.submit(row), { status: "uncertain" }, "not_stored is not a rejection");
+  assert.equal(store.data.get(PENDING_ENTRY), saved, "same K02, expiry not extended");
+  assert.equal(revalidate(store, key, KNOWN, true, 2000), "keep");
+  const again = { ...row, K02: claimKey(store, INSTRUMENT_VERSION, newSubmissionKey, 2000) };
+  assert.equal(again.K02, key);
+  assert.equal(store.data.get(PENDING_ENTRY), saved);
+  assert.deepEqual(await service.submit(again), { status: "admitted", duplicate: true, code: CODE });
+  assert.equal(pending(), 0);
+  assert.deepEqual(calls.map((c) => c.url.split("/s0/")[1]), ["submissions", "submissions", "submissions/status", "submissions"]);
+  assert.equal(new Set(calls.map((c) => c.body.submission_key)).size, 1, "a single K02 throughout");
 });

@@ -48,8 +48,9 @@ const REJECTED = new Set(["not_open", "consent_missing", "invalid"]);
 /**
  * F29-A01 (024-F.30). La base aplica el estado de la campaña antes de reconocer una K02 ya
  * admitida: un reintento tras perder la confirmación (por ejemplo, la admisión 500, que cierra
- * la campaña) recibe el cierre o la pausa aunque su respuesta esté guardada. Antes de darlo por
- * rechazado se consulta el estado de esa K02, que no depende de la campaña.
+ * la campaña) recibe el cierre o la pausa aunque su respuesta esté guardada. Nunca es un rechazo
+ * definitivo: se consulta el estado de esa K02, que no depende de la campaña, y solo `stored`
+ * resuelve el resultado (024-F.32).
  */
 const CAMPAIGN_STATE = new Set(["closed_limit", "closed_deadline", "closed_early", "deadline", "paused", "limit"]);
 
@@ -171,11 +172,13 @@ export function createResearchService(fetcher: Fetch = globalThis.fetch.bind(glo
         // Respuesta ilegible: resultado incierto.
         return { status: "uncertain" };
       }
-      // F29-A01: guardada, la misma respuesta con su código (si sigue registrado); no
-      // encontrada, rechazo comprobado; sin respuesta, incierto, y la K02 se conserva.
+      // F29-A01 (024-F.32): solo `stored` confirma la admisión anterior, con su código si sigue
+      // registrado. `not_stored` no prueba que un intento anterior en curso no vaya a guardarse
+      // si la campaña se reanuda (ADR-0027, RV-02): el resultado sigue incierto y la página
+      // conserva la misma K02, sin prolongar su caducidad.
       const previous = await status(String(record.K02));
       if (previous.status === "stored") return { status: "admitted", duplicate: true, code: previous.code };
-      return previous.status === "not_stored" ? { status: "rejected" } : { status: "uncertain" };
+      return { status: "uncertain" };
     },
 
     status,

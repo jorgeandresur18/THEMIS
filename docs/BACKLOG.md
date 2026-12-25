@@ -232,6 +232,7 @@ También siguen pendientes P10-06 y P10-10. Sin migraciones en DEV o DEMO. R1 no
 
 - Corregidos F29-A01 (recuperación tras cierre o pausa, en el cliente), F29-A02 (caducidad y borrado de la K02 en una pestaña abierta), F29-A03 (PA-23 rechaza S1) y F29-M03 (apertura con versiones desconocidas). Pruebas T-F29-01 a T-F29-06.
 - Sin migraciones, esquema, contrato ni dependencias. Huellas de D-R1 conservadas.
+- **024-F.32:** en la recuperación de F29-A01, `not_stored` deja el resultado incierto y conserva la misma K02 sin prolongar su caducidad (ADR-0027, RV-02). Regresión de pausa, consulta negativa, reanudación y admisión tardía.
 - F29-M01, M02, M04 y M05: deuda documentada para 024-F.31, no indispensable para `main` en R0/S0 y obligatoria antes de R1. Residuales R-F30-1 a R-F30-3.
 - Sin autorizar: la integración en `main`, HER-11, R1 y los datos reales.
 
