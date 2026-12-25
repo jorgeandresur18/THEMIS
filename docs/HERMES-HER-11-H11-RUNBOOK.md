@@ -151,6 +151,22 @@ Escenario de escala sintético, **no una estimación del SRI**: 400 000 organiza
 
 Con el volumen real de Los Ríos, cuyas cifras aún no se conocen, los valores serán proporcionalmente menores. Si el catálogo nacional real supera los 160 MiB, la instantánea se rechaza (`too_large`), y esa sería la señal para decidir un formato más compacto, no para relajar el tope en silencio.
 
+## 5 bis. Ejecución real: Los Ríos (025-H, acta `H11-025H`)
+
+Solo agregados. Archivo `SRI_RUC_Los_Rios.zip` del SRI, versión del 2026-08-07: 22 493 406 bytes, SHA-256 `75f2496e16f508bd106e9c5cb6e274ab150c2a83f6bc95de955f9f43858ad59b`. Se borró tras la minimización.
+
+| Paso | Resultado |
+|---|---|
+| P-FMT | UTF-8 sin BOM, separador `|`, 21 columnas, 327 764 filas y 0 malformadas. RUC de 13 dígitos en todas las filas. **Cabecera nueva:** la columna 3 se llama `CODIGO_JURISDICCION` (antes `PROVINCIA_JURISDICCION`), y se descarta. Se admite como cabecera `SRI-2026-08`, junto a la DD-08-2022-V01 y solo en esas dos formas exactas |
+| Tipo | Solo dos etiquetas, sin valores ocultos: `PERSONA NATURAL` (313 485) y `SOCIEDAD` (14 279) |
+| Estado | `ACTIVO` (149 287), `SUSPENDIDO` (151 324) y `PASIVO` (27 153), sin valores ocultos. `PASIVO` se asigna a `closed`. En el buscador, `suspended` y `closed` se muestran igual («ya no está activa») |
+| CIIU | El archivo escribe el código sin punto (`A999999`); se normaliza a `A9999.99`. Hay 2 filas con otra forma, que quedan sin actividad |
+| Minimización | 3,5 s. 313 485 personas naturales descartadas; 14 279 filas escritas (1,3 MB) |
+| Importación | 4,8 s y 66 MB. 11 070 organizaciones, 0 rechazos, 0 con actividad no determinada y 306 con nombre comercial descartado |
+| Instantánea | 3,0 MB (0,5 MB comprimidos). 5 354 inactivas y 2 089 con nombre comercial. Huella `4930fe1c2ee0fe34aad9e5764a4163d40bdb35a067f2180eb1def35f83b30402`; verificada |
+| Búsqueda (Node, 16 consultas genéricas) | Carga en 79 ms; p50 3,2 ms y p95 6,9 ms; 101 MB de memoria residente |
+| Edge, escritorio | Encuentra por razón social, nombre comercial y RUC, con y sin espacios; latencia de 6 a 17 ms. 16 peticiones, 0 a otros orígenes. Sin almacenamiento local ni cookies. La captura de pantalla se borró porque muestra nombres reales |
+
 ## 6. Verificación del código (025-G)
 
 - **Python** (contenedor, Python 3.13): 126 pruebas aprobadas en `test_hermes_ued.py`, `_her09`, `_her10a`, `_sri_ruc`, `test_h11_sri_ruc_minimize.py` y `test_hermes_ued_h11.py`.

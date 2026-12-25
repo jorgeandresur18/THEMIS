@@ -207,6 +207,16 @@ class MinimizerTest(unittest.TestCase):
         self.assertNotIn("X_", text)
         self.assertFalse(list(self.tmp.glob("*.partial")))
 
+    def test_the_current_sri_header_is_recognised_and_reported(self) -> None:
+        # 025-H: column 3 renamed CODIGO_JURISDICCION in the file of 2026-08-07; nothing else.
+        current = "|".join(M.HEADERS["SRI-2026-08"])
+        source = self.raw(*(raw_row(n, SOC) for n in range(1, 11)), header=current)
+        self.assertEqual(M.profile(source, "utf-8")["header"], "SRI-2026-08")
+        other = current.replace("CODIGO_JURISDICCION", "OTRA_COLUMNA")
+        with self.assertRaises(M.Refused) as caught:
+            M.profile(self.raw(raw_row(1, SOC), header=other, name="other.csv"), "utf-8")
+        self.assertEqual(caught.exception.code, "header")
+
     def test_several_provinces_make_one_delivery(self) -> None:
         # 025-G: the same RUC may have establishments in two provincial files.
         one = self.raw(raw_row(1, SOC), raw_row(2, PNA), name="p01.csv")

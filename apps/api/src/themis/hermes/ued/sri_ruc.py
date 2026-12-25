@@ -101,6 +101,8 @@ SYN_DELIVERY_CONTRACT = Contract(
 
 # CIIU code as the canonical model accepts it; any other form leaves V20 underived.
 _CIIU = re.compile(r"[A-U][0-9]{4}(?:\.[0-9]{2})?")
+# 025-H: the file published on 2026-08-07 writes the code without the dot (mask A999999).
+_CIIU_COMPACT = re.compile(r"([A-U][0-9]{4})([0-9]{2})")
 
 
 @dataclass(frozen=True)
@@ -187,6 +189,9 @@ def mapper(vocabulary: Vocabulary | None, id_kind: str = "synthetic") -> Mapper:
         if status is None:
             return Rejection(Reason.INVALID_VALUE)
         activity = _code(row, "CODIGO_CIIU")
+        compact = _CIIU_COMPACT.fullmatch(activity)
+        if compact:
+            activity = f"{compact[1]}.{compact[2]}"
         known = bool(_CIIU.fullmatch(activity))
         return CanonicalRecord(
             id=identifier,

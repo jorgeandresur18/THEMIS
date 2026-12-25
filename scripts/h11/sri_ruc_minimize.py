@@ -156,13 +156,24 @@ def _open_binary(path: Path) -> Iterator[IO[bytes]]:
             yield handle
 
 
-def _header(line: str) -> tuple[str, list[str]]:
-    """Delimiter whose split gives exactly the dictionary columns (column names only)."""
+# 025-H: the file published by the SRI on 2026-08-07 (Los Ríos) names column 3
+# CODIGO_JURISDICCION instead of PROVINCIA_JURISDICCION. It is a discarded column; the other 20
+# keep their names and positions. Only these two exact headers are accepted.
+HEADERS: dict[str, tuple[str, ...]] = {
+    "DD-08-2022-V01": RAW_COLUMNS,
+    "SRI-2026-08": (*RAW_COLUMNS[:2], "CODIGO_JURISDICCION", *RAW_COLUMNS[3:]),
+}
+HEADERS_SEEN: list[str] = []  # headers recognised in this run, reported in the summary
+
+
+def _header(line: str) -> tuple[str, str]:
+    """Delimiter and known header whose split gives exactly its columns (column names only)."""
     text = line.removeprefix("﻿").rstrip("\r\n")
     for name, delimiter in DELIMITERS.items():
-        columns = [column.strip().strip('"').strip() for column in text.split(delimiter)]
-        if columns == list(RAW_COLUMNS):
-            return name, columns
+        columns = tuple(column.strip().strip('"').strip() for column in text.split(delimiter))
+        for header, expected in HEADERS.items():
+            if columns == expected:
+                return name, header
     raise Refused("header")
 
 
@@ -174,7 +185,8 @@ def _rows(path: Path, encoding: str) -> Iterator[tuple[str, Iterator[list[str]]]
             first = text.readline()
         except UnicodeDecodeError:
             raise Refused("encoding") from None
-        delimiter, _ = _header(first)
+        delimiter, header = _header(first)
+        HEADERS_SEEN.append(header)
         reader = csv.reader(text, delimiter=DELIMITERS[delimiter], strict=True)
 
         def iterate() -> Iterator[list[str]]:
@@ -244,7 +256,7 @@ def profile(path: Path, encoding: str) -> dict[str, Any]:
         "input_bytes": size,
         "encoding": encoding,
         "delimiter": delimiter,
-        "header": "DD-08-2022-V01",
+        "header": HEADERS_SEEN[-1],
         "rows": rows,
         "malformed_rows": malformed,
         "categories": {
@@ -342,6 +354,7 @@ def minimize(paths: Path | Sequence[Path], output: Path, vocabulary: Path) -> di
     return {
         "command": "minimize",
         "inputs": inputs,
+        "headers": sorted(set(HEADERS_SEEN)),
         "input_sha256": inputs[0]["sha256"] if len(inputs) == 1 else None,
         "input_bytes": sum(item["bytes"] for item in inputs),
         "vocabulary_reference": config["reference"],

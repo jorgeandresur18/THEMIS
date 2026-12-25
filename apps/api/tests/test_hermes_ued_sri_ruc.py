@@ -140,6 +140,14 @@ class SriRucContractTest(unittest.TestCase):
         self.assertIsNone(admitted["SYN0000000103"].activity_code)
         self.assertEqual(admitted["SYN0000000103"].registry_status, "closed")
 
+    def test_compact_ciiu_of_the_current_file_is_recognised(self) -> None:
+        # 025-H: the 2026-08 file writes «G471101»; it means the same code as «G4711.01».
+        row = f"SYN0000000101001,EMPRESA ANDINA SINTÉTICA S.A.,{SOC},ACTIVO SINTETICO,G471101"
+        admitted = self.ingest(row).admitted  # type: ignore[attr-defined]
+        self.assertEqual(admitted["SYN0000000101"].activity_code, "G4711.01")
+        odd = f"SYN0000000101001,EMPRESA ANDINA SINTÉTICA S.A.,{SOC},ACTIVO SINTETICO,G47110"
+        self.assertIsNone(self.ingest(odd).admitted["SYN0000000101"].activity_code)  # type: ignore[attr-defined]
+
     def test_a_raw_header_is_refused(self) -> None:
         # Any column of the published file beyond the six kept ones: not minimised.
         for extra in ("NUMERO_ESTABLECIMIENTO", "FECHA_INICIO_ACTIVIDADES", "COLUMNA_NUEVA"):
