@@ -39,6 +39,9 @@ class RegistryStatus(StrEnum):
     ACTIVE = "active"
     SUSPENDED = "suspended"
     CLOSED = "closed"
+    # 025-H: not active, without the source stating a suspension or a closure (SRI «PASIVO»).
+    # Only the H11 vocabulary maps to it; no ordinary source does.
+    INACTIVE = "inactive"
 
 
 class EstablishmentKind(StrEnum):

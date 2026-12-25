@@ -322,6 +322,15 @@ class H11Test(unittest.TestCase):
         self.assertEqual((status, err.strip()), (3, "refused: vocabulary_incomplete"))
         self.assertFalse(out.exists())
 
+    def test_a_status_can_be_inactive_without_suspension_or_closure(self) -> None:
+        # 025-H: the owner maps «PASIVO» to inactive, not to a suspension or a closure.
+        path = self.write_vocabulary(
+            "inactive.json",
+            status_values={"ACTIVO SINTETICO": "active", "PASIVO SINTETICO": "inactive"},
+        )
+        status = load_vocabulary(path).status
+        self.assertIs(status["PASIVO SINTETICO"], RegistryStatus.INACTIVE)
+
     def test_ordinary_build_refuses_a_vocabulary_argument(self) -> None:
         status, _, err = self.cli(
             "build", "--release", "SYN-UED-1.0.0", "--input", "SYN-TAX", str(self.delivery), "V1",

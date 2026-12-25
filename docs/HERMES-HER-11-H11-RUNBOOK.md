@@ -63,7 +63,7 @@ Get-ChildItem "$h11\originales\*.zip" | ForEach-Object {
 **3.3. Vocabulario.**
 - Copiar `scripts/h11/sri_ruc_vocabulary.json` a `$h11\vocabulario.json`.
 - Completarlo **solo** con las etiquetas que mostró P-FMT y su correspondencia acreditada (autorización §3, M-1 y M-2):
-  - `natural_person_values`, `organization_values` y `status_values` (cada valor → `active`, `suspended` o `closed`);
+  - `natural_person_values`, `organization_values` y `status_values` (cada valor → `active`, `suspended`, `closed` o `inactive`; este último, cuando la fuente no acredita ni suspensión ni cierre, como `PASIVO`);
   - `encoding` y `delimiter`, tal como los informó P-FMT;
   - `reference`, con el respaldo;
   - `enabled: true`.
@@ -159,7 +159,7 @@ Solo agregados. Archivo `SRI_RUC_Los_Rios.zip` del SRI, versión del 2026-08-07:
 |---|---|
 | P-FMT | UTF-8 sin BOM, separador `|`, 21 columnas, 327 764 filas y 0 malformadas. RUC de 13 dígitos en todas las filas. **Cabecera nueva:** la columna 3 se llama `CODIGO_JURISDICCION` (antes `PROVINCIA_JURISDICCION`), y se descarta. Se admite como cabecera `SRI-2026-08`, junto a la DD-08-2022-V01 y solo en esas dos formas exactas |
 | Tipo | Solo dos etiquetas, sin valores ocultos: `PERSONA NATURAL` (313 485) y `SOCIEDAD` (14 279) |
-| Estado | `ACTIVO` (149 287), `SUSPENDIDO` (151 324) y `PASIVO` (27 153), sin valores ocultos. `PASIVO` se asigna a `closed`. En el buscador, `suspended` y `closed` se muestran igual («ya no está activa») |
+| Estado | `ACTIVO` (149 287), `SUSPENDIDO` (151 324) y `PASIVO` (27 153), sin valores ocultos. Por decisión del responsable (025-H), `PASIVO` se asigna a `inactive`: inactivo, sin atribuirle una suspensión ni un cierre que la fuente no acredita. Es un estado nuevo, que solo admite el vocabulario H11. Versión rehecha: `H11-UED-0.2.0` y `H11-UED-SEL-0.2.0` (huella `2e3fbac1ac32d1772a2a4b5846fe65e45f4a656a46b5c09b9ea9c069dbf14cb3`), con los mismos recuentos; la 0.1.0 se borró |
 | CIIU | El archivo escribe el código sin punto (`A999999`); se normaliza a `A9999.99`. Hay 2 filas con otra forma, que quedan sin actividad |
 | Minimización | 3,5 s. 313 485 personas naturales descartadas; 14 279 filas escritas (1,3 MB) |
 | Importación | 4,8 s y 66 MB. 11 070 organizaciones, 0 rechazos, 0 con actividad no determinada y 306 con nombre comercial descartado |
