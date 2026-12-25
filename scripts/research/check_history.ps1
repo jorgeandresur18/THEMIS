@@ -13,7 +13,8 @@
 # the exercise after the migration is the withdrawal battery and the parity marker is 'robust'.
 # 024-F.28 (reconciliation): -E1Revision r0005_robust_submission runs r0005 -> r0006 (E1 = the E2
 # closure d9462f1); the exercise registers the selector snapshot of a synthetic S1 campaign while
-# it is a draft and opens it (research-form-campaign), and the parity marker is 'selector'.
+# it is a draft and opens it (research-form-campaign), after provisioning the S1 inventory entries
+# that r0006 code pins; the parity marker is 'selector'.
 param(
     [Parameter(Mandatory = $true)][string]$E1Commit,
     [ValidateSet('r0001_scientific_storage', 'r0002_batch_intake', 'r0003_snapshots', 'r0004_withdrawal', 'r0005_robust_submission')][string]$E1Revision = 'r0001_scientific_storage',
@@ -151,7 +152,10 @@ try {
     }
     $ok = $ok -and (Compose $repo $src $base @('--profile', 'migration', 'run', '--rm', '--no-deps', 'research-migrate')) -eq 0
     if ($feature -eq 'selector') {
-        # 024-F.28: a synthetic S1 campaign registers its snapshot as a draft and opens.
+        # 024-F.28: r0006 code pins the S1 dictionary and instrument, so the migrated cluster
+        # provisions the missing inventory entries (resumable) before the gate admits it (REC-02).
+        $ok = $ok -and (Compose $repo $src $base @('--profile', 'provision', 'run', '--rm', '--no-deps', 'research-provision')) -eq 0
+        # Then a synthetic S1 campaign registers its snapshot as a draft and opens.
         $env:RESEARCH_FORM_CAMPAIGN = "SYN-CAMP-prh-s1-$run"
         $env:RESEARCH_FORM_INSTRUMENT = 'SYN-INSTR-S1-v0.1'
         $env:RESEARCH_FORM_SELECTOR = 'SYN-UED-SEL-1.0.0'
