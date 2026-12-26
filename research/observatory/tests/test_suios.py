@@ -246,3 +246,12 @@ def test_empty_suios_export_is_recorded_as_no_records(tmp_path: Path) -> None:
     assert acquire.resource_role("1. SGDPN_MD_SYN.csv", "x") == "metodologia"
     assert acquire.resource_role("1. SGDPN_DD_SYN.csv", "x") == "diccionario"
     assert acquire.resource_role("SYN_junio.csv", "x") == "datos"
+
+
+def test_source_text_is_kept_whole_and_only_anomalies_are_marked() -> None:
+    text = "SYN FINES SINTÉTICOS " * 100  # 2100 caracteres: antes se recortaba a 600
+    assert suios._clip(text) == text
+    huge = "S" * (suios.TEXT_LIMIT + 50)
+    clipped = suios._clip(huge)
+    assert clipped is not None and clipped.endswith(suios.TRUNCATION_MARK)
+    assert suios._clip(None) is None

@@ -50,7 +50,8 @@ BUILDERS: dict[str, Callable[[Context], Partial]] = {
     "SGDPN": suios.build_sgdpn,
 }
 # Versión propia de los constructores añadidos en 039-A: cambiarla no reprocesa las fuentes de 039.
-BUILDER_VERSIONS = {"SUIOS": "039A.1", "SDH-OS": "039A.1", "SGDPN": "039A.1"}
+# 039-B: SUIOS y SDH-OS conservan el texto completo del ámbito y de los fines (antes, recorte a 600).
+BUILDER_VERSIONS = {"SUIOS": "039B.1", "SDH-OS": "039B.1", "SGDPN": "039A.1"}
 EXPOSURE = {s.code: s.exposure for s in SOURCES}
 
 

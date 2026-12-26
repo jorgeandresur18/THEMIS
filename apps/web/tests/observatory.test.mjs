@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   COL, CV_THRESHOLD, EMPTY_QUERY, MAX_COMPARE, SINGLE_SOURCE, compareDecimal, evidenceOf, formatDecimal, formatMoney,
-  formatPct, informationStates, parseQuery, quintileBins, searchCompanies, sourceStates, territoryValue, toggleCompare,
+  formatPct, informationStates, otherInstitutionsState, parseQuery, sheetFamily, textBlock, timelineOf, orgKindOf, quintileBins, searchCompanies, sourceStates, territoryValue, toggleCompare,
 } from "../app/observatory/model.ts";
 import { isInternalPath } from "../lib/public-profile.ts";
 
@@ -245,4 +245,53 @@ test("el observatorio es una ruta interna y no usa el conjunto sintético", () =
   const src = ["observatory.tsx", "model.ts", "store.ts"].map((f) => readFileSync(new URL(`../app/observatory/${f}`, import.meta.url), "utf8")).join("\n");
   assert.doesNotMatch(src, /SYN-RANK|ranking-prototype\/data|research\/ranking/);
   assert.doesNotMatch(src, /\/api\/v1/);
+});
+
+// ---------------------------------------------------------------------------------------------
+// 039-B: ficha compacta, cronología y textos largos. Datos SYN «SINTÉTICA».
+
+const TCTX = { sriVersion: "2026-12-01", scvsYear: 2025, suiosVersion: "2026-12-26", sdhCut: "2022-08",
+  downloads: { SRI: "2026-12-26", SCVS: "2026-12-26", SUIOS: "2026-12-26", "SDH-OS": "2026-12-26" } };
+
+test("cronología: solo fechas publicadas, ordenadas y con su tipo; sin fechas no válidas", () => {
+  const d = { sri: SRI, suios: { ...SUIOS, ruc: SRI.ruc }, suios_2022: { ruc: null, ruc_note: "absent", updated: "2017-07-28" } };
+  const tl = timelineOf(d, TCTX);
+  assert.deepEqual(tl.filter((x) => x.kind === "event").map((x) => x.source).sort(), ["SRI", "SUIOS"]);
+  assert.ok(tl.some((x) => x.date === "2001-02-03" && x.source === "SUIOS"));
+  assert.ok(tl.every((x, i) => i === 0 || tl[i - 1].date <= x.date));
+  const downloads = tl.filter((x) => x.kind === "download");
+  assert.equal(downloads.length, 1); // una sola entrada por fecha de descarga
+  assert.match(downloads[0].label, /SRI, SUIOS, SDH 2022/);
+  assert.ok(tl.some((x) => x.kind === "update" && x.historical));
+  assert.ok(tl.some((x) => x.kind === "cut" && x.date === "2022-08"));
+  const bad = timelineOf({ suios: { ...SUIOS, date: null, date_raw: "04-12-0031" } }, TCTX);
+  assert.ok(bad.every((x) => x.date !== "04-12-0031"));
+  assert.ok(bad.every((x) => x.kind === "download"));
+  assert.equal(timelineOf({ scvs: SCVS }, { ...TCTX, downloads: {} }).every((x) => x.kind !== "download"), true);
+});
+
+test("presentación según cobertura: familia, tipo y otras instituciones", () => {
+  assert.equal(sheetFamily({ scvs: SCVS, sri: SRI }), "mercantil");
+  assert.equal(sheetFamily({ suios: SUIOS }), "social");
+  assert.equal(sheetFamily({ sri: SRI }), "tributaria");
+  assert.equal(orgKindOf({ suios: SUIOS }), "fundacion");
+  assert.equal(orgKindOf({ sri: SRI }), "no_determinado");
+  assert.equal(otherInstitutionsState({ suios: SUIOS, suios_2022: { ruc: null, ruc_note: "absent" } }).state, "registered");
+  assert.equal(otherInstitutionsState({ suios: SUIOS, sgdpn_acts: [{ kind: "personeria", number: "SYN-1", date: null, service: null, province: null }] }).state, "candidate");
+  assert.equal(otherInstitutionsState({ suios: SUIOS }).state, "not_found");
+  assert.equal(otherInstitutionsState({ scvs: SCVS }).state, "no_coverage");
+});
+
+test("texto largo: se conserva completo, con vista previa y marca de recorte explícita", () => {
+  assert.equal(textBlock(null), null);
+  assert.equal(textBlock("   "), null);
+  const short = textBlock("SYN ÁMBITO SINTÉTICO");
+  assert.equal(short.long, false);
+  assert.equal(short.preview, "SYN ÁMBITO SINTÉTICO");
+  const longText = "SYN FINES SINTÉTICOS ".repeat(40).trim();
+  const b = textBlock(longText);
+  assert.equal(b.long, true);
+  assert.equal(b.text, longText);
+  assert.ok(b.preview.length < longText.length && b.preview.endsWith("…"));
+  assert.equal(textBlock(`${longText} […]`).truncated, true);
 });

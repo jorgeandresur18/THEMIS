@@ -218,3 +218,14 @@ Cada construcción detecta las versiones nuevas por la huella del contenido, ded
 | `personeria-juridica-organizaciones-sin-fines-de-lucro_junio.csv` (2026) | 22 346 | `362e6c9baa10e4cd3aebb3a087f7cb7b9978e75c0201d5af201ef9baa724cde8` |
 | `certificacion-de-existencia-legal_diciembre.csv` (2025) | 27 829 | `d251710ff2804ec688111745325cbd248f987aa5906e6e4011f31f0b9ef1f23b` |
 | `certificacion-de-existencia-legal_junio.csv` (2026) | 9305 | `ca1efdf731df6d7071757efa37304da4d43f98ba204097aa8ec0ab39981d4d50` |
+
+## 10. Refinamiento visual de las fichas (PROMPT 039-B)
+
+El responsable aceptó provisionalmente DV-039A-01 solo para la investigación interna local: datos del SUIOS en custodia, observatorio solo en 127.0.0.1, sin publicar ni redistribuir hasta aclarar las condiciones de reutilización. La excepción a ADR-0033 sigue documentada. No hubo descargas nuevas ni fuentes nuevas.
+
+- **Cabecera compacta:** razón social, RUC, código SUIOS y expediente SCVS cuando existen. Debajo, solo los campos con dato: tipo de organización, ubicación (una línea si las fuentes coinciden y, si no, cada una con su concepto), actividad económica, estado tributario, estado registral, segmento y establecimientos. El borde superior distingue sociedad mercantil, organización social y sociedad solo tributaria.
+- **Fuentes:** SRI, SCVS, SUIOS y «Otras instituciones» (SDH 2022 por código exacto; SGDPN solo por denominación), con los cinco estados.
+- **Textos de la fuente:** el ámbito de acción y el objeto social o fines van en secciones de ancho completo. Los largos se muestran en un desplegable con el texto completo; los fines llevan la marca «Registro histórico SDH · agosto de 2022». El procesador ya no recorta a 600 caracteres: conserva el texto completo y solo un texto anómalo de más de 8000 caracteres se recorta, con la marca « […]». Versión de los constructores SUIOS y SDH-OS: `039B.1`.
+- **Cronología institucional:** solo fechas publicadas por las fuentes, en cuatro tipos (acontecimiento, actualización registral, corte o versión de la fuente y descarga por THEMIS). Una fecha publicada no válida no entra en la cronología.
+- **Cobertura:** sin tabla financiera si la SCVS no cubre a la organización. En las compañías se distinguen un 0 declarado, «Sin dato» y la ausencia de estados financieros.
+- **Evidencia y estado de la información:** etiquetas breves con el detalle en desplegables. Los indicadores laborales siguen «Pendiente de datos del estudio». Sin puntuaciones, rankings ni fórmulas neutrosóficas.

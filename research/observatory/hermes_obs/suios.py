@@ -57,7 +57,10 @@ NO_INFO = {"", "sin informacion", "no aplica", "n a", "na", "s n", "sn", "no def
 UNLOCATED = {"no definido", "zonas no delimitadas"}
 MONTHS = {m: i + 1 for i, m in enumerate(
     "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split())}
-TEXT_LIMIT = 600
+# 039-B: el texto de la fuente (ámbito, fines) se conserva completo. Solo un texto anómalo por encima
+# de este límite se recorta, con la marca explícita TRUNCATION_MARK (el original sigue en la custodia).
+TEXT_LIMIT = 8000
+TRUNCATION_MARK = " […]"
 # Formas del nombre del cantón usadas por el SUIOS, cada una comprobada contra cdpa2026 dentro de
 # su provincia. No incluye cabeceras parroquiales (p. ej. «PUYO»): esas quedan sin código.
 SUIOS_CANTON_ALIASES: dict[tuple[str, str], str] = {
@@ -152,7 +155,7 @@ def _text(data: bytes) -> str:
 def _clip(text: str | None) -> str | None:
     if text is None:
         return None
-    return text if len(text) <= TEXT_LIMIT else text[: TEXT_LIMIT - 1].rstrip() + "…"
+    return text if len(text) <= TEXT_LIMIT else text[:TEXT_LIMIT].rstrip() + TRUNCATION_MARK
 
 
 def content_sha256(rows: list[dict[str, Any]]) -> str:

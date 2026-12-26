@@ -536,7 +536,7 @@ export const SOURCE_STATE_LABEL: Readonly<Record<SourceState, string>> = {
 };
 
 export interface SourceStatus {
-  readonly source: "SRI" | "SCVS" | "SUIOS";
+  readonly source: "SRI" | "SCVS" | "SUIOS" | "OTRAS";
   readonly state: SourceState;
   readonly detail: string;
 }
@@ -655,6 +655,121 @@ export function informationStates(d: CompanyDetail): InfoState[] {
 }
 
 export type EvidenceState = "ok" | "warning" | "missing" | "info";
+
+/** 039-B: etiqueta breve del estado de un componente de evidencia (el detalle va en un desplegable). */
+export const EVIDENCE_STATE_SHORT: Readonly<Record<EvidenceState, string>> = {
+  ok: "Sin observaciones", warning: "Revisar", missing: "Datos ausentes", info: "Informativo",
+};
+
+// ---------------------------------------------------------------------------------------------
+// 039-B: presentación de la ficha según el tipo de organización y la cobertura de las fuentes
+
+/** Tipo de organización respaldado por las fuentes (SUIOS o SCVS); nunca se deduce del nombre. */
+export function orgKindOf(d: CompanyDetail): string {
+  if (d.suios) return d.suios.type;
+  if (d.scvs) return "mercantil";
+  return "no_determinado";
+}
+
+/** Familia de presentación de la ficha: sociedad mercantil, organización social o solo tributaria. */
+export function sheetFamily(d: CompanyDetail): "mercantil" | "social" | "tributaria" {
+  if (d.scvs) return "mercantil";
+  if (d.suios) return "social";
+  return "tributaria";
+}
+
+/** Recorte explícito del procesador (texto anómalo por encima del límite); el original sigue en la custodia. */
+export const TRUNCATION_MARK = " […]";
+/** Longitud a partir de la cual un texto se presenta en un bloque desplegable. */
+export const LONG_TEXT = 320;
+
+export interface TextBlock {
+  readonly text: string;
+  readonly long: boolean;
+  readonly preview: string;
+  readonly truncated: boolean;
+}
+
+export function textBlock(text: string | null | undefined): TextBlock | null {
+  if (!text || !text.trim()) return null;
+  const long = text.length > LONG_TEXT;
+  const cut = long ? text.slice(0, LONG_TEXT) : text;
+  const preview = long ? `${cut.slice(0, Math.max(cut.lastIndexOf(" "), LONG_TEXT - 40)).trimEnd()}…` : text;
+  return { text, long, preview, truncated: text.endsWith(TRUNCATION_MARK) };
+}
+
+/** Estado de «otras instituciones» (SDH 2022 por código SUIOS exacto; SGDPN solo por denominación). */
+export function otherInstitutionsState(d: CompanyDetail): SourceStatus | null {
+  const sdh = d.suios_2022;
+  const acts = d.sgdpn_acts?.length ?? 0;
+  if (sdh) {
+    return { source: "OTRAS", state: "registered", detail: `Registro histórico de la SDH (agosto de 2022) con el mismo código SUIOS${acts ? `; además, ${acts} acto(s) de la SGDPN con denominación idéntica, sin confirmar` : ""}.` };
+  }
+  if (acts) return { source: "OTRAS", state: "candidate", detail: `${acts} acto(s) de la SGDPN con denominación idéntica, sin RUC ni código común: sin confirmar.` };
+  if (d.suios) return { source: "OTRAS", state: "not_found", detail: "Sin registro histórico SDH 2022 para este código ni actos de la SGDPN con esta denominación." };
+  return { source: "OTRAS", state: "no_coverage", detail: "SDH 2022 y SGDPN registran organizaciones sociales; no cubren sociedades sin registro en el SUIOS." };
+}
+
+// ---------------------------------------------------------------------------------------------
+// 039-B: cronología institucional (solo fechas publicadas por fuentes oficiales; nada se infiere)
+
+/** event: fecha del acontecimiento; update: actualización registrada en la fuente; cut: corte o versión de la fuente; download: descarga por THEMIS. */
+export type TimelineKind = "event" | "update" | "cut" | "download";
+
+export const TIMELINE_KIND_LABEL: Readonly<Record<TimelineKind, string>> = {
+  event: "Acontecimiento", update: "Actualización registral", cut: "Corte o versión de la fuente", download: "Descarga por THEMIS",
+};
+
+export interface TimelineItem {
+  /** ISO 8601 parcial (AAAA, AAAA-MM o AAAA-MM-DD), tal como lo publica la fuente. */
+  readonly date: string;
+  readonly kind: TimelineKind;
+  readonly label: string;
+  readonly source: string;
+  readonly historical?: boolean;
+}
+
+export interface TimelineContext {
+  readonly sriVersion: string | null;
+  readonly scvsYear: number | null;
+  readonly suiosVersion: string | null;
+  readonly sdhCut: string | null;
+  /** Fecha de la última descarga de cada fuente (AAAA-MM-DD), del manifiesto. */
+  readonly downloads: Readonly<Record<string, string | null | undefined>>;
+}
+
+const ISO_PARTIAL = /^\d{4}(-\d{2}(-\d{2})?)?$/;
+
+export function timelineOf(d: CompanyDetail, ctx: TimelineContext): TimelineItem[] {
+  const out: TimelineItem[] = [];
+  const push = (date: string | null | undefined, item: Omit<TimelineItem, "date">) => {
+    if (date && ISO_PARTIAL.test(date)) out.push({ date, ...item });
+  };
+  if (d.suios) {
+    push(d.suios.date, { kind: "event", label: "Acuerdo ministerial o constitución (SUIOS)", source: "SUIOS" });
+  }
+  if (d.sri) push(d.sri.since, { kind: "event", label: "Inicio de actividades tributarias", source: "SRI" });
+  if (d.scvs?.year) push(String(d.scvs.year), { kind: "event", label: "Último estado financiero publicado (año fiscal)", source: "SCVS" });
+  if (d.suios_2022) {
+    push(d.suios_2022.updated, { kind: "update", label: "Última actualización registral conocida (registro de 2022)", source: "SDH", historical: true });
+    push(ctx.sdhCut, { kind: "cut", label: "Corte del registro histórico SDH", source: "SDH", historical: true });
+  }
+  if (d.sri) push(ctx.sriVersion, { kind: "cut", label: "Versión del catastro del RUC", source: "SRI" });
+  // Descargas: una sola entrada por fecha, con las fuentes descargadas ese día.
+  const downloads = new Map<string, string[]>();
+  const dl = (label: string, date: string | null | undefined) => {
+    if (date && ISO_PARTIAL.test(date)) downloads.set(date, [...(downloads.get(date) ?? []), label]);
+  };
+  if (d.scvs) dl("SCVS", ctx.downloads.SCVS);
+  if (d.sri) dl("SRI", ctx.downloads.SRI);
+  if (d.suios) dl("SUIOS", ctx.downloads.SUIOS ?? ctx.suiosVersion);
+  if (d.suios_2022) dl("SDH 2022", ctx.downloads["SDH-OS"]);
+  for (const [date, labels] of downloads) {
+    out.push({ date, kind: "download", label: `Descarga de los datos por THEMIS (${labels.join(", ")})`, source: labels.join(" · ") });
+  }
+  const rank: Record<TimelineKind, number> = { event: 0, update: 1, cut: 2, download: 3 };
+  return out.sort((a, b) => a.date.localeCompare(b.date) || rank[a.kind] - rank[b.kind]);
+}
 
 export interface EvidenceComponent {
   readonly id: "quality" | "absence" | "discrepancy" | "coverage" | "uncertainty" | "temporal";
