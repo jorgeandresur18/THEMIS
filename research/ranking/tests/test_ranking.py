@@ -108,6 +108,8 @@ class Safeguards(unittest.TestCase):
             "collections",
             "dataclasses",
             "enum",
+            "hashlib",
+            "json",
             "math",
             "pathlib",
             "random",

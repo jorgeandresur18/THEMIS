@@ -316,6 +316,7 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 |---|---|---|
 | ORG-01 | Indicadores y clasificaciones de organizaciones: ERS nueva, ADR que sustituya en lo pertinente a ADR-0028 y autorización de fase (grupo F de las condiciones) | Sin autorizar; en paralelo a R1 |
 | ORG-02 | **037 (rama `work/ranking-prototype`):** [propuesta metodológica](RANKING-METHODOLOGY-PROPOSAL.md) y prototipo `research/ranking/` con datos ficticios, aislado, sin puntuación compuesta. Decisiones abiertas D-RK-01 a D-RK-06 | Hecho como propuesta; no integrado |
+| ORG-03 | **038 (rama `work/ranking-prototype`):** Ranking Explorer experimental en `/ranking-prototype` (panel, mapa de calor territorial, explorador, fichas y comparador) sobre el conjunto ficticio de `ranking_proto.export`; solo local (127.0.0.1:13251), interno en el perfil público, sin API científica ni respuestas reales; lente neutrosófica reservada, sin fórmula. D-RK-01 a D-RK-06 siguen abiertas | Prototipo local; no integrado ni publicado |
 
 ### PROMPT 032 — Interfaz pública del piloto (rama `work/her-11-sri`, sin integrar en `main`)
 

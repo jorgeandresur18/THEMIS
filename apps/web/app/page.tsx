@@ -15,6 +15,7 @@ const INTERNAL: readonly { href: string; title: string; text: string; icon: Pixe
   { href: "/research-prototype", title: "Demostración técnica del cuestionario", text: "Recorrido sin guardar nada, con servicio simulado.", icon: "play" },
   { href: "/access", title: "Acceso a THEMIS", text: "Cuentas y expedientes DIKE sintéticos.", icon: "lock" },
   { href: "/directory", title: "Directorio sintético", text: "Organizaciones empleadoras ficticias.", icon: "building" },
+  { href: "/ranking-prototype", title: "Ranking Explorer (experimental)", text: "Indicadores por organización con datos simulados.", icon: "search" },
   { href: "/api/v1/health", title: "Estado de la API", text: "Comprobación local del servicio.", icon: "pulse" },
 ];
 
