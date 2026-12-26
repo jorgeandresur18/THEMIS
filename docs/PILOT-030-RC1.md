@@ -130,3 +130,11 @@ Sin cambios en el cuestionario, el instrumento, el texto visible (P-v0.5), la AP
 ## 11. Portada simplificada (037)
 
 Tres puntos esenciales a la vista (qué es, qué se pregunta, privacidad) y los fines y las fuentes en un bloque plegable. La atribución del SRI y del INEC sigue visible en el aviso de estado. Sin cambios en el cuestionario (S1 v0.4 y P-v0.8 congelados), la API ni la base científica. Verificado con TypeScript, ESLint, `public-profile.test.mjs` y la portada en Edge en escritorio y móvil (perfil público, sin desbordamiento ni peticiones a terceros).
+
+## 12. Preparación del despliegue gratuito (037)
+
+- **Respaldo cifrado:** `deploy/pilot-s1/backup.sh`, llamado por `up.sh backup` y `restore-check`. `pg_dump` se cifra al vuelo con `gpg` (AES-256), sin volcado en claro en disco, y la frase está en `.secrets/backup.pass`. Probado en local contra la pila desechable: restauración correcta (12 tablas, 17 respuestas sintéticas). Se detiene con una frase incorrecta, un archivo alterado, una huella distinta, sin frase o si `pg_dump` falla (sin dejar archivo).
+- **Registros a 30 días:** `daemon.json` (`journald`, sin caché por tamaño) y `journald-themis-30d.conf`. `up.sh up` y `update` se detienen si faltan, y `check` los informa. No se puede probar en Windows: se comprueba en el servidor (PIL-17).
+- **Guía paso a paso** con créditos educativos: `deploy/pilot-s1/README.md` §8.
+- **Decisiones pendientes**, con recomendación: [R1-LAUNCH-CONDITIONS.md](R1-LAUNCH-CONDITIONS.md) §3.
+- Sin cambios en el cuestionario, la API ni la base científica.

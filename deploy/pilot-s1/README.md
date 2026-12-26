@@ -18,6 +18,8 @@ ADR-0030 (028), ADR-0031 (029) y [ADR-0032](../../docs/adr/0032-instrumento-s1-v
 - **Servidor:** 2 vCPU y 4 GB, con Docker Engine y Compose v2.24 o posterior (`!reset` y `!override`).
 - **Dominio:** registro A (y AAAA, si hay IPv6) hacia el servidor.
 - **Cortafuegos:** solo 22 (SSH con clave), 80 y 443.
+- **Registros técnicos (037, P10-10):** Docker con el controlador `journald`, sin copia por tamaño, y journald con retención de 30 días (`daemon.json` y `journald-themis-30d.conf`, §8 paso 5). `up.sh up` y `update` se detienen si falta. Los registros no contienen respuestas, claves ni importes (AC-18), y Caddy no guarda registro de acceso.
+- **`gpg`** para cifrar los respaldos. La instalación oficial de Docker en Ubuntu ya lo necesita.
 - **Carpeta de custodia**, fuera del repositorio y en solo lectura (por ejemplo, `/srv/h11/`). Se copia por un canal privado, **nunca** por GitHub, Drive ni OneDrive. `up.sh` comprueba cada huella y se detiene si alguna no coincide:
 
 | Archivo | SHA-256 |
@@ -45,7 +47,8 @@ La primera ejecución:
 - genera los secretos en `deploy/pilot-s1/.secrets/`, con permisos 600 y fuera de Git;
 - construye las imágenes;
 - migra el clúster científico hasta `r0009_organisation_ref` y lo aprovisiona;
-- abre la campaña S1 v0.3 con el pin;
+- genera la frase de cifrado de los respaldos (`.secrets/backup.pass`);
+- abre la campaña S1 v0.4 con el pin;
 - levanta la pila con Caddy.
 
 `RESEARCH_FORM_ORG_KEY` (la clave de la referencia empresarial) no debe copiarse a la web ni a los respaldos.
@@ -78,16 +81,16 @@ sh deploy/pilot-s1/up.sh update
 
 ## 5. Respaldo y recuperación
 
-- **Respaldo:** `sh deploy/pilot-s1/up.sh backup`. Hace un volcado lógico del clúster científico con el rol `research_backup` en `deploy/pilot-s1/backups/`, con su SHA-256. Cópielo cifrado fuera del servidor.
+- **Respaldo cifrado (037):** `sh deploy/pilot-s1/up.sh backup`. Hace un volcado lógico del clúster científico con el rol `research_backup` y lo cifra al vuelo con `gpg` (AES-256 simétrico, con comprobación de integridad) en `deploy/pilot-s1/backups/research-<fecha>.dump.gpg`, con su SHA-256. El volcado en claro nunca se escribe en disco, y si `pg_dump` falla no queda ningún archivo. El `.gpg` puede copiarse fuera del servidor.
   - El dominio A no guarda nada del piloto.
-  - Los secretos **no** se incluyen. Guarde `RESEARCH_FORM_CODE_SECRET` aparte y sin conexión, porque los códigos de retiro dependen de él.
-- **Comprobar un respaldo:** `sh deploy/pilot-s1/up.sh restore-check <archivo.dump>`. Lo restaura en un PostgreSQL 17 desechable sin red, nunca en el piloto, e imprime solo recuentos.
+  - Los secretos **no** se incluyen. Guarde aparte y sin conexión `RESEARCH_FORM_CODE_SECRET` (los códigos de retiro dependen de él) y `.secrets/backup.pass` (sin ella no se puede restaurar ningún respaldo). `RESEARCH_FORM_ORG_KEY` nunca va a los respaldos.
+- **Comprobar un respaldo:** `sh deploy/pilot-s1/up.sh restore-check <archivo.dump.gpg>`. Comprueba la huella, lo descifra y lo restaura en un PostgreSQL 17 desechable sin red, nunca en el piloto, e imprime solo recuentos. Con una frase incorrecta o un archivo alterado, se detiene.
 - **Recuperación completa** (pendiente de ensayo en el servidor):
   1. `up.sh down`;
   2. conservar `.secrets/`;
   3. retirar el volumen del clúster científico;
   4. `up.sh update`, que migra y aprovisiona un clúster vacío;
-  5. restaurar los datos del volcado con `pg_restore --data-only` como propietario;
+  5. descifrar el volcado (`gpg --decrypt --passphrase-file .secrets/backup.pass`) y restaurar los datos con `pg_restore --data-only` como propietario;
   6. `up.sh check`.
 
 ## 6. Operación y cierre
@@ -118,3 +121,48 @@ Cargas del piloto: web Next.js, API FastAPI, dos clústeres PostgreSQL 17 separa
 **Recomendación:** A, porque es el escenario de este documento y no cambia nada del código, de los respaldos ni de las rutas públicas. Hay que comprobar la ubicación del servidor (transferencia internacional, revisión jurídica), la duración de los créditos con una máquina de 2 vCPU y 4 GB y el dominio gratuito. B y C quedan como alternativa si A no está disponible.
 
 En todas siguen vigentes las condiciones de [`docs/R1-LAUNCH-CONDITIONS.md`](../../docs/R1-LAUNCH-CONDITIONS.md) (§0 para abrir el piloto sintético; §1 para R1). Ninguna opción habilita participantes reales.
+
+## 8. Guía paso a paso con créditos educativos (opción A, 037)
+
+**No se ejecuta todavía.** Es para cuando estén activos los beneficios educativos y se hayan tomado B-1 y el acta de publicación (§0 de [`docs/R1-LAUNCH-CONDITIONS.md`](../../docs/R1-LAUNCH-CONDITIONS.md)).
+
+Las condiciones de los proveedores se consultaron el 26-12-2026 y **están pendientes de verificación** al ejecutar. Ejemplo: Microsoft Azure for Students, incluido en el GitHub Student Developer Pack, con 100 USD de crédito sin tarjeta.
+
+1. **Activar los créditos y poner límites:**
+   - comprobar que la suscripción se detiene, y no factura, al agotarse el crédito;
+   - crear una alerta de presupuesto, por ejemplo al 25 % y al 75 % del crédito;
+   - anotar la fecha de caducidad del crédito.
+2. **Crear la máquina virtual:**
+   - Ubuntu Server 24.04 LTS, 2 vCPU y 4 GB, y disco de 30 a 64 GB;
+   - solo acceso SSH con clave, sin contraseña;
+   - estimar cuántos meses cubre el crédito con el precio de ese tamaño, por verificar en la calculadora del proveedor;
+   - región: para el piloto sintético, cualquiera; para R1, la que acepte la revisión jurídica (transferencia internacional).
+3. **Red:**
+   - abrir solo 22 (limitado a su IP), 80 y 443;
+   - IP pública estática;
+   - **dominio gratuito:** la etiqueta DNS de la IP pública que ofrece el proveedor (del tipo `<nombre>.<región>.cloudapp.azure.com`), que sirve para el certificado automático de Caddy, o un dominio del paquete educativo. Ambas opciones están por verificar.
+4. **Docker:** instalar Docker Engine y el complemento Compose (2.24 o posterior) desde el repositorio oficial de Docker, que ya instala `gpg`.
+5. **Registros a 30 días:**
+   ```sh
+   sudo install -m 644 deploy/pilot-s1/daemon.json /etc/docker/daemon.json
+   sudo install -D -m 644 deploy/pilot-s1/journald-themis-30d.conf /etc/systemd/journald.conf.d/themis-30d.conf
+   sudo systemctl restart systemd-journald docker
+   docker info --format '{{.LoggingDriver}}'   # journald
+   ```
+   Hágalo antes de crear contenedores, porque los existentes conservan su controlador.
+6. **Custodia:**
+   - copiar los archivos de §1 por `scp` a `/srv/h11/`, desde el equipo del responsable, nunca por GitHub, Drive ni OneDrive;
+   - dejar la carpeta en solo lectura;
+   - `up.sh` comprueba las huellas.
+7. **Desplegar** según §2: clonar la rama revisada, fijar el digest de Caddy (PIL-08), exportar las variables y ejecutar `up.sh up`.
+8. **Comprobar (PIL-12, PIL-17):**
+   - `up.sh check` debe dar los códigos de §3, 0 líneas de acceso, el controlador `journald`, 0 contenedores fuera de él y `MaxRetentionSec=30day`;
+   - recorrido completo en un teléfono físico, con respuestas sintéticas;
+   - `up.sh backup` y `up.sh restore-check`;
+   - copiar el `.gpg` fuera del servidor;
+   - ensayar la recuperación completa de §5.
+9. **Guardar sin conexión:** `RESEARCH_FORM_CODE_SECRET` y `backup.pass`, por ejemplo en un gestor de contraseñas y una copia impresa en lugar seguro. `RESEARCH_FORM_ORG_KEY` se custodia según PIL-14.
+10. **Vigilar el consumo:**
+    - cada participante descarga el catálogo, unos 29 MB, así que 100 participantes suponen unos 3 GB de salida;
+    - comprobar la salida gratuita mensual del proveedor (por verificar) y el saldo del crédito cada semana.
+11. **Fuera de uso:** `up.sh down` y desasignar la máquina para que no consuma crédito. Al final del plazo, destruir según §6 (D-24) y levantar un acta.

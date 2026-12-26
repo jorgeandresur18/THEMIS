@@ -10,7 +10,7 @@ Ninguna condición de los grupos A a F la puede resolver un agente, salvo la par
 |---|---|---|
 | 0.1 | Elegir el alojamiento y el dominio con USD 0 (B-1; comparación en `deploy/pilot-s1/README.md` §7). No se contrata nada sin autorización expresa | B-1, D-29 |
 | 0.2 | Acta de publicación del catálogo H11 (`THEMIS_H11_PUBLICATION_ACT`) con la atribución definitiva (L-1). Sin ella, el catálogo no se sirve a peticiones públicas | 028 §5 A1 |
-| 0.3 | En el servidor: validar el `Caddyfile`, fijar el digest de Caddy, HTTPS, `up.sh check`, recuperación completa desde un respaldo y prueba con Caddy real | PIL-08, PIL-12, PIL-17 |
+| 0.3 | En el servidor, con la guía de `deploy/pilot-s1/README.md` §8: validar el `Caddyfile`, fijar el digest de Caddy, HTTPS, `up.sh check` (incluidos los registros a 30 días), respaldo cifrado, recuperación completa y prueba con Caddy real | PIL-08, PIL-12, PIL-17 |
 
 ## 1. Bloqueantes de R1
 
@@ -37,7 +37,7 @@ Ninguna condición de los grupos A a F la puede resolver un agente, salvo la par
 **E. Perfil de participantes reales y servidor**
 13. Perfil de datos reales (Puerta B): base y modo distintos de `themis_research_test` y `synthetic_test`, con su ADR. Hoy el código los rechaza a propósito.
 14. Alojamiento de R1 con la ubicación que acepte la revisión jurídica (B-1).
-15. MNE-12: purga según D-24 con `research-operate`, rotación de las líneas agregadas a 30 días (P10-10, PIL-09), cuentas nominales (B-07), respaldo cifrado fuera del servidor con su plazo y ensayo de incidentes.
+15. MNE-12: purga según D-24 con `research-operate`, cuentas nominales (B-07), plazo de conservación de los respaldos y ensayo de incidentes. **037:** el respaldo cifrado (`backup.sh`, probado en local) y la retención de registros a 30 días (P10-10, PIL-09; `journald`, se comprueba en el servidor con PIL-17) ya están preparados.
 16. Selector: F29-M01 (fijación del selector y su instrumento), F29-M04 y M05; V-04, V-10, V-11 (obligatorio con datos reales) y V-12 a V-14; verificación CIIU de las actividades registradas.
 17. En el canal real: CP-05, CP-17 y PA-24; R-E2-3, R-E2-5 y LIM-M10-5.
 
@@ -58,3 +58,29 @@ Ninguna condición de los grupos A a F la puede resolver un agente, salvo la par
 | — | Mapa: geometría de 2020, sin mapa cantonal de la provincia 14 y sin manejo propio por teclado (la vía accesible es la búsqueda) | P3 |
 
 PIL-11 (favicon) quedó resuelto en 033.
+
+## 3. Decisiones pendientes del responsable, con recomendación (037)
+
+Reúne en una sola tabla lo que solo el responsable puede decidir. Las recomendaciones parten de 027 §4, actualizadas con lo que RC1 ya implementa. Lo jurídico está pendiente de verificación.
+
+| # | Decisión | Recomendación | Desbloquea |
+|---|---|---|---|
+| 1 | Aceptar ADR-0030, ADR-0031 y ADR-0032 (con D32-14 a D32-16) | Aceptarlos para el piloto sintético R0/S0; volver a revisarlos antes de R1 | §1 A1 |
+| 2 | B-1: alojamiento y dominio | Opción A: máquina virtual con créditos educativos y etiqueta DNS gratuita (README §8). Para R1, la región que acepte la revisión jurídica | §0.1, §1 E14 |
+| 3 | Acta de publicación del catálogo H11 y atribución L-1 | Emitirla cuando el servidor esté listo, con la atribución que ya se muestra: catastro RUC del SRI, CC BY 4.0 | §0.2 |
+| 4 | B-3: retiro y aprobador CP-12 | Retiro por código, ya implementado. Plazo: el cierre de la campaña más los días que fije la revisión jurídica. CP-12: una persona nombrada por escrito, sin función operativa ni acceso a microdatos | §1 A2 |
+| 5 | B-4: parámetros | Umbrales U1 a U8 actuales; el SBU del año de R1; 400 respuestas válidas con tope de 500. **Cantón:** RC1 lo pregunta como opcional; mantenerlo y no publicar nada por debajo de la provincia, en lugar de excluirlo como proponía 027 | §1 A2 |
+| 6 | B-5: granularidad diaria de las ventanas (R-E2-6) | Aceptarla | §1 A2 |
+| 7 | B-6: congelar textos e instrumento | S1 v0.4 y P-v0.8 son los candidatos. Congelar las versiones sin `SYN` después de CP-10, con su huella | §1 C9 |
+| 8 | B-7: términos CIIU | Ratificarlos tras ejecutar `ciiu_check.py` con el archivo del INEC descargado a mano | §1 C8 |
+| 9 | Decisiones de 027 superadas por RC1 | Confirmar que B-2 (S1 en lugar de S0) y B-8 (ocupación incluida) quedan sustituidas por ADR-0032 | Coherencia documental |
+| 10 | Responsable del tratamiento y canal de derechos (D-26) | El responsable del proyecto, con un buzón exclusivo del estudio, que figure en la hoja de información final | §1 B5 |
+| 11 | Revisión ética (D-25) | Solicitarla a un comité de ética de investigación en seres humanos acreditado en Ecuador (requisitos por verificar), con la hoja P-v0.8 | §1 B4 |
+| 12 | Revisión jurídica (D-24, CP-18) | Encargarla con las preguntas de §1 B5: base de licitud, plazos, transferencia, código de organización y publicación del catálogo | §1 B5 |
+| 13 | Licencias del INEC (PIL-18) | Mantener los archivos externos con atribución y pedir al INEC una confirmación escrita de reutilización | §1 B6 |
+| 14 | PIL-13: umbral de divulgación | Mínimo provisional de 10 respuestas por celda publicada, con supresión complementaria; validarlo en la revisión metodológica | §1 D11 |
+| 15 | PIL-14: custodia de `RESEARCH_FORM_ORG_KEY` | El responsable la custodia sin conexión. Solo se rota con una campaña nueva y se destruye al cierre (D-24) | §1 D12 |
+| 16 | CP-10: fase cognitiva | De 8 a 12 personas con perfiles distintos (servicios prestados, trabajo doméstico, sector público y privado). Incluir PIL-19 y PIL-20, un lector de pantalla y un teléfono de gama baja | §1 C7 |
+| 17 | Perfil de datos reales (Puerta B) | Autorizar que se redacte su ADR después del dictamen ético | §1 E13 |
+| 18 | Autorización de R1 (CP-09) y preregistro (CP-04) | Preregistrar el protocolo en un registro público (por verificar) antes de abrir R1 | §1 A3 |
+| 19 | Indicadores y clasificación (grupo F) | Sin decisión ahora: D-RK-01 a D-RK-06 siguen abiertas en la rama local `work/ranking-prototype`. No bloquea R1 | §1 F |

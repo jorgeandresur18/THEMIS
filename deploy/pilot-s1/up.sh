@@ -41,6 +41,7 @@ case "${1:-}" in up|update|down|check|backup|restore-check) ;; *) echo "uso: up.
 R="docker compose -p $RESEARCH --env-file $SECRETS/research.env -f scripts/research/compose.yaml -f scripts/research/compose.integration.yaml -f scripts/research/compose.h11-campaign.yaml"
 A="docker compose -p $DOMAIN_A --env-file $SECRETS/domain-a.env -f compose.yaml -f scripts/research/compose.form.yaml -f scripts/research/compose.h11-web.yaml -f deploy/pilot-s1/compose.caddy.yaml"
 DB="$RESEARCH-research-db-1"
+JOURNALD_CONF=/etc/systemd/journald.conf.d/themis-30d.conf
 
 custody() {
   case "$THEMIS_H11_SERVE_DIR" in "$(pwd)"*) echo "La carpeta de custodia no puede estar en el repositorio" >&2; exit 1;; esac
@@ -71,32 +72,22 @@ check)
     echo "$path $(curl -so /dev/null -w '%{http_code}' "$D$path")"
   done
   echo "caddy access log lines: $(docker logs "$DOMAIN_A-caddy-1" 2>&1 | grep -c '"request"' || true)"
+  # 037 (P10-10, PIL-09): technical logs kept 30 days in journald, with no size-based copy.
+  echo "log driver: $(docker info --format '{{.LoggingDriver}}')"
+  echo "containers not on journald: $(docker ps -q | xargs -r docker inspect -f '{{.HostConfig.LogConfig.Type}}' | grep -vc '^journald$' || true)"
+  echo "journald retention: $(grep -hs '^MaxRetentionSec=' $JOURNALD_CONF || echo missing)"
   exit 0;;
 backup)
-  # Logical backup of the scientific cluster with its own backup role (pg_read_all_data). The
-  # domain A holds nothing of the pilot. Secrets are NOT included: keep RESEARCH_FORM_CODE_SECRET
-  # offline apart (withdrawal codes depend on it); RESEARCH_FORM_ORG_KEY never goes to backups.
-  umask 077; STAMP=$(date -u +%Y%m%dT%H%M%SZ); mkdir -p "$BACKUPS"
-  PASS=$(grep '^RESEARCH_DB_BACKUP_PASSWORD=' "$SECRETS/research.env" | cut -d= -f2)
-  docker exec -e PGPASSWORD="$PASS" "$DB" pg_dump -h 127.0.0.1 -U research_backup -d themis_research_test \
-    --format=custom > "$BACKUPS/research-$STAMP.dump"
-  sha256sum "$BACKUPS/research-$STAMP.dump" > "$BACKUPS/research-$STAMP.dump.sha256"
-  echo "Respaldo: $BACKUPS/research-$STAMP.dump ($(wc -c < "$BACKUPS/research-$STAMP.dump") bytes). Copiarlo fuera del servidor, cifrado."
+  # 037 (MNE-12): encrypted logical backup of the scientific cluster with its own backup role
+  # (pg_read_all_data); the plain dump never touches the disk (backup.sh). The domain A holds
+  # nothing of the pilot. Secrets are NOT included: keep RESEARCH_FORM_CODE_SECRET and the backup
+  # passphrase offline apart; RESEARCH_FORM_ORG_KEY never goes to backups.
+  sh deploy/pilot-s1/backup.sh backup "$DB" "$SECRETS/research.env" "$BACKUPS" "$SECRETS/backup.pass"
   exit 0;;
 restore-check)
-  # Proves that a backup restores: into a throwaway PostgreSQL 17 with no network, never into the
-  # pilot. Prints table and row counts only. Full recovery: see README §5.
-  FILE="${2:?uso: up.sh restore-check <archivo.dump>}"
-  if [ -f "$FILE.sha256" ]; then sha256sum -c "$FILE.sha256" >/dev/null || { echo "Huella del respaldo distinta" >&2; exit 1; }; fi
-  NAME="themis-restore-check-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
-  docker run -d --rm --name "$NAME" --network none -e POSTGRES_PASSWORD=restore-check "$PG" >/dev/null
-  trap 'docker rm -f "$NAME" >/dev/null 2>&1' EXIT
-  for _ in $(seq 60); do docker exec "$NAME" pg_isready -q -U postgres && break; sleep 1; done
-  docker exec "$NAME" createdb -U postgres restored
-  docker exec -i "$NAME" pg_restore -U postgres -d restored --no-owner --no-privileges --exit-on-error < "$FILE"
-  docker exec "$NAME" psql -XAtq -U postgres -d restored -c \
-    "SELECT 'tables=' || count(*) FROM pg_tables WHERE schemaname IN ('corpus','admission','ops');
-     SELECT 'responses=' || count(*) FROM corpus.responses;"
+  # Decrypts and restores into a throwaway PostgreSQL 17 with no network, never into the pilot.
+  # Prints table and row counts only. Full recovery: see README §5.
+  sh deploy/pilot-s1/backup.sh restore-check "${2:?uso: up.sh restore-check <archivo.dump.gpg>}" "$SECRETS/backup.pass" "$PG"
   exit 0;;
 up|update) ;;
 *) echo "uso: up.sh up | update | down | check | backup | restore-check <archivo>" >&2; exit 2;;
@@ -105,6 +96,10 @@ esac
 # up / update: idempotent. The first run creates the secrets and opens the campaign; later runs
 # (update, after `git pull` of the reviewed branch) rebuild the images, apply pending migrations
 # and restart the containers, keeping volumes, secrets and the campaign.
+# 037 (P10-10, PIL-09): refuse to start unless technical logs go to journald with 30-day retention
+# and no size-based cache (README §8, step 5), so no log outlives 30 days.
+[ "$(docker info --format '{{.LoggingDriver}}')" = journald ] || { echo "Registros: el demonio Docker debe usar journald (README §8, paso 5)" >&2; exit 1; }
+grep -qs '^MaxRetentionSec=30day$' "$JOURNALD_CONF" || { echo "Registros: falta la retención de 30 días en $JOURNALD_CONF (README §8, paso 5)" >&2; exit 1; }
 custody
 secret() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
 if [ ! -d "$SECRETS" ]; then
@@ -136,9 +131,11 @@ if [ ! -d "$SECRETS" ]; then
   } > "$SECRETS/domain-a.env"
   FIRST=1
 fi
+# 037: passphrase of the encrypted backups (also for pilots created before it existed).
+[ -s "$SECRETS/backup.pass" ] || (umask 077; printf '%s%s' "$(secret)" "$(secret)" > "$SECRETS/backup.pass")
 # The campaign fixes its instrument when it opens: an earlier pilot keeps its version (no silent
-# change); serving S1 v0.3 there needs a new campaign (destroy and redeploy, D-24).
-grep -q "^RESEARCH_FORM_INSTRUMENT=$INSTRUMENT$" "$SECRETS/domain-a.env" || echo "Aviso: el piloto existente conserva su instrumento; S1 v0.3 requiere una campaña nueva" >&2
+# change); serving another version there needs a new campaign (destroy and redeploy, D-24).
+grep -q "^RESEARCH_FORM_INSTRUMENT=$INSTRUMENT$" "$SECRETS/domain-a.env" || echo "Aviso: el piloto existente conserva su instrumento; $INSTRUMENT requiere una campaña nueva" >&2
 
 docker pull -q "$PG" >/dev/null
 docker build -q -t themis-api:test -t "themis-api:$TAG" apps/api >/dev/null
