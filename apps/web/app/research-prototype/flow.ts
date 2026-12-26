@@ -9,7 +9,7 @@ import { cantonsOf, isRegularProvince, provinces } from "./catalog.ts";
 import { unanswered, type EmployerAnswer } from "./employer.ts";
 import {
   AB, CONSENT_VERSION, INSTRUMENT_VERSION, ITEM_BY_ID, ITEM_ORDER, MULTI_PROVINCE, NA, NS, OM, PNR,
-  S1_INSTRUMENT_VERSION, SE, SPECIAL_OR_UNDETERMINED, STATE_LABELS, V13_EXCLUSIVE, type Item,
+  RC1_ORDER, S1_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, SE, V06A_PROVENANCE, SPECIAL_OR_UNDETERMINED, STATE_LABELS, V13_EXCLUSIVE, type Item,
   type ItemId, type Option,
 } from "./instrument.ts";
 
@@ -34,6 +34,8 @@ export interface FlowState {
   /** Solo los cuatro códigos que se enviarán y la ruta; nunca la organización elegida. */
   readonly employer: EmployerAnswer | null;
   readonly employerPresented: boolean;
+  /** 030: S1 v0.3 (RC1): ocupación, V06a derivada de V05 y pantalla común de beneficios. */
+  readonly rc1: boolean;
 }
 
 export type SubmissionRecord = Readonly<Record<string, Answer>>;
@@ -50,17 +52,48 @@ export const initialState: FlowState = {
   variant: "S0",
   employer: null,
   employerPresented: false,
+  rc1: false,
 };
 
 export class FlowError extends Error {}
 
 /** La variante la fija la apertura de la campaña, antes de cualquier respuesta. */
-export function withVariant(state: FlowState, variant: Variant): FlowState {
+export function withVariant(state: FlowState, variant: Variant, rc1 = false): FlowState {
   if (state.step !== "consent" || state.consent || state.ending) throw new FlowError("la variante se fija al abrir");
-  return { ...state, variant };
+  return { ...state, variant, rc1: variant === "S1" && rc1 };
 }
 
-const isItem = (step: Step): step is ItemId => (ITEM_ORDER as readonly string[]).includes(step);
+const isItem = (step: Step): step is ItemId => (RC1_ORDER as readonly string[]).includes(step);
+
+/** Ítems de la versión servida, en orden. */
+export function orderOf(state: FlowState): readonly ItemId[] {
+  return state.rc1 ? RC1_ORDER : ITEM_ORDER;
+}
+
+/**
+ * 030: pantallas que reúnen varios ítems, cada uno con su variable, sus códigos y su período. Es
+ * solo presentación: cada ítem se responde por separado y ninguno condiciona a otro.
+ */
+export const RC1_SCREENS: Readonly<Partial<Record<ItemId, readonly ItemId[]>>> = {
+  "Q15.01": ["Q15.01", "Q15.02", "Q15.03", "Q15.04"],
+};
+
+/** Ítems de la pantalla que encabeza `id` (él mismo si no reúne otros). */
+export function screenItems(state: FlowState, id: ItemId): readonly ItemId[] {
+  return (state.rc1 && RC1_SCREENS[id]) || [id];
+}
+
+/** Pantalla en la que se responde `id`. */
+export function screenOf(state: FlowState, id: ItemId): ItemId {
+  if (!state.rc1) return id;
+  for (const [head, members] of Object.entries(RC1_SCREENS)) if (members?.includes(id)) return head as ItemId;
+  return id;
+}
+
+/** 030: V06a se deriva de V05 = Sí en S1 v0.3 (no se pregunta). */
+export function v06aDerived(state: FlowState): boolean {
+  return state.rc1 && state.answers.Q10 === "yes";
+}
 
 function sameAnswer(a: Answer | undefined, b: Answer | undefined): boolean {
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => v === b[i]);
@@ -78,16 +111,26 @@ export function presentationCondition(variable: string, values: Readonly<Record<
 /** Habilitación con las respuestas actuales; un ítem anterior no presentado cuenta como AB. */
 export function isEnabled(state: FlowState, id: ItemId): boolean {
   const values: Record<string, Answer> = {};
-  for (const prev of ITEM_ORDER) {
+  for (const prev of orderOf(state)) {
     if (prev === id) break;
     const answer = state.answers[prev];
     values[ITEM_BY_ID[prev].variable] = answer ?? (state.presented.includes(prev) ? OM : AB);
+  }
+  // 030 (S1 v0.3): con V05 = Sí, V06a vale «Sí» (derivada) y no se presenta.
+  if (state.rc1 && values.V05 === "yes") {
+    if (id === "Q11a") return false;
+    values.V06a = "yes";
   }
   return presentationCondition(ITEM_BY_ID[id].variable, values);
 }
 
 export function enabledItems(state: FlowState): ItemId[] {
-  return ITEM_ORDER.filter((id) => isEnabled(state, id));
+  return orderOf(state).filter((id) => isEnabled(state, id));
+}
+
+/** Pantallas habilitadas, en orden: lo que cuenta la barra de progreso. */
+export function enabledScreens(state: FlowState): ItemId[] {
+  return enabledItems(state).filter((id) => screenOf(state, id) === id);
 }
 
 function ensureActive(state: FlowState): void {
@@ -102,7 +145,8 @@ function goTo(state: FlowState, step: Step): FlowState {
   if (isItem(step)) {
     if (state.f2 !== "yes") throw new FlowError("el bloque sustantivo requiere F2 = Sí");
     if (!isEnabled(state, step)) throw new FlowError(`${step} no está habilitado`);
-    const presented = state.presented.includes(step) ? state.presented : [...state.presented, step];
+    const shown = screenItems(state, step).filter((id) => isEnabled(state, id));
+    const presented = [...state.presented, ...shown.filter((id) => !state.presented.includes(id))];
     return { ...state, step, presented };
   }
   return { ...state, step };
@@ -163,13 +207,21 @@ function invalidate(state: FlowState, changed: ItemId): FlowState {
   if (changed === "Q11a" && next.answers.Q11a !== "yes") {
     next = forget(forget(next, "Q11b"), "Q11c");
   }
+  // 030 (S1 v0.3): V05 = Sí deriva V06a; otro valor la vuelve a preguntar. Las respuestas que
+  // dependían del valor anterior se descartan.
+  if (changed === "Q10" && next.rc1) {
+    if (next.answers.Q10 === "yes") next = forget(next, "Q11a");
+    for (const id of ["Q11b", "Q11c"] as const) if (!isEnabled(next, id)) next = forget(next, id);
+  }
   return next;
 }
 
 /** Responde el ítem actual. ``null`` lo deja en blanco (OM al enviar). */
 export function answerItem(state: FlowState, id: ItemId, value: Answer | null): FlowState {
   ensureActive(state);
-  if (state.step !== id) throw new FlowError(`${id} no es el ítem presentado`);
+  if (!isItem(state.step) || !screenItems(state, state.step).includes(id)) {
+    throw new FlowError(`${id} no es el ítem presentado`);
+  }
   const old = state.answers[id];
   const answers = { ...state.answers };
   if (value === null || (Array.isArray(value) && value.length === 0)) delete answers[id];
@@ -181,7 +233,7 @@ export function answerItem(state: FlowState, id: ItemId, value: Answer | null): 
 export function start(state: FlowState): FlowState {
   ensureActive(state);
   if (state.step !== "guide") throw new FlowError("solo desde la guía");
-  return goTo(state, ITEM_ORDER[0]);
+  return goTo(state, orderOf(state)[0]);
 }
 
 /** Siguiente ítem habilitado en orden; tras el último, la revisión. */
@@ -190,8 +242,9 @@ export function advance(state: FlowState): FlowState {
   if (state.step === "guide") return start(state);
   if (state.step === EMPLOYER) return goTo(state, "review");
   if (!isItem(state.step)) throw new FlowError("no hay un ítem activo");
-  const after = ITEM_ORDER.slice(ITEM_ORDER.indexOf(state.step) + 1);
-  const next = after.find((id) => isEnabled(state, id));
+  const order = orderOf(state);
+  const current = order.indexOf(state.step);
+  const next = enabledScreens(state).find((id) => order.indexOf(id) > current);
   return next ? goTo(state, next) : goTo(state, state.variant === "S1" ? EMPLOYER : "review");
 }
 
@@ -201,12 +254,13 @@ export function back(state: FlowState): FlowState {
   if (state.step === "confirm") return goTo({ ...state, returnTo: null }, state.returnTo ?? "review");
   if (state.step === "review" && state.variant === "S1") return goTo(state, EMPLOYER);
   if (state.step === "review" || state.step === EMPLOYER) {
-    const items = enabledItems(state);
-    return goTo(state, items[items.length - 1]);
+    const screens = enabledScreens(state);
+    return goTo(state, screens[screens.length - 1]);
   }
   if (!isItem(state.step)) throw new FlowError("no se puede volver desde aquí");
-  const before = ITEM_ORDER.slice(0, ITEM_ORDER.indexOf(state.step)).reverse();
-  const prev = before.find((id) => isEnabled(state, id));
+  const order = orderOf(state);
+  const current = order.indexOf(state.step);
+  const prev = [...enabledScreens(state)].reverse().find((id) => order.indexOf(id) < current);
   return prev ? goTo(state, prev) : goTo(state, "guide");
 }
 
@@ -214,7 +268,7 @@ export function back(state: FlowState): FlowState {
 export function revisit(state: FlowState, id: ItemId | typeof EMPLOYER): FlowState {
   ensureActive(state);
   if (state.step !== "review") throw new FlowError("solo desde la revisión");
-  return goTo(state, id);
+  return goTo(state, id === EMPLOYER ? id : screenOf(state, id));
 }
 
 /** «Terminar y enviar lo respondido» o «Enviar respuestas» desde la revisión. */
@@ -296,12 +350,22 @@ export function buildRecord(
   const record: Record<string, Answer> = {
     K02: k02,
     // 029: la versión realmente servida (S1 v0.1 o v0.2); por omisión, la de la variante.
-    M01a: options.version ?? (state.variant === "S1" ? S1_INSTRUMENT_VERSION : INSTRUMENT_VERSION),
+    M01a: options.version
+      ?? (state.rc1 ? S1_V03_INSTRUMENT_VERSION : state.variant === "S1" ? S1_INSTRUMENT_VERSION : INSTRUMENT_VERSION),
     M01b: CONSENT_VERSION,
   };
-  for (const id of ITEM_ORDER) {
+  for (const id of orderOf(state)) {
     const { variable } = ITEM_BY_ID[id];
     const answer = state.answers[id];
+    if (id === "Q11a" && state.rc1) {
+      // 030 (S1 v0.3): «Sí» derivado de V05 = Sí, con su procedencia; si no, declarada.
+      const derived = v06aDerived(state);
+      record[V06A_PROVENANCE] = derived ? "derived" : "declared";
+      if (derived) {
+        record[variable] = "yes";
+        continue;
+      }
+    }
     if (!presentationCondition(variable, record)) record[variable] = SE;
     else if (answer !== undefined) record[variable] = answer;
     else if (state.presented.includes(id)) record[variable] = OM;

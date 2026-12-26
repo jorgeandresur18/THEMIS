@@ -15,6 +15,10 @@
     "algorithm": "SYN-FP-2",
     "sha256": "8b44ebfc03dc92d0a75544680bf6234e34d6c51f8de04fe54c3a7de1bb176cd1"
   },
+  "SYN-DICT-S1-v0.3": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "009233dcc8c228b11939da4164dd6a394ee2859d3fa282102fce1303e33c061c"
+  },
   "SYN-DICT-v0.1": {
     "algorithm": "SYN-FP-2",
     "sha256": "a6ab71f248c1424948d183e02699fe10627db8bcb6ca1f29ceec5bce59762a0c"
@@ -38,6 +42,10 @@
   "SYN-INSTR-S1-v0.2": {
     "algorithm": "SYN-FP-2",
     "sha256": "c3fc5cfc7fcc3496a68bbe7c11637efee1749acca8385a34eb092b25dd5abf73"
+  },
+  "SYN-INSTR-S1-v0.3": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "1e9f0c8c7f8b26c4329f67f19513f036c53e4fb55a8221c579c1aefc8fc93c29"
   },
   "algorithm:SYN-FP-1": {
     "algorithm": "SYN-FP-1",

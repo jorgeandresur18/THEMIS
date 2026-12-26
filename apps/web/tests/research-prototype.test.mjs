@@ -325,7 +325,11 @@ test("el prototipo no usa red, almacenamiento del navegador ni recursos externos
   // HER-06: research-service.ts tiene red (fetch same-origin relativo al proxy). HER-10b:
   // employer.ts solo descarga la instantánea estática (una única llamada, a SNAPSHOT_PATH).
   // HER-11 (ADR-0029): la misma llamada puede ir a H11_SNAPSHOT_PATH, solo en bucle local.
-  const withNetwork = new Set(["research-service.ts", "employer.ts"]);
+  // 030: custody.ts solo descarga el catálogo CIUO 08 y el mapa (una única llamada, same-origin).
+  const withNetwork = new Set(["research-service.ts", "employer.ts", "custody.ts"]);
+  const custody = readFileSync(join(dir, "custody.ts"), "utf8");
+  assert.equal(custody.match(/fetch\(/g)?.length, 1);
+  assert.ok(custody.includes("fetch(`/research-catalog/${file}`"));
   const employer = readFileSync(join(dir, "employer.ts"), "utf8");
   assert.equal(employer.match(/fetcher\(/g)?.length, 1);
   assert.ok(/fetcher\(`\$\{h11 \? H11_SNAPSHOT_PATH : SNAPSHOT_PATH\}\$\{pin\.code\}\.json`/.test(employer));
@@ -421,7 +425,7 @@ test("oráculo: el validador del backend admite todas las filas del prototipo", 
 
 // 027 (B-6): el texto visible tiene versión y huella registradas; cambiarlo exige una versión nueva.
 test("el texto visible coincide con la huella registrada de su versión", () => {
-  assert.equal(TEXT_VERSION, "P-v0.3");
+  assert.equal(TEXT_VERSION, "P-v0.4");
   const digest = createHash("sha256").update(textPayload(), "utf8").digest("hex");
   assert.equal(digest, TEXT_FINGERPRINT, "texto cambiado: registre una versión nueva y su huella");
   assert.ok(!/SYN-K02-|SYN-RET-/.test(textPayload()));

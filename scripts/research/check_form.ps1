@@ -43,13 +43,16 @@ try {
             campaign = "SYN-CAMP-her06-$hex"; port = $Port; variant = $Variant
         }
         # 029 (ADR-0031): -Variant H11 serves S1 v0.2 (DPA 2026 catalogue and organisation reference).
-        $instrument = switch ($Variant) { 'S1' { 'SYN-INSTR-S1-v0.1' } 'H11' { 'SYN-INSTR-S1-v0.2' } default { 'SYN-INSTR-S0-v0.2' } }
+        # 030: S1 v0.3 (RC1), which keeps both and adds occupation, V06a provenance and benefits.
+        $instrument = switch ($Variant) { 'S1' { 'SYN-INSTR-S1-v0.1' } 'H11' { 'SYN-INSTR-S1-v0.3' } default { 'SYN-INSTR-S0-v0.2' } }
         $selector = switch ($Variant) { 'S1' { 'SYN-UED-SEL-1.0.0' } 'H11' { 'H11-UED-SEL-1.0.0' } default { '' } }
         $h11Env = @()
         if ($Variant -eq 'H11') {
             if (-not (Test-Path -LiteralPath (Join-Path $H11Dir "$selector.json"))) { throw 'Falta la instantánea H11 en la carpeta de custodia' }
             if ((Resolve-Path -LiteralPath $H11Dir).Path.StartsWith($root)) { throw 'La carpeta H11 no puede estar en el repositorio' }
             if (-not (Test-Path -LiteralPath (Join-Path $H11Dir 'SYN-CAT-DPA2026.json'))) { throw 'Falta el catálogo DPA 2026 en la carpeta de custodia' }
+            # 030: S1 v0.3 also needs the CIUO 08 catalogue and the pixel map (the map may be missing).
+            if (-not (Test-Path -LiteralPath (Join-Path $H11Dir 'SYN-CAT-CIUO08.json'))) { throw 'Falta el catálogo CIUO 08 en la carpeta de custodia' }
             $h11Env = @("THEMIS_H11_ACT=$H11Act", "THEMIS_H11_SERVE_DIR=$H11Dir")
         }
         # 029: independent key of the organisation reference and the api's custody folder (H11 only).
@@ -155,7 +158,7 @@ try {
             -d themis_research_test -c "SELECT admission.pause_campaign('$($s.campaign)', 'pause')" | Out-Null
         $operator = $null
         Check 'campaign paused by research_operator' ($LASTEXITCODE -eq 0)
-        $instrument = switch ($s.variant) { 'S1' { 'SYN-INSTR-S1-v0.1' } 'H11' { 'SYN-INSTR-S1-v0.2' } default { 'SYN-INSTR-S0-v0.2' } }
+        $instrument = switch ($s.variant) { 'S1' { 'SYN-INSTR-S1-v0.1' } 'H11' { 'SYN-INSTR-S1-v0.3' } default { 'SYN-INSTR-S0-v0.2' } }
         python -B scripts/research/check_form_http.py closed --port $s.port --instrument $instrument
         Check 'HTTP paused campaign' ($LASTEXITCODE -eq 0)
 

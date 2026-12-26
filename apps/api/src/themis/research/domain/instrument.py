@@ -166,7 +166,71 @@ DPA_CATALOG_SHA256 = "64f4b6af317e7c13c62b4970a19ee739e58748e3a7b69da0e6b433192d
 DPA_SOURCE_SHA256 = "0d0ae33a0a0023ed44abcaa6b38a1c173fbda423e368a8f12bedda59d65d8f3a"
 S1_V02_INSTRUMENT_VERSION = "SYN-INSTR-S1-v0.2"
 S1_V02_PINNED_FINGERPRINT = "c3fc5cfc7fcc3496a68bbe7c11637efee1749acca8385a34eb092b25dd5abf73"
-S1_INSTRUMENTS: tuple[str, ...] = (S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION)
+
+# --- 030 (ADR-0032, Proposed): S1 v0.3, the instrument of THEMIS RC1 ---
+# S1 v0.2 plus, without changing any earlier item, code or meaning:
+# - V21 (Q4b): main occupation, stored only as the CIUO 08 sub-major group (two digits, 43
+#   groups) of the official title the person chose; the title is never sent. Kept apart from the
+#   activity of the workplace (V03), as the protocol distinguishes them.
+# - V06a_P (Q11a.P): provenance of V06a (V-prefixed, as the scientific database requires). When
+#   V05 is «yes» (affiliated by that job now or at its
+#   end), V06a («ever affiliated by that job») is entailed: it is not asked, stored as «yes» and
+#   marked ``derived``; otherwise it is asked and ``declared``. Nothing else is derived.
+# - V14_02, V14_03 and V14_04 (Q15.02-Q15.04): thirteenth and fourteenth salaries and profit
+#   sharing received in the last 12 months, each with «not due yet» and NA kept apart from «no».
+#   They are asked to everybody: no skip from affiliation and no assumption between benefits.
+# S1 stays admission only: no analysis, publication or derivation reads these variables.
+S1_V03_INSTRUMENT_VERSION = "SYN-INSTR-S1-v0.3"
+S1_V03_DICTIONARY_VERSION = "SYN-DICT-S1-v0.3"
+CIUO_CATALOG_VERSION = "SYN-CAT-CIUO08"
+CIUO_SOURCE_SHA256 = "fbfa1deeb067c336a8747881d8f112289f307d1bd02495bce833f8e6e5b28b00"
+# CIUO 08 sub-major groups (level 2 of the official INEC workbook).
+CIUO_GROUPS: tuple[str, ...] = (
+    *("01", "02", "03"),
+    *("11", "12", "13", "14"),
+    *("21", "22", "23", "24", "25", "26"),
+    *("31", "32", "33", "34", "35"),
+    *("41", "42", "43", "44"),
+    *("51", "52", "53", "54"),
+    *("61", "62", "63"),
+    *("71", "72", "73", "74", "75"),
+    *("81", "82", "83"),
+    *("91", "92", "93", "94", "95", "96"),
+)
+V21_CODES: tuple[str, ...] = tuple(f"ciuo_{g}" for g in CIUO_GROUPS)
+BENEFIT_CODES: tuple[str, ...] = ("received", "not_received", "not_due_yet")
+S1_V03_VARIABLES: frozenset[str] = frozenset({"V21", "V06a_P", "V14_02", "V14_03", "V14_04"})
+
+
+def _s1_v03_items() -> tuple[Item, ...]:
+    occupation = _item("Q4b", "V21", V21_CODES, "NS PNR OM AB")
+    provenance = _item("Q11a.P", "V06a_P", (DERIVED, DECLARED), "")
+    benefits = tuple(
+        _item(f"Q15.0{n}", f"V14_0{n}", BENEFIT_CODES, "NS PNR OM AB NA") for n in (2, 3, 4)
+    )
+    items: list[Item] = []
+    for item in S1_ITEMS:
+        items.append(item)
+        if item.variable == "V03":
+            items.append(occupation)
+        elif item.variable == "V06a":
+            items.append(provenance)
+        elif item.variable == "V14_01":
+            items.extend(benefits)
+    return tuple(items)
+
+
+S1_V03_ITEMS: tuple[Item, ...] = _s1_v03_items()
+# SYN-FP-2, anchored in docs/HERMES-RESEARCH-ANCHORS.json (PA-16).
+S1_V03_PINNED_FINGERPRINT = "1e9f0c8c7f8b26c4329f67f19513f036c53e4fb55a8221c579c1aefc8fc93c29"
+# Versions whose selected route carries the organisation reference (ADR-0031) and whose
+# territory is the DPA 2026 catalogue.
+REFERENCE_INSTRUMENTS: tuple[str, ...] = (S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION)
+S1_INSTRUMENTS: tuple[str, ...] = (
+    S1_INSTRUMENT_VERSION,
+    S1_V02_INSTRUMENT_VERSION,
+    S1_V03_INSTRUMENT_VERSION,
+)
 
 # Conjuntos de HE-4 (protocolo §6.2).
 HE4_LEGAL: tuple[str, ...] = ("V04", "V06a", "V06b", "V06c", "V14_01")

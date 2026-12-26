@@ -21,8 +21,8 @@ from ..domain.catalog import Catalog
 from ..domain.instrument import (
     CONSENT_VERSION,
     INSTRUMENT_VERSION,
+    REFERENCE_INSTRUMENTS,
     S1_INSTRUMENTS,
-    S1_V02_INSTRUMENT_VERSION,
 )
 from ..domain.withdrawal_codes import CODE_KEY_BYTES, canonical_code, code_digest, derived_code
 from ..storage.postgres import ResearchStorageError
@@ -202,7 +202,8 @@ class FormService:
             return True
 
     def _needs_members(self, pin: SelectorPin) -> bool:
-        return self._instrument == S1_V02_INSTRUMENT_VERSION and pin.code.startswith("H11-")
+        # 030: S1 v0.3 keeps the organisation reference of S1 v0.2 (ADR-0031).
+        return self._instrument in REFERENCE_INSTRUMENTS and pin.code.startswith("H11-")
 
     def _organisation(
         self, answers: Mapping[str, object], value: object

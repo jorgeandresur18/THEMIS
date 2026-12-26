@@ -300,6 +300,16 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 030 — THEMIS RC1 (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (solo R0/S0; respuestas sintéticas; sin desplegar ni publicar):** [ADR-0032](adr/0032-instrumento-s1-v03-rc1.md) propuesto; `SYN-INSTR-S1-v0.3` (ocupación CIUO 08 por subgrupo, V06a derivada de V05 = Sí, décimos y utilidades); catálogo `SYN-CAT-CIUO08` y mapa `SYN-MAP-DPA2026` externos; pantalla «Beneficios laborales»; mapa de píxeles; texto P-v0.4; perfil de Internet deshabilitado por omisión, con comprobación, respaldo, restauración y actualización. Sin migraciones ni cambios del contrato. [Registro, verificación y condiciones](PILOT-030-RC1.md). **Congelamiento de funciones tras RC1.**
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PIL-16 | Revisión metodológica de los sinónimos CIUO y de los términos de búsqueda CIIU (B-7) | P1 antes de R1 |
+| PIL-17 | Comprobaciones en el servidor: HTTPS, `up.sh check`, recuperación completa desde un respaldo y teléfono físico | P0 antes de abrir el piloto |
+| PIL-18 | Licencias del INEC para la CIUO y la cartografía (además de la DPA) | P0 antes de R1 |
+
 ### PROMPT 029 — Referencia empresarial interna y catálogo DPA 2026 (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (solo R0/S0; respuestas sintéticas):** [ADR-0031](adr/0031-referencia-empresarial-y-catalogo-dpa.md) propuesto; `SYN-INSTR-S1-v0.2`; catálogo `SYN-CAT-DPA2026` externo; `r0009_organisation_ref`; campo `organisation` del contrato; hoja P-v0.3. [Registro y condiciones](PILOT-029-S1.md).

@@ -377,9 +377,13 @@ export function syntheticSearchHint(pin: Pin): string | null {
 }
 
 /** Texto de un resultado: nombre, nombre comercial, nombre anterior, provincia y estado. */
-export function hitLabel({ entry, former }: Hit): string {
+export function hitLabel(hit: Hit): string {
+  return [hit.entry.name, hitDetail(hit)].filter(Boolean).join(" · ");
+}
+
+/** 030: datos secundarios de un resultado, en una segunda línea de la lista. */
+export function hitDetail({ entry, former }: Hit): string {
   return [
-    entry.name,
     entry.trade && `nombre comercial: ${entry.trade}`,
     former && `nombre anterior: ${former}`,
     entry.province && `provincia registral ${entry.province}`,

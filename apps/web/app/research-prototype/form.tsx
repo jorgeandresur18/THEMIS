@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { activateUnits, unitName, type Unit } from "./catalog";
 import { PixelIcon, PixelText } from "../pixel";
 import { announcement } from "./announcement";
@@ -10,12 +10,20 @@ import { OMISSION_TEXT, describeAnswer, isH11, type Pin } from "./employer";
 import { EmployerSelector, prefetchSnapshot } from "./employer-selector";
 import {
   EMPLOYER, advance, answerConsent, answerEmployer, answerF1, answerF2, answerItem, back, buildRecord,
-  enabledItems, exit, initialState, requestSubmit, revisit, toggleMulti, withVariant,
+  enabledItems, enabledScreens, exit, initialState, requestSubmit, revisit, screenItems, toggleMulti,
+  v06aDerived, withVariant,
   type Answer, type FlowState, type SubmissionRecord,
 } from "./flow";
+import { loadOccupations, loadPixelMap } from "./custody";
+import { occupationGroupName } from "./occupation";
+import { OccupationSearch } from "./occupation-search";
+import type { PixelMap } from "./pixel-map";
+import { PixelMapPicker } from "./pixel-map-picker";
 import {
+  BENEFITS_NOTE, BENEFITS_TITLE, CANTON_MAP_HINT, CHANGE_PROVINCE, DERIVED_V06A_NOTE, DERIVED_V06A_REVIEW, MAP_HINT, REFERENCE_INSTRUMENTS,
+  S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION,
   C1_OPTIONS, C1_PROMPT, CONSENT_SECTIONS, CONSENT_SUMMARY, CONSENT_TITLE, EMPLOYER_HELP, EMPLOYER_HELP_REFERENCE,
-  EMPLOYER_PROMPT, S1_V02_INSTRUMENT_VERSION,
+  EMPLOYER_PROMPT,
   H11_ATTRIBUTION, LIST_SOURCE, LIST_SOURCE_MARKER,
   F1_OPTIONS, F1_PROMPT, F2_HELP,
   F2_OPTIONS, F2_PROMPT, GUIDE_HELP, GUIDE_STEPS, GUIDE_TITLE, INSTRUMENT_VERSION, INTRO, ITEM_BY_ID,
@@ -31,7 +39,7 @@ import {
   createResearchService, type FormEvent as CountedEvent, type LiveOutcome, type ResearchService,
   type StatusOutcome,
 } from "./research-service";
-import { BLOCKS, STAGES, blockOf, markPending, splitOptions, stageOf } from "./presentation";
+import { STAGES, blockOf, blocksFor, markPending, splitOptions, stageOf } from "./presentation";
 import styles from "./prototype.module.css";
 
 type Phase =
@@ -50,16 +58,18 @@ const SCENARIOS: readonly { code: Scenario; label: string }[] = [
 ];
 
 // SC-03 (024-F.28): versiones cuya clave pendiente se puede comprobar al abrir la página.
-const KNOWN_VERSIONS = [INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION] as const;
+const KNOWN_VERSIONS = [INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION] as const;
 
-function start(selector: Pin | null): FlowState {
-  return selector ? withVariant(initialState, "S1") : initialState;
+/** `rc1`: la campaña sirve S1 v0.3 (030). */
+function start(selector: Pin | null, rc1 = false): FlowState {
+  return selector ? withVariant(initialState, "S1", rc1) : initialState;
 }
 
 function describe(item: Item, answer: Answer | undefined): string {
   if (answer === undefined) return "En blanco";
   const label = (code: string) =>
-    item.labels[code] ?? STATE_LABELS[code] ?? (code === NA ? item.naLabel : undefined) ?? unitName(code) ?? code;
+    item.labels[code] ?? STATE_LABELS[code] ?? (code === NA ? item.naLabel : undefined) ?? unitName(code)
+    ?? occupationGroupName(code) ?? code;
   return typeof answer === "string" ? label(answer) : answer.map(label).join("; ");
 }
 
@@ -95,10 +105,11 @@ function MoreHelp({ text, summary = "Más ayuda" }: { text: string; summary?: st
 }
 
 /** Parte de la hoja de información, con su frase inicial destacada y los marcadores resaltados. */
-function Part({ part, source, reference }: { part: ConsentPart; source?: string; reference: boolean }) {
+function Part({ part, source, reference, rc1 }: { part: ConsentPart; source?: string; reference: boolean; rc1: boolean }) {
   // ADR-0030 (028): la fuente del listado sustituye su marcador cuando la campaña fija uno.
   // ADR-0031 (029): con la referencia interna, el texto que la explica sustituye al anterior.
-  const base = reference && part.withReference ? part.withReference : part.text;
+  // 030: con S1 v0.3, el texto que nombra la ocupación y los beneficios.
+  const base = rc1 && part.withRc1 ? part.withRc1 : reference && part.withReference ? part.withReference : part.text;
   const text = source ? base.replace(LIST_SOURCE_MARKER, source) : base;
   return <>{part.title && <strong className={styles.leadIn}>{part.title} </strong>}<Rich text={text} /></>;
 }
@@ -159,6 +170,9 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   const sentVersion = useRef(demoSelector ? S1_INSTRUMENT_VERSION : INSTRUMENT_VERSION);
   // ADR-0031: S1 v0.2 con un listado H11 guarda la referencia interna de la organización.
   const [reference, setReference] = useState(false);
+  // 030: S1 v0.3 (RC1) y su mapa de píxeles, si la custodia lo entrega.
+  const [rc1, setRc1] = useState(false);
+  const [map, setMap] = useState<PixelMap | null>(null);
   const [phase, setPhase] = useState<Phase>(live ? "opening" : "answering");
   const opened = useRef(false);
   const [scenario, setScenario] = useState<Scenario>("admitted");
@@ -177,13 +191,19 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   const consentRef = useRef<HTMLDivElement>(null);
   const s1 = flow.variant === "S1";
   const listSource = pin ? (isH11(pin) ? LIST_SOURCE.h11 : LIST_SOURCE.synthetic) : undefined;
+  const shownPart = (p: ConsentPart) => (s1 || !p.s1) && (reference || !p.reference) && (flow.rc1 || !p.rc1);
 
   // 026: la descarga de la lista de organizaciones empieza al superar los requisitos (guía), no
   // al llegar a la última pregunta, para que en el teléfono ya esté lista. Sigue siendo igual para
   // todas las personas que llegan a la guía, busquen o no (AC28-19), y queda en la misma caché.
   useEffect(() => {
     if (pin && flow.step === "guide") prefetchSnapshot(pin);
-  }, [pin, flow.step]);
+    // 030: el mapa y la lista de ocupaciones también se piden en la guía, a todas por igual.
+    if (flow.rc1 && flow.step === "guide") {
+      void loadPixelMap().then(setMap);
+      void loadOccupations();
+    }
+  }, [pin, flow.step, flow.rc1]);
 
   const view = `${flow.step}|${flow.ending ?? ""}|${phase}|${askExit}`;
   const previousView = useRef(view);
@@ -201,15 +221,19 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
     void research.open().then(({ status, selector, instrument }) => {
       let open = status === "open";
       // 029: S1 v0.2 usa el catálogo DPA 2026; sin él, la campaña no se presenta (falla cerrada).
-      if (open && instrument === S1_V02_INSTRUMENT_VERSION) {
+      // 030: S1 v0.3 también.
+      const withReference = instrument !== undefined && REFERENCE_INSTRUMENTS.includes(instrument);
+      if (open && withReference) {
         if (territorial?.length) activateUnits(territorial);
         else open = false;
       }
       if (open && selector) {
+        const isRc1 = instrument === S1_V03_INSTRUMENT_VERSION;
         setPin(selector);
-        setFlow(start(selector));
+        setRc1(isRc1);
+        setFlow(start(selector, isRc1));
         sentVersion.current = instrument ?? S1_INSTRUMENT_VERSION;
-        setReference(instrument === S1_V02_INSTRUMENT_VERSION && isH11(selector));
+        setReference(withReference && isH11(selector));
       }
       // Un envío anterior sin confirmar en esta pestaña se comprueba antes de responder de nuevo,
       // también con la campaña pausada o cerrada (RV-03); solo se responde si está abierta. Con
@@ -267,7 +291,7 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   }
 
   function reset() {
-    setFlow(start(pin));
+    setFlow(start(pin, rc1));
     setPhase("answering");
     clearPending(store);
     setPendingKey(null);
@@ -582,7 +606,7 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
           la hoja. «Abrir todos» los despliega a la vez. */}
       <div className={styles.consent} ref={consentRef}>
         <ul className={styles.consentSummary}>
-          {CONSENT_SUMMARY.filter((p) => (s1 || !p.s1) && (reference || !p.reference)).map((p) => <li key={p.title}><Part part={p} source={listSource} reference={reference} /></li>)}
+          {CONSENT_SUMMARY.filter(shownPart).map((p) => <li key={p.title}><Part part={p} source={listSource} reference={reference} rc1={flow.rc1} /></li>)}
         </ul>
         <p className={styles.lead}>
           Lea los detalles antes de decidir:{" "}
@@ -592,7 +616,7 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
         {CONSENT_SECTIONS.map((section) => (
           <details key={section.heading} className={styles.more}>
             <summary>{section.heading}</summary>
-            {section.parts.filter((p) => (s1 || !p.s1) && (reference || !p.reference)).map((p, i) => <p key={i}><Part part={p} source={listSource} reference={reference} /></p>)}
+            {section.parts.filter(shownPart).map((p, i) => <p key={i}><Part part={p} source={listSource} reference={reference} rc1={flow.rc1} /></p>)}
           </details>
         ))}
       </div>
@@ -654,8 +678,10 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   }
 
   const enabled = enabledItems(flow);
+  // 030: una pantalla que reúne varios ítems (beneficios laborales) cuenta como una pregunta.
+  const screens = enabledScreens(flow);
   // S1: el ítem de organización cuenta como una pregunta más, la última.
-  const total = enabled.length + (flow.variant === "S1" ? 1 : 0);
+  const total = screens.length + (flow.variant === "S1" ? 1 : 0);
 
   if (flow.step === EMPLOYER) {
     return frame(`Pregunta ${total} de ${total}`, <form
@@ -690,25 +716,35 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
     const shown = enabled.filter((id) => flow.presented.includes(id));
     return frame("Revisión de sus respuestas", <>
       <p>Puede revisar una respuesta antes de enviar. Las preguntas que no se le mostraron no aparecen aquí.</p>
-      {BLOCKS.map((block) => {
+      {blocksFor(flow.rc1).map((block) => {
         const ids = block.items.filter((id) => shown.includes(id));
-        if (!ids.length) return null;
+        const derived = block.items.includes("Q11a") && v06aDerived(flow);
+        if (!ids.length && !derived) return null;
         return (
           <section key={block.title} className={styles.reviewBlock}>
             <h3>{block.title}</h3>
             <dl className={styles.review}>
               {ids.map((id) => (
-                <div key={id} className={styles.reviewRow}>
-                  <dt>{ITEM_BY_ID[id].prompt}</dt>
-                  <dd>
-                    <span data-blank={flow.answers[id] === undefined || undefined} className={styles.reviewAnswer}>
-                      {describe(ITEM_BY_ID[id], flow.answers[id])}
-                    </span>
-                    <button type="button" className={styles.btnLink} onClick={() => apply(revisit(flow, id))}>
-                      Revisar<span className={styles.sr}>: {ITEM_BY_ID[id].prompt}</span>
-                    </button>
-                  </dd>
-                </div>
+                <Fragment key={id}>
+                  <div className={styles.reviewRow}>
+                    <dt>{ITEM_BY_ID[id].prompt}</dt>
+                    <dd>
+                      <span data-blank={flow.answers[id] === undefined || undefined} className={styles.reviewAnswer}>
+                        {describe(ITEM_BY_ID[id], flow.answers[id])}
+                      </span>
+                      <button type="button" className={styles.btnLink} onClick={() => apply(revisit(flow, id))}>
+                        Revisar<span className={styles.sr}>: {ITEM_BY_ID[id].prompt}</span>
+                      </button>
+                    </dd>
+                  </div>
+                  {/* 030: V06a derivada de V05 = Sí: se muestra, sin pregunta que revisar. */}
+                  {id === "Q10" && derived && (
+                    <div className={styles.reviewRow}>
+                      <dt>{ITEM_BY_ID.Q11a.prompt}</dt>
+                      <dd><span className={styles.reviewAnswer}>{DERIVED_V06A_REVIEW}</span></dd>
+                    </div>
+                  )}
+                </Fragment>
               ))}
             </dl>
           </section>
@@ -742,24 +778,102 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
 
   // ---- ítem sustantivo ----
   const id: ItemId = flow.step;
+  const position = screens.indexOf(id) + 1;
+  const topic = blockOf(id, flow.rc1);
+  const members = screenItems(flow, id).filter((m) => enabled.includes(m));
+  const actions = (blank?: ReactNode) => (
+    <div className={styles.actions}>
+      <button type="submit" className={styles.btnPrimary}>Continuar</button>
+      <button type="button" className={styles.btnSecondary} onClick={() => apply(back(flow))}>Volver</button>
+      {blank}
+      <div className={styles.secondaryActions}>{submitEarly}{exitButton}</div>
+    </div>
+  );
+
+  // 030 (S1 v0.3): «Beneficios laborales», una pantalla con cada beneficio por separado. Cada uno
+  // conserva su variable, sus códigos, sus estados y su período; ninguno condiciona a otro.
+  if (members.length > 1) {
+    return frame(`Pregunta ${position} de ${total}`, <form
+      onSubmit={(e) => { e.preventDefault(); apply(advance(flow)); }} noValidate>
+      <h3 className={styles.groupTitle}>{BENEFITS_TITLE}</h3>
+      <p className={styles.reminderLine}>{PERIOD_REMINDERS.W}</p>
+      <p className={styles.help}>{BENEFITS_NOTE}</p>
+      {members.map((m) => {
+        const sub = ITEM_BY_ID[m];
+        const value = flow.answers[m];
+        const subLegend = `legend-${m.replace(".", "-")}`;
+        return (
+          <fieldset key={m} className={styles.subQuestion} aria-describedby={`${subLegend}-prompt`}>
+            <legend id={subLegend} className={styles.subTitle}>{sub.short ?? sub.prompt}</legend>
+            <p id={`${subLegend}-prompt`} className={styles.subPrompt}>{sub.prompt}</p>
+            {sub.note && <p className={styles.help}>{sub.note}</p>}
+            {sub.help && <MoreHelp text={sub.help} />}
+            <div className={styles.choicesCompact}>
+              {splitOptions(m, flow).cards.map((o) => (
+                <Choice key={o.code} type="radio" name={m} option={o} checked={value === o.code}
+                  onChange={() => apply(answerItem(flow, m, o.code))} />
+              ))}
+            </div>
+            <p className={styles.subCurrent}>
+              Respuesta: <strong>{describe(sub, value)}</strong>
+              {value !== undefined && (
+                <button type="button" className={styles.btnLink} onClick={() => apply(answerItem(flow, m, null))}>
+                  Dejar en blanco<span className={styles.sr}>: {sub.short ?? sub.prompt}</span>
+                </button>
+              )}
+            </p>
+          </fieldset>
+        );
+      })}
+      {actions()}
+    </form>, { position, total, topic });
+  }
+
   const item = ITEM_BY_ID[id];
   const current = flow.answers[id];
   const { list, cards } = splitOptions(id, flow);
   const set = (value: Answer | null) => apply(answerItem(flow, id, value));
-  const position = enabled.indexOf(id) + 1;
   const legendId = `legend-${id.replace(".", "-")}`;
+  const reminder = PERIOD_REMINDERS[item.period];
+  const listCodes = new Set(list.map((o) => o.code));
+  // 030: mapa de píxeles de S1 v0.3, como ayuda para el puntero junto a la búsqueda por nombre.
+  const province = typeof flow.answers.Q2 === "string" ? flow.answers.Q2 : undefined;
+  const cantonGrid = id === "Q3" && province ? map?.provinces[province] : undefined;
+  const mapLayers = !flow.rc1 || !map ? null
+    : id === "Q2" ? [
+      { grid: map.inset, x: 0, y: 0, caption: "Galápagos" },
+      { grid: map.national, x: map.inset.width + 2, y: 0 },
+    ]
+      : cantonGrid ? [{ grid: cantonGrid, x: 0, y: 0 }] : null;
 
   return frame(`Pregunta ${position} de ${total}`, <form
     onSubmit={(e) => { e.preventDefault(); apply(advance(flow)); }} noValidate>
     <fieldset className={styles.question}>
       <legend id={legendId} className={styles.prompt}>
-        <span className={styles.reminder}>{PERIOD_REMINDERS[item.period]}</span>
+        {reminder && <span className={styles.reminder}>{reminder}</span>}
         {item.prompt}
       </legend>
       {item.note && <p className={styles.help}>{item.note}</p>}
       {item.help && <MoreHelp text={item.help} />}
       {id === "Q2" && flow.answers.Q1 === "remote" && <p className={styles.help}>{REMOTE_NOTE}</p>}
-      {list.length > 0 && (
+      {/* 030: V06a se dedujo de V05 = Sí; se explica por qué no se pregunta. */}
+      {id === "Q11b" && v06aDerived(flow) && <p className={styles.help}>{DERIVED_V06A_NOTE}</p>}
+      {mapLayers && (
+        <PixelMapPicker key={`map-${id}`} layers={mapLayers} selectable={listCodes}
+          selected={typeof current === "string" ? current : undefined}
+          nameOf={(code) => unitName(code)} onSelect={(code) => set(code)}
+          hint={id === "Q2" ? MAP_HINT : CANTON_MAP_HINT} />
+      )}
+      {id === "Q3" && flow.rc1 && (
+        <p className={styles.help}>
+          Provincia elegida: <strong>{province ? unitName(province) : ""}</strong>{" "}
+          <button type="button" className={styles.btnLink} onClick={() => apply(back(flow))}>{CHANGE_PROVINCE}</button>
+        </p>
+      )}
+      {id === "Q4b" ? (
+        <OccupationSearch key={id} labelledBy={legendId} value={typeof current === "string" ? current : undefined}
+          onSelect={(code) => set(code)} placeholder={PLACEHOLDERS[id] ?? "Buscar"} />
+      ) : list.length > 0 && (
         <Combobox key={id} labelledBy={legendId} options={list}
           value={typeof current === "string" ? current : undefined}
           onSelect={(code) => set(code)} placeholder={PLACEHOLDERS[id] ?? "Buscar"} />
@@ -772,17 +886,15 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
             onChange={(checked) => set(item.multi ? toggleMulti(item, current, o.code, checked) : o.code)} />
         ))}
       </div>
+      {flow.rc1 && map && (id === "Q2" || id === "Q3") && <p className={styles.attribution}>{map.attribution}</p>}
     </fieldset>
     <p className={styles.current} aria-live="polite">
       Respuesta actual: <strong>{describe(item, current)}</strong>
     </p>
-    <div className={styles.actions}>
-      <button type="submit" className={styles.btnPrimary}>Continuar</button>
-      <button type="button" className={styles.btnSecondary} onClick={() => apply(back(flow))}>Volver</button>
+    {actions(
       <button type="button" className={styles.btnSecondary} disabled={current === undefined} onClick={() => set(null)}>
         Dejar en blanco
-      </button>
-      <div className={styles.secondaryActions}>{submitEarly}{exitButton}</div>
-    </div>
-  </form>, { position, total, topic: blockOf(id) });
+      </button>,
+    )}
+  </form>, { position, total, topic });
 }

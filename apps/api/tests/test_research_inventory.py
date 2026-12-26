@@ -10,6 +10,8 @@ from themis.research.domain.instrument import (
     S1_PINNED_FINGERPRINT,
     S1_V02_INSTRUMENT_VERSION,
     S1_V02_PINNED_FINGERPRINT,
+    S1_V03_INSTRUMENT_VERSION,
+    S1_V03_PINNED_FINGERPRINT,
     V01_FINGERPRINT,
 )
 from themis.research.domain.inventory import HISTORICAL_INSTRUMENT, retired_scientific_codes
@@ -20,11 +22,12 @@ class ScientificInventoryTest(unittest.TestCase):
     def test_complete_inventory_keeps_both_oracle_fingerprints(self) -> None:
         manifest = Path(__file__).resolve().parents[3] / "docs/HERMES-RESEARCH-ANCHORS.json"
         pinned, artifacts = load_inventory_manifest(manifest)
-        self.assertEqual(len(artifacts), 12)  # 029: DPA catalogue and S1 v0.2
+        self.assertEqual(len(artifacts), 14)  # 029: DPA and S1 v0.2; 030: S1 v0.3
         self.assertEqual(pinned[HISTORICAL_INSTRUMENT][1], V01_FINGERPRINT)
         self.assertEqual(pinned[INSTRUMENT_VERSION][1], PINNED_FINGERPRINT)
         self.assertEqual(pinned[S1_INSTRUMENT_VERSION][1], S1_PINNED_FINGERPRINT)  # HER-10b
         self.assertEqual(pinned[S1_V02_INSTRUMENT_VERSION][1], S1_V02_PINNED_FINGERPRINT)
+        self.assertEqual(pinned[S1_V03_INSTRUMENT_VERSION][1], S1_V03_PINNED_FINGERPRINT)
         self.assertEqual(
             [(item.code, item.retired) for item in artifacts if item.kind == "instrument"],
             [
@@ -32,6 +35,7 @@ class ScientificInventoryTest(unittest.TestCase):
                 (INSTRUMENT_VERSION, False),
                 (S1_INSTRUMENT_VERSION, False),
                 (S1_V02_INSTRUMENT_VERSION, False),
+                (S1_V03_INSTRUMENT_VERSION, False),
             ],
         )
         self.assertEqual({item[2] for item in retired_scientific_codes()}, {INSTRUMENT_VERSION})

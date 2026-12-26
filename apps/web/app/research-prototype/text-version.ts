@@ -14,12 +14,17 @@ import {
   EMPLOYER_HELP, EMPLOYER_HELP_REFERENCE, EMPLOYER_PROMPT, EMPLOYER_TYPE_PROMPT, F1_OPTIONS, H11_ATTRIBUTION, LIST_SOURCE, F1_PROMPT, F2_HELP, F2_OPTIONS,
   F2_PROMPT, GUIDE_HELP, GUIDE_STEPS, GUIDE_TITLE, INTRO, ITEMS, MESSAGES, PERIOD_REMINDERS,
   PLACEHOLDERS, REMOTE_NOTE, STATE_LABELS, TEXT_VERSION,
+  BENEFITS_NOTE, BENEFITS_TITLE, CANTON_MAP_HINT, CHANGE_PROVINCE, DERIVED_V06A_NOTE, DERIVED_V06A_REVIEW,
+  MAP_HINT, OCCUPATION_SAVED, OCCUPATION_SEARCH, OCCUPATION_UNAVAILABLE, RC1_ITEMS,
 } from "./instrument.ts";
 
 export { TEXT_VERSION };
 
-/** Huella registrada de P-v0.3 (029; P-v0.2 en 028: 47c8f21c…ad1d; P-v0.1 en 027: 02c3210b…09c5). */
-export const TEXT_FINGERPRINT = "1648881ec647746fa66f333eabea1ef6dd63194da6bfeb24175898c429daa2ac";
+/**
+ * Huella registrada de P-v0.4 (030; P-v0.3 en 029: 1648881e…a2ac; P-v0.2 en 028: 47c8f21c…ad1d;
+ * P-v0.1 en 027: 02c3210b…09c5).
+ */
+export const TEXT_FINGERPRINT = "ccb9eace744d107065a5aad6639c8dc4d9ddedede61efea443e833e345fd68ac";
 
 export function textPayload(): string {
   return JSON.stringify({
@@ -30,5 +35,11 @@ export function textPayload(): string {
     questions: { intro: INTRO, remote: REMOTE_NOTE, items: ITEMS, placeholders: PLACEHOLDERS, periods: PERIOD_REMINDERS, states: STATE_LABELS, activities: ACTIVITY_LABELS },
     employer: { prompt: EMPLOYER_PROMPT, help: EMPLOYER_HELP, helpReference: EMPLOYER_HELP_REFERENCE, reference: REFERENCE_SUMMARY, type: EMPLOYER_TYPE_PROMPT, sources: LIST_SOURCE, attribution: H11_ATTRIBUTION, routes: ROUTE_LABELS, types: V18_LABELS, omission: OMISSION_TEXT },
     messages: MESSAGES,
+    // 030 (P-v0.4): textos de S1 v0.3 (ocupación, beneficios laborales, V06a derivada y mapa).
+    rc1: {
+      items: RC1_ITEMS, benefits: [BENEFITS_TITLE, BENEFITS_NOTE], derived: [DERIVED_V06A_NOTE, DERIVED_V06A_REVIEW],
+      map: [MAP_HINT, CANTON_MAP_HINT, CHANGE_PROVINCE],
+      occupation: { saved: OCCUPATION_SAVED, unavailable: OCCUPATION_UNAVAILABLE, search: OCCUPATION_SEARCH },
+    },
   });
 }

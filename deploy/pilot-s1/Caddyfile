@@ -18,6 +18,8 @@
 	@pilot {
 		path /research /research/retiro /api/v1/research/s0/* /_next/* /fonts/* /brand/*
 		path /research-selector-h11/H11-UED-SEL-*
+		# 030 (RC1): the CIUO 08 catalogue and the pixel map of S1 v0.3, exact names only.
+		path /research-catalog/SYN-CAT-CIUO08.json /research-catalog/SYN-MAP-DPA2026.json
 	}
 	handle @pilot {
 		reverse_proxy h11-forward:3000 {

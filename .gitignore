@@ -37,3 +37,4 @@ scripts/research/analysis-out/
 
 # 028: secrets of the S1 pilot deployment (deploy/pilot-s1/up.sh); never versioned.
 deploy/pilot-s1/.secrets/
+deploy/pilot-s1/backups/

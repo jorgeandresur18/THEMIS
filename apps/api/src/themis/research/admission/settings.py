@@ -15,8 +15,8 @@ from pathlib import Path
 
 from ..domain.instrument import (
     INSTRUMENT_VERSION,
-    S1_INSTRUMENT_VERSION,
-    S1_V02_INSTRUMENT_VERSION,
+    REFERENCE_INSTRUMENTS,
+    S1_INSTRUMENTS,
 )
 
 APP_CREDENTIAL = "RESEARCH_DB_APP_PASSWORD"
@@ -64,14 +64,14 @@ class FormSettings:
         instrument = environ.get("RESEARCH_FORM_INSTRUMENT", INSTRUMENT_VERSION)
         org_key = environ.get(ORG_KEY, "")
         catalog_dir = environ.get(CATALOG_DIR, "")
-        s1_v02 = instrument == S1_V02_INSTRUMENT_VERSION
+        # S1 v0.2 and v0.3 (030) carry the organisation reference and the DPA 2026 catalogue.
+        s1_v02 = instrument in REFERENCE_INSTRUMENTS
         if (
             not password
             or not _CAMPAIGN.fullmatch(campaign)
             or not _CODE_SECRET.fullmatch(secret)
-            or instrument
-            not in (INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION)
-            # S1 v0.2 needs its key and its custody folder; the others take neither.
+            or instrument not in (INSTRUMENT_VERSION, *S1_INSTRUMENTS)
+            # S1 v0.2 and v0.3 need the key and the custody folder; the others take neither.
             or s1_v02 != bool(org_key)
             or s1_v02 != bool(catalog_dir)
             or (org_key and not _CODE_SECRET.fullmatch(org_key))

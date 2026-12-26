@@ -1,63 +1,98 @@
-# Despliegue del piloto S1 (028, ADR-0030)
+# Despliegue del piloto S1, THEMIS RC1 (procedimiento único)
 
-**Qué despliega:** el canal A del formulario (`/research`, con el retiro en `/research/retiro`) con la campaña S1 **sintética**, que fija el catálogo nacional de organizaciones reales `H11-UED-SEL-1.0.0`. Funciona en un solo VPS, con la API, PostgreSQL 17 (dominio A y clúster científico separado) y Caddy con HTTPS automático.
+ADR-0030 (028), ADR-0031 (029) y [ADR-0032](../../docs/adr/0032-instrumento-s1-v03-rc1.md) (030). Registro: [`docs/PILOT-030-RC1.md`](../../docs/PILOT-030-RC1.md).
+
+**Qué despliega:** el canal A del formulario (`/research`, con el retiro en `/research/retiro`) con una campaña **sintética** `SYN-INSTR-S1-v0.3`. Esa campaña fija el directorio nacional de organizaciones `H11-UED-SEL-1.0.0`. Funciona en un solo servidor, con la web Next.js, la API FastAPI, PostgreSQL 17 (dominio A y clúster científico separados) y Caddy con HTTPS automático.
 
 **Qué no hace:**
 - no recopila respuestas reales: el perfil es `synthetic_test`, con la base `themis_research_test` y códigos `SYN`, y el código rechaza datos reales;
-- no expone el dominio A, `/workspace` ni el prototipo.
+- no expone el dominio A, `/workspace`, el prototipo ni PostgreSQL.
 
-**Estado:** preparado y **no desplegado**. Se necesitan:
+**Estado:** preparado y **no desplegado**. El perfil está **deshabilitado por omisión** y separado de DEV, DEMO y las pruebas desechables: tiene proyectos propios (`themis-research-pilot`, `themis-pilot-a`), la etiqueta `pilot` y los secretos en `deploy/pilot-s1/.secrets/`. Para usarlo hacen falta:
 1. la decisión B-1 y la autorización para contratar el servidor y el dominio;
-2. el acta de publicación del catálogo. Sin `THEMIS_H11_PUBLICATION_ACT`, `up.sh` se detiene y el web niega la instantánea a toda petición pública.
+2. el acta de publicación del catálogo (`THEMIS_H11_PUBLICATION_ACT`);
+3. `THEMIS_PILOT_ENABLE=yes`.
 
 ## 1. Requisitos
 
-- **Servidor:** VPS con 2 vCPU y 4 GB, con Docker Engine y Compose v2.24 o posterior (`!reset` y `!override`).
+- **Servidor:** 2 vCPU y 4 GB, con Docker Engine y Compose v2.24 o posterior (`!reset` y `!override`).
 - **Dominio:** registro A (y AAAA, si hay IPv6) hacia el servidor.
 - **Cortafuegos:** solo 22 (SSH con clave), 80 y 443.
-- **Catálogo:** `H11-UED-SEL-1.0.0.json` copiado al servidor **fuera del repositorio**, por ejemplo en `/srv/h11/`, en solo lectura. Su SHA-256 debe ser `a28c224d489c0a2f89fd213f03c44f447f528f245a578cf3232bf735d581e4ee`. **Nunca** por GitHub, Drive ni OneDrive.
-- **Catálogo territorial (029, [ADR-0031](../../docs/adr/0031-referencia-empresarial-y-catalogo-dpa.md)):** `SYN-CAT-DPA2026.json` en la misma carpeta, con SHA-256 `64f4b6af317e7c13c62b4970a19ee739e58748e3a7b69da0e6b433192d358a9c`. Se genera con `scripts/research/build_dpa_catalog.py` desde `cdpa2026.xlsx` del INEC y **no se versiona** (reutilización no confirmada). La campaña sirve `SYN-INSTR-S1-v0.2`; `up.sh` genera la clave independiente `RESEARCH_FORM_ORG_KEY` de la referencia empresarial, que no debe copiarse a la web ni a los respaldos.
+- **Carpeta de custodia**, fuera del repositorio y en solo lectura (por ejemplo, `/srv/h11/`). Se copia por un canal privado, **nunca** por GitHub, Drive ni OneDrive. `up.sh` comprueba cada huella y se detiene si alguna no coincide:
 
-## 2. Despliegue
+| Archivo | SHA-256 |
+|---|---|
+| `H11-UED-SEL-1.0.0.json` | `a28c224d489c0a2f89fd213f03c44f447f528f245a578cf3232bf735d581e4ee` |
+| `SYN-CAT-DPA2026.json` | `64f4b6af317e7c13c62b4970a19ee739e58748e3a7b69da0e6b433192d358a9c` |
+| `SYN-CAT-CIUO08.json` | `240b3709aae36fca08689058f3ac2a241a26f6b61be23db7e501fc7073731eb1` |
+| `SYN-MAP-DPA2026.json` (opcional: sin él solo queda la búsqueda por nombre) | `c8aa50b6406c54f6f2e618e3136a00ff842bf950e45d08d01aa29e1675d753c0` |
+
+## 2. Primer despliegue
 
 ```sh
 git clone --branch work/her-11-sri https://github.com/jorgeandresur18/THEMIS.git && cd THEMIS
-sha256sum /srv/h11/H11-UED-SEL-1.0.0.json        # debe coincidir con la huella anterior
+export THEMIS_PILOT_ENABLE=yes
 export THEMIS_DEMO_DOMAIN=piloto.ejemplo.ec
 export THEMIS_H11_SERVE_DIR=/srv/h11
-export THEMIS_H11_ACT=H11-028
+export THEMIS_H11_ACT=H11-030
 export THEMIS_H11_PUBLICATION_ACT=<acta de publicación>   # sin ella, up.sh se detiene
 sh deploy/pilot-s1/up.sh up
 ```
 
-En la primera ejecución, el script:
-- genera los secretos en `deploy/pilot-s1/.secrets/` (permisos 600, fuera de Git);
+Antes del primer despliegue, fije el digest de `caddy:2-alpine` en `compose.caddy.yaml`.
+
+La primera ejecución:
+- genera los secretos en `deploy/pilot-s1/.secrets/`, con permisos 600 y fuera de Git;
 - construye las imágenes;
-- migra el clúster científico hasta `r0008_h11_selector` y lo aprovisiona;
-- abre la campaña S1 con el pin;
+- migra el clúster científico hasta `r0009_organisation_ref` y lo aprovisiona;
+- abre la campaña S1 v0.3 con el pin;
 - levanta la pila con Caddy.
 
-Las ejecuciones siguientes reutilizan los secretos y no vuelven a abrir la campaña.
-
-**Antes del primer despliegue:** fijar el digest de `caddy:2-alpine` en `compose.caddy.yaml`.
+`RESEARCH_FORM_ORG_KEY` (la clave de la referencia empresarial) no debe copiarse a la web ni a los respaldos.
 
 ## 3. Comprobación
 
 ```sh
-D=https://$THEMIS_DEMO_DOMAIN
-curl -so /dev/null -w '%{http_code}\n' $D/research                                  # 200
-curl -so /dev/null -w '%{http_code}\n' $D/research-selector-h11/H11-UED-SEL-1.0.0.json  # 200 solo con el acta
-curl -so /dev/null -w '%{http_code}\n' $D/workspace                                 # 404
-curl -so /dev/null -w '%{http_code}\n' $D/research-prototype                        # 404
-docker logs themis-pilot-a-caddy-1 2>&1 | grep -c '"request"'                       # 0
+sh deploy/pilot-s1/up.sh check
 ```
 
-Después, un recorrido completo en un teléfono hasta el código de retiro y la solicitud de retiro. Las respuestas son sintéticas: no se usan datos de nadie.
+Muestra el estado de cada contenedor y los códigos HTTP. Valores esperados:
 
-## 4. Operación
+| Ruta | Código |
+|---|---|
+| `/research`, `/research/retiro`, los dos archivos de `/research-catalog/` y la instantánea H11 | 200 |
+| `/workspace`, `/research-prototype`, `/api/v1/health` y `/research-catalog/x.json` | 404 |
 
-- **Operador:**
-  - revisión, purgas y cierre del plazo de retiro con `research-operate` (`docs/PILOT-027-DECISIONS.md` §2);
-  - retiros con `research-withdraw`.
-- **Detener:** `sh deploy/pilot-s1/up.sh down`; los volúmenes se conservan.
-- **Destruir al final del plazo (D-24):** `docker compose … down -v` de los dos proyectos, borrar `deploy/pilot-s1/.secrets/` y `/srv/h11/`, y levantar un acta.
+También debe dar 0 líneas de registro de acceso en Caddy.
+
+Después, haga un recorrido completo en un teléfono hasta el código de retiro y la solicitud de retiro, solo con respuestas sintéticas.
+
+## 4. Actualización
+
+```sh
+git pull --ff-only        # solo la rama revisada
+sh deploy/pilot-s1/up.sh update
+```
+
+`update` reconstruye las imágenes, aplica las migraciones pendientes y reinicia, conservando los volúmenes, los secretos y la campaña. Una campaña conserva su instrumento: un piloto abierto con S1 v0.2 no pasa en silencio a v0.3. Para servir v0.3 hace falta una campaña nueva (destruir y volver a desplegar, §6).
+
+## 5. Respaldo y recuperación
+
+- **Respaldo:** `sh deploy/pilot-s1/up.sh backup`. Hace un volcado lógico del clúster científico con el rol `research_backup` en `deploy/pilot-s1/backups/`, con su SHA-256. Cópielo cifrado fuera del servidor.
+  - El dominio A no guarda nada del piloto.
+  - Los secretos **no** se incluyen. Guarde `RESEARCH_FORM_CODE_SECRET` aparte y sin conexión, porque los códigos de retiro dependen de él.
+- **Comprobar un respaldo:** `sh deploy/pilot-s1/up.sh restore-check <archivo.dump>`. Lo restaura en un PostgreSQL 17 desechable sin red, nunca en el piloto, e imprime solo recuentos.
+- **Recuperación completa** (pendiente de ensayo en el servidor):
+  1. `up.sh down`;
+  2. conservar `.secrets/`;
+  3. retirar el volumen del clúster científico;
+  4. `up.sh update`, que migra y aprovisiona un clúster vacío;
+  5. restaurar los datos del volcado con `pg_restore --data-only` como propietario;
+  6. `up.sh check`.
+
+## 6. Operación y cierre
+
+- **Operador:** revisión, purgas y cierre del plazo de retiro con `research-operate` (`docs/PILOT-027-DECISIONS.md` §2); retiros con `research-withdraw`.
+- **Salud:** las bases, la API y la web tienen comprobaciones de salud; `up.sh check` las resume. Solo Caddy se reinicia solo (`restart: unless-stopped`). Tras un reinicio del servidor o la caída de un contenedor, `up.sh update` vuelve a levantar todo sin cambiar la campaña.
+- **Detener:** `sh deploy/pilot-s1/up.sh down`. Los volúmenes se conservan.
+- **Destruir al final del plazo (D-24):** `docker compose … down -v` de los dos proyectos; borrar `deploy/pilot-s1/.secrets/`, `deploy/pilot-s1/backups/` y `/srv/h11/`; levantar un acta.

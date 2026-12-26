@@ -25,6 +25,9 @@ from .instrument import (
     S1_INSTRUMENT_VERSION,
     S1_ITEMS,
     S1_V02_INSTRUMENT_VERSION,
+    S1_V03_DICTIONARY_VERSION,
+    S1_V03_INSTRUMENT_VERSION,
+    S1_V03_ITEMS,
     Item,
     canonical_instrument_payload,
     s0_v01_items,
@@ -143,6 +146,15 @@ def scientific_inventory() -> tuple[Artifact, ...]:
         ),
         _instrument(
             S1_V02_INSTRUMENT_VERSION, S1_ITEMS, S1_DICTIONARY_VERSION, FP_V2, DPA_CATALOG_VERSION
+        ),
+        # 030 (ADR-0032): S1 v0.3 with occupation, affiliation provenance and benefits.
+        _dictionary(S1_V03_DICTIONARY_VERSION, S1_V03_ITEMS),
+        _instrument(
+            S1_V03_INSTRUMENT_VERSION,
+            S1_V03_ITEMS,
+            S1_V03_DICTIONARY_VERSION,
+            FP_V2,
+            DPA_CATALOG_VERSION,
         ),
     )
 

@@ -78,6 +78,14 @@
 - Sin tablas, roles ni funciones de vinculación nuevos; `dataset_kind` sigue en `'synthetic'`. Sin bajada.
 - Versiones nuevas en el inventario: `SYN-CAT-DPA2026` (artefacto que fija por SHA-256 el archivo externo del catálogo, sin su contenido) y `SYN-INSTR-S1-v0.2`.
 
+**030 - THEMIS RC1 (rama `work/her-11-sri`, sin integrar en `main`; solo R0/S0; [ADR-0032](adr/0032-instrumento-s1-v03-rc1.md)):** **sin migración**; `SCHEMA_REVISION` sigue en `r0009_organisation_ref`.
+- Versiones nuevas en el inventario: `SYN-DICT-S1-v0.3` y `SYN-INSTR-S1-v0.3` (14 artefactos anclados).
+- Variables nuevas de S1 v0.3 dentro de `answers` (r0006 ya admite variables con prefijo V):
+  - `V21`, la ocupación: `ciuo_XX` (43 subgrupos CIUO 08), NS, PNR, OM o AB. Nunca el título ni el texto de búsqueda;
+  - `V06a_P`, la procedencia de V06a: `derived` solo si `V05 = yes` (y entonces `V06a = yes`); si no, `declared` (RL-04 (j));
+  - `V14_02`, `V14_03` y `V14_04`, los décimos y las utilidades: `received`, `not_received`, `not_due_yet`, NA, NS, PNR, OM o AB. Nunca SE.
+- Los catálogos CIUO 08 y el mapa de píxeles son archivos externos de la web, fuera de la base y del repositorio.
+
 ---
 
 ## 1. Convenciones

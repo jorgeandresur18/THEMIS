@@ -62,11 +62,12 @@ export function h11Pin(env: H11Environment): { code: string; fingerprint: string
  * instantánea H11 (las condiciones de reutilización del INEC no están confirmadas, así que nunca se
  * versiona). Ruta absoluta del archivo, o `null` sin el acta, sin la carpeta o si estuviera en el
  * repositorio. Lo lee el servidor y lo comprueba por su huella antes de entregarlo al formulario.
+ * 030: también el catálogo CIUO 08 (SYN-CAT-CIUO08) y el mapa de píxeles (SYN-MAP-DPA2026).
  */
 export function dpaCatalogFile(env: H11Environment, file: string, repository: string): string | null {
   const act = env.THEMIS_H11_ACT;
   const dir = env.THEMIS_H11_SNAPSHOT_DIR;
-  if (!act || !ACT.test(act) || !dir || !isAbsolute(dir) || !/^SYN-CAT-[A-Za-z0-9.-]+\.json$/.test(file)) return null;
+  if (!act || !ACT.test(act) || !dir || !isAbsolute(dir) || !/^SYN-(?:CAT|MAP)-[A-Za-z0-9.-]+\.json$/.test(file)) return null;
   const folder = resolve(dir);
   const fromRepository = relative(resolve(repository), folder);
   if (!fromRepository.startsWith("..") && !isAbsolute(fromRepository)) return null;

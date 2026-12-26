@@ -26,6 +26,7 @@ from .instrument import (
     RECORD_COLUMNS,
     RETIRED_CODES,
     S1_ITEMS,
+    S1_V03_ITEMS,
     S1_VARIABLES,
     SE,
     STATE_CODES,
@@ -194,6 +195,8 @@ _REFERENCED_CODES: Mapping[str, frozenset[str]] = {
 
 
 _S1_ITEM: Mapping[str, Item] = {i.variable: i for i in S1_ITEMS if i.variable in S1_VARIABLES}
+# 030 (S1 v0.3): provenance of V06a, whose only rule is the entailment from V05 = yes.
+_V06A_P: Item = next(i for i in S1_V03_ITEMS if i.variable == "V06a_P")
 _UNANSWERED = frozenset({OM, AB})
 
 
@@ -225,6 +228,19 @@ def _check_employer(rec: Record) -> None:
         and (v20 != PNR or v18 == PNR)
     ):
         raise Rejection("RL-04 (i)", "combinación incoherente del ítem de organización")
+
+
+def _check_affiliation_provenance(rec: Record) -> None:
+    """RL-04 (j), S1 v0.3 only: V06a is derived from V05 = yes, and declared otherwise.
+
+    Affiliated by that job now or at its end entails «affiliated at some moment during that job»,
+    so the form does not ask V06a and stores `yes` marked `derived`. Any other value of V05
+    (no, a state, blank or unreached) leaves V06a asked and `declared`; nothing is inferred
+    from an affiliation by another job, which the item excludes.
+    """
+    derived = rec["V05"] == "yes"
+    if rec["V06a_P"] != (DERIVED if derived else DECLARED) or (derived and rec["V06a"] != "yes"):
+        raise Rejection("RL-04 (j)", "procedencia de V06a incoherente con V05")
 
 
 class UnsupportedInstrument(ValueError):
@@ -263,6 +279,13 @@ def require_supported_items(items: Sequence[Item]) -> None:
     s1 = S1_VARIABLES & by_variable.keys()
     if s1 and (s1 != S1_VARIABLES or any(by_variable[v] != _S1_ITEM[v] for v in s1)):
         raise UnsupportedInstrument("ítem de organización no representable")
+    if "V06a_P" in by_variable and (
+        by_variable["V06a_P"] != _V06A_P
+        or "yes" not in by_variable["V06a"].codes
+        or "V05" not in by_variable
+        or "yes" not in by_variable["V05"].codes
+    ):
+        raise UnsupportedInstrument("procedencia de V06a no representable")
     for variable, referenced in _REFERENCED_CODES.items():
         if not referenced <= set(by_variable[variable].codes):
             raise UnsupportedInstrument(f"condición de presentación no representable en {variable}")
@@ -323,6 +346,8 @@ def validate_record(
         _check_value(variable, rec[variable], cat, item)
     if "V18" in spec:  # require_supported_items guarantees the other three
         _check_employer(rec)
+    if "V06a_P" in spec:
+        _check_affiliation_provenance(rec)
     # Saltos (c), multi_province (f), pertenencia del cantón (e)
     for variable in ("V02", "V16", "V06b", "V06c"):
         if variable not in spec:

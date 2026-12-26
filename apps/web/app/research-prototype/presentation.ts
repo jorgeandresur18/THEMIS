@@ -33,12 +33,31 @@ export const BLOCKS: readonly { readonly title: string; readonly items: readonly
   { title: "Pagos y vacaciones", items: ["Q12", "Q13", "Q14", "Q15.01"] },
 ];
 
-export function blockOf(id: ItemId): string {
-  return BLOCKS.find((b) => b.items.includes(id))?.title ?? "";
+type Block = { readonly title: string; readonly items: readonly ItemId[] };
+
+/**
+ * 030 (S1 v0.3): la ocupación tiene su bloque y las vacaciones pasan a «Beneficios laborales» con
+ * los décimos y las utilidades. Las demás versiones conservan los bloques anteriores.
+ */
+export const RC1_BLOCKS: readonly Block[] = [
+  BLOCKS[0], BLOCKS[1],
+  { title: "Ocupación", items: ["Q4b"] },
+  BLOCKS[2], BLOCKS[3],
+  { title: "Pagos", items: ["Q12", "Q13", "Q14"] },
+  { title: "Beneficios laborales", items: ["Q15.01", "Q15.02", "Q15.03", "Q15.04"] },
+];
+
+export function blocksFor(rc1: boolean): readonly Block[] {
+  return rc1 ? RC1_BLOCKS : BLOCKS;
+}
+
+export function blockOf(id: ItemId, rc1 = false): string {
+  return blocksFor(rc1).find((b) => b.items.includes(id))?.title ?? "";
 }
 
 /** Ítems cuyas opciones sustantivas se eligen en un combobox con búsqueda. */
-export const COMBOBOX_ITEMS: readonly ItemId[] = ["Q2", "Q3", "Q4"];
+// 030: Q4b (ocupación) busca en el catálogo CIUO 08 con su propio buscador (occupation.ts).
+export const COMBOBOX_ITEMS: readonly ItemId[] = ["Q2", "Q3", "Q4", "Q4b"];
 
 export interface SplitOptions {
   /** Opciones del combobox (unidades territoriales o grupos de actividad). */
@@ -62,6 +81,8 @@ export function splitOptions(id: ItemId, state: FlowState): SplitOptions {
     const cantons = typeof province === "string" ? cantonOptions(province) : [];
     listCodes = new Set(cantons.map((c) => c.code));
     terms = Object.fromEntries(cantons.map((c) => [c.code, c.terms ?? []]));
+  } else if (id === "Q4b") {
+    listCodes = new Set(ITEM_BY_ID.Q4b.codes);
   } else {
     listCodes = new Set(ITEM_BY_ID.Q4.codes);
     terms = { ...ACTIVITY_SEARCH_TERMS };

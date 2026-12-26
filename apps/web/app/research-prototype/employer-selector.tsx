@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Choice } from "./choice";
 import { Combobox } from "./combobox";
 import {
-  ROUTE_LABELS, V18_DECLARABLE, V18_LABELS, describeAnswer, fromRoute, fromSelection, hitLabel,
+  ROUTE_LABELS, V18_DECLARABLE, V18_LABELS, describeAnswer, fromRoute, fromSelection, hitDetail,
   isH11, loadSnapshot, MORE_RESULTS_TEXT, searchPage, sentSummary, syntheticSearchHint,
   type EmployerAnswer, type EmployerRoute, type Hit, type Pin, type Snapshot,
 } from "./employer";
@@ -75,7 +75,8 @@ export function EmployerSelector({ pin, labelledBy, answer, onAnswer, reference 
     if (typeof snapshot !== "object") return { options: [], more: false };
     const { hits: found, more } = searchPage(snapshot, query);
     hits.current = new Map(found.map((hit) => [hit.entry.id, hit]));
-    return { options: found.map((hit) => ({ code: hit.entry.id, label: hitLabel(hit) })), more };
+    // 030: el nombre en la primera línea y el resto de datos en una segunda, más tenue.
+    return { options: found.map((hit) => ({ code: hit.entry.id, label: hit.entry.name, detail: hitDetail(hit) || undefined })), more };
   }, [snapshot]);
 
   function choose(id: string) {
@@ -112,8 +113,11 @@ export function EmployerSelector({ pin, labelledBy, answer, onAnswer, reference 
       {candidate && (
         <div ref={confirmRef} tabIndex={-1} className={styles.callout} role="group" aria-label="Confirmar la organización">
           {/* R10B-04: la confirmación solo muestra lo que se enviará, nunca el nombre. */}
-          <p><strong>Si confirma la organización que eligió, se enviará solo esto:</strong>{" "}
-            {sentSummary(fromSelection(candidate.entry), reference)}.</p>
+          {/* 030: lo que se envía, en lista, para leerlo de un vistazo (mismo texto). */}
+          <p><strong>Si confirma la organización que eligió, se enviará solo esto:</strong></p>
+          <ul className={styles.sentList}>
+            {sentSummary(fromSelection(candidate.entry), reference).split("; ").map((part) => <li key={part}>{part}</li>)}
+          </ul>
           {/* 025-E (H-2): el catálogo H11 no es sintético. */}
           <p>{reference ? "El nombre no se envía, y THEMIS no guarda el RUC." : "El nombre y el identificador no se envían."} {isH11(pin)
             ? "Son datos del catálogo de prueba H11 (catastro del RUC del SRI), no una comprobación."

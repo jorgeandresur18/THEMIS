@@ -32,8 +32,10 @@ from themis.research.domain.instrument import (  # noqa: E402
     CONSENT_VERSION,
     INSTRUMENT_VERSION,
     ITEM_BY_VAR,
+    REFERENCE_INSTRUMENTS,
     S1_INSTRUMENTS,
-    S1_V02_INSTRUMENT_VERSION,
+    S1_V03_INSTRUMENT_VERSION,
+    S1_V03_ITEMS,
     V03_SECTIONS,
 )
 from themis.research.domain.withdrawal_codes import new_code  # noqa: E402
@@ -87,8 +89,12 @@ def request(
 
 
 def answers() -> dict[str, object]:
-    row: dict[str, object] = dict.fromkeys(ITEM_BY_VAR, "AB")
+    v03 = SERVED["instrument"] == S1_V03_INSTRUMENT_VERSION
+    variables = [i.variable for i in S1_V03_ITEMS] if v03 else list(ITEM_BY_VAR)
+    row: dict[str, object] = dict.fromkeys(variables, "AB")
     row.update(V16="SE", V06b="SE", V06c="SE")
+    if v03:  # 030: V05 unreached, so V06a is asked (declared)
+        row.update(V06a_P="declared")
     if SERVED["instrument"] in S1_INSTRUMENTS:
         row.update(V18="AB", P18="unknown", V20="AB", PAR="unknown")
     return row
@@ -228,7 +234,7 @@ def s1_checks(port: int) -> None:
     entries = json.loads(body)["entries"]
     # 029 (ADR-0031): S1 v0.2 with H11 carries the RUC of the selected organisation; it must be
     # a company RUC of the pinned list. Identifiers are used, never printed.
-    org = h11 and SERVED["instrument"] == S1_V02_INSTRUMENT_VERSION
+    org = h11 and SERVED["instrument"] in REFERENCE_INSTRUMENTS
     entry = next(e for e in entries if e["v20"] is not None and (not org or e["id"][2] in "69"))
     group = GROUP[entry["v20"].removeprefix("SYN-V20-")]
     routes = {
@@ -273,7 +279,9 @@ def s1_checks(port: int) -> None:
     }
     for name, values in refused.items():
         check(f"S1 {name} refused", result(port, for_route(values)) == (200, "invalid"))
-    if SERVED["instrument"] == S1_V02_INSTRUMENT_VERSION:
+    if SERVED["instrument"] == S1_V03_INSTRUMENT_VERSION:
+        rc1_checks(port, for_route, routes["blank"])
+    if SERVED["instrument"] in REFERENCE_INSTRUMENTS:
         # 029: the official DPA 2026 codes, as text (spec §9.6); the 90 units are never stored.
         fixed = {**routes["blank"], "V17": "fixed_site"}
         territory = {
@@ -292,7 +300,7 @@ def s1_checks(port: int) -> None:
             "special unit 90 refused": ({**fixed, "V02": "90", "V16": "SE"}, "invalid"),
         }
         for name, (values, expected) in territory.items():
-            check(f"S1 v0.2 {name}", result(port, for_route(values)) == (200, expected))
+            check(f"S1 DPA {name}", result(port, for_route(values)) == (200, expected))
     if org:
         ids = {e["id"] for e in entries}
         outside = next(f"179{n:010d}" for n in range(10**6) if f"179{n:010d}" not in ids)
@@ -314,6 +322,45 @@ def s1_checks(port: int) -> None:
             "malformed organisation refused before storage",
             result(port, for_route(selected, organisation=entry["id"][:12]))[0] == 422,
         )
+
+
+def rc1_checks(port: int, for_route: Any, blank: dict[str, object]) -> None:
+    """030 (S1 v0.3): V06a derived only from V05 = yes; occupation and benefits by code."""
+    derived = {"V05": "yes", "V06a": "yes", "V06a_P": "derived", "V06b": "from_start", "V06c": "no"}
+    cases = {
+        "V06a derived from V05 = yes admitted": (derived, "admitted"),
+        "V06a asked after V05 = no admitted": (
+            {"V05": "no", "V06a": "yes", "V06a_P": "declared", "V06b": "after_start", "V06c": "NS"},
+            "admitted",
+        ),
+        "occupation group and benefits admitted": (
+            {"V21": "ciuo_25", "V14_02": "received", "V14_03": "not_due_yet", "V14_04": "NA"},
+            "admitted",
+        ),
+        "derived V06a marked declared refused": ({**derived, "V06a_P": "declared"}, "invalid"),
+        "derived V06a without V05 = yes refused": (
+            {"V05": "no", "V06a": "yes", "V06a_P": "derived", "V06b": "NS", "V06c": "NS"},
+            "invalid",
+        ),
+        "occupation unit group refused": ({"V21": "2512"}, "invalid"),
+        "benefit skipped refused": ({"V14_04": "SE"}, "invalid"),
+    }
+    for name, (values, expected) in cases.items():
+        check(f"S1 v0.3 {name}", result(port, for_route({**blank, **values})) == (200, expected))
+    # The CIUO 08 catalogue and the pixel map: custody bytes only, nothing else from that route.
+    folder = Path(PIN["file"]).parent
+    for file in ("SYN-CAT-CIUO08.json", "SYN-MAP-DPA2026.json", "H11-UED-SEL-1.0.0.json"):
+        call = urllib.request.Request(f"http://127.0.0.1:{port}/research-catalog/{file}")
+        try:
+            with urllib.request.urlopen(call, timeout=60) as response:
+                served = response.read()
+        except urllib.error.HTTPError as error:
+            served = error.code
+        if file.startswith("H11-"):
+            check("S1 v0.3 catalogue route refuses other custody files", served == 404)
+        else:
+            local = (folder / file).read_bytes()
+            check(f"S1 v0.3 {file} served with the custody bytes", served == local)
 
 
 def withdrawal(port: int, body: object, origin: str | None = None) -> tuple[int, object]:

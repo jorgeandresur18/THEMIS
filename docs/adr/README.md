@@ -44,6 +44,7 @@ Un ADR *Aceptado* no se edita: para cambiarlo se crea uno nuevo que lo sustituya
 | [0029](0029-modo-h11-prueba-local-fuente-real.md) | Modo H11 para una prueba local del buscador con una fuente P1 real (HER-11) | **Propuesto**, revisión 3 (025-G: alcance nacional progresivo y nombre comercial); modo H11 implementado y probado solo con `SYN`; [autorización única](../HERMES-ADR-0029-ACCEPTANCE.md), sin firmar, solo para el directorio local | HER-11, D-H11-1 a D-H11-4 |
 | [0030](0030-catalogo-h11-en-campana-s1-piloto.md) | Catálogo H11 en la campaña S1 del piloto (respuestas sintéticas) y despliegue condicionado al acta de publicación | **Propuesto**; implementación autorizada en 028 («ADR-0030, deploy gated»); sustituye parcialmente D29-01, D29-03 (d) y D29-10 | Piloto S1, `r0008_h11_selector` |
 | [0031](0031-referencia-empresarial-y-catalogo-dpa.md) | Referencia empresarial interna estable (HMAC con clave independiente, fuera de las respuestas) y catálogo territorial DPA 2026 externo en S1 v0.2 | **Propuesto**; diseño aceptado e implementación autorizada en 029; sustituye parcialmente ADR-0028 D28-07 | Piloto S1, `r0009_organisation_ref` |
+| [0032](0032-instrumento-s1-v03-rc1.md) | Instrumento S1 v0.3 de THEMIS RC1: ocupación CIUO 08 por subgrupo, V06a derivada de V05 = Sí, décimos y utilidades, y mapa de píxeles | **Propuesto**; implementación autorizada en 030; no sustituye ninguno | Piloto S1 (RC1), sin migración |
 
 ## Plantilla
 

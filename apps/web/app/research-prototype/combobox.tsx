@@ -153,7 +153,7 @@ export function Combobox({ labelledBy, options, value, onSelect, placeholder, se
             onClick={() => choose(o)}
           >
             <span className={styles.listCheck} aria-hidden="true">{o.code === value && <PixelIcon name="check" />}</span>
-            {o.label}
+            {o.detail ? <span className={styles.listText}>{o.label}<span className={styles.listDetail}>{o.detail}</span></span> : o.label}
           </li>
         ))}
       </ul>

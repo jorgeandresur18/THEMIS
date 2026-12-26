@@ -21,7 +21,19 @@ export const S1_V02_INSTRUMENT_VERSION = "SYN-INSTR-S1-v0.2";
 export const S1_V02_PINNED_FINGERPRINT = "c3fc5cfc7fcc3496a68bbe7c11637efee1749acca8385a34eb092b25dd5abf73";
 export const DPA_CATALOG_VERSION = "SYN-CAT-DPA2026";
 export const DPA_CATALOG_SHA256 = "64f4b6af317e7c13c62b4970a19ee739e58748e3a7b69da0e6b433192d358a9c";
-export const S1_INSTRUMENTS: readonly string[] = [S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION];
+// 030 (ADR-0032): S1 v0.3, el instrumento de THEMIS RC1. S1 v0.2 más la ocupación (Q4b, V21), la
+// procedencia de V06a (V06a_P) y tres beneficios (Q15.02 a Q15.04). El catálogo CIUO 08 y el mapa
+// de píxeles son archivos externos de custodia, comprobados por su huella.
+export const S1_V03_INSTRUMENT_VERSION = "SYN-INSTR-S1-v0.3";
+export const S1_V03_DICTIONARY_VERSION = "SYN-DICT-S1-v0.3";
+export const S1_V03_PINNED_FINGERPRINT = "1e9f0c8c7f8b26c4329f67f19513f036c53e4fb55a8221c579c1aefc8fc93c29";
+export const CIUO_CATALOG_VERSION = "SYN-CAT-CIUO08";
+export const CIUO_CATALOG_SHA256 = "240b3709aae36fca08689058f3ac2a241a26f6b61be23db7e501fc7073731eb1";
+export const MAP_VERSION = "SYN-MAP-DPA2026";
+export const MAP_SHA256 = "c8aa50b6406c54f6f2e618e3136a00ff842bf950e45d08d01aa29e1675d753c0";
+export const S1_INSTRUMENTS: readonly string[] = [S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION];
+/** Versiones con la referencia interna de la organización y el catálogo DPA 2026 (029, 030). */
+export const REFERENCE_INSTRUMENTS: readonly string[] = [S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION];
 
 export const NS = "NS";
 export const PNR = "PNR";
@@ -37,7 +49,9 @@ export const V13_EXCLUSIVE = "none";
 
 export type ItemId =
   | "Q1" | "Q2" | "Q3" | "Q4" | "Q5" | "Q6" | "Q7" | "Q8" | "Q9" | "Q10"
-  | "Q11a" | "Q11b" | "Q11c" | "Q12" | "Q13" | "Q14" | "Q15.01";
+  | "Q11a" | "Q11b" | "Q11c" | "Q12" | "Q13" | "Q14" | "Q15.01"
+  // 030: solo en S1 v0.3.
+  | "Q4b" | "Q15.02" | "Q15.03" | "Q15.04";
 
 export type Period = "H" | "L" | "T" | "U" | "W";
 
@@ -63,6 +77,8 @@ export interface Item {
   readonly note?: string;
   /** Ayuda plegada en «Más ayuda»; un párrafo por línea. */
   readonly help?: string;
+  /** 030: título breve cuando el ítem comparte pantalla con otros (beneficios laborales). */
+  readonly short?: string;
 }
 
 const yesNo = { yes: "Sí", no: "No" } as const;
@@ -74,7 +90,7 @@ function item(
   period: Period,
   prompt: string,
   labels: Record<string, string>,
-  extra: Partial<Pick<Item, "naLabel" | "note" | "help" | "territorial" | "multi" | "codes">> = {},
+  extra: Partial<Pick<Item, "naLabel" | "note" | "help" | "territorial" | "multi" | "codes" | "short">> = {},
 ): Item {
   return {
     id,
@@ -89,6 +105,7 @@ function item(
     naLabel: extra.naLabel,
     note: extra.note,
     help: extra.help,
+    short: extra.short,
   };
 }
 
@@ -173,12 +190,17 @@ export const ITEMS: readonly Item[] = [
       h_gt48: "Más de 48",
       variable: "Variaba tanto que no había una semana normal",
     }),
+  // 030 (P-v0.4): redacción simplificada sin cambiar códigos, estados ni períodos. V05 es la
+  // situación actual o al terminar; V06a, el historial durante ese trabajo.
   item("Q10", "V05", "NS PNR OM AB", "U",
-    "¿Está afiliado o afiliada al IESS por ese trabajo? Si ya terminó, responda cómo estaba justo al terminar.", { ...yesNo }, {
+    "¿Está afiliado al IESS por ese trabajo?", { ...yesNo }, {
+      note: "Si ya no trabaja allí, responda según su situación al terminar.",
       help: "No cuente una afiliación por otro trabajo, por cuenta propia o como familiar.",
     }),
   item("Q11a", "V06a", "NS PNR OM AB", "T",
-    "¿Estuvo afiliado o afiliada al IESS por ese trabajo en algún momento?", { ...yesNo }),
+    "¿Estuvo afiliado al IESS alguna vez durante ese trabajo?", { ...yesNo }, {
+      help: "Cuente cualquier momento desde que empezó ese trabajo. No cuente una afiliación por otro trabajo, por cuenta propia o como familiar.",
+    }),
   item("Q11b", "V06b", "NS PNR OM AB SE", "T",
     "¿Su primera afiliación al IESS por ese trabajo empezó desde el inicio o después?", {
       from_start: "Desde que empecé ese trabajo",
@@ -234,25 +256,79 @@ export const ITEMS: readonly Item[] = [
       // HARM-02: define «Sí» y «No aplica»; no se pliega.
       note: "Marque «Sí» aunque no las haya tomado. «No aplica» es solo para un encargo puntual por un precio único, sin períodos de trabajo y descanso.",
       help: "Cobrar por tarea, llevar poco tiempo o haber terminado no significa que no aplique. No cuente feriados, descansos semanales ni el dinero recibido al terminar como vacaciones pagadas. Si no sabe si estaban incluidas, marque «No sé».",
+      short: "Vacaciones pagadas",
+    }),
+];
+
+// 030 (ADR-0032): ítems nuevos de S1 v0.3. Los códigos de V21 son los 43 grupos CIUO 08 de dos
+// dígitos; sus nombres llegan con el catálogo externo y no forman parte de la huella.
+export const CIUO_GROUPS: readonly string[] = [
+  "01", "02", "03", "11", "12", "13", "14", "21", "22", "23", "24", "25", "26", "31", "32", "33", "34", "35",
+  "41", "42", "43", "44", "51", "52", "53", "54", "61", "62", "63", "71", "72", "73", "74", "75", "81", "82", "83",
+  "91", "92", "93", "94", "95", "96",
+];
+export const V21_CODES: readonly string[] = CIUO_GROUPS.map((g) => `ciuo_${g}`);
+const benefit = (received: string, notReceived: string) =>
+  ({ received, not_received: notReceived, not_due_yet: "Todavía no me correspondía" });
+const DECIMO_HELP = [
+  "Cuente también si se lo pagaban cada mes junto con el sueldo (mensualizado) o todo junto una vez al año (acumulado).",
+  "Marque «Todavía no me correspondía» si en esos 12 meses aún no llegaba la fecha de pago y no se lo pagaban cada mes.",
+].join("\n");
+export const RC1_ITEMS: readonly Item[] = [
+  item("Q4b", "V21", "NS PNR OM AB", "H",
+    "¿Qué trabajo realizaba principalmente? (Opcional)", {}, {
+      codes: V21_CODES,
+      note: "Piense en su tarea, no en el lugar. Por ejemplo, si programaba en una clínica, busque «programador».",
+      help: [
+        "Escriba su oficio o profesión con sus palabras y elija el título más parecido de la lista oficial CIUO 08 del INEC.",
+        "Solo se guarda el grupo al que pertenece ese título, por ejemplo «Profesionales de la salud»; el título que elige no se envía.",
+        "Si hacía varias tareas, elija la que le ocupaba más tiempo. Si no encuentra su trabajo, marque «No sé» o deje la pregunta en blanco.",
+      ].join("\n"),
+    }),
+  item("Q15.02", "V14_02", "NS PNR OM AB NA", "W",
+    "En los últimos 12 meses, ¿recibió el décimo tercer sueldo de ese trabajo?",
+    benefit("Sí, lo recibí", "No lo recibí"),
+    { naLabel: "No aplica a mi situación", help: DECIMO_HELP, short: "Décimo tercer sueldo" }),
+  item("Q15.03", "V14_03", "NS PNR OM AB NA", "W",
+    "En los últimos 12 meses, ¿recibió el décimo cuarto sueldo de ese trabajo?",
+    benefit("Sí, lo recibí", "No lo recibí"),
+    { naLabel: "No aplica a mi situación", help: DECIMO_HELP, short: "Décimo cuarto sueldo" }),
+  item("Q15.04", "V14_04", "NS PNR OM AB NA", "W",
+    "En los últimos 12 meses, ¿recibió utilidades de ese trabajo?",
+    benefit("Sí, las recibí", "No las recibí"), {
+      naLabel: "No aplica a mi situación",
+      short: "Utilidades",
+      help: [
+        "Las utilidades son una parte de las ganancias del año que algunas organizaciones reparten entre quienes trabajan. No todas las reparten, por ejemplo si no tuvieron ganancias: responder «No» no significa que haya una irregularidad.",
+        "Marque «Todavía no me correspondía» si en esos 12 meses aún no llegaba la fecha del reparto.",
+      ].join("\n"),
     }),
 ];
 
 export const ITEM_ORDER: readonly ItemId[] = ITEMS.map((i) => i.id);
+/** 030: orden de S1 v0.3 (la ocupación tras la actividad; los beneficios tras las vacaciones). */
+export const RC1_ORDER: readonly ItemId[] = ITEM_ORDER.flatMap((id): ItemId[] =>
+  id === "Q4" ? ["Q4", "Q4b"] : id === "Q15.01" ? ["Q15.01", "Q15.02", "Q15.03", "Q15.04"] : [id]);
 export const ITEM_BY_ID: Readonly<Record<ItemId, Item>> = Object.fromEntries(
-  ITEMS.map((i) => [i.id, i]),
+  [...ITEMS, ...RC1_ITEMS].map((i) => [i.id, i]),
 ) as Record<ItemId, Item>;
+/** 030: procedencia de V06a en S1 v0.3; no es una pregunta. */
+export const V06A_PROVENANCE = "V06a_P";
 
 export const STATE_LABELS: Readonly<Record<string, string>> = {
   [NS]: "No sé",
   [PNR]: "Prefiero no responder",
 };
 
+// 030 (P-v0.4): sin encabezados que confundían el período (Q10 pregunta por la situación actual o
+// al terminar, no «desde que empezó»). Cada pregunta ya nombra su período; queda solo el de los
+// últimos 12 meses.
 export const PERIOD_REMINDERS: Readonly<Record<Period, string>> = {
-  H: "En ese trabajo…",
-  L: "En ese trabajo…",
+  H: "",
+  L: "",
   W: "En los últimos 12 meses…",
-  T: "Desde que empezó…",
-  U: "Desde que empezó…",
+  T: "",
+  U: "",
 };
 
 /**
@@ -260,7 +336,7 @@ export const PERIOD_REMINDERS: Readonly<Record<Period, string>> = {
  * (029): referencia interna de la organización y catálogo territorial oficial. Huella en
  * `text-version.ts`.
  */
-export const TEXT_VERSION = "P-v0.3";
+export const TEXT_VERSION = "P-v0.4";
 
 /** Introducción a las preguntas, una sola vez (P-v0.1 §3; sustituye a la ayuda repetida). */
 export const INTRO =
@@ -273,7 +349,27 @@ export const PLACEHOLDERS: Partial<Record<ItemId, string>> = {
   Q2: "Escriba el nombre de la provincia",
   Q3: "Cantón o ciudad cabecera",
   Q4: "Por ejemplo: hospital, tienda, construcción",
+  Q4b: "Por ejemplo: programador, enfermera, vendedor",
 };
+
+// 030: textos de las pantallas de RC1.
+export const BENEFITS_TITLE = "Beneficios laborales";
+export const BENEFITS_NOTE = "Responda cada uno por separado: recibir o no uno de ellos no dice nada sobre los demás.";
+export const DERIVED_V06A_NOTE =
+  "Como respondió que está afiliado al IESS por ese trabajo, ya sabemos que lo estuvo en algún momento y no se lo volvemos a preguntar.";
+export const MAP_HINT = "Toque su provincia en el mapa o búsquela por su nombre.";
+export const CANTON_MAP_HINT = "Toque su cantón en el mapa o búsquelo por su nombre.";
+export const OCCUPATION_UNAVAILABLE =
+  "La lista de ocupaciones no está disponible en este momento. Puede marcar «No sé» o dejar la pregunta en blanco.";
+export const OCCUPATION_SAVED = "Solo se guardará el grupo:";
+export const OCCUPATION_SEARCH = {
+  loading: "Cargando la lista oficial de ocupaciones…",
+  instructions: "Escriba al menos dos letras de su oficio o profesión",
+  empty: "Sin resultados. Pruebe otra palabra, por ejemplo una más general, o marque «No sé».",
+  more: "Hay más títulos: escriba otra palabra para acotar la lista.",
+} as const;
+export const DERIVED_V06A_REVIEW = "Sí, por su respuesta anterior";
+export const CHANGE_PROVINCE = "Cambiar de provincia";
 
 // Q16 en P-v0.1 (nivel T-b, diseño HER-07 §6.1), pendiente de CP-10 y de revisión jurídica.
 export const EMPLOYER_PROMPT = "¿Para qué empresa o institución trabaja o trabajó? (Opcional)";
@@ -345,11 +441,16 @@ export interface ConsentPart {
   readonly reference?: true;
   /** 029: texto que sustituye a `text` cuando se guarda la referencia interna. */
   readonly withReference?: string;
+  /** 030: solo se muestra con S1 v0.3 (RC1). */
+  readonly rc1?: true;
+  /** 030: texto que sustituye a `text` con S1 v0.3. */
+  readonly withRc1?: string;
 }
 
 export const CONSENT_SUMMARY: readonly ConsentPart[] = [
   { title: "Qué es.", text: "Un estudio de investigación personal del Ing. Jorge Andrés Urgilés sobre condiciones de trabajo. No es un trámite, una inspección ni una denuncia, y no revisa su caso." },
-  { title: "Qué le preguntamos.", text: "Sobre un solo trabajo de los últimos 12 meses: contrato, horario, tiempo, afiliación al IESS, pagos y vacaciones pagadas. Las respuestas son categorías, como un rango de pago, no montos exactos." },
+  { title: "Qué le preguntamos.", text: "Sobre un solo trabajo de los últimos 12 meses: contrato, horario, tiempo, afiliación al IESS, pagos y vacaciones pagadas. Las respuestas son categorías, como un rango de pago, no montos exactos.",
+    withRc1: "Sobre un solo trabajo de los últimos 12 meses: lugar, ocupación, contrato, horario, tiempo, afiliación al IESS, pagos, vacaciones, décimos y utilidades. Las respuestas son categorías, como un rango de pago, no montos exactos." },
   { title: "Cuánto tarda.", text: "Unos [tiempo medido en CP-10; objetivo provisional: de 5 a 7] minutos." },
   { title: "Es voluntario.", text: "Puede saltar cualquier pregunta o salir. Solo se guarda si usted confirma el envío." },
   { title: "La organización.", s1: true, text: "Si quiere, puede buscarla en una lista. La búsqueda se hace en su teléfono o computadora: lo que escribe y el nombre que elige no se envían. Solo se envían dos datos de la lista: el tipo de organización (por ejemplo, empresa privada o entidad pública) y su actividad registrada (por ejemplo, comercio o salud).",
@@ -370,6 +471,7 @@ export const CONSENT_SECTIONS: readonly { readonly heading: string; readonly par
   ] },
   { heading: "Qué datos se envían y cuáles no", parts: [
     { title: "Se envían:", text: "sus respuestas, en categorías. La provincia y el cantón son opcionales." },
+    { title: "Sobre su ocupación (opcional):", rc1: true, text: "la busca en la clasificación oficial CIUO 08 del INEC, que se descarga en su dispositivo. Solo se envía el grupo amplio del título que elige (por ejemplo, «Profesionales de la salud»); no se envían el título ni lo que escribe al buscar. El mapa de provincias y cantones también funciona en su dispositivo y no usa su ubicación." },
     { title: "Sobre la organización para la que trabaja (opcional):", s1: true, text: "puede buscarla por su nombre o su identificador en una lista que se descarga completa y es igual para todas las personas. La búsqueda se hace en su dispositivo. Lo que escribe, los resultados y el nombre o el identificador que elige no se envían a THEMIS. Si confirma una organización de la lista, se envían solo su tipo y su actividad registrada, tal como figuran en la lista. Son datos de [fuente del listado aprobada], no una comprobación sobre usted. En lugar de buscarla, puede decir que trabaja para una persona particular, que no la encuentra, que no sabe quién es, que prefiere no decir cuál es o que prefiere no responder. Si no la identifica, puede indicar el tipo de organización si quiere.",
       withReference: "puede buscarla por su nombre o su RUC en una lista que se descarga completa y es igual para todas las personas. La búsqueda se hace en su dispositivo: lo que escribe y los resultados no se envían a THEMIS. Si confirma una organización de la lista, se envían su tipo, su actividad registrada y su RUC. THEMIS comprueba que el RUC pertenece a la lista y lo convierte de inmediato en una referencia interna cifrada con una clave secreta; no guarda ni el RUC ni el nombre. La misma organización tiene siempre la misma referencia, de modo que se puedan estudiar juntas las respuestas sobre ella. Son datos de [fuente del listado aprobada], no una comprobación sobre usted. En lugar de buscarla, puede decir que trabaja para una persona particular, que no la encuentra, que no sabe quién es, que prefiere no decir cuál es o que prefiere no responder: en esos casos no se guarda ninguna referencia. Si no la identifica, puede indicar el tipo de organización si quiere." },
     { title: "No le pedimos", text: "su nombre ni el de otras personas, ni cédula, dirección, teléfono, correo o documentos. Tampoco le pedimos que escriba el nombre de un lugar de trabajo para enviarlo." },
@@ -377,6 +479,7 @@ export const CONSENT_SECTIONS: readonly { readonly heading: string; readonly par
   { heading: "Riesgos", parts: [
     { title: "", text: "Al combinar varios datos, alguien que conozca su situación podría reconocerla o deducir algo sobre usted. Eso podría causarle incomodidad o temor a consecuencias en el trabajo." },
     { title: "", s1: true, text: "El tipo y la actividad de la organización, junto con la provincia o el cantón, pueden hacer más reconocible una respuesta, sobre todo si hay pocas organizaciones así en su zona." },
+    { title: "", rc1: true, text: "La ocupación, junto con la organización y el lugar, también puede hacer más reconocible una respuesta. Por eso solo se guarda su grupo amplio y la pregunta es opcional." },
     { title: "", s1: true, reference: true, text: "Con la referencia interna, las respuestas de varias personas sobre una misma organización pueden estudiarse juntas. Si participan muy pocas personas de una organización, sería más fácil reconocerlas: por eso no se publicarán resultados por organización sin controles de privacidad aprobados." },
     { title: "", text: "Si trabaja a distancia, la provincia donde trabaja podría coincidir con la de su vivienda. Para reducir el riesgo, puede dejar en blanco cualquiera de esas preguntas. No podemos garantizar el anonimato." },
   ] },
