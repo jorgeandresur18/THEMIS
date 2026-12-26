@@ -20,7 +20,14 @@
 #                               until the frozen real versions exist (B-6), THEMIS_R1_ACT names the
 #                               owner's R1 act and THEMIS_R1_INSTRUMENT the frozen THM- version.
 #                               It NEVER opens a campaign: see docs/R1-PUERTA-B-041.md section 4.
-# Usage: sh deploy/pilot-s1/up.sh up | update | down | check | status | backup | restore-check <file> | restore <file>
+# Usage: sh deploy/pilot-s1/up.sh up | update | down | check | status | withdraw | backup | restore-check <file>
+#        | restore <dump.gpg> <journal.jsonl.gpg>
+#
+# 042-A (C-08): withdrawals are applied with `withdraw` (research-withdraw, ADR-0026), which writes the
+# withdrawal journal of the project in its own volume (<research project>-lifecycle). `backup` copies
+# the journal, encrypted, after the dump. `restore` needs both files, reapplies every withdrawal of
+# the journal before anything serves, and leaves a marker in the secrets folder until that
+# reconciliation succeeds: while the marker exists, up, update and withdraw refuse to run.
 set -eu
 cd "$(dirname "$0")/../.."
 SELECTOR=H11-UED-SEL-1.0.0
@@ -41,8 +48,8 @@ SYN-CAT-CIUO08.json 240b3709aae36fca08689058f3ac2a241a26f6b61be23db7e501fc707373
 SYN-MAP-DPA2026.json c8aa50b6406c54f6f2e618e3136a00ff842bf950e45d08d01aa29e1675d753c0
 "
 
-USAGE="uso: up.sh up | update | down | check | status | backup | restore-check <archivo> | restore <archivo>"
-case "${1:-}" in up|update|down|check|status|backup|restore-check|restore) ;; *) echo "$USAGE" >&2; exit 2;; esac
+USAGE="uso: up.sh up | update | down | check | status | withdraw | backup | restore-check <archivo> | restore <volcado.gpg> <diario.gpg>"
+case "${1:-}" in up|update|down|check|status|withdraw|backup|restore-check|restore) ;; *) echo "$USAGE" >&2; exit 2;; esac
 [ "${THEMIS_PILOT_ENABLE:-}" = yes ] || { echo "Perfil de Internet deshabilitado (THEMIS_PILOT_ENABLE=yes para activarlo, con autorizaciÃ³n)" >&2; exit 2; }
 : "${THEMIS_DEMO_DOMAIN:?}" "${THEMIS_H11_SERVE_DIR:?}" "${THEMIS_H11_ACT:?}"
 : "${THEMIS_H11_PUBLICATION_ACT:?Publishing the H11 catalogue is not authorised: stop}"
@@ -106,6 +113,21 @@ R="docker compose -p $RESEARCH --env-file $SECRETS/research.env -f scripts/resea
 A="docker compose -p $DOMAIN_A --env-file $SECRETS/domain-a.env -f compose.yaml -f scripts/research/compose.form.yaml -f scripts/research/compose.h11-web.yaml $REAL_A -f deploy/pilot-s1/compose.caddy.yaml $EXTRA"
 DB="$RESEARCH-research-db-1"
 JOURNALD_CONF=/etc/systemd/journald.conf.d/themis-30d.conf
+# 042-A (C-08): withdrawal journal of this project, and the marker of an unreconciled recovery.
+LIFECYCLE="$RESEARCH-lifecycle"
+RECONCILE="$SECRETS/.reconcile-pending"
+export RESEARCH_LIFECYCLE_VOLUME="$LIFECYCLE" RESEARCH_BACKUP_VOLUME="$RESEARCH-unused"
+W="$R -f scripts/research/compose.archive.yaml"
+unreconciled() {
+  [ ! -e "$RECONCILE" ] || { echo "Recuperacion sin reconciliar con el diario de retiro: repita 'up.sh restore' (no se reabre el servicio)" >&2; exit 1; }
+}
+journal_volume() {
+  # A new, empty journal for a project that has none yet (first deployment). Never overwritten.
+  docker volume inspect "$LIFECYCLE" >/dev/null 2>&1 && return 0
+  docker volume create --label themis.domain=research --label themis.purpose=journal "$LIFECYCLE" >/dev/null
+  docker run --rm --network none -v "$LIFECYCLE:/var/lib/research-lifecycle" --entrypoint sh "$PG" -ec \
+    'set -C; : > /var/lib/research-lifecycle/journal.jsonl; sync'
+}
 
 custody() {
   case "$THEMIS_H11_SERVE_DIR" in "$(pwd)"*) echo "La carpeta de custodia no puede estar en el repositorio" >&2; exit 1;; esac
@@ -182,6 +204,14 @@ status)
   if command -v free >/dev/null 2>&1; then free -m | awk 'NR==2 {print "memoria: " $3 " MB usados de " $2 " MB"}'; fi
   docker stats --no-stream --format '{{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}}' | grep -e "$RESEARCH" -e "$DOMAIN_A" || true
   echo "respaldos locales: $(ls "$BACKUPS"/*.gpg 2>/dev/null | wc -l) archivo(s)"
+  # 042-A: entries of the withdrawal journal (counts only) and an unreconciled recovery, if any.
+  # (docker run would create a missing named volume, so it is inspected first)
+  if docker volume inspect "$LIFECYCLE" >/dev/null 2>&1; then
+    echo "diario de retiro: $(docker run --rm --network none -v "$LIFECYCLE:/j:ro" --entrypoint sh "$PG" -c 'wc -l < /j/journal.jsonl') entradas"
+  else
+    echo "diario de retiro: ausente"
+  fi
+  if [ -e "$RECONCILE" ]; then echo "AVISO: recuperacion sin reconciliar; el servicio no debe reabrirse"; fi
   if [ -r /proc/net/dev ]; then
     awk 'NR > 2 && $1 !~ /^(lo|docker|veth|br-)/ {sub(":", "", $1); printf "salida desde el arranque %s: %.2f GB\n", $1, $10 / 1e9}' /proc/net/dev
   fi
@@ -193,6 +223,17 @@ backup)
   # nothing of the pilot. Secrets are NOT included: keep RESEARCH_FORM_CODE_SECRET and the backup
   # passphrase offline apart; RESEARCH_FORM_ORG_KEY never goes to backups.
   sh deploy/pilot-s1/backup.sh backup "$DB" "$SECRETS/research.env" "$BACKUPS" "$SECRETS/backup.pass"
+  # 042-A: the journal after the dump, so the copy is never older than the dump it goes with.
+  sh deploy/pilot-s1/backup.sh journal-backup "$LIFECYCLE" "$BACKUPS" "$SECRETS/backup.pass" "$PG"
+  exit 0;;
+withdraw)
+  # 042-A (ADR-0026): the operator applies the requested withdrawals: intent in the journal, deletion
+  # in one transaction, `applied` in the journal. Prints counts only. Then an encrypted copy of the
+  # journal goes to the backups folder, to be copied off the server with the latest dump.
+  unreconciled
+  docker volume inspect "$LIFECYCLE" >/dev/null 2>&1 || { echo "Falta el diario de retiro ($LIFECYCLE): ejecute 'up.sh update'" >&2; exit 1; }
+  $W --profile withdraw run --rm research-withdraw --environment "$RESEARCH"
+  sh deploy/pilot-s1/backup.sh journal-backup "$LIFECYCLE" "$BACKUPS" "$SECRETS/backup.pass" "$PG"
   exit 0;;
 restore-check)
   # Decrypts and restores into a throwaway PostgreSQL 17 with no network, never into the pilot.
@@ -203,17 +244,24 @@ restore)
   # 040 (README Â§5): full recovery after losing the scientific volume or the server. Needs the
   # original secrets back in $SECRETS (kept offline apart) and refuses if the cluster volume
   # exists, so it never overwrites data. Then `update` applies migrations and starts everything.
-  FILE="${2:?uso: up.sh restore <archivo.dump.gpg>}"
+  # 042-A (C-08): the journal copy is mandatory; the marker blocks up, update and withdraw until the
+  # journal has been verified and every withdrawal in it reapplied to the restored cluster.
+  FILE="${2:?uso: up.sh restore <volcado.dump.gpg> <diario.jsonl.gpg>}"
+  JFILE="${3:?uso: up.sh restore <volcado.dump.gpg> <diario.jsonl.gpg> (sin el diario no se restaura)}"
   [ -s "$SECRETS/research.env" ] && [ -s "$SECRETS/backup.pass" ] || { echo "Restaure primero los secretos originales en $SECRETS" >&2; exit 1; }
   if docker volume inspect "${RESEARCH}_research-db-data" >/dev/null 2>&1; then
     echo "El volumen ${RESEARCH}_research-db-data existe: no se sobrescribe (restaure solo en un clÃºster nuevo)" >&2; exit 1
   fi
   docker pull -q "$PG" >/dev/null
   $R up -d --wait --wait-timeout 180 research-db
-  sh deploy/pilot-s1/backup.sh restore "$FILE" "$SECRETS/backup.pass" "$DB" "$SECRETS/research.env" "$PG"
-  echo "Restaurado. Ejecute ahora: up.sh update"
+  : > "$RECONCILE"
+  docker image inspect themis-api:test >/dev/null 2>&1 || docker build -q -t themis-api:test -t "themis-api:$TAG" apps/api >/dev/null
+  sh deploy/pilot-s1/backup.sh restore "$FILE" "$JFILE" "$SECRETS/backup.pass" "$DB" "$SECRETS/research.env" "$PG" \
+    themis-api:test "$LIFECYCLE" "$RESEARCH"
+  rm -f "$RECONCILE"
+  echo "Restaurado y reconciliado con el diario de retiro. Ejecute ahora: up.sh update"
   exit 0;;
-up|update) ;;
+up|update) unreconciled;;
 *) echo "$USAGE" >&2; exit 2;;
 esac
 
@@ -233,6 +281,7 @@ if [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$OTHER_A")" ]
   echo "El otro perfil ($OTHER_A) esta en ejecucion: detengalo antes (up.sh down con su perfil)" >&2; exit 1
 fi
 custody
+journal_volume
 secret() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
 if [ ! -d "$SECRETS" ]; then
   [ "$1" = up ] || { echo "No hay piloto que actualizar: use 'up'" >&2; exit 1; }

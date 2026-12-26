@@ -6,7 +6,18 @@
 #
 #   backup        <db-container> <research.env> <out-dir> <passphrase-file>
 #   restore-check <file.dump.gpg> <passphrase-file> <postgres-image>
-#   restore       <file.dump.gpg> <passphrase-file> <db-container> <research.env> <postgres-image>   (040, 041)
+#   journal-backup <journal-volume> <out-dir> <passphrase-file> <postgres-image>                     (042-A)
+#   restore       <file.dump.gpg> <journal.jsonl.gpg> <passphrase-file> <db-container> <research.env>
+#                 <postgres-image> <api-image> <journal-volume> <environment>                   (040, 041, 042-A)
+#
+# 042-A (C-08): a dump older than a withdrawal would bring the withdrawn response back. The
+# withdrawal journal (ADR-0021 section 8.2, ADR-0026) lives in its own volume and holds only the
+# sequence, the chain digest, the environment and sha256(K01) of each withdrawn response: no answer,
+# code, key or personal data. `journal-backup` keeps an encrypted copy of it next to the dumps
+# (always taken AFTER the dump, so it is never older). `restore` verifies the journal chain and
+# then, before anything can serve, deletes again every response the journal withdrew (one
+# transaction, CNT-10 counted again) and checks that none remains. It fails closed on a broken or
+# foreign journal, or on a journal that is not a prefix of the one already on the server.
 #
 # Prints file names, sizes and counts only: never answers, keys or the passphrase.
 #
@@ -21,6 +32,11 @@ case "$DBNAME" in themis_research_test|themis_research_real) ;; *) echo "Base ci
 need_key() {
   [ -s "$1" ] || { echo "Falta la frase de cifrado de los respaldos: $1" >&2; exit 1; }
   command -v gpg >/dev/null 2>&1 || { echo "Falta gpg en el servidor" >&2; exit 1; }
+}
+# 042-A: the withdrawal journal, read-only, in a throwaway container with no network.
+read_journal() {
+  docker run --rm --network none -v "$1:/var/lib/research-lifecycle:ro" --entrypoint cat "$2" \
+    /var/lib/research-lifecycle/journal.jsonl
 }
 # 040: --no-symkey-cache keeps the passphrase out of gpg-agent: otherwise the agent remembers it
 # after a backup, and a restore with a wrong passphrase file would still succeed.
@@ -89,16 +105,99 @@ restore)
   # freshly initialised scientific cluster of the pilot, which has its roles and an empty database
   # (infra/postgres/init-research.sh). One transaction: on any error nothing stays. up.sh calls it
   # only when the cluster volume did not exist, so it never overwrites data.
-  FILE="${2:?}"; KEY="${3:?}"; DB="${4:?}"; ENV="${5:?}"; PG="${6:?}"
+  # 042-A: the journal is verified and reconciled before the cluster can serve (C-08).
+  FILE="${2:?}"; JFILE="${3:?}"; KEY="${4:?}"; DB="${5:?}"; ENV="${6:?}"; PG="${7:?}"; API="${8:?}"
+  VOL="${9:?}"; ENVIRONMENT="${10:?}"
   need_key "$KEY"
   verify "$FILE" "$KEY"
+  verify "$JFILE" "$KEY"
   same_profile "$FILE" "$KEY" "$PG"
+  WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+  $GPG --passphrase-file "$KEY" --decrypt "$JFILE" > "$WORK/copy"
+  # The journal on the server, if its volume survived, is at least as recent as any copy: the copy
+  # must be a byte prefix of it, and the server's one is then the one reconciled. Otherwise the
+  # copy is written into a new journal volume, so later withdrawals continue the same chain.
+  if docker volume inspect "$VOL" >/dev/null 2>&1; then
+    read_journal "$VOL" "$PG" > "$WORK/journal"
+    SIZE=$(wc -c < "$WORK/copy")
+    [ "$(head -c "$SIZE" "$WORK/journal" | sha256sum | cut -c1-64)" = "$(sha256sum < "$WORK/copy" | cut -c1-64)" ] ||
+      { echo "El diario de retiro del servidor no continua la copia: no se restaura" >&2; exit 1; }
+  else
+    cp "$WORK/copy" "$WORK/journal"
+  fi
+  # Chain, canonical form and environment checked by the same code as the withdrawal service;
+  # prints the sha256(K01) of every withdrawn response (never shown to the operator).
+  # The code is the repository's (mounted read-only, as every scientific one-shot service does).
+  SRCDIR="$(pwd -W 2>/dev/null || pwd)/apps/api/src"
+  docker run --rm -i --network none -v "$SRCDIR:/research/src:ro" -e PYTHONPATH=/research/src \
+    --entrypoint python "$API" -B -c \
+    'import sys
+from themis.research.lifecycle.journal import verify_journal
+for e in verify_journal(sys.stdin.buffer, environment=sys.argv[1]):
+    if e.state == "intent":
+        print(e.response_digest)' "$ENVIRONMENT" < "$WORK/journal" > "$WORK/withdrawn" ||
+    { echo "Diario de retiro ilegible, alterado o de otro entorno: no se restaura" >&2; exit 1; }
+  if ! docker volume inspect "$VOL" >/dev/null 2>&1; then
+    docker volume create --label themis.domain=research --label themis.purpose=journal "$VOL" >/dev/null
+    docker run --rm -i --network none -v "$VOL:/var/lib/research-lifecycle" --entrypoint sh "$PG" -ec \
+      'set -C; cat > /var/lib/research-lifecycle/journal.jsonl; sync' < "$WORK/journal"
+  fi
   ADMIN=$(grep '^RESEARCH_DB_ADMIN_PASSWORD=' "$ENV" | cut -d= -f2)
   $GPG --passphrase-file "$KEY" --decrypt "$FILE" |
     docker exec -i -e PGPASSWORD="$ADMIN" "$DB" pg_restore -h 127.0.0.1 -U research_admin \
       -d "$DBNAME" --single-transaction --exit-on-error
+  # One transaction: delete again every withdrawn response still in the dump (its code goes with
+  # it, ON DELETE CASCADE), count CNT-10 again, and abort if any withdrawn response remains.
+  {
+    echo "BEGIN; CREATE TEMP TABLE withdrawn (digest text PRIMARY KEY) ON COMMIT DROP;"
+    while read -r digest; do
+      case "$digest" in *[!0-9a-f]*|"") echo "Huella de retiro no valida" >&2; exit 1;; esac
+      echo "INSERT INTO withdrawn VALUES ('$digest');"
+    done < "$WORK/withdrawn"
+    cat <<'SQL'
+DO $$
+DECLARE r record; n integer := 0;
+BEGIN
+  FOR r IN DELETE FROM corpus.responses AS c USING withdrawn AS w
+           WHERE encode(sha256(convert_to(c.response_id, 'UTF8')), 'hex') = w.digest
+           RETURNING c.campaign, c.instrument_version LOOP
+    PERFORM admission.increment(r.campaign, r.instrument_version, 'CNT-10');
+    n := n + 1;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM corpus.responses AS c JOIN withdrawn AS w
+             ON encode(sha256(convert_to(c.response_id, 'UTF8')), 'hex') = w.digest) THEN
+    RAISE EXCEPTION 'Queda una respuesta retirada';
+  END IF;
+  RAISE NOTICE 'reapplied=%', n;
+END $$;
+COMMIT;
+SQL
+  } | docker exec -i -e PGPASSWORD="$ADMIN" "$DB" psql -XAtq -v ON_ERROR_STOP=1 -h 127.0.0.1 \
+      -U research_admin -d "$DBNAME" 2>&1 | sed -n 's/.*reapplied=\([0-9]*\).*/retiros reaplicados=\1/p'
+  # The pipe hides psql's status: the final state is checked on its own.
+  LEFT=$( { echo "CREATE TEMP TABLE withdrawn (digest text);"
+            sed "s/.*/INSERT INTO withdrawn VALUES ('&');/" "$WORK/withdrawn"
+            echo "SELECT count(*) FROM corpus.responses AS c JOIN withdrawn AS w ON encode(sha256(convert_to(c.response_id, 'UTF8')), 'hex') = w.digest;"
+          } | docker exec -i -e PGPASSWORD="$ADMIN" "$DB" psql -XAtq -v ON_ERROR_STOP=1 -h 127.0.0.1 -U research_admin -d "$DBNAME" | tail -1)
+  [ "$LEFT" = 0 ] || { echo "Reconciliacion incompleta: quedan respuestas retiradas; el servicio no debe reabrirse" >&2; exit 1; }
+  echo "retiros en el diario=$(wc -l < "$WORK/withdrawn" | tr -d ' ') pendientes de reaplicar=0"
   docker exec -e PGPASSWORD="$ADMIN" "$DB" psql -XAtq -h 127.0.0.1 -U research_admin -d "$DBNAME" -c \
     "SELECT 'responses=' || count(*) FROM corpus.responses;"
   ;;
-*) echo "uso: backup.sh backup <db> <research.env> <dir> <frase> | restore-check <archivo.gpg> <frase> <imagen> | restore <archivo.gpg> <frase> <db> <research.env> <imagen>" >&2; exit 2;;
+journal-backup)
+  # 042-A: encrypted copy of the withdrawal journal, taken after the dump (never older than it).
+  VOL="${2:?}"; OUT="${3:?}"; KEY="${4:?}"; PG="${5:?}"
+  need_key "$KEY"
+  docker volume inspect "$VOL" >/dev/null 2>&1 || { echo "Falta el diario de retiro ($VOL)" >&2; exit 1; }
+  mkdir -p "$OUT"
+  FILE="$OUT/journal-$(date -u +%Y%m%dT%H%M%SZ).jsonl.gpg"
+  FAIL="$FILE.failed"
+  { read_journal "$VOL" "$PG" || : > "$FAIL"; } |
+    $GPG --yes --passphrase-file "$KEY" --symmetric --cipher-algo AES256 \
+      --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 65011712 --output "$FILE"
+  if [ -e "$FAIL" ]; then rm -f "$FILE" "$FAIL"; echo "No se pudo leer el diario: no hay copia" >&2; exit 1; fi
+  (cd "$(dirname "$FILE")" && sha256sum "$(basename "$FILE")" > "$(basename "$FILE").sha256")
+  echo "Diario de retiro cifrado: $FILE. Copielo fuera del servidor junto con el ultimo respaldo."
+  ;;
+*) echo "uso: backup.sh backup <db> <research.env> <dir> <frase> | journal-backup <volumen> <dir> <frase> <imagen> | restore-check <archivo.gpg> <frase> <imagen> | restore <volcado.gpg> <diario.gpg> <frase> <db> <research.env> <imagen-pg> <imagen-api> <volumen> <entorno>" >&2; exit 2;;
 esac

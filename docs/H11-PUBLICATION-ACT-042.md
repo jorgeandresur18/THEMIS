@@ -7,7 +7,7 @@ Mientras el responsable no la firme y no asigne un código:
 - `up.sh` se detiene;
 - la web sirve la instantánea H11 solo a peticiones de `localhost`.
 
-El agente no firma ni aprueba esta acta. Las licencias y condiciones marcadas como **pendientes de verificación** no se dan por verificadas.
+El agente no firma ni aprueba esta acta. Las licencias y condiciones marcadas como **pendientes de verificación** no se dan por verificadas. En 042-A (26-12-2026) se completaron las comprobaciones de la fuente F-2 a F-7 (§4); las reservas de §4.2 siguen abiertas.
 
 ## 1. Objeto
 
@@ -39,7 +39,7 @@ El alcance es el **piloto con respuestas sintéticas**. Con datos reales (R1), l
 | Fuente | Catastro del Registro Único de Contribuyentes (RUC) del Servicio de Rentas Internas (SRI), 24 fichas provinciales de `datosabiertos.gob.ec` |
 | Descarga | Manual, por el responsable, el 25-12-2026. Huellas de los 24 ZIP en el [runbook §5 ter](HERMES-HER-11-H11-RUNBOOK.md) |
 | Actualización en la fuente | 07-08-2026 en 22 provincias; 04-08-2025 en Guayas y Pichincha (versión `SRI-2025-08-04_2026-08-07`) |
-| Licencia de la fuente | CC BY 4.0 según el metadato oficial PM-08-2022-V01; la ficha web dice «Creative Commons Attribution» (L-2) |
+| Licencia de la fuente | CC BY 4.0 según el metadato oficial PM-08-2022-V01; las 24 fichas web dicen «Creative Commons Attribution», sin versión (L-2; F-2, comprobado el 26-12-2026) |
 | Tamaño | 145,7 MB; unos 29 MB comprimidos por descarga |
 
 **Modificaciones respecto de la fuente** (runbook §5 ter y ADR-0029 D29-11):
@@ -54,19 +54,66 @@ El alcance es el **piloto con respuestas sintéticas**. Con datos reales (R1), l
 
 ## 4. Verificación de la fuente
 
-El agente **no consulta el portal**, porque AGENTS.md §4.6 prohíbe las consultas automatizadas a portales públicos. Lo que consta procede de los registros de 025-A y 025-H, hechos por el responsable a mano. Lo demás lo comprueba el responsable antes de firmar.
+F-1 y F-5 proceden de los registros de 025-A y 025-H, hechos por el responsable a mano. F-2, F-3, F-4, F-6 y F-7 los comprobó el agente el **26-12-2026**, con la autorización excepcional del responsable en 042-A para consultar **solo en lectura** las 24 fichas oficiales (excepción puntual a AGENTS.md §4.6):
+- se leyeron la búsqueda del catálogo, la ficha web de Los Ríos y los metadatos de las 24 fichas mediante la API de lectura del propio portal (`/api/3/action/package_search`, organización `sri-servicio-de-rentas-internas`, 24 resultados);
+- **no se descargó ningún recurso del catálogo** (ni ZIP, ni DD, ni PM) y la instantánea H11 no cambió;
+- se leyeron la sección «Normativa» y las preguntas frecuentes del portal, y los dos documentos que enlaza (§4.2).
 
 | # | Comprobación | Estado | Constancia |
 |---|---|---|---|
 | F-1 | Licencia del metadato PM-08-2022-V01: «CC-BY-4.0» | **Verificado** el 25-12-2026 (acta H11-0 §2) | `SRI_RUC_PM.xlsx`, SHA-256 `d329413e…95f7` |
-| F-2 | Licencia que muestra hoy cada ficha web | **Pendiente.** Constaba «Creative Commons Attribution» en la ficha de Los Ríos | ‹anotar el texto exacto y la fecha› |
-| F-3 | Enlace (URL) de cada una de las 24 fichas | **Pendiente.** No se registraron las URL, solo el nombre del conjunto | ‹pegar las 24 URL, o la del conjunto si es una sola› |
-| F-4 | Fecha de actualización de cada ficha | Registrada el 25-12-2026 (runbook §5 ter). **Pendiente** confirmar que no cambió | ‹fecha de la comprobación› |
+| F-2 | Licencia que muestra hoy cada ficha web | **Verificado** el 26-12-2026. Las 24 fichas: `license_id = cc-by`, «Creative Commons Attribution», con enlace a `http://www.opendefinition.org/licenses/cc-by`. **Ninguna** usa la licencia no comercial (`cc-nc`) que aparece en el filtro del portal. La ficha **no indica la versión**: la versión 4.0 consta solo en el metadato PM (F-1) | §4.1 |
+| F-3 | Enlace (URL) de cada una de las 24 fichas | **Verificado** el 26-12-2026. Son 24 fichas, una por provincia, sin ficha común | §4.1 |
+| F-4 | Fecha de actualización de cada ficha | **Verificado** el 26-12-2026: **sin cambios** respecto de lo registrado el 25-12-2026. 07-08-2026 en 22 provincias y 04-08-2025 en Guayas y Pichincha | §4.1 (campo `metadata_modified`; la ficha web muestra «Fecha de actualización») |
 | F-5 | Campos publicados en la fuente: 21 columnas del diccionario DD-08-2022-V01; la columna 3 se llama ahora `CODIGO_JURISDICCION` | **Verificado** en 025-A y 025-H | `SRI_RUC_DD.xlsx`, SHA-256 `b3440164…4a717` |
-| F-6 | Nombre del titular que exige la ficha para la atribución (por ejemplo, «Servicio de Rentas Internas») y si pide una forma de cita | **Pendiente** | ‹texto de la ficha› |
-| F-7 | Condiciones de uso generales del portal `datosabiertos.gob.ec`, si las hay, y si añaden algo a la licencia | **Pendiente** | ‹enlace y fecha› |
+| F-6 | Nombre del titular que exige la ficha para la atribución y si pide una forma de cita | **Verificado** el 26-12-2026. Las 24 fichas indican «Fuente: SRI-Servicio de Rentas Internas» y «Autor: Servicio de Rentas Internas»; mantenedor: «Catastro Tributario». **Ninguna ficha pide una forma de cita concreta.** La atribución de §5 usa «Servicio de Rentas Internas (SRI)» | Ficha web de Los Ríos y metadatos de las 24 |
+| F-7 | Condiciones de uso generales del portal `datosabiertos.gob.ec`, si las hay, y si añaden algo a la licencia | **Verificado** el 26-12-2026, con la reserva de §4.2. El portal **no publica términos de uso propios**; la licencia de cada ficha es la única condición expresa de reutilización que se encontró | §4.2 |
 
-**Licencia CC BY 4.0** (texto oficial en `https://creativecommons.org/licenses/by/4.0/legalcode.es`, por confirmar el enlace en la ficha). La atribución propuesta en §5 sigue lo que pide su §3(a):
+### 4.1 Las 24 fichas (comprobadas el 26-12-2026)
+
+Todas tienen la misma organización (`sri-servicio-de-rentas-internas`), la misma licencia (`cc-by`) y el mismo autor (Servicio de Rentas Internas). Cada una tiene tres recursos: el ZIP provincial `SRI_RUC_<Provincia>.zip` (en `descargas.sri.gob.ec`), `SRI_RUC_DD.xlsx` y `SRI_RUC_PM.xlsx`. Prefijo común de los enlaces: `https://www.datosabiertos.gob.ec/dataset/registro-unico-de-contribuyentes-ruc-`.
+
+| Provincia | Final del enlace | Actualización |
+|---|---|---|
+| Azuay | `azuay` | 07-08-2026 |
+| Bolívar | `bolivar` | 07-08-2026 |
+| Cañar | `canar` | 07-08-2026 |
+| Carchi | `carchi` | 07-08-2026 |
+| Chimborazo | `chimborazo` | 07-08-2026 |
+| Cotopaxi | `cotopaxi` | 07-08-2026 |
+| El Oro | `el-oro` | 07-08-2026 |
+| Esmeraldas | `esmeraldas` | 07-08-2026 |
+| Galápagos | `galapagos` | 07-08-2026 |
+| Guayas | `guayas` | **04-08-2025** |
+| Imbabura | `imbabura` | 07-08-2026 |
+| Loja | `loja` | 07-08-2026 |
+| Los Ríos | `los-rios` | 07-08-2026 |
+| Manabí | `manabi` | 07-08-2026 |
+| Morona Santiago | `morona-santiago` | 07-08-2026 |
+| Napo | `napo` | 07-08-2026 |
+| Orellana | `orellana` | 07-08-2026 |
+| Pastaza | `pastaza` | 07-08-2026 |
+| Pichincha | `pichincha` | **04-08-2025** |
+| Santa Elena | `santa-elena` | 07-08-2026 |
+| Santo Domingo de los Tsáchilas | `santo-domingo` | 07-08-2026 |
+| Sucumbíos | `sucumbios` | 07-08-2026 |
+| Tungurahua | `tungurahua` | 07-08-2026 |
+| Zamora Chinchipe | `zamora-chinchipe` | 07-08-2026 |
+
+Enlace a la búsqueda que reúne las 24: `https://www.datosabiertos.gob.ec/dataset/?q=Registro+%C3%9Anico+de+Contribuyentes` (devuelve además otros conjuntos que no son estas fichas).
+
+### 4.2 Condiciones del portal (F-7) y lo que no se pudo verificar
+
+- **Normativa del portal** (`/normativa`): enlaza, entre otros, la «Política de Datos Abiertos», que es el Acuerdo Ministerial MINTEL-MINTEL-2022-0021 de 12-07-2022 (PDF en `planificacion.presidencia.gob.ec`, SHA-256 `570b235b…430a7`), y la «Guía de Datos Abiertos» (PDF en `gobiernoelectronico.gob.ec`, SHA-256 `be6eb20e…c552c`). La Política define los datos abiertos como datos que pueden ser «usados, reutilizados y redistribuidos libremente por cualquier persona» (art. 5), y exige respetar la Ley Orgánica de Protección de Datos Personales (art. 4.2.1). **No fija una forma de atribución ni añade restricciones** a la licencia de las fichas. La Guía se registró por su huella, pero **el agente no la analizó en detalle**.
+- **Preguntas frecuentes** (`/centro-de-aprendizaje/preguntas-frecuentes`): describen los datos abiertos como utilizables «sin restricciones». No son condiciones de uso.
+- **No se encontró** una página de términos o condiciones de uso del portal.
+
+**Lo que no se pudo verificar** (queda para el responsable o para la revisión jurídica V-02):
+1. **La versión de la licencia en la ficha.** La ficha dice «Creative Commons Attribution» sin versión y enlaza a una definición genérica. La versión 4.0 se apoya solo en el metadato PM (F-1). La atribución de §5 cita CC BY 4.0 por ese metadato.
+2. **La lectura jurídica** de la Política y de la Guía: el agente no interpreta normativa. En particular, el considerando de la Política que cita el art. 3 de la Ley Orgánica del Sistema de Registros Públicos («sin licencia alrededor de los mismos») y la relación entre la licencia y la protección de datos personales (L-3) quedan en V-02.
+3. **La consulta es del 26-12-2026.** Si el SRI cambia las fichas, la constancia deja de valer para la versión nueva (runbook §4).
+
+**Licencia CC BY 4.0** (texto oficial en `https://creativecommons.org/licenses/by/4.0/legalcode.es`; la ficha enlaza solo a la definición genérica, véase §4.2). La atribución propuesta en §5 sigue lo que pide su §3(a):
 - identificar a quien creó el material;
 - incluir el aviso de licencia y el enlace a ella;
 - indicar las modificaciones;
@@ -82,13 +129,13 @@ En la pregunta de la organización, la interfaz sigue mostrando el texto corto, 
 
 > Fuente del listado: Servicio de Rentas Internas (SRI), Catastro RUC, datos abiertos, licencia CC BY 4.0.
 
-Hoy el aviso de fuentes **no existe** en la web. Añadirlo es un cambio pequeño y estático (una página y un enlace, sin datos), que se hará al firmar esta acta y una vez completados F-2, F-3 y F-6. Requiere la autorización del responsable.
+Hoy el aviso de fuentes **no existe** en la web. Añadirlo es un cambio pequeño y estático (una página y un enlace, sin datos), que se hará al firmar esta acta. F-2, F-3 y F-6 están completadas desde el 26-12-2026. Requiere la autorización del responsable.
 
 **Texto propuesto:**
 
 > **Fuentes de datos**
 >
-> **Listado de organizaciones.** Elaborado a partir del «Catastro del Registro Único de Contribuyentes (RUC)» del Servicio de Rentas Internas (SRI) del Ecuador, publicado como datos abiertos en el Portal de Datos Abiertos del Ecuador ‹enlace F-3›. Fechas de actualización en la fuente: 4 de agosto de 2025 (Guayas y Pichincha) y 7 de agosto de 2026 (demás provincias); descargado el 25 de diciembre de 2026. Licencia: Creative Commons Atribución 4.0 Internacional (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/deed.es.
+> **Listado de organizaciones.** Elaborado a partir del «Catastro del Registro Único de Contribuyentes (RUC)» del Servicio de Rentas Internas (SRI) del Ecuador, publicado como datos abiertos en el Portal de Datos Abiertos del Ecuador, en 24 fichas provinciales (https://www.datosabiertos.gob.ec/dataset/registro-unico-de-contribuyentes-ruc-azuay y las demás provincias, con el mismo prefijo). Fechas de actualización en la fuente: 4 de agosto de 2025 (Guayas y Pichincha) y 7 de agosto de 2026 (demás provincias); descargado el 25 de diciembre de 2026. Licencia: Creative Commons Atribución 4.0 Internacional (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/deed.es.
 >
 > **Cambios hechos por THEMIS.** Se conservaron solo los contribuyentes registrados como sociedades: no se incluye ninguna persona natural. Se reunió una entrada por RUC, con su razón social, su nombre comercial, su provincia y su estado. Los estados se agruparon en cuatro categorías. A partir de los datos registrados, THEMIS derivó un tipo de organización y un grupo de actividad, y añadió formas del nombre que facilitan la búsqueda. Esas categorías son de THEMIS y no del SRI.
 >
@@ -112,7 +159,7 @@ Con cada instantánea nueva se actualizan las fechas y el enlace (runbook §4).
 
 | Campo | Valor |
 |---|---|
-| Comprobaciones F-2, F-3, F-4, F-6 y F-7 completadas | ‹sí o no, con fecha› |
+| Comprobaciones F-2, F-3, F-4, F-6 y F-7 completadas | Sí, por el agente el 26-12-2026 (042-A, §4), con las reservas de §4.2. ‹El responsable confirma o pide repetirlas› |
 | Código del acta (formato `^[A-Z0-9][A-Z0-9.-]{1,31}$`) | ‹por asignar; propuesta: `H11-PUB-042`› |
 | Alcance | Piloto con respuestas sintéticas. R1, solo tras V-02 |
 | Aviso de fuentes aprobado (§5) | ‹sí, con cambios o no› |

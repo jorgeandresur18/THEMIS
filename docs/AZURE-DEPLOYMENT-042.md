@@ -119,9 +119,9 @@ Pasos 8 a 11 de la [guía del README §8](../deploy/pilot-s1/README.md):
    - el controlador `journald`;
    - `MaxRetentionSec=30day`.
 2. Recorrido completo en un teléfono físico de gama baja, **con respuestas ficticias**.
-3. `up.sh backup`, `up.sh restore-check <archivo>` y copia del `.gpg` fuera del servidor.
+3. `up.sh backup`, `up.sh restore-check <archivo>` y copia fuera del servidor de los dos `.gpg` (volcado y diario de retiro).
 4. Ensayo de la recuperación completa (README §5).
-5. Comprobar si la recuperación conserva el diario de retiro (C-08, [R1-RESOLUTION-042 §1.5](R1-RESOLUTION-042.md)). Si no lo hace, se anota y se corrige antes de R1.
+5. Retiro después del respaldo (C-08, corregido en 042-A, [R1-RESOLUTION-042 §1.5](R1-RESOLUTION-042.md)): con una respuesta ficticia, respaldar, solicitar su retiro, `up.sh withdraw`, copiar fuera el diario nuevo y repetir la recuperación con el volcado anterior y ese diario. La respuesta retirada **no debe reaparecer** (`up.sh status`). Ensayado en local en 042-A; falta en el servidor.
 6. Guardar sin conexión `RESEARCH_FORM_CODE_SECRET`, `RESEARCH_FORM_ORG_KEY` y `backup.pass` (R-14).
 
 ## 8. Vigilar y apagar

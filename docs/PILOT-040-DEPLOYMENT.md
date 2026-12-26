@@ -78,16 +78,16 @@ No se publica ningún indicador ni clasificación en ningún estado.
 - **Estado privado (§14):** `sh deploy/pilot-s1/up.sh status`, solo por SSH en el servidor. Muestra la campaña, los contadores agregados (CNT-01 a CNT-12), las respuestas en la base y los retiros pendientes, la salud de la API, la web y las bases, y el disco, la memoria, los respaldos locales y la salida de red desde el arranque. Nunca muestra respuestas, códigos, referencias de organización ni claves. Las respuestas parciales no se guardan: el formulario envía todo al final. El crédito y la salida del mes se consultan en el portal de Azure.
 - **Respaldo diario** en el servidor (README §5). Guarde las variables no secretas en `~/themis-pilot.env` (las `export` de README §2) y añada con `crontab -e`:
   ```
-  15 8 * * * cd ~/THEMIS && . ~/themis-pilot.env && sh deploy/pilot-s1/up.sh backup >/dev/null 2>&1 && find deploy/pilot-s1/backups -name 'research-*.dump.gpg*' -mtime +30 -delete
+  15 8 * * * cd ~/THEMIS && . ~/themis-pilot.env && sh deploy/pilot-s1/up.sh backup >/dev/null 2>&1 && find deploy/pilot-s1/backups \( -name 'research-*.dump.gpg*' -o -name 'journal-*.jsonl.gpg*' \) -mtime +30 -delete
   ```
-  (08:15 UTC, 03:15 en Guayaquil). La conservación de 30 días es **provisional** para el piloto sintético; para R1 la fija la revisión jurídica (D-24).
-- **Copia fuera del servidor**, desde el equipo del responsable, con OpenSSH de Windows (los archivos ya van cifrados; la frase nunca viaja con ellos):
+  (08:15 UTC, 03:15 en Guayaquil). La conservación de 30 días es **provisional** para el piloto sintético; para R1 la fija la revisión jurídica (D-24). Desde 042-A, cada `backup` deja también la copia cifrada del diario de retiro (`journal-*.jsonl.gpg`), y cada `up.sh withdraw` deja otra.
+- **Copia fuera del servidor**, desde el equipo del responsable, con OpenSSH de Windows (los archivos ya van cifrados; la frase nunca viaja con ellos). Tras el respaldo diario y **después de cada `up.sh withdraw`**:
   ```
-  scp -i <clave> "<usuario>@<servidor>:THEMIS/deploy/pilot-s1/backups/research-*" D:\THEMIS-RESPALDOS\
+  scp -i <clave> "<usuario>@<servidor>:THEMIS/deploy/pilot-s1/backups/research-*" "<usuario>@<servidor>:THEMIS/deploy/pilot-s1/backups/journal-*" D:\THEMIS-RESPALDOS\
   ```
   Nunca dentro del repositorio.
 - **Comprobar un respaldo:** `up.sh restore-check <archivo>` (PostgreSQL desechable sin red).
-- **Recuperación completa:** README §5 (`restore` en un clúster nuevo y después `update`).
+- **Recuperación completa:** README §5 (`restore <volcado> <diario>` en un clúster nuevo, que reaplica los retiros del diario, y después `update`).
 
 ## 7. Condiciones de R1
 

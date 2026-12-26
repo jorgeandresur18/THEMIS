@@ -123,7 +123,42 @@ La regla de `sudo`, el ensayo del paso 4 y el posible ajuste de `up.sh` son un i
 | Contraseñas de los roles | Acceso a la base | En el servidor, excepto la del aprobador (§1.4) | Al cambiar de persona o ante sospecha | Con el clúster |
 | Respaldos cifrados (`.gpg`) | Recuperación | En el servidor y una copia fuera de él | Diaria | **Regla provisional (R-15):** se conservan mientras se conserven los datos, más 30 días, y nunca más allá del plazo final que fije V-02 |
 
-**Coherencia entre retiro y respaldos.** Restaurar un respaldo anterior a un retiro haría reaparecer la respuesta retirada. ADR-0026 prevé reaplicar el diario de retiro al restaurar. **En 042 no se ha comprobado** que el respaldo y la recuperación completa del piloto (`backup.sh`, `up.sh restore`) conserven y reapliquen ese diario, que está en el volumen `research-lifecycle-data` y no en el volcado de la base. Se registra como condición técnica C-08: si no lo hacen, hay que corregirlo antes de R1, porque afecta a la recuperación y al retiro.
+**Coherencia entre retiro y respaldos.** Restaurar un respaldo anterior a un retiro haría reaparecer la respuesta retirada. ADR-0026 prevé reaplicar el diario de retiro al restaurar. En 042 no se había comprobado que el piloto lo hiciera, y se registró como condición técnica C-08.
+
+**C-08 en 042-A (26-12-2026): confirmado y corregido para el piloto.**
+
+*Hallazgo confirmado.* En `58c47b0`:
+- el piloto no tenía volumen de diario;
+- el respaldo solo contenía el volcado de la base;
+- `up.sh restore` reabría el servicio sin reconciliar nada.
+
+Se reprodujo con respuestas sintéticas en un clúster desechable: con el procedimiento de `58c47b0`, restaurar un volcado anterior al retiro devuelve la respuesta retirada. Ejecutar después `research-withdraw` **no la elimina**, porque el volcado ya no contiene la solicitud de retiro (`withdrawal.apply` falla con «La respuesta no tiene un retiro solicitado»). El camino de restauración de HER-04 (`archive.py`) no lo usa el piloto.
+
+*Corrección* (`deploy/pilot-s1/backup.sh` y `up.sh`; sin cambios en el esquema, las migraciones, el contrato ni las dependencias):
+1. **Diario duradero por proyecto**, en el volumen externo `<proyecto científico>-lifecycle` (en el servidor, `themis-research-pilot-lifecycle`), que no se borra con el clúster. Lo escribe `research-withdraw` de ADR-0026 en cadena de huellas. Cada línea solo contiene la secuencia, la huella encadenada, el entorno y el SHA-256 de K01: ni respuestas, ni códigos, ni datos personales.
+2. **`up.sh withdraw`** aplica los retiros solicitados (intención, borrado en una transacción, aplicado), imprime solo recuentos y guarda una copia cifrada del diario.
+3. **`up.sh backup`** hace primero el volcado y después la copia cifrada del diario (`journal-<fecha>.jsonl.gpg`). Así la copia nunca es más antigua que el volcado.
+4. **`up.sh restore <volcado> <diario>`:**
+   - sin el diario no restaura;
+   - comprueba los dos archivos antes de tocar nada;
+   - si el diario del servidor sigue existiendo, exige que la copia sea un prefijo exacto suyo y usa el del servidor;
+   - verifica la cadena y el entorno (`verify_journal`);
+   - restaura y, en una sola transacción, vuelve a borrar todas las respuestas retiradas (los códigos, en cascada) y suma CNT-10. Si queda alguna respuesta retirada, revierte todo.
+5. **Bloqueo de la reapertura.** La marca `.secrets/.reconcile-pending` se crea antes de restaurar. Mientras existe, `up`, `update` y `withdraw` se niegan. Solo se borra si la reconciliación termina bien. `up.sh status` muestra el número de entradas del diario y avisa si la marca existe.
+
+*Pruebas* (Git Bash, PostgreSQL 17 desechable, solo respuestas sintéticas):
+- `c08.sh`, 30 comprobaciones, `failures=0`:
+  - el procedimiento antiguo devuelve la respuesta retirada (C-08 confirmado);
+  - el nuevo, con el volcado anterior al retiro y el diario posterior, la vuelve a retirar (`reaplicados=1`). El estado queda igual al de origen (respuestas, códigos, CNT-06 y CNT-10), el volumen del diario se recrea y los retiros posteriores continúan la misma cadena;
+  - se niega, sin tocar el clúster ni crear volúmenes, con un diario alterado, con uno de otro entorno, con un diario del servidor que no continúa la copia y sin copia del diario;
+  - con una copia antigua y el diario del servidor intacto, se usa el del servidor;
+- `gate.sh`, `failures=0`: con la marca, `up`, `update` y `withdraw` se niegan, y `restore` sin diario se niega;
+- ensayo completo de `up.sh` en modo local (`THEMIS_PILOT_REHEARSAL=local`), 11 pasos, `failures=0`: `up` crea el volumen del diario; `withdraw` funciona en la pila del piloto y deja la copia cifrada; `backup` guarda el volcado y después el diario; `status` muestra el diario; se borra el volumen científico; `restore` con el diario; la marca desaparece; `update` y `/research` vuelven a responder 200. Sin residuos al terminar.
+
+*Riesgo residual* (no lo elimina el código; lo cubre el procedimiento):
+- **Pérdida del servidor entero.** Si se pierden a la vez el servidor y su volumen del diario, un retiro aplicado después de la última copia del diario guardada fuera del servidor no se puede reaplicar. Por eso hay que copiar el diario fuera del servidor **después de cada `up.sh withdraw`** (README §6; PILOT-040 §6).
+- **Solicitudes aún no aplicadas.** Una solicitud de retiro hecha después del último volcado y todavía no aplicada se pierde con la base. La persona tendría que volver a pedirla con su código. Aplicar los retiros con frecuencia reduce ese intervalo.
+- **En el servidor real.** Falta repetir el ensayo en Azure (C-04; [AZURE-DEPLOYMENT-042 §7](AZURE-DEPLOYMENT-042.md), paso 5).
 
 ### 1.6 R-12: correo exclusivo del estudio
 
@@ -144,7 +179,7 @@ Ninguno está firmado ni aprobado por el agente.
 
 | Documento | Para | Qué falta |
 |---|---|---|
-| [Acta de publicación del catálogo H11 y aviso de fuentes](H11-PUBLICATION-ACT-042.md) | Firma del responsable | Comprobaciones F-2, F-3, F-4, F-6 y F-7; código del acta; aprobación del texto del aviso |
+| [Acta de publicación del catálogo H11 y aviso de fuentes](H11-PUBLICATION-ACT-042.md) | Firma del responsable | Código del acta y aprobación del texto del aviso. F-2 a F-7 completadas en 042-A, con las reservas del acta §4.2 |
 | [Paquete de validaciones externas](R1-EXTERNAL-VALIDATIONS-042.md), con cuatro borradores de solicitud (ética, jurídica, INEC y metodológica) | Revisión y envío por el responsable | Elegir destinatarios y completar los datos marcados con ‹› |
 | [Guía de la fase cognitiva CP-10](CP-10-GUIDE-042.md) | Revisión del responsable; después, de quien haga la revisión ética | Determinar la autorización ética aplicable (V-01) |
 | [Complemento S1-R1 del prerregistro](MNEMOSYNE-PREREGISTRATION-S1-R1-ADDENDUM-DRAFT.md) | Revisión del responsable y de quien haga la revisión metodológica | Resultados de CP-10 y V-04; elegir el registro; congelamiento |
@@ -191,7 +226,7 @@ Conviene, por tanto, encender la máquina solo para las comprobaciones y reserva
 
 | # | Condición |
 |---|---|
-| D-1 | Firmar el acta de publicación H11 (tras F-2 a F-7) |
+| D-1 | Firmar el acta de publicación H11 (F-2 a F-7 completadas en 042-A) |
 | D-2 | Designar a la segunda persona (aprobador y CP-12) y firmar el escrito (§1.4) |
 | D-3 | Crear el correo del estudio (§1.6) |
 | D-4 | Ejecutar `ciiu_check.py` (R-11) y entregar el resumen a V-04 |
@@ -210,7 +245,7 @@ Conviene, por tanto, encender la máquina solo para las comprobaciones y reserva
 | C-05 | PA-16-F, PA-23 y PP-14 sobre la versión congelada | Antiguo V-06 |
 | C-06 | `check_real_profile.ps1`, la regresión sintética y las pruebas, repetidas sobre el gemelo de la versión congelada | §6.2, paso 1 |
 | C-07 | Cuentas nominales: regla de `sudo` y ensayo de la contraseña propia del aprobador (§1.4) | R-08 |
-| C-08 | Comprobar, y corregir si hace falta, que el respaldo y la recuperación del piloto conservan y reaplican el diario de retiro (§1.5) | R-14, R-15 |
+| ~~C-08~~ | **Cerrada en 042-A** para el piloto: el respaldo guarda el diario de retiro y la recuperación lo reaplica antes de reabrir (§1.5). Su ensayo en el servidor queda dentro de C-04 | R-14, R-15 |
 | C-09 | Rotación de las líneas agregadas a los 30 días en el servidor (PIL-09) | P10-10 |
 | C-10 | Selector con datos reales: V-10 y V-11; en el canal real, CP-05, CP-17, PA-24, R-E2-3, R-E2-5 y LIM-M10-5 | Antiguo V-08 |
 
@@ -219,7 +254,7 @@ Conviene, por tanto, encender la máquina solo para las comprobaciones y reserva
 1. V-01 → CP-10 (V-05) → ajustes solo si hay un problema sustantivo → V-04.
 2. V-02 y V-03, en paralelo con el paso anterior. De ellos salen la región, la hoja v1.0 y el aviso de fuentes.
 3. **Paso 1 de activación ([R1-PUERTA-B-041 §4](R1-PUERTA-B-041.md)):** C-01, C-02, C-03 y C-06, en un solo incremento revisado.
-4. C-07 y C-08, y D-1 a D-5.
+4. C-07, y D-1 a D-5 (C-08 se cerró en 042-A).
 5. Despliegue en Azure del piloto sintético y C-04. Después, C-05, C-09 y C-10.
 6. D-6: depósito del prerregistro con la huella de la versión congelada.
 7. D-7: acta R1 → pasos 3 a 5 de [R1-PUERTA-B-041 §4](R1-PUERTA-B-041.md) (perfil real en Azure y apertura por dos personas).

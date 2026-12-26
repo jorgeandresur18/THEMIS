@@ -89,18 +89,24 @@ sh deploy/pilot-s1/up.sh update
 - **Respaldo cifrado (037):** `sh deploy/pilot-s1/up.sh backup`. Hace un volcado lógico del clúster científico con el rol `research_backup` y lo cifra al vuelo con `gpg` (AES-256 simétrico, con comprobación de integridad) en `deploy/pilot-s1/backups/research-<fecha>.dump.gpg`, con su SHA-256. El volcado en claro nunca se escribe en disco, y si `pg_dump` falla no queda ningún archivo. El `.gpg` puede copiarse fuera del servidor.
   - El dominio A no guarda nada del piloto.
   - Los secretos **no** se incluyen. Guarde aparte y sin conexión `RESEARCH_FORM_CODE_SECRET` (los códigos de retiro dependen de él) y `.secrets/backup.pass` (sin ella no se puede restaurar ningún respaldo). `RESEARCH_FORM_ORG_KEY` nunca va a los respaldos.
+  - **Diario de retiro (042-A, C-08).** Justo después del volcado, `backup` guarda una copia cifrada del diario de retiro, `journal-<fecha>.jsonl.gpg`, con su SHA-256. El diario está en el volumen `themis-research-pilot-lifecycle`, fuera de la base, y solo contiene la secuencia, la huella encadenada, el entorno y el SHA-256 de la clave de la respuesta (K01): ni respuestas, ni códigos, ni datos personales. **Copie siempre fuera del servidor los dos `.gpg`**, el volcado y el diario más reciente.
 - **Comprobar un respaldo:** `sh deploy/pilot-s1/up.sh restore-check <archivo.dump.gpg>`. Comprueba la huella, lo descifra y lo restaura en un PostgreSQL 17 desechable sin red, nunca en el piloto, e imprime solo recuentos. Con una frase incorrecta o un archivo alterado, se detiene.
 - **Recuperación completa** (040, ensayada en local; pendiente en el servidor), tras perder el volumen científico o el servidor:
   1. en un servidor nuevo, clonar la rama y restaurar en `deploy/pilot-s1/.secrets/` los secretos originales guardados sin conexión (con permisos 600);
   2. `up.sh down` y, solo si el volumen científico está dañado, retirarlo (`docker volume rm themis-research-pilot_research-db-data`);
-  3. `up.sh restore <archivo.dump.gpg>`: comprueba la huella y la frase descifrando el archivo entero antes de tocar la base, y restaura el volcado completo en una sola transacción. Se niega si el volumen existe;
+  3. `up.sh restore <volcado.dump.gpg> <diario.jsonl.gpg>` (042-A): **sin la copia del diario no restaura**. Se niega si el volumen científico existe. Por orden:
+     - comprueba la huella y la frase de los dos archivos, descifrándolos enteros antes de tocar la base;
+     - si el volumen del diario sigue en el servidor, la copia debe ser un prefijo exacto de él y se usa el del servidor, que puede tener retiros más recientes; si no existe, lo crea a partir de la copia;
+     - verifica la cadena del diario y su entorno; ante cualquier alteración, se detiene sin tocar la base;
+     - restaura el volcado y, en una sola transacción, vuelve a borrar todas las respuestas retiradas según el diario, aunque el volcado sea anterior al retiro;
+     - mientras no termina, deja la marca `.secrets/.reconcile-pending`, que impide `up`, `update` y `withdraw`; solo la borra si la reconciliación termina bien;
   4. `up.sh update`, que aplica las migraciones pendientes y levanta todo con la misma campaña;
   5. `up.sh check` y `up.sh status`.
 - **Programación y copia fuera del servidor:** [PILOT-040](../../docs/PILOT-040-DEPLOYMENT.md) §6 (respaldo diario con `cron`, conservación provisional de 30 días y copia por `scp`).
 
 ## 6. Operación y cierre
 
-- **Operador:** revisión, purgas y cierre del plazo de retiro con `research-operate` (`docs/PILOT-027-DECISIONS.md` §2); retiros con `research-withdraw`.
+- **Operador:** revisión, purgas y cierre del plazo de retiro con `research-operate` (`docs/PILOT-027-DECISIONS.md` §2). Los retiros solicitados se aplican con `sh deploy/pilot-s1/up.sh withdraw` (042-A), que ejecuta `research-withdraw`, imprime solo recuentos y deja una copia cifrada del diario en `backups/`. **Copie esa copia fuera del servidor después de cada `withdraw`**: si se pierde el servidor entero, un retiro aplicado después de la última copia externa del diario no se puede reaplicar (riesgo residual de C-08, [R1-RESOLUTION-042 §1.5](../../docs/R1-RESOLUTION-042.md)).
 - **Salud:** las bases, la API y la web tienen comprobaciones de salud; `up.sh check` las resume. Solo Caddy se reinicia solo (`restart: unless-stopped`). Tras un reinicio del servidor o la caída de un contenedor, `up.sh update` vuelve a levantar todo sin cambiar la campaña.
 - **Detener:** `sh deploy/pilot-s1/up.sh down`. Los volúmenes se conservan.
 - **Destruir al final del plazo (D-24):** `docker compose … down -v` de los dos proyectos; borrar `deploy/pilot-s1/.secrets/`, `deploy/pilot-s1/backups/` y `/srv/h11/`; levantar un acta.
@@ -166,8 +172,8 @@ Las condiciones de los proveedores se consultaron el 26-12-2026 y **están pendi
    - `up.sh check` debe dar los códigos de §3, 0 líneas de acceso, el controlador `journald`, 0 contenedores fuera de él y `MaxRetentionSec=30day`;
    - recorrido completo en un teléfono físico, con respuestas sintéticas;
    - `up.sh backup` y `up.sh restore-check`;
-   - copiar el `.gpg` fuera del servidor;
-   - ensayar la recuperación completa de §5.
+   - copiar fuera del servidor los dos `.gpg` (volcado y diario de retiro);
+   - ensayar la recuperación completa de §5, con un retiro sintético hecho después del respaldo.
 9. **Guardar sin conexión:** `RESEARCH_FORM_CODE_SECRET` y `backup.pass`, por ejemplo en un gestor de contraseñas y una copia impresa en lugar seguro. `RESEARCH_FORM_ORG_KEY` se custodia según PIL-14.
 10. **Vigilar el consumo:**
     - cada participante descarga el catálogo, unos 29 MB, así que 100 participantes suponen unos 3 GB de salida;

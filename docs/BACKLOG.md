@@ -319,7 +319,13 @@ Sin cambios de código, esquema, contrato, preguntas ni textos.
 |---|---|---|
 | PB-04 | Aviso de fuentes estático en la web (acta H11 §5), tras la firma | P0 antes de publicar el piloto con el texto completo |
 | PB-05 | Cuentas nominales: regla de `sudo` y ensayo de la contraseña propia del aprobador (C-07) | P1 antes de R1 |
-| PB-06 | Comprobar que el respaldo y la recuperación del piloto conservan y reaplican el diario de retiro (C-08) | P0 antes de R1 |
+| PB-06 | ~~Comprobar que el respaldo y la recuperación del piloto conservan y reaplican el diario de retiro (C-08)~~ **Hecho en 042-A**: C-08 confirmado y corregido ([R1-RESOLUTION-042 §1.5](R1-RESOLUTION-042.md)). Falta el ensayo en el servidor, dentro de C-04 | P0 antes de R1 |
+
+**042-A (rama `work/her-11-sri`, sin integrar en `main`):**
+- C-08: diario de retiro duradero en el piloto, copia cifrada con cada respaldo y cada `up.sh withdraw`, y recuperación que lo reaplica antes de reabrir (`deploy/pilot-s1/backup.sh`, `up.sh`);
+- comprobaciones F-2 a F-7 de la fuente H11, con consulta de solo lectura autorizada de las 24 fichas ([acta H11 §4](H11-PUBLICATION-ACT-042.md)). El acta sigue sin firmar.
+
+Sin cambios de esquema, migraciones, contrato, dependencias, preguntas ni textos versionados.
 
 ### PROMPT 041 — Puerta B técnica: perfil de datos reales (rama `work/her-11-sri`, sin integrar en `main`)
 
