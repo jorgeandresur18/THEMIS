@@ -15,8 +15,8 @@
 	}
 
 	@pilot {
-		# 032: the public home page, exact path only.
-		path /
+		# 032: the public home page, exact path only. 033: the favicon (app/icon.svg).
+		path / /icon.svg
 		path /research /research/retiro /api/v1/research/s0/* /_next/* /fonts/* /brand/*
 		path /research-selector-h11/H11-UED-SEL-*
 		# 030 (RC1): the CIUO 08 catalogue and the pixel map of S1 v0.3, exact names only.

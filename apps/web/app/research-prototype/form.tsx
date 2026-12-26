@@ -23,7 +23,7 @@ import {
   BENEFIT_STEP, BENEFITS_NOTE, BENEFITS_TITLE, CANTON_MAP_HINT, CHANGE_PROVINCE, DERIVED_V06A_NOTES, DERIVED_V06A_REVIEW, MAP_HINT, REFERENCE_INSTRUMENTS,
   EMPLOYER_PROMPTS, TENSE_NOTE, TENSE_OPTIONS, TENSE_PROMPT, inTense, type Tense,
   S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION,
-  C1_OPTIONS, C1_PROMPT, CONSENT_SECTIONS, CONSENT_SUMMARY, CONSENT_TITLE, EMPLOYER_HELP, EMPLOYER_HELP_REFERENCE,
+  C1_OPTIONS, C1_PROMPT, CONSENT_SECTIONS, CONSENT_SUMMARY, CONSENT_TITLE, EMPLOYER_HELP, EMPLOYER_HELP_REFERENCE, EMPLOYER_MORE_HELP_REFERENCE,
   H11_ATTRIBUTION, LIST_SOURCE, LIST_SOURCE_MARKER,
   F1_OPTIONS, F1_PROMPT, F2_HELP,
   F2_OPTIONS, F2_PROMPT, GUIDE_HELP, GUIDE_STEPS, GUIDE_TITLE, INSTRUMENT_VERSION, INTRO, ITEM_BY_ID,
@@ -707,6 +707,7 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
           {EMPLOYER_PROMPTS[tense]}
         </legend>
         <p className={styles.help}>{reference ? EMPLOYER_HELP_REFERENCE : EMPLOYER_HELP}</p>
+        {reference && <MoreHelp text={EMPLOYER_MORE_HELP_REFERENCE} />}
         {pin && isH11(pin) && <p className={styles.help}>{H11_ATTRIBUTION}</p>}
         {/* S1 solo se activa con una instantánea fijada (withVariant). */}
         {pin && <EmployerSelector pin={pin} labelledBy="legend-Q16" answer={flow.employer} reference={reference}

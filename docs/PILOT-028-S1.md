@@ -74,6 +74,8 @@ Todas resultaron conformes, con 0 fallos en la fase `Finish` y las consultas adi
 
 ## 5. Condiciones pendientes para autorizar participantes reales (lista consolidada)
 
+> **033:** registro histórico. La lista vigente es [R1-LAUNCH-CONDITIONS.md](R1-LAUNCH-CONDITIONS.md).
+
 Ninguna puede resolverla un agente, salvo la parte técnica del grupo D, una vez tomadas las decisiones.
 
 **A. Autorizaciones del responsable**

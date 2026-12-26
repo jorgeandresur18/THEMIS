@@ -97,14 +97,24 @@ sh deploy/pilot-s1/up.sh update
 - **Detener:** `sh deploy/pilot-s1/up.sh down`. Los volúmenes se conservan.
 - **Destruir al final del plazo (D-24):** `docker compose … down -v` de los dos proyectos; borrar `deploy/pilot-s1/.secrets/`, `deploy/pilot-s1/backups/` y `/srv/h11/`; levantar un acta.
 
-## 7. Alojamiento con presupuesto de USD 0 (032)
+## 7. Alojamiento con presupuesto de USD 0 (comparación única, 033)
 
-El presupuesto del piloto es de USD 0: no se compran servidores, dominios ni suscripciones, y no se contrata nada. El proveedor se elegirá cuando estén disponibles los beneficios educativos. Las condiciones de cada plan (gratuidad, límites y uso no comercial) están **pendientes de verificación** en ese momento. Este despliegue no cambia; estas son las adaptaciones que exigiría cada opción:
+No se contrata ni se despliega nada. Se elegirá cuando estén activos los beneficios educativos. Las cifras se consultaron el 26-12-2026 en las páginas públicas de cada proveedor y **están pendientes de verificación** al elegir: cambian sin aviso.
 
-| Opción | Encaje con este perfil | Adaptaciones necesarias |
-|---|---|---|
-| Máquina virtual con créditos de GitHub Education (por ejemplo, de un proveedor de nube incluido en el paquete, por verificar) | Completo: es el escenario de este documento | Ninguna en el código. Hace falta el dominio (o un subdominio gratuito, por verificar) para HTTPS y la carpeta de custodia copiada por un canal privado. Comprobar dónde se ubica el servidor (transferencia internacional, revisión jurídica) |
-| Railway (contenedores y PostgreSQL gestionado) | Parcial | Un servicio por contenedor (web, API, reenviador), dos bases PostgreSQL 17 separadas en lugar de los dos clústeres de Compose, volumen privado de solo lectura para la custodia, sin Caddy (HTTPS del proveedor). Ajustar la comprobación de `Host` y `Origin` de `proxy.ts`, que hoy solo acepta el bucle local. Repetir la comprobación de rutas públicas |
-| Vercel (web Next.js) | Solo la web | La API y las dos bases tendrían que estar en otro lugar. Los archivos de custodia no pueden ir en el repositorio (licencias del INEC y acta H11), así que haría falta un almacenamiento privado. Mismo ajuste de `proxy.ts` y revisión de la CSP. Es la opción que más cambia la arquitectura |
+Cargas del piloto: web Next.js, API FastAPI, dos clústeres PostgreSQL 17 separados (dominios A y B), el reenviador local y el catálogo H11 (576 201 organizaciones, unos 146 MB sin comprimir y unos 29 MB comprimidos, que **cada participante descarga** al buscar su empresa: unos 29 MB de salida por persona, unos 19 MB con PIL-01).
 
-En todas siguen vigentes las condiciones de `docs/PILOT-030-RC1.md` §6 (acta de publicación, B-1 y revisiones). Ninguna opción habilita participantes reales.
+| Criterio | A. Máquina virtual con créditos de GitHub Education | B. Railway | C. Vercel (web) + Railway (resto) |
+|---|---|---|---|
+| Next.js y FastAPI | Igual que hoy (Compose) | Un servicio por contenedor (web, API, reenviador) | Web en Vercel; API y reenviador en Railway |
+| PostgreSQL y persistencia | Los dos clústeres en volúmenes del servidor, como hoy | Dos bases gestionadas o en contenedor con volumen. Plan gratuito: 0,5 GB de volumen y 0,5 GB de RAM por servicio; los servicios se suspenden sin tráfico | Como B |
+| Catálogo | Archivos de custodia en el disco, servidos por la web | Volumen privado; el gratuito (0,5 GB) apenas lo admite junto a las bases | Vercel no puede leer la custodia del disco ni llevarla en el repositorio (licencias y acta H11): necesitaría un almacenamiento privado aparte |
+| Límites de transferencia | Los del proveedor de la máquina (por verificar) | Salida a 0,05 USD por GB, descontada del crédito mensual de 5 USD | Vercel Hobby: 100 GB de transferencia al mes (unas 3 400 descargas del catálogo); uso no comercial |
+| Cargos inesperados | Créditos sin tarjeta en algunas ofertas (Azure for Students: 100 USD; Heroku: 13 USD al mes durante 24 meses; por verificar). Al agotarse, los servicios se detienen | Plan gratuito sin tarjeta: al agotar el crédito se detiene. El plan Hobby ya cuesta 5 USD mínimos | Hobby se pausa al superar los límites; Railway como en B |
+| Claves y datos | Archivos `.env` y custodia solo en el servidor, con permisos del sistema | Variables secretas del proveedor; volumen para la custodia | Secretos repartidos entre dos proveedores |
+| Respaldos | `up.sh` y el procedimiento de §5, sin cambios | Hay que rehacer el procedimiento con las herramientas del proveedor | Como B |
+| HTTPS y dominio | Caddy, como hoy. Necesita un dominio: el del paquete educativo o un subdominio gratuito (por verificar) | Certificado y subdominio del proveedor | Certificado y subdominio de cada proveedor |
+| Cambios necesarios | **Ninguno en el código** | Separar los servicios, sustituir Caddy, ajustar la comprobación de `Host` y `Origin` de `proxy.ts`, rehacer respaldos y repetir la comprobación de rutas públicas | Los de B, más la CSP, el almacenamiento privado del catálogo y la comunicación entre proveedores |
+
+**Recomendación:** A, porque es el escenario de este documento y no cambia nada del código, de los respaldos ni de las rutas públicas. Hay que comprobar la ubicación del servidor (transferencia internacional, revisión jurídica), la duración de los créditos con una máquina de 2 vCPU y 4 GB y el dominio gratuito. B y C quedan como alternativa si A no está disponible.
+
+En todas siguen vigentes las condiciones de [`docs/R1-LAUNCH-CONDITIONS.md`](../../docs/R1-LAUNCH-CONDITIONS.md) (§0 para abrir el piloto sintético; §1 para R1). Ninguna opción habilita participantes reales.

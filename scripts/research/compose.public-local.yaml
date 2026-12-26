@@ -1,0 +1,21 @@
+# 033: public profile of the pilot on the local disposable stack (check_form.ps1 -Variant H11).
+# Add this file after compose.h11-web.yaml to see locally what participants will see: the web
+# answers 404 to the internal modules and the home page does not link them. Same stack, same
+# loopback-only port; nothing is published to the Internet and no new service is started.
+services:
+  web:
+    environment:
+      THEMIS_PUBLIC_PROFILE: pilot
+    # 033: the public profile answers 404 to /api/v1/health, so the web health check reads the
+    # home page instead (the api service keeps its own health check and the web waits for it).
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          const req = require('node:http').get('http://127.0.0.1:3000/',
+          { headers: { host: '127.0.0.1:' + process.env.THEMIS_WEB_PORT } },
+          (res) => { res.resume(); if (res.statusCode !== 200) process.exitCode = 1; });
+          req.setTimeout(4000, () => req.destroy());
+          req.on('error', () => { process.exitCode = 1; });

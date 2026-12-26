@@ -150,20 +150,21 @@ export const ROUTE_LABELS: Readonly<Record<EmployerRoute, string>> = {
   refused: "Prefiero no responder",
 };
 
-// Estados del diccionario vigente, tal como se envían. En V18, NS y PNR son respuestas
-// declaradas y OM es la omisión del tipo; V20 nunca se pregunta: NS es «no derivada».
+// Estados del diccionario vigente. En V18, NS y PNR son respuestas declaradas y OM es la omisión
+// del tipo; V20 nunca se pregunta: NS es «no derivada». 033: los códigos (NS, PNR, OM) se
+// conservan en la fila enviada, pero no se muestran a la persona.
 const TYPE_STATES: Readonly<Record<string, string>> = {
-  [NS]: "«no sabe» (NS)",
-  [PNR]: "«prefiere no responder» (PNR)",
-  [OM]: "sin indicar (omitido, OM)",
+  [NS]: "«No sé»",
+  [PNR]: "«Prefiero no responder»",
+  [OM]: "sin indicar",
 };
 const ACTIVITY_STATES: Readonly<Record<string, string>> = {
-  [NS]: "no derivada (NS)",
-  [PNR]: "«prefiere no responder» (PNR)",
+  [NS]: "sin dato",
+  [PNR]: "«Prefiero no responder»",
 };
 
 /** 029 (ADR-0031): lo que añade una selección confirmada cuando se guarda la referencia interna. */
-export const REFERENCE_SUMMARY = "y su RUC, que THEMIS convierte en una referencia interna cifrada (no guarda el RUC ni el nombre)";
+export const REFERENCE_SUMMARY = "y su RUC, que THEMIS convierte en un código interno protegido (no guarda el RUC ni el nombre)";
 
 /**
  * Lo que se enviará, en categorías y estados; nunca el nombre (R10B-04). Con `reference`
@@ -187,7 +188,7 @@ export function describeAnswer(answer: EmployerAnswer, reference = false): strin
   return `${ROUTE_LABELS[answer.route]}. Se enviará: ${sentSummary(answer, reference)}.`;
 }
 
-export const OMISSION_TEXT = "En blanco: se registra como pregunta omitida (OM)";
+export const OMISSION_TEXT = "En blanco";
 
 // ---- instantánea ----
 

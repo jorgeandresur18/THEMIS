@@ -105,10 +105,10 @@
 
 /* ---- Secciones ---- */
 .sections { display: grid; gap: clamp(2rem, 5vw, 3rem); padding-block: clamp(2rem, 6vw, 3.5rem); }
-.block { max-width: 52rem; }
+.block { max-width: 60rem; }
 .blockTitle { --px: 3px; margin: 0 0 calc(var(--u) * 2); color: var(--text); }
 .facts { display: grid; gap: calc(var(--u) * 2); margin: 0; }
-@media (min-width: 48rem) { .facts { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 48rem) { .facts { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); } }
 .facts > div { padding: calc(var(--u) * 2); background: var(--surface); border: 1px solid var(--line); }
 .facts dt { margin-bottom: calc(var(--u) / 2); color: var(--accent); font-weight: 700; }
 .facts dd { margin: 0; color: var(--text); line-height: 1.55; }

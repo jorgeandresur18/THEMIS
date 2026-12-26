@@ -24,7 +24,7 @@ export default function WithdrawalPage() {
       <ThemisHeader context="Retirar mis respuestas" />
       <div className={styles.demoStrip} role="note" aria-label="Entorno de pruebas sintéticas">
         <div className={styles.demoStripInner}>
-          <strong>{pilot ? "Piloto en pruebas" : "Entorno local de pruebas"}. Solo respuestas sintéticas.</strong>
+          <strong>{pilot ? "Piloto en pruebas" : "Entorno local de pruebas"}. Respuestas sintéticas de prueba.</strong>
           <span>La solicitud se aplica antes del siguiente congelamiento; los resultados ya publicados no se recalculan.</span>
         </div>
       </div>

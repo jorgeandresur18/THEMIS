@@ -60,34 +60,9 @@ Solo se ejecutaron las pruebas afectadas; no hubo auditorías completas nuevas.
 - El mapa no tiene manejo por teclado propio; la vía de teclado y de lector de pantalla es la búsqueda por nombre.
 - S1 v0.3 no se analiza ni se publica. No hay intensidades, comparaciones ni rankings.
 
-## 6. Condiciones pendientes de autorización (lista consolidada)
+## 6. Condiciones pendientes de autorización
 
-Reúne las de [028 §5](PILOT-028-S1.md) y [029 §5](PILOT-029-S1.md), más las de RC1. Ninguna la puede resolver un agente.
-
-**A. Decisiones del responsable**
-1. Aceptación formal de ADR-0030, ADR-0031 y ADR-0032.
-2. Acta de publicación del catálogo H11 (`THEMIS_H11_PUBLICATION_ACT`) y atribución definitiva (L-1).
-3. B-1: alojamiento y dominio. Evaluar el alojamiento de GitHub Education sin contratar nada.
-4. Decisiones de 027: B-3, B-4, B-5 y B-6 (congelar el texto P-v0.4 o su sucesor). B-7 queda aplicada en RC1 y pendiente de ratificación.
-5. Autorización de R1 (CP-09) y preregistro (CP-04).
-
-**B. Revisiones externas**
-6. Ética (D-25), con la hoja P-v0.4.
-7. Jurídica (D-26, D-24, CP-18): responsable del tratamiento, base de licitud, plazos, transferencia internacional, identificador de organización vinculado a relatos de irregularidades, y publicación del catálogo.
-8. Licencias del INEC para la DPA, la CIUO y la cartografía, o mantener los archivos externos con atribución.
-9. Fase cognitiva CP-10, con la ocupación, las preguntas del IESS, los beneficios y la referencia; prueba con lector de pantalla (R-H6-4) y en un teléfono físico de gama baja (PIL-06).
-
-**C. Instrumento y privacidad**
-10. Congelamiento: versiones sin `SYN` del instrumento, el consentimiento, el diccionario y la campaña.
-11. Perfil de datos reales (Puerta B): base y modo distintos de `themis_research_test` y `synthetic_test`, con su ADR.
-12. PA-16-F, PA-23 y PP-14 sobre la versión congelada.
-13. PIL-13: criterios de divulgación por organización, que también condicionan cualquier detalle de ocupación mayor que dos dígitos.
-14. PIL-14: custodia, rotación y destrucción de `RESEARCH_FORM_ORG_KEY`.
-15. Revisión metodológica de los sinónimos CIUO y de los términos CIIU.
-
-**D. Técnico, tras las decisiones**
-16. Pendientes de 028 §5 D (selector F29-M01, M04 y M05) y PIL-15 (r0008 → r0009 en un clúster existente).
-17. En el servidor: las comprobaciones del §3 «No verificado aquí», el cifrado de los respaldos fuera del servidor y su plazo (MNE-12), y la custodia de `RESEARCH_FORM_CODE_SECRET`.
+**033:** la lista vigente es [R1-LAUNCH-CONDITIONS.md](R1-LAUNCH-CONDITIONS.md), que reúne esta, la de [028 §5](PILOT-028-S1.md) y la de [029 §5](PILOT-029-S1.md) sin eliminar ninguna salvaguarda, separa los bloqueantes de R1 de las mejoras posteriores y añade las condiciones de los indicadores y clasificaciones de organizaciones.
 
 ## 7. Refinamiento de redacción y experiencia de uso (031)
 
@@ -132,3 +107,13 @@ Sin cambios en el cuestionario, el instrumento, el texto visible (P-v0.5), la AP
 - **Alojamiento con USD 0:** adaptaciones para una máquina virtual con créditos educativos, Railway o Vercel en `deploy/pilot-s1/README.md` §7. No se contrató nada.
 
 **Verificación de 032:** `tsc` y ESLint sin errores, y pruebas Node con la nueva `public-profile.test.mjs`: solo falla la de medición H11, por los enlaces simbólicos de la copia, igual que antes. Peticiones HTTP a una web en perfil público: `/`, `/research` y `/research/retiro` dan 200; `/access`, `/directory`, `/workspace`, `/workspace/cases`, `/research-prototype`, `/api/v1/health` y `/api/v1/auth/session` dan 404. Recorrido en Edge de la portada (escritorio y móvil emulado, perfiles local y público): enlaces, foco del teclado, sin desbordamiento horizontal y navegación hasta el cuestionario y el retiro. La web pública aislada no tenía API, así que su cuestionario mostró «No disponible», como se esperaba; el cuestionario completo se comprobó en la pila local. 0 peticiones externas; el único error de consola es `favicon.ico` 404.
+
+## 9. Cierre técnico de RC1 (033)
+
+- **Perfil público local:** `scripts/research/compose.public-local.yaml` activa `THEMIS_PUBLIC_PROFILE=pilot` sobre la misma pila desechable. En ese perfil, `/api/v1/health` responde 404, así que la comprobación de salud de la web consulta la portada (también en `compose.caddy.yaml`).
+- **Organización:** «Busque su empresa por nombre o RUC…», con «Más ayuda» sobre el código interno (HMAC: un cálculo de un solo sentido, no un cifrado). No cambian el mecanismo, el esquema ni el contrato.
+- **Textos:** sin códigos internos (OM, NS, PNR) a la vista de la persona, que se siguen enviando igual; avisos que distinguen catálogos oficiales (SRI e INEC: DPA, CIIU 4.1 y CIUO 08) de respuestas sintéticas; «proyecto independiente de investigación laboral».
+- **Consentimiento P-v0.6** (huella `46effe5d…1fad`): uso futuro en indicadores y clasificaciones de organizaciones, condicionado a su validación metodológica, ética, jurídica y de privacidad (decisión del responsable; AGENTS.md §4.8).
+- **Favicon:** `app/icon.svg`, generado con la balanza del logotipo (PIL-11 resuelto).
+- **Condiciones de R1:** [lista única](R1-LAUNCH-CONDITIONS.md). **Alojamiento:** comparación única en `deploy/pilot-s1/README.md` §7.
+- **Tras 033 se congela el desarrollo funcional de RC1.**

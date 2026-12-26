@@ -30,6 +30,19 @@ services:
       THEMIS_H11_PUBLICATION_ACT: ${THEMIS_H11_PUBLICATION_ACT:-}
       # 032: public profile; internal modules answer 404 in the web itself as well.
       THEMIS_PUBLIC_PROFILE: pilot
+    # 033: the public profile answers 404 to /api/v1/health, so the web health check reads the
+    # home page instead (the api service keeps its own health check and the web waits for it).
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          const req = require('node:http').get('http://127.0.0.1:3000/',
+          { headers: { host: '127.0.0.1:' + process.env.THEMIS_WEB_PORT } },
+          (res) => { res.resume(); if (res.statusCode !== 200) process.exitCode = 1; });
+          req.setTimeout(4000, () => req.destroy());
+          req.on('error', () => { process.exitCode = 1; });
 
 volumes:
   caddy-data: {}

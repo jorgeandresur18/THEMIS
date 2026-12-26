@@ -19,9 +19,9 @@ const INTERNAL: readonly { href: string; title: string; text: string; icon: Pixe
 ];
 
 const ABOUT: readonly { title: string; text: string }[] = [
-  { title: "Qué es", text: "Un estudio de investigación independiente del Ing. Jorge Andrés Urgilés sobre las condiciones de trabajo en Ecuador. No es un trámite, una inspección ni una denuncia, y no es un sistema oficial del IESS ni de ninguna institución." },
+  { title: "Qué es", text: "Un proyecto independiente de investigación laboral del Ing. Jorge Andrés Urgilés sobre las condiciones de trabajo en Ecuador. No es un trámite, una inspección ni una denuncia, y no es un sistema oficial del IESS ni de ninguna institución." },
   { title: "Qué se pregunta", text: "Sobre un solo trabajo de los últimos 12 meses: lugar, ocupación, contrato, horario, afiliación al IESS, pagos y beneficios laborales. Las respuestas son categorías, no montos exactos." },
-  { title: "Para qué", text: "Para describir en conjunto lo que cuentan las personas que participan. No evalúa casos individuales ni clasifica a las empresas." },
+  { title: "Para qué", text: "Para describir en conjunto lo que cuentan las personas y, más adelante, elaborar indicadores sobre las condiciones de trabajo en las organizaciones. No evalúa casos individuales, y nada se publicará por organización sin una validación metodológica, ética, jurídica y de privacidad." },
 ];
 
 const PRIVACY: readonly string[] = [
@@ -34,7 +34,8 @@ const PRIVACY: readonly string[] = [
 
 const SOURCES: readonly { title: string; text: string }[] = [
   { title: "Organizaciones", text: "Catastro RUC del Servicio de Rentas Internas (SRI), datos abiertos con licencia CC BY 4.0. Es un listado real y público." },
-  { title: "Territorio y ocupaciones", text: "División Político-Administrativa 2026 y Clasificación Internacional Uniforme de Ocupaciones (CIUO 08) del INEC." },
+  { title: "Provincias y cantones", text: "División Político-Administrativa 2026 del INEC, con sus códigos oficiales." },
+  { title: "Actividades y ocupaciones", text: "Clasificaciones del INEC: CIIU 4.1 para la actividad del lugar de trabajo y CIUO 08 para la ocupación." },
   { title: "Respuestas", text: "Durante las pruebas solo se guardan respuestas sintéticas, inventadas para probar el sistema. Ninguna describe a una persona real." },
 ];
 
@@ -65,8 +66,9 @@ export default function Home() {
               </Link>
             </div>
             <p className={styles.status} role="note">
-              <strong>Estado:</strong> piloto en pruebas. Por ahora solo se admiten respuestas sintéticas de
-              prueba: el estudio todavía no recoge respuestas reales.
+              <strong>Estado:</strong> piloto en pruebas. Los catálogos de organizaciones, territorio, actividades
+              y ocupaciones son oficiales; las respuestas que se admiten por ahora son sintéticas, de prueba. El
+              estudio todavía no recoge respuestas reales.
             </p>
           </div>
         </section>
@@ -119,7 +121,7 @@ export default function Home() {
         </div>
       </main>
       <footer className={styles.footer}>
-        THEMIS es una iniciativa independiente de investigación y desarrollo del Ing. Jorge Andrés Urgilés.
+        THEMIS es un proyecto independiente de investigación laboral del Ing. Jorge Andrés Urgilés.
         No es un sistema oficial del IESS ni de ninguna institución.
       </footer>
     </div>

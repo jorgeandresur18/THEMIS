@@ -36,9 +36,15 @@ test("la web aplica el perfil antes de la CSP, y la portada solo enlaza módulos
 });
 
 test("el despliegue del piloto activa el perfil y Caddy sirve la portada exacta", () => {
-  assert.match(read("..", "..", "deploy", "pilot-s1", "compose.caddy.yaml"), /THEMIS_PUBLIC_PROFILE: pilot/);
+  // 033: con el perfil, /api/v1/health da 404; la salud de la web se comprueba con la portada.
+  for (const file of [["..", "..", "deploy", "pilot-s1", "compose.caddy.yaml"], ["..", "..", "scripts", "research", "compose.public-local.yaml"]]) {
+    const text = read(...file);
+    assert.match(text, /THEMIS_PUBLIC_PROFILE: pilot/, file.join("/"));
+    assert.match(text, /get\('http:\/\/127\.0\.0\.1:3000\/',/, file.join("/"));
+  }
   const caddy = read("..", "..", "deploy", "pilot-s1", "Caddyfile").split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
-  assert.match(caddy, /^\s*path \/\s*$/m);
+  assert.match(caddy, /^\s*path \/(\s|$)/m);
+  assert.match(caddy, /\/icon\.svg/);
   assert.doesNotMatch(caddy, /redir \//);
   assert.doesNotMatch(caddy, /\/access|\/directory|\/workspace|\/research-prototype/);
 });

@@ -135,7 +135,7 @@ Si dos fuentes se contradicen, **no resuelvas en silencio**: informa y propone u
 5. Identificadores sintéticos siempre con prefijo `SYN` y nombres con «SINTÉTICA» (RB-14, ADR-0010).
 6. No accedas a sistemas empresariales o gubernamentales; no hagas scraping ni consultas automatizadas a portales (SRI, Supercias, IESS u otros).
 7. No uses credenciales, cuentas ni recursos de terceros. No crees servicios externos ni contrates infraestructura.
-8. No implementes recopilación encubierta, listas negras, rankings ni clasificación automática de empresas como infractoras.
+8. No implementes recopilación encubierta ni listas negras, ni clasifiques automáticamente a una empresa como infractora. **Decisión del responsable (033):** los indicadores y las clasificaciones (ranking) de organizaciones basados en evidencia son un objetivo estratégico de THEMIS, y el consentimiento informa de ese uso futuro (texto P-v0.6). Su implementación requiere una autorización expresa de fase, una revisión nueva de la ERS (hoy lo restringen RB-08, RB-13 y RB-19) y un ADR. Su publicación requiere además validación metodológica, ética, jurídica y de privacidad, incluidos los criterios de divulgación por organización (PIL-13). Mientras tanto, no se implementa ni se publica ningún ranking.
 9. No uses etnia, religión ni otras características personales protegidas como variables.
 10. No inventes referencias jurídicas ni científicas. Lo no verificado se marca «pendiente de verificación».
 11. No presentes hipótesis como hechos ni resultados de APOLLO como validados o como probabilidades.

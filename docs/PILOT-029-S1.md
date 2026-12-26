@@ -71,6 +71,8 @@
 
 ## 5. Condiciones pendientes para participantes reales
 
+> **033:** registro histórico. La lista vigente es [R1-LAUNCH-CONDITIONS.md](R1-LAUNCH-CONDITIONS.md).
+
 Además de las de [028 §5](PILOT-028-S1.md):
 1. **Aceptación formal de ADR-0031.**
 2. **Criterios de privacidad y divulgación por organización:** umbral mínimo de participantes por referencia, supresión y prohibición de rankings. Sin ellos no hay análisis ni publicación por organización.

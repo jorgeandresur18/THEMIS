@@ -303,8 +303,10 @@ test("R10B-09: omisión expresa y respuestas declaradas se distinguen al enviar 
     ["no responder", describeAnswer(fromRoute("refused"))],
   ]);
   assert.equal(new Set(texts.values()).size, texts.size);
-  assert.ok(texts.get("no encontrada, sin tipo").includes("(omitido, OM)"));
-  assert.ok(texts.get("no encontrada, no sé").includes("«no sabe» (NS)"));
+  assert.ok(texts.get("no encontrada, sin tipo").includes("sin indicar"));
+  assert.ok(texts.get("no encontrada, no sé").includes("«No sé»"));
+  // 033: los códigos internos no se muestran a la persona.
+  for (const text of texts.values()) assert.doesNotMatch(text, /\b(OM|AB|NS|PNR|NA|SE)\b/);
   const blank = buildRecord(requestSubmit(atEmployer()), "SYN-K02-test");
   const cleared = buildRecord(requestSubmit(answerEmployer(answerEmployer(atEmployer(), fromRoute("refused")), null)), "SYN-K02-test");
   assert.deepEqual([blank.V18, cleared.V18], ["OM", "OM"]);

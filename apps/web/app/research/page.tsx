@@ -49,8 +49,8 @@ export default function ResearchPage() {
       <ThemisHeader context="Cuestionario" />
       <div className={styles.demoStrip} role="note" aria-label="Entorno de pruebas sintéticas">
         <div className={styles.demoStripInner}>
-          <strong>{pilot ? "Piloto en pruebas" : "Entorno local de pruebas"}. Solo respuestas sintéticas.</strong>
-          <span>El estudio todavía no recoge respuestas reales. Los envíos de prueba se guardan aparte del resto de THEMIS.</span>
+          <strong>{pilot ? "Piloto en pruebas" : "Entorno local de pruebas"}. Respuestas sintéticas de prueba.</strong>
+          <span>El estudio todavía no recoge respuestas reales. Los catálogos de organizaciones (SRI), territorio, actividades y ocupaciones (INEC) son oficiales.</span>
         </div>
       </div>
       <main id="contenido" tabIndex={-1} className={styles.main}>
@@ -71,13 +71,13 @@ export default function ResearchPage() {
           <p>
             Organizaciones: Catastro RUC del Servicio de Rentas Internas (SRI), datos abiertos, licencia
             CC BY 4.0, un listado real y público. Territorio: {DPA_CATALOG_VERSION}, INSTITUTO NACIONAL DE
-            ESTADÍSTICA Y CENSOS (INEC), «División Político-Administrativa 2026». Ocupaciones: CIUO 08 del
-            INEC. Las respuestas guardadas en esta fase son sintéticas.
+            ESTADÍSTICA Y CENSOS (INEC), «División Político-Administrativa 2026». Actividades: CIIU 4.1 del
+            INEC. Ocupaciones: CIUO 08 del INEC. Las respuestas guardadas en esta fase son sintéticas.
           </p>
         </details>
       </main>
       <footer className={styles.footer}>
-        <p>THEMIS es una iniciativa independiente de investigación y desarrollo del Ing. Jorge Andrés
+        <p>THEMIS es un proyecto independiente de investigación laboral del Ing. Jorge Andrés
           Urgilés. No es un sistema oficial del IESS ni de ninguna institución.</p>
         <p><Link href="/" prefetch={false}>Volver al inicio de THEMIS</Link></p>
       </footer>

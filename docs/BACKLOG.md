@@ -300,6 +300,14 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 033 — Cierre técnico de RC1 (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (solo R0/S0; respuestas sintéticas):** perfil público local, texto de la organización con «Más ayuda» sobre el código HMAC, textos sin códigos internos, avisos de datos, consentimiento P-v0.6 con el uso futuro en indicadores y clasificaciones, favicon (PIL-11), [lista única de condiciones de R1](R1-LAUNCH-CONDITIONS.md) y comparación única de alojamiento con USD 0. [Registro §9](PILOT-030-RC1.md). **Desarrollo funcional de RC1 congelado.**
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| ORG-01 | Indicadores y clasificaciones de organizaciones: ERS nueva, ADR que sustituya en lo pertinente a ADR-0028 y autorización de fase (grupo F de las condiciones) | Sin autorizar; en paralelo a R1 |
+
 ### PROMPT 032 — Interfaz pública del piloto (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (solo R0/S0):** portada pública, perfil `THEMIS_PUBLIC_PROFILE=pilot` (módulos internos con 404 y fuera del menú en el piloto), referencias corregidas (S1, catálogo real del SRI frente a respuestas sintéticas, estado sin R1) y alternativas de alojamiento con USD 0. [Registro §8](PILOT-030-RC1.md). Sin cambios en el cuestionario.
@@ -347,7 +355,7 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 
 | ID | Ítem | Prior. |
 |---|---|---|
-| PIL-11 | `favicon.ico` (hoy 404) | P3 |
+| PIL-11 | Favicon (resuelto en 033 con `app/icon.svg`) | Hecho |
 | PIL-12 | Prueba de extremo a extremo de la marca pública con Caddy real | P1 en el primer despliegue |
 
 ### PROMPT 027 — Última preparación técnica del piloto (rama `work/her-11-sri`, sin integrar en `main`)

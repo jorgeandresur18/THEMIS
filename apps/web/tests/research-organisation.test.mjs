@@ -61,9 +61,12 @@ test("la persona ve que se envía el RUC y que no se guarda", () => {
   // Las partes de la hoja que dicen «solo tipo y actividad» tienen su texto con la referencia.
   const parts = [...CONSENT_SUMMARY, ...CONSENT_SECTIONS.flatMap((s) => s.parts)];
   for (const part of parts.filter((p) => p.s1 && /no se envían|Solo se envían/.test(p.text))) {
-    assert.ok(part.withReference && /referencia interna/.test(part.withReference), part.title);
+    assert.ok(part.withReference && /código interno/.test(part.withReference), part.title);
   }
-  assert.ok(parts.some((p) => p.reference && /rankings/.test(p.text)), "se explica que no habrá rankings");
+  // 033: el código es un HMAC; ningún texto lo presenta como cifrado.
+  for (const part of parts) assert.doesNotMatch(`${part.text} ${part.withReference ?? ""}`, /cifrada|código cifrado/, part.title);
+  // 033 (P-v0.6): se informa el uso futuro en clasificaciones, condicionado a su validación.
+  assert.ok(parts.some((p) => p.reference && /clasificaciones de organizaciones/.test(p.text) && /validación metodológica, ética, jurídica y de privacidad/.test(p.text)));
 });
 
 test("la apertura de S1 v0.2 devuelve la versión servida", async () => {
