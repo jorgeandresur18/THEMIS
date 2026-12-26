@@ -147,7 +147,7 @@ class Snapshots(unittest.TestCase):
                 current_setting('server_version_num')::integer / 10000,
                 (SELECT version_num FROM ops.alembic_version)""",
         )[0]
-        if identity != ("themis_research_test", "research_admin", 17, "r0006_campaign_selector"):
+        if identity != ("themis_research_test", "research_admin", 17, "r0007_operator_purge"):
             raise RuntimeError("Identidad o revisión de PostgreSQL no autorizada")
         if snapshot_count():
             raise RuntimeError("Se requiere un perfil sin instantáneas anteriores")

@@ -7,11 +7,12 @@
 // perfil local funciona con http://127.0.0.1.
 
 /**
- * Páginas del canal A: /research y /research/retiro (dinámicas, de modo que Next.js aplica el
- * nonce). El prototipo aislado /research-prototype es estático y no recibe esta política.
+ * Páginas del canal A (/research y /research/retiro) y, desde 027, el prototipo /research-prototype,
+ * que se despliega en público como demostración. Las tres son dinámicas, así que Next.js aplica el
+ * nonce.
  */
 export function isResearchPage(pathname: string): boolean {
-  return pathname === "/research" || pathname.startsWith("/research/");
+  return pathname === "/research" || pathname.startsWith("/research/") || pathname === "/research-prototype";
 }
 
 /** Nonce de 128 bits en base64, nuevo en cada petición. */

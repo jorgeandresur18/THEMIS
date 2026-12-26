@@ -1,10 +1,11 @@
 # MNE-11 runner (ADR-0026): synthetic withdrawal with a code on PostgreSQL 17 (R0/S0).
-#   1. Battery: a new disposable scientific project migrated to head (r0006_campaign_selector) and
+#   1. Battery: a new disposable scientific project migrated to head (r0007_operator_purge) and
 #      provisioned runs check_withdrawal.py (profile integration-withdrawal). -Heavy adds the
 #      joint audit of a second publication after withdrawals (minutes).
 #   2. Real service: a second new project, prepared by `check_withdrawal.py prepare-service`,
 #      new evidence volumes created by `archive.py init`, then the one-shot research-withdraw
-#      command twice (the second run applies nothing) and `verify-service`.
+#      command twice (the second run applies nothing) and `verify-service`; since 027, the one-shot
+#      research-operate command (review, purge-failures, close-withdrawals refused when open).
 #   3. -Regression: the earlier batteries adapted to r0004, on two more new projects:
 #      check_postgres.py, check_postgres_extended.py, check_batches.py, check_gate.ps1 and
 #      check_archive.ps1 (which removes that source project) on one; check_snapshots.py on
@@ -111,6 +112,18 @@ try {
         docker @f --profile integration-withdrawal run --rm research-integration-withdrawal `
             python -B /research/check_withdrawal.py verify-service
     }
+    # 027: the real one-shot operator command (R-E2-1, R-E2-2). Synthetic window lines only.
+    $lines = @(
+        '{"event":"research_window","window":"day","date":"2026-12-20","counts":{"requests":10,"submission_admitted":200,"consent_accepted":200}}',
+        'INFO {"event":"research_window","window":"hour","start":"2026-12-20T10:00Z","counts":{"http_422":60}}',
+        'unrelated line'
+    ) -join "`n"
+    $review = $lines | docker @a --profile operate run --rm -T research-operate review 2>&1 | ForEach-Object { "$_" }
+    Check 'research-operate review prints the PP-10 record' ($LASTEXITCODE -eq 0 -and ($review -join ' ') -match 'horas=1 d\S{1,3}as=1' -and ($review -join ' ') -match 'U3 pause_proposed 2026-12-20 valor=200' -and ($review -join ' ') -match 'U7 review 2026-12-20T10:00Z valor=60') ($review -join ' ')
+    $purge = docker @a --profile operate run --rm research-operate purge-failures 2>&1 | ForEach-Object { "$_" }
+    Check 'research-operate purge-failures' ($LASTEXITCODE -eq 0 -and ($purge -join ' ') -match 'ventanas_purgadas=\d+') ($purge -join ' ')
+    $open = docker @a --profile operate run --rm research-operate close-withdrawals --campaign SYN-CAMP-m11-service --confirm-term-expired 2>&1 | ForEach-Object { "$_" }
+    Check 'close-withdrawals refused on an open campaign' ($LASTEXITCODE -ne 0) ($open -join ' ')
 
     # --- 3. Regression of the earlier batteries on r0004 -------------------------------------
     if ($Regression) {

@@ -39,7 +39,7 @@ export default async function ResearchPrototypePage({ searchParams }: {
         <div className={styles.demoStripInner}>
           <strong>{h11
             ? "Prueba local H11 con un catálogo de prueba. Las respuestas no se guardan."
-            : "Demostración local. Solo respuestas sintéticas."}</strong>
+            : "Demostración. Solo respuestas sintéticas."}</strong>
           <span>Sin recopilación real ni persistencia: nada se guarda ni se envía a ningún servicio.
             {s1 && !h11 && " El listado de organizaciones es sintético y se busca en este dispositivo."}
             {h11 && ` Prueba local H11: el listado contiene organizaciones reales (sin personas

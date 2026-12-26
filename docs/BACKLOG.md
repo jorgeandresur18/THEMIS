@@ -300,6 +300,26 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 027 — Última preparación técnica del piloto (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (solo R0/S0; R1 no habilitado):**
+- `r0007_operator_purge` y el comando `research-operate` (R-E2-1 y R-E2-2 resueltos para R0/S0; cierre del plazo de retiro según D-24);
+- versión del texto P-v0.1 con huella registrada;
+- `ciiu_check.py`;
+- CSP en el prototipo;
+- despliegue de demostración sintética en `deploy/pilot-demo/`, no desplegado.
+
+[Registro y decisiones B-1 a B-8](PILOT-027-DECISIONS.md).
+
+**Pendiente:**
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PIL-07 | Ejecutar `ciiu_check.py` sobre el archivo CIIU 4.1 V2 que descargue el responsable y ampliar los términos de Q4 (B-7) | P1 |
+| PIL-08 | Validar el `Caddyfile` y fijar el digest de Caddy en el primer despliegue (B-1) | P1 |
+| PIL-09 | Rotación de las líneas agregadas a los 30 días en el servidor de R1 (P10-10) | P1 antes de R1 |
+| PIL-10 | Probar la actualización de un clúster r0006 existente a r0007 | P2 |
+
 ### Planificación documental R0 (fuera del backlog operativo)
 
 | ID | Alcance documental | Estado |

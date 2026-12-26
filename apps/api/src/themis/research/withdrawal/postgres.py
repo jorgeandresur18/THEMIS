@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import cast
 
 from sqlalchemy import Engine, text
@@ -54,3 +55,31 @@ class PostgresWithdrawals:
         if result not in _APPLY_RESULTS:
             raise ResearchStorageError("Resultado científico no reconocido")
         return cast(ApplyResult, result)
+
+    # 027 (R-E2-1, R-E2-2, D-24 proposal): the operator's review signal and purges.
+    def failure_windows(self) -> tuple[tuple[datetime, int], ...]:
+        try:
+            with self._engine.begin() as connection:
+                verify_database_identity(connection, "research_operator")
+                rows = connection.execute(
+                    text("SELECT window_start, failures FROM withdrawal.failure_windows()")
+                )
+                return tuple((row.window_start, int(row.failures)) for row in rows)
+        except SQLAlchemyError:
+            raise ResearchStorageError("Falló la lectura de la señal de retiros") from None
+
+    def purge_failed_attempts(self) -> int:
+        return self._count("SELECT withdrawal.purge_failed_attempts()", {})
+
+    def close_campaign(self, campaign: str) -> int:
+        return self._count("SELECT withdrawal.close_campaign(:campaign)", {"campaign": campaign})
+
+    def _count(self, statement: str, parameters: dict[str, str]) -> int:
+        try:
+            with self._engine.begin() as connection:
+                verify_database_identity(connection, "research_operator")
+                for limit in _LIMITS:
+                    connection.exec_driver_sql(limit)
+                return int(connection.execute(text(statement), parameters).scalar_one())
+        except SQLAlchemyError:
+            raise ResearchStorageError("Falló la purga del operador") from None

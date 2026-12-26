@@ -248,7 +248,7 @@ export const PERIOD_REMINDERS: Readonly<Record<Period, string>> = {
   U: "Desde que empezó…",
 };
 
-/** Versión del texto visible (P-v0.1). No tiene huella: su versionado es un pendiente de R1. */
+/** Versión del texto visible (P-v0.1). Su huella está registrada en `text-version.ts` (027). */
 export const TEXT_VERSION = "P-v0.1";
 
 /** Introducción a las preguntas, una sola vez (P-v0.1 §3; sustituye a la ayuda repetida). */
@@ -257,6 +257,18 @@ export const INTRO =
 
 export const REMOTE_NOTE =
   "Piense en dónde estaba al trabajar. Si le incomoda, puede dejarla en blanco.";
+
+export const PLACEHOLDERS: Partial<Record<ItemId, string>> = {
+  Q2: "Por ejemplo: provincia sintética",
+  Q3: "Cantón o ciudad cabecera",
+  Q4: "Por ejemplo: hospital, tienda, construcción",
+};
+
+// Q16 en P-v0.1 (nivel T-b, diseño HER-07 §6.1), pendiente de CP-10 y de revisión jurídica.
+export const EMPLOYER_PROMPT = "¿Para qué empresa o institución trabaja o trabajó? (Opcional)";
+export const EMPLOYER_HELP =
+  "Búsquela por su nombre o su RUC. La búsqueda se hace en su dispositivo: solo se envían el tipo de organización y su actividad registrada.";
+export const EMPLOYER_TYPE_PROMPT = "¿Qué tipo de organización es? (Opcional)";
 
 // Entrada y elegibilidad (cuestionario §1).
 export const F1_PROMPT = "¿Tiene 18 años o más?";

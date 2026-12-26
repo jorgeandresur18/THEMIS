@@ -1,0 +1,57 @@
+# Despliegue de demostración del piloto (027): solo el prototipo del formulario con datos
+# sintéticos, en un VPS pequeño. Ver deploy/pilot-demo/README.md.
+#
+# - Un único contenedor web (Next.js) y Caddy (HTTPS automático). Sin API, sin bases de datos,
+#   sin el dominio A ni el dominio B: el envío se simula en la memoria de la página.
+# - No recopila respuestas reales y no publica el catálogo H11: no se monta ningún catálogo,
+#   no se definen THEMIS_H11_* (la ruta H11 queda inactiva) y Caddy solo expone el prototipo.
+# - Sin secretos: no hay ninguno que configurar.
+name: themis-pilot-demo
+
+services:
+  web:
+    build:
+      context: ../../apps/web
+    image: themis-web:pilot-demo
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      # El web solo acepta Host 127.0.0.1:3000; Caddy lo reescribe (proxy.ts).
+      THEMIS_WEB_PORT: "3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache:uid=1000,gid=1000
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal]
+    # Sin puertos publicados: solo Caddy llega al web.
+
+  caddy:
+    # Fijar el digest de la imagen al desplegar (docker buildx imagetools inspect caddy:2-alpine).
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [web]
+    environment:
+      THEMIS_DEMO_DOMAIN: ${THEMIS_DEMO_DOMAIN:?Declare the demo domain}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal, public]
+
+networks:
+  internal:
+    internal: true
+  public: {}
+
+volumes:
+  caddy-data: {}
+  caddy-config: {}

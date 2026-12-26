@@ -8,7 +8,7 @@ import {
   isH11, loadSnapshot, MORE_RESULTS_TEXT, searchPage, sentSummary, syntheticSearchHint,
   type EmployerAnswer, type EmployerRoute, type Hit, type Pin, type Snapshot,
 } from "./employer";
-import { NS, PNR } from "./instrument";
+import { EMPLOYER_TYPE_PROMPT, NS, PNR } from "./instrument";
 import styles from "./prototype.module.css";
 
 const ROUTES = (["particular", "not_found", "dont_know", "not_identified", "refused"] as const)
@@ -140,7 +140,7 @@ export function EmployerSelector({ pin, labelledBy, answer, onAnswer }: {
       </div>
       {declaring && (
         <fieldset className={styles.question}>
-          <legend className={styles.prompt}>¿Qué tipo de organización es? (Opcional)</legend>
+          <legend className={styles.prompt}>{EMPLOYER_TYPE_PROMPT}</legend>
           <p className={styles.help}>Es opcional. Si lo deja sin marcar, se registra como no indicado.</p>
           <div className={styles.choices}>
             {DECLARED_OPTIONS.map((option) => (

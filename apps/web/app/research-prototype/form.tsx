@@ -14,9 +14,10 @@ import {
   type Answer, type FlowState, type SubmissionRecord,
 } from "./flow";
 import {
-  C1_OPTIONS, C1_PROMPT, CONSENT_SECTIONS, CONSENT_SUMMARY, CONSENT_TITLE, F1_OPTIONS, F1_PROMPT, F2_HELP,
+  C1_OPTIONS, C1_PROMPT, CONSENT_SECTIONS, CONSENT_SUMMARY, CONSENT_TITLE, EMPLOYER_HELP, EMPLOYER_PROMPT,
+  F1_OPTIONS, F1_PROMPT, F2_HELP,
   F2_OPTIONS, F2_PROMPT, GUIDE_HELP, GUIDE_STEPS, GUIDE_TITLE, INSTRUMENT_VERSION, INTRO, ITEM_BY_ID,
-  MESSAGES, NA, PERIOD_REMINDERS, REMOTE_NOTE, S1_INSTRUMENT_VERSION, STATE_LABELS, type ConsentPart,
+  MESSAGES, NA, PERIOD_REMINDERS, PLACEHOLDERS, REMOTE_NOTE, S1_INSTRUMENT_VERSION, STATE_LABELS, type ConsentPart,
   type Item, type ItemId, type Option,
 } from "./instrument";
 import { createMockService, newSubmissionKey, type Scenario } from "./mock-service";
@@ -45,17 +46,6 @@ const SCENARIOS: readonly { code: Scenario; label: string }[] = [
   { code: "rejected", label: "Rechazo comprobado" },
   { code: "uncertain", label: "Resultado incierto (el envío sí quedó admitido en el simulador)" },
 ];
-
-const PLACEHOLDERS: Partial<Record<ItemId, string>> = {
-  Q2: "Por ejemplo: provincia sintética",
-  Q3: "Cantón o ciudad cabecera",
-  Q4: "Por ejemplo: hospital, tienda, construcción",
-};
-
-// Q16 en P-v0.1 (nivel T-b, diseño HER-07 §6.1), pendiente de CP-10 y de revisión jurídica.
-const EMPLOYER_PROMPT = "¿Para qué empresa o institución trabaja o trabajó? (Opcional)";
-const EMPLOYER_HELP =
-  "Búsquela por su nombre o su RUC. La búsqueda se hace en su dispositivo: solo se envían el tipo de organización y su actividad registrada.";
 
 // SC-03 (024-F.28): versiones cuya clave pendiente se puede comprobar al abrir la página.
 const KNOWN_VERSIONS = [INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION] as const;

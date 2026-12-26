@@ -1,0 +1,33 @@
+# Demostración del piloto (027). Sin directiva `log`: Caddy no escribe registros de acceso
+# (coherente con R-H6-3). Solo se expone el prototipo; todo lo demás responde 404.
+{
+	admin off
+}
+
+{$THEMIS_DEMO_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	redir / /research-prototype?variante=S1 302
+
+	# Prototipo, recursos de Next.js, fuentes, logotipo y listado SINTÉTICO del selector.
+	# No se exponen /research (canal A), /research/retiro, /research-selector-h11, /workspace
+	# ni ninguna otra ruta.
+	@demo path /research-prototype /_next/* /fonts/* /brand/* /research-selector/SYN-UED-SEL-*
+	handle @demo {
+		reverse_proxy web:3000 {
+			header_up Host 127.0.0.1:3000
+			# El web rechaza un Origin ajeno; solo el del propio dominio se traduce.
+			header_up Origin "^https://{$THEMIS_DEMO_DOMAIN}$" "http://127.0.0.1:3000"
+			header_up -X-Forwarded-For
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}

@@ -1,6 +1,6 @@
 """MNE-11 integration checks of the synthetic withdrawal with a code on PostgreSQL 17 (CASA).
 
-Run in a disposable project migrated to the head (r0006_campaign_selector since 024-F.28) and
+Run in a disposable project migrated to the head (r0007_operator_purge since 027) and
 provisioned, through the ``integration-withdrawal`` profile. Evaluated operations use the operational roles (app
 requests, operator applies and freezes, analyst registers publications, importer loads the
 MNE-08 reference batch); ``research_admin`` is only a fixture for owner-level reads and
@@ -16,6 +16,8 @@ nothing (AC27-11), no K02 or code is stored in clear (AC27-08), unknown codes ne
 valid one (AC27-04, replaces the hourly lockout test) and TRUNCATE is refused (RR-M11-8).
 024-F.25 (RV-02): a status query during an admission in flight never yields another code or a
 second response when the web reuses the K02 (test_12).
+027 (r0007_operator_purge): the operator purges the hourly counts older than one day and closes
+the withdrawal term of a closed campaign with no pending request (test_13).
 """
 
 from __future__ import annotations
@@ -271,7 +273,7 @@ class Withdrawal(unittest.TestCase):
             "themis_research_test",
             "research_admin",
             17,
-            "r0006_campaign_selector",
+            "r0007_operator_purge",
         ):
             raise RuntimeError("Identidad o revisión de PostgreSQL no autorizada")
         if sql(
@@ -982,6 +984,82 @@ class Withdrawal(unittest.TestCase):
         self.assertEqual((stored(name), coded(name)), (32, 32))
         values = counters(name)  # status queries count nothing
         self.assertEqual((values["CNT-06"], values["CNT-07"]), (32, 31))
+
+    # --- Operator purges (027, r0007: R-E2-2 and the D-24 withdrawal term) -----------------
+    def test_13_operator_purges(self) -> None:
+        operator = PostgresWithdrawals.disposable(os.environ["RESEARCH_DB_OPERATOR_PASSWORD"])
+        try:
+            # A. Hourly counts older than one day go without a new failure (R-E2-2).
+            sql("admin", "DELETE FROM withdrawal.failed_attempts")  # fixture
+            sql(
+                "admin",
+                "INSERT INTO withdrawal.failed_attempts (window_start, failures)"
+                " SELECT date_trunc('hour', clock_timestamp()) - h * interval '1 hour', 1"
+                " FROM unnest(ARRAY[0, 24, 25, 72]) AS h",
+            )
+            self.assertEqual(operator.purge_failed_attempts(), 2)
+            self.assertEqual(len(operator.failure_windows()), 2)
+            self.assertEqual(operator.purge_failed_attempts(), 0)
+            sql("admin", "DELETE FROM withdrawal.failed_attempts")  # fixture cleanup
+
+            # B. End of the withdrawal term: closed campaign, no pending request.
+            name = configure("SYN-CAMP-m11-term")
+            service, storage = form_service(name)
+            try:
+                codes = []
+                for i in range(2):
+                    outcome, code = service.submit(
+                        key=f"SYN-K02-m11-term-{i}",
+                        consent_affirmed=True,
+                        consent_version=CONSENT_VERSION,
+                        instrument_version=INSTRUMENT_VERSION,
+                        answers=ANSWER,
+                    )
+                    assert outcome == "admitted" and code is not None
+                    codes.append(code)
+                self.assertEqual(service.withdraw(codes[0]), "received")
+                with self.assertRaises(ResearchStorageError):
+                    operator.close_campaign(name)  # still open
+                transition(name, "early_termination")
+                with self.assertRaises(ResearchStorageError):
+                    operator.close_campaign(name)  # a requested withdrawal is pending
+                self.assertEqual(run_withdrawals(self.journal), (0, 1, 0))
+                self.assertEqual(operator.close_campaign(name), 1)
+                self.assertEqual(operator.close_campaign(name), 0)  # idempotent
+                self.assertEqual((stored(name), coded(name)), (1, 0))
+                # The same answer for a code after the term; nothing is requested.
+                self.assertEqual(service.withdraw(codes[1]), "received")
+                self.assertEqual(
+                    sql("operator", "SELECT count(*) FROM withdrawal.pending()"), [(0,)]
+                )
+                self.assertEqual(service.status("SYN-K02-m11-term-1"), ("stored", None))
+            finally:
+                storage.close()
+            self.assertEqual(
+                sql(
+                    "admin",
+                    "SELECT count(*) FROM audit.events"
+                    " WHERE action = 'close_withdrawals' AND object_code = %s",
+                    name,
+                ),
+                [(2,)],
+            )
+            with self.assertRaises(ResearchStorageError):
+                operator.close_campaign("SYN-CAMP-m11-unknown")
+        finally:
+            operator.close()
+            sql("admin", "DELETE FROM withdrawal.failed_attempts")  # fixture cleanup
+        for role, statement in (
+            ("app", "SELECT withdrawal.purge_failed_attempts()"),
+            ("analyst", "SELECT withdrawal.purge_failed_attempts()"),
+            ("app", f"SELECT withdrawal.close_campaign('{REF}')"),
+            ("importer", f"SELECT withdrawal.close_campaign('{REF}')"),
+        ):
+            with (
+                self.subTest(role=role, statement=statement[:30]),
+                self.assertRaises(psycopg.errors.InsufficientPrivilege),
+            ):
+                sql(role, statement)
 
     # --- Anti-abuse (last: it fills the hourly bucket) ---------------------------------------
     def test_99_unknown_codes_never_lock_out_a_valid_one(self) -> None:

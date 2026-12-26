@@ -57,6 +57,12 @@
 - Un clúster existente migrado a r0006 debe ejecutar de nuevo `research-provision`, que solo registra las entradas del inventario que faltan (diccionario e instrumento S1) y rechaza las incompatibles; sin ese paso, la compuerta lo rechaza (REC-02).
 - `snapshot.freeze` sigue escribiendo `r0004_withdrawal`. Sin bajada: se revierte restaurando un respaldo previo.
 
+**027 - `r0007_operator_purge` (rama `work/her-11-sri`, sin integrar en `main`; solo R0/S0; [registro](PILOT-027-DECISIONS.md) §2):**
+- `SCHEMA_REVISION = 'r0007_operator_purge'`, después de `r0006_campaign_selector`. Sin tablas, columnas ni roles nuevos, y sin cambios en el inventario.
+- `withdrawal.purge_failed_attempts()`: borra los recuentos horarios de códigos desconocidos con más de un día y devuelve cuántos (R-E2-2).
+- `withdrawal.close_campaign(campaña)`: borra las huellas de los códigos de retiro de una campaña **cerrada** sin retiros solicitados pendientes y devuelve cuántas; es idempotente. No toca respuestas, contadores ni instantáneas. Acción de auditoría nueva `close_withdrawals` (plazo de retiro, D-24).
+- Ambas son `SECURITY DEFINER` y solo para `research_operator`. Sin bajada.
+
 ---
 
 ## 1. Convenciones

@@ -22,6 +22,7 @@ import {
 } from "../app/research-prototype/presentation.ts";
 import { ACTIVITY_SEARCH_TERMS, filterOptions, normalize } from "../app/research-prototype/search.ts";
 import { CONSENT_SECTIONS, CONSENT_SUMMARY, ITEM_ORDER } from "../app/research-prototype/instrument.ts";
+import { TEXT_FINGERPRINT, TEXT_VERSION, textPayload } from "../app/research-prototype/text-version.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..", "..", "..");
@@ -416,4 +417,12 @@ test("oráculo: el validador del backend admite todas las filas del prototipo", 
   const run = spawnSync(python, ["-B", script], { input: JSON.stringify(records), encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(JSON.parse(run.stdout), { checked: 400, rejected: 0 });
+});
+
+// 027 (B-6): el texto visible tiene versión y huella registradas; cambiarlo exige una versión nueva.
+test("el texto visible coincide con la huella registrada de su versión", () => {
+  assert.equal(TEXT_VERSION, "P-v0.1");
+  const digest = createHash("sha256").update(textPayload(), "utf8").digest("hex");
+  assert.equal(digest, TEXT_FINGERPRINT, "texto cambiado: registre una versión nueva y su huella");
+  assert.ok(!/SYN-K02-|SYN-RET-/.test(textPayload()));
 });

@@ -18,9 +18,9 @@ function directives(policy) {
   }));
 }
 
-test("the policy applies to the channel A pages only", () => {
-  for (const path of ["/research", "/research/retiro"]) assert.equal(isResearchPage(path), true, path);
-  for (const path of ["/", "/researcher", "/research-prototype", "/workspace", "/api/v1/research/s0/opening"]) {
+test("the policy applies to the channel A pages and the public prototype only", () => {
+  for (const path of ["/research", "/research/retiro", "/research-prototype"]) assert.equal(isResearchPage(path), true, path);
+  for (const path of ["/", "/researcher", "/research-prototype-x", "/research-selector/SYN-UED-SEL-1.0.0.json", "/workspace", "/api/v1/research/s0/opening"]) {
     assert.equal(isResearchPage(path), false, path);
   }
 });

@@ -53,6 +53,29 @@ services:
       - research-lifecycle-data:/var/lib/research-lifecycle
     entrypoint: ["python", "-B", "/research/withdraw.py"]
 
+  # 027: the operator's review and purges (R-E2-1, R-E2-2, D-24), as research_operator, with the
+  # scientific backend only and no evidence volume. Window lines arrive on standard input.
+  research-operate:
+    image: themis-api:test
+    pull_policy: never
+    profiles: [operate]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    labels:
+      themis.domain: research
+    environment:
+      PYTHONPATH: /research/src
+      PYTHONDONTWRITEBYTECODE: "1"
+      RESEARCH_OPERATE_MODE: synthetic_test
+      RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?}
+    networks: [research-backend]
+    volumes:
+      - ../../apps/api/src:/research/src:ro
+      - ./operate.py:/research/operate.py:ro
+    entrypoint: ["python", "-B", "/research/operate.py"]
+
   research-backup-store:
     <<: *helper
     network_mode: none
