@@ -1,9 +1,7 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { MenuKeys } from "./menu-keys";
-import { ModuleSigils } from "./module-sigils";
 import { PixelIcon, PixelText, type PixelIconName } from "./pixel";
-import { Splash } from "./splash";
 import { ThemisHeader } from "./themis-header";
 import { ThemisMark } from "./themis-mark";
 import theme from "./themis-theme.module.css";
@@ -43,7 +41,6 @@ const SPARKS = [[3, 2, 0], [41, 1, 2.6], [12, 9, 4.1], [33, 7, 1.3], [47, 10, 5.
 export default function Home() {
   return (
     <div className={`${theme.surface} ${styles.page}`}>
-      <Splash />
       <ThemisHeader context="Entorno local. Solo datos sintéticos." brand={false} />
       <main className={styles.main}>
         <section className={styles.hero} aria-labelledby="home-title">
@@ -52,7 +49,6 @@ export default function Home() {
               <span key={`${c}-${r}`} style={{ "--c": c, "--r": r, "--d": `${d}s` } as CSSProperties} />
             ))}
           </div>
-          <ModuleSigils />
           <div className={styles.heroInner}>
             <h1 id="home-title" className={styles.title}>
               <ThemisMark className={styles.logo} />
