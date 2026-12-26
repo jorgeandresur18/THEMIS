@@ -1,6 +1,6 @@
 # ADR-0031: Referencia empresarial interna estable y catálogo territorial DPA 2026 en S1 v0.2
 
-- **Estado:** Propuesto. El responsable aceptó el diseño y autorizó su implementación en la solicitud 029: clave criptográfica independiente, referencias estables, RUC validado por su pertenencia al catálogo autorizado del SRI. Su aceptación formal queda pendiente.
+- **Estado:** Aceptado (042, 26-12-2026; ratificación R-02, con las cuestiones abiertas de [R1-RESOLUTION-042 §1.2](../R1-RESOLUTION-042.md), que no quedan aprobadas). El responsable aceptó el diseño y autorizó su implementación en la solicitud 029: clave criptográfica independiente, referencias estables, RUC validado por su pertenencia al catálogo autorizado del SRI.
 - **Fecha:** 2026-12-25.
 - **Sustituye parcialmente:**
   - **ADR-0028 D28-07:** «la organización elegida no sale del navegador». Solo para S1 v0.2 con una instantánea H11 y la ruta «seleccionada»;

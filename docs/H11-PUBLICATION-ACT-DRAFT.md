@@ -1,5 +1,7 @@
 # THEMIS: borrador del acta de publicación del catálogo H11 y atribución L-1
 
+> **Sustituido en 042 por el [acta preparada para la firma](H11-PUBLICATION-ACT-042.md).** Este borrador se conserva como registro. Su §1 y su §5.1 describían mal el flujo: el RUC confirmado sí llega al servidor, y el catálogo lo recibe cualquier persona que abra el formulario.
+
 **Estado: BORRADOR PARA REVISIÓN DEL RESPONSABLE. NO APROBADO.** Preparado en 041 (26-12-2026). Mientras el responsable no lo firme y no asigne el código del acta:
 - `THEMIS_H11_PUBLICATION_ACT` no se declara;
 - `up.sh` se detiene;

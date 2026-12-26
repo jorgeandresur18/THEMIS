@@ -1,6 +1,6 @@
 # ADR-0032: Instrumento S1 v0.3 de THEMIS RC1: ocupación CIUO 08, afiliación derivada, beneficios laborales y mapa de píxeles
 
-- **Estado:** Propuesto. El responsable autorizó su implementación en la solicitud 030 (THEMIS RC1). Su aceptación formal queda pendiente.
+- **Estado:** Aceptado (042, 26-12-2026). El responsable ratificó (R-02) las decisiones que autorizó en la solicitud 030 (THEMIS RC1) y en las solicitudes 031 a 036. Las cuestiones sustantivas que siguen abiertas están en [R1-RESOLUTION-042 §1.2](../R1-RESOLUTION-042.md); esta ratificación no las aprueba.
 - **Fecha:** 2026-12-25.
 - **Sustituye:** nada. S1 v0.1 y S1 v0.2 siguen vigentes sin cambios en sus ítems, códigos ni huellas.
 - **Se mantienen:** ADR-0021, ADR-0027, ADR-0029, ADR-0030 y ADR-0031 (la referencia empresarial de S1 v0.2 se conserva igual en S1 v0.3).

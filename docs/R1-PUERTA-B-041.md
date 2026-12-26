@@ -5,6 +5,8 @@
 - [ADR-0033](adr/0033-perfil-de-datos-reales-puerta-b.md) está *Propuesto*.
 - Las referencias jurídicas están **pendientes de verificación**.
 
+> **042:** el responsable decidió R-01 a R-17. Las decisiones registradas, las validaciones externas vigentes (V-01 a V-05) y las condiciones restantes están en [R1-RESOLUTION-042](R1-RESOLUTION-042.md), que sustituye como lista de trabajo a §1, §3 y §6 de este documento. §2, §4 y §5 siguen vigentes.
+
 Este documento es la **lista única de 041**. Sustituye como lista de trabajo a [R1-LAUNCH-CONDITIONS §3](R1-LAUNCH-CONDITIONS.md), que se conserva como registro.
 
 ## 1. Decisiones que el responsable puede aprobar directamente

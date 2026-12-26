@@ -63,6 +63,8 @@ PIL-11 (favicon) quedó resuelto en 033.
 
 **041:** la lista única vigente de decisiones, validaciones externas y pasos de activación está en [R1-PUERTA-B-041.md](R1-PUERTA-B-041.md). Esta tabla se conserva como registro.
 
+**042:** el responsable decidió esa lista. La lista final vigente está en [R1-RESOLUTION-042.md](R1-RESOLUTION-042.md).
+
 Reúne en una sola tabla lo que solo el responsable puede decidir. Las recomendaciones parten de 027 §4, actualizadas con lo que RC1 ya implementa. Lo jurídico está pendiente de verificación.
 
 | # | Decisión | Recomendación | Desbloquea |

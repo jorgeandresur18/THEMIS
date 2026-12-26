@@ -300,6 +300,27 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 042 — Resolución consolidada de las decisiones de R1 (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (solo documentación; sin datos reales; R1 cerrado):**
+- **Decisiones R-01 a R-17 registradas** ([R1-RESOLUTION-042](R1-RESOLUTION-042.md)). ADR-0030 a ADR-0033 pasan a *Aceptado*; las cuestiones abiertas quedan en §1.2.
+- **R-06:** los códigos `SYN-V18-*` y `SYN-V20-*` se conservan, con su fundamento.
+- **R-14:** reglas de secretos, que corrigen la destrucción de `RESEARCH_FORM_ORG_KEY` por campaña.
+- **Documentos preparados:**
+  - [acta H11 para la firma](H11-PUBLICATION-ACT-042.md), con el flujo corregido y el aviso de fuentes;
+  - [paquete de validaciones externas](R1-EXTERNAL-VALIDATIONS-042.md);
+  - [guía CP-10](CP-10-GUIDE-042.md);
+  - [procedimiento de Azure](AZURE-DEPLOYMENT-042.md);
+  - [complemento del prerregistro](MNEMOSYNE-PREREGISTRATION-S1-R1-ADDENDUM-DRAFT.md).
+
+Sin cambios de código, esquema, contrato, preguntas ni textos.
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PB-04 | Aviso de fuentes estático en la web (acta H11 §5), tras la firma | P0 antes de publicar el piloto con el texto completo |
+| PB-05 | Cuentas nominales: regla de `sudo` y ensayo de la contraseña propia del aprobador (C-07) | P1 antes de R1 |
+| PB-06 | Comprobar que el respaldo y la recuperación del piloto conservan y reaplican el diario de retiro (C-08) | P0 antes de R1 |
+
 ### PROMPT 041 — Puerta B técnica: perfil de datos reales (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (sin datos reales; R1 cerrado):** [ADR-0033](adr/0033-perfil-de-datos-reales-puerta-b.md) propuesto, con los siguientes elementos:
@@ -320,7 +341,7 @@ Sin cambios en las preguntas, los textos ni el contrato. [Lista única de decisi
 |---|---|---|
 | PB-01 | Congelar las versiones reales (B-6), sus anclajes y el gemelo en la web (§4, paso 1) | P0 antes de R1 |
 | PB-02 | Cuentas nominales para operador y aprobador en el servidor (B-07) | P1 antes de R1 |
-| PB-03 | Decidir los códigos `SYN-V18-*` y `SYN-V20-*` de la instantánea H11 (R-06) | P1 en B-6 |
+| PB-03 | Decidir los códigos `SYN-V18-*` y `SYN-V20-*` de la instantánea H11 (R-06) | Decidido en 042: se conservan ([§1.3](R1-RESOLUTION-042.md)) |
 
 ### PROMPT 035 — Ajustes focalizados del cuestionario (rama `work/her-11-sri`, sin integrar en `main`)
 

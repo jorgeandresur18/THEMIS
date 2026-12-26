@@ -1,6 +1,6 @@
 # ADR-0030: Catálogo H11 en la campaña S1 del piloto (sintético) y despliegue condicionado
 
-- **Estado:** Propuesto. El responsable autorizó su implementación en la solicitud 028: «ADR-0030, deploy gated». Su aceptación formal queda pendiente.
+- **Estado:** Aceptado (042, 26-12-2026). El responsable ratificó (R-02) las decisiones que autorizó en la solicitud 028: «ADR-0030, deploy gated». Las cuestiones sustantivas que siguen abiertas están en [R1-RESOLUTION-042 §1.2](../R1-RESOLUTION-042.md); esta ratificación no las aprueba.
 - **Fecha:** 2026-12-25.
 - **Sustituye parcialmente:**
   - **ADR-0029 D29-01:** exclusión de la campaña, la base científica y el despliegue;

@@ -1,6 +1,6 @@
 # ADR-0033: Perfil de datos reales del clúster científico (Puerta B técnica)
 
-- **Estado:** Propuesto. El responsable autorizó su preparación técnica en la solicitud 041. Su aceptación formal queda pendiente y **no habilita la recopilación real**: R1 sigue cerrado hasta cumplir las condiciones de [`R1-LAUNCH-CONDITIONS.md`](../R1-LAUNCH-CONDITIONS.md) y recibir la autorización final del responsable.
+- **Estado:** Aceptado (042, 26-12-2026), por decisión expresa del responsable (R-01), que acepta también la arquitectura de la Puerta B preparada en 041. La aceptación **no habilita la recopilación real**: R1 sigue cerrado hasta cumplir las condiciones de [`R1-LAUNCH-CONDITIONS.md`](../R1-LAUNCH-CONDITIONS.md) y recibir la autorización final del responsable.
 - **Fecha:** 2026-12-26.
 - **Sustituye:** en lo pertinente, la regla de ADR-0021, ADR-0022 y ADR-0027 de que el clúster científico solo admite `themis_research_test` y el modo `synthetic_test`. Esa regla se mantiene íntegra para el perfil sintético.
 - **Se mantienen:** ADR-0021 (almacenamiento separado, roles y separación de funciones), ADR-0026 (retiro con código), ADR-0027 (envío robusto y minimización), ADR-0030 (H11 en la campaña S1), ADR-0031 (referencia empresarial y DPA 2026) y ADR-0032 (S1 v0.3 y v0.4).
