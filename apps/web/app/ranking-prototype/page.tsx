@@ -28,6 +28,8 @@ export default function RankingPrototypePage() {
       </main>
       <footer className={styles.footer}>
         <span>Propuesta metodológica 037 · decisiones D-RK-01 a D-RK-06 abiertas · sin puntuación global</span>
+        {/* 039: demostración sintética aislada; los datos oficiales están en /observatory, sin enlace entre ambos conjuntos. */}
+        <Link href="/observatory" prefetch={false}>Observatorio con datos oficiales</Link>
         <Link href="/" prefetch={false}>Inicio de THEMIS</Link>
       </footer>
     </div>

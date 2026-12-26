@@ -12,7 +12,7 @@ export function isPublicPilot(env: Env): boolean {
 
 /** Prefijos de los módulos internos, que el perfil público no expone. */
 // 038: el explorador experimental de clasificación (/ranking-prototype) nunca se expone en público.
-export const INTERNAL_PREFIXES = ["/access", "/directory", "/workspace", "/research-prototype", "/ranking-prototype", "/api/v1"] as const;
+export const INTERNAL_PREFIXES = ["/access", "/directory", "/workspace", "/research-prototype", "/ranking-prototype", "/observatory", "/api/v1"] as const;
 
 /** La API del formulario es pública; el resto de la API, no. */
 const PUBLIC_API_PREFIX = "/api/v1/research/";

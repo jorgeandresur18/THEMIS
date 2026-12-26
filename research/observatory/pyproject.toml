@@ -1,0 +1,19 @@
+# Configuración aislada del observatorio laboral experimental (HERMES, 039). Mismos criterios que
+# research/ranking y research/mnemosyne (Ruff y mypy estricto). Sin dependencias: solo biblioteca
+# estándar.
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["hermes_obs", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
