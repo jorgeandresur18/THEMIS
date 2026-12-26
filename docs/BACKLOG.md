@@ -300,6 +300,10 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 032 — Interfaz pública del piloto (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (solo R0/S0):** portada pública, perfil `THEMIS_PUBLIC_PROFILE=pilot` (módulos internos con 404 y fuera del menú en el piloto), referencias corregidas (S1, catálogo real del SRI frente a respuestas sintéticas, estado sin R1) y alternativas de alojamiento con USD 0. [Registro §8](PILOT-030-RC1.md). Sin cambios en el cuestionario.
+
 ### PROMPT 031 — RC1: redacción y experiencia de uso (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (solo R0/S0; respuestas sintéticas):** texto P-v0.5, con redacción en presente, pasado o neutral según una respuesta local de la guía que no se envía (D32-12), y los cuatro beneficios de uno en uno (D32-13). Sin cambios en el instrumento, el esquema ni el contrato. [Registro §7](PILOT-030-RC1.md). **Diseño y funciones congelados.**

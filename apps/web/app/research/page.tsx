@@ -4,18 +4,18 @@ import { join } from "node:path";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { dpaCatalogFile, repositoryRoot } from "../../lib/h11-snapshot";
+import { isPublicPilot } from "../../lib/public-profile";
 import { parseDpaUnits, type Unit } from "../research-prototype/catalog";
 import { ThemisHeader } from "../themis-header";
 import theme from "../themis-theme.module.css";
 import { PrototypeForm } from "../research-prototype/form";
 import {
-  CATALOG_VERSION, CONSENT_VERSION, DPA_CATALOG_SHA256, DPA_CATALOG_VERSION, INSTRUMENT_VERSION,
-  S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, WITHDRAWAL_VARIANT,
+  CONSENT_VERSION, DPA_CATALOG_SHA256, DPA_CATALOG_VERSION, S1_V03_INSTRUMENT_VERSION, TEXT_VERSION,
 } from "../research-prototype/instrument";
 import styles from "../research-prototype/prototype.module.css";
 
 export const metadata: Metadata = {
-  title: "THEMIS — Cuestionario científico (perfil sintético)",
+  title: "THEMIS — Cuestionario sobre condiciones de trabajo",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };
@@ -42,14 +42,15 @@ function territorialUnits(): readonly Unit[] | undefined {
 }
 
 export default function ResearchPage() {
+  const pilot = isPublicPilot(process.env);
   return (
     <div className={`${theme.surface} ${styles.page}`}>
       <a href="#contenido" className={styles.skip}>Saltar al cuestionario</a>
       <ThemisHeader context="Cuestionario" />
       <div className={styles.demoStrip} role="note" aria-label="Entorno de pruebas sintéticas">
         <div className={styles.demoStripInner}>
-          <strong>Entorno de pruebas local. Solo respuestas sintéticas.</strong>
-          <span>Los envíos se guardan en un almacenamiento científico desechable, separado del resto de THEMIS.</span>
+          <strong>{pilot ? "Piloto en pruebas" : "Entorno local de pruebas"}. Solo respuestas sintéticas.</strong>
+          <span>El estudio todavía no recoge respuestas reales. Los envíos de prueba se guardan aparte del resto de THEMIS.</span>
         </div>
       </div>
       <main id="contenido" tabIndex={-1} className={styles.main}>
@@ -59,15 +60,19 @@ export default function ResearchPage() {
         <PrototypeForm live territorial={territorialUnits()} />
         <details className={styles.about}>
           <summary>Acerca de este entorno</summary>
-          <p>Canal A del formulario científico (HER-06), solo para R0/S0. No recopila respuestas
-            reales. El texto de información no tiene aprobación jurídica ni ética y conserva sus
-            marcadores pendientes. Puertas B y B-R cerradas.</p>
+          <p>Cuestionario S1 del estudio, en una campaña de prueba con respuestas sintéticas. Todavía
+            no recoge respuestas reales: la fase R1 no está autorizada. La hoja de información no tiene
+            aprobación jurídica ni ética y conserva sus marcadores pendientes.</p>
           <p>
-            Instrumento {INSTRUMENT_VERSION} o, si la campaña lo fija, {S1_INSTRUMENT_VERSION}, {S1_V02_INSTRUMENT_VERSION} o {S1_V03_INSTRUMENT_VERSION} (no congelados para R1) · Texto {CONSENT_VERSION},
-            variante de retiro {WITHDRAWAL_VARIANT} (D-19 aceptada solo para el entorno sintético) ·{" "}
-            <Link href="/research/retiro" prefetch={false}>Retirar una respuesta</Link> · Catálogo {CATALOG_VERSION} sintético
-            o, con S1 v0.2, {DPA_CATALOG_VERSION}: INSTITUTO NACIONAL DE ESTADÍSTICA Y CENSOS (INEC), «División
-            Político-Administrativa 2026», Quito, Ecuador
+            Instrumento {S1_V03_INSTRUMENT_VERSION} (versión de RC1, no congelada; la campaña fija la
+            versión que se sirve) · Texto visible {TEXT_VERSION} · Consentimiento {CONSENT_VERSION} ·{" "}
+            <Link href="/research/retiro" prefetch={false}>Retirar mis respuestas</Link>
+          </p>
+          <p>
+            Organizaciones: Catastro RUC del Servicio de Rentas Internas (SRI), datos abiertos, licencia
+            CC BY 4.0, un listado real y público. Territorio: {DPA_CATALOG_VERSION}, INSTITUTO NACIONAL DE
+            ESTADÍSTICA Y CENSOS (INEC), «División Político-Administrativa 2026». Ocupaciones: CIUO 08 del
+            INEC. Las respuestas guardadas en esta fase son sintéticas.
           </p>
         </details>
       </main>

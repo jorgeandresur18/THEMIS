@@ -1,5 +1,6 @@
 # S1 pilot (ADR-0030, 028). No `log` directive: Caddy writes no access log (R-H6-3, AC27-01).
-# Only the channel A form, its withdrawal page, its API and the pinned H11 snapshot are exposed;
+# Only the home page (032), the channel A form, its withdrawal page, its API and the pinned H11
+# snapshot are exposed;
 # everything else answers 404 (domain A, /workspace, the prototype, other API routes).
 {
 	admin off
@@ -13,9 +14,9 @@
 		-Server
 	}
 
-	redir / /research 302
-
 	@pilot {
+		# 032: the public home page, exact path only.
+		path /
 		path /research /research/retiro /api/v1/research/s0/* /_next/* /fonts/* /brand/*
 		path /research-selector-h11/H11-UED-SEL-*
 		# 030 (RC1): the CIUO 08 catalogue and the pixel map of S1 v0.3, exact names only.

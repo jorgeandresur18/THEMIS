@@ -28,6 +28,8 @@ services:
     environment:
       # Without this act the web refuses the H11 snapshot to every request marked public.
       THEMIS_H11_PUBLICATION_ACT: ${THEMIS_H11_PUBLICATION_ACT:-}
+      # 032: public profile; internal modules answer 404 in the web itself as well.
+      THEMIS_PUBLIC_PROFILE: pilot
 
 volumes:
   caddy-data: {}

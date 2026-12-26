@@ -66,8 +66,8 @@ check)
   $R ps --format '{{.Service}} {{.State}} {{.Health}}'
   $A ps --format '{{.Service}} {{.State}} {{.Health}}'
   D="https://$THEMIS_DEMO_DOMAIN"
-  for path in /research /research/retiro /research-catalog/SYN-CAT-CIUO08.json /research-catalog/SYN-MAP-DPA2026.json \
-      "/research-selector-h11/$SELECTOR.json" /workspace /research-prototype /api/v1/health /research-catalog/x.json; do
+  for path in / /research /research/retiro /research-catalog/SYN-CAT-CIUO08.json /research-catalog/SYN-MAP-DPA2026.json \
+      "/research-selector-h11/$SELECTOR.json" /workspace /access /directory /research-prototype /api/v1/health /research-catalog/x.json; do
     echo "$path $(curl -so /dev/null -w '%{http_code}' "$D$path")"
   done
   echo "caddy access log lines: $(docker logs "$DOMAIN_A-caddy-1" 2>&1 | grep -c '"request"' || true)"

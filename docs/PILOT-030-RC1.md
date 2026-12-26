@@ -121,3 +121,14 @@ No se repitieron las pruebas de la API, PostgreSQL, E2, HERMES ni el análisis, 
 1. Ratificar la pregunta local «¿Sigue en ese trabajo?», o sustituirla por una variable registrada en una versión futura.
 2. Q13 (pagos a tiempo) sigue siendo la pregunta más difícil. Su definición (HARM-01) no se tocó.
 3. Las vacaciones (lo que incluye el trabajo) y los demás beneficios (lo recibido en los últimos 12 meses) tienen períodos distintos a propósito (HARM-02). Conviene comprobar en CP-10 que se entienden en la misma secuencia.
+
+## 8. Interfaz pública del piloto (032)
+
+Sin cambios en el cuestionario, el instrumento, el texto visible (P-v0.5), la API, el esquema ni las dependencias.
+
+- **Portada nueva** (`/`): logotipo, presentación breve, «Participar en el estudio», «Retirar mis respuestas», el estudio, la privacidad, las fuentes de datos y el estado real («piloto en pruebas: solo respuestas sintéticas; el estudio todavía no recoge respuestas reales»). No lleva eslogan: el responsable mantuvo la decisión 023-B.
+- **Perfil público** `THEMIS_PUBLIC_PROFILE=pilot`, activado solo en `deploy/pilot-s1/compose.caddy.yaml`. La web responde 404 a `/access`, `/directory`, `/workspace`, `/research-prototype` y la API salvo `/api/v1/research/`, y la portada no los enlaza. Fuera del piloto, los módulos internos siguen disponibles y la portada los agrupa en «Módulos internos». Caddy pasa a servir `/` (antes redirigía a `/research`).
+- **Referencias corregidas:** el cuestionario ya no se presenta como S0 (antes, «Retiro S0» y «formulario S0»). El Catastro RUC del SRI figura como listado real y público, distinto de las respuestas sintéticas de prueba. El aviso dice «piloto en pruebas» o «entorno local de pruebas» según el perfil, sin afirmar que R1 esté activo.
+- **Alojamiento con USD 0:** adaptaciones para una máquina virtual con créditos educativos, Railway o Vercel en `deploy/pilot-s1/README.md` §7. No se contrató nada.
+
+**Verificación de 032:** `tsc` y ESLint sin errores, y pruebas Node con la nueva `public-profile.test.mjs`: solo falla la de medición H11, por los enlaces simbólicos de la copia, igual que antes. Peticiones HTTP a una web en perfil público: `/`, `/research` y `/research/retiro` dan 200; `/access`, `/directory`, `/workspace`, `/workspace/cases`, `/research-prototype`, `/api/v1/health` y `/api/v1/auth/session` dan 404. Recorrido en Edge de la portada (escritorio y móvil emulado, perfiles local y público): enlaces, foco del teclado, sin desbordamiento horizontal y navegación hasta el cuestionario y el retiro. La web pública aislada no tenía API, así que su cuestionario mostró «No disponible», como se esperaba; el cuestionario completo se comprobó en la pila local. 0 peticiones externas; el único error de consola es `favicon.ico` 404.

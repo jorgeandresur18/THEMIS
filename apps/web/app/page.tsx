@@ -1,94 +1,126 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
-import { MenuKeys } from "./menu-keys";
+import { isPublicPilot } from "../lib/public-profile";
 import { PixelIcon, PixelText, type PixelIconName } from "./pixel";
 import { ThemisHeader } from "./themis-header";
 import { ThemisMark } from "./themis-mark";
 import theme from "./themis-theme.module.css";
 import styles from "./home.module.css";
 
-const ENTRIES: readonly { href: string; title: string; text: string; icon: PixelIconName; primary?: boolean }[] = [
-  {
-    href: "/research",
-    title: "Cuestionario científico",
-    text: "Responda el formulario S0. Solo datos sintéticos, en el entorno de pruebas.",
-    icon: "form",
-    primary: true,
-  },
-  {
-    href: "/research-prototype",
-    title: "Demostración del cuestionario",
-    text: "Recorra el formulario sin guardar nada.",
-    icon: "play",
-  },
-  {
-    href: "/access",
-    title: "Acceder a THEMIS",
-    text: "Espacio de trabajo con expedientes sintéticos.",
-    icon: "lock",
-  },
-  {
-    href: "/directory",
-    title: "Directorio sintético",
-    text: "Organizaciones empleadoras ficticias.",
-    icon: "building",
-  },
+// 032: portada pública del piloto. Se lee el perfil en cada petición (THEMIS_PUBLIC_PROFILE).
+export const dynamic = "force-dynamic";
+
+// Módulos internos: solo se enlazan fuera del perfil público (DEV, DEMO y pruebas locales).
+const INTERNAL: readonly { href: string; title: string; text: string; icon: PixelIconName }[] = [
+  { href: "/research-prototype", title: "Demostración técnica del cuestionario", text: "Recorrido sin guardar nada, con servicio simulado.", icon: "play" },
+  { href: "/access", title: "Acceso a THEMIS", text: "Cuentas y expedientes DIKE sintéticos.", icon: "lock" },
+  { href: "/directory", title: "Directorio sintético", text: "Organizaciones empleadoras ficticias.", icon: "building" },
+  { href: "/api/v1/health", title: "Estado de la API", text: "Comprobación local del servicio.", icon: "pulse" },
 ];
 
-// Celdas de la retícula que destellan de vez en cuando (columna, fila, retardo en s).
-const SPARKS = [[3, 2, 0], [41, 1, 2.6], [12, 9, 4.1], [33, 7, 1.3], [47, 10, 5.4], [22, 3, 3.3], [7, 12, 6.2], [38, 13, 7.5]];
+const ABOUT: readonly { title: string; text: string }[] = [
+  { title: "Qué es", text: "Un estudio de investigación independiente del Ing. Jorge Andrés Urgilés sobre las condiciones de trabajo en Ecuador. No es un trámite, una inspección ni una denuncia, y no es un sistema oficial del IESS ni de ninguna institución." },
+  { title: "Qué se pregunta", text: "Sobre un solo trabajo de los últimos 12 meses: lugar, ocupación, contrato, horario, afiliación al IESS, pagos y beneficios laborales. Las respuestas son categorías, no montos exactos." },
+  { title: "Para qué", text: "Para describir en conjunto lo que cuentan las personas que participan. No evalúa casos individuales ni clasifica a las empresas." },
+];
+
+const PRIVACY: readonly string[] = [
+  "No le pedimos su nombre, cédula, dirección, teléfono ni correo.",
+  "Todas las preguntas son opcionales y solo se guarda lo que usted decida enviar.",
+  "Las búsquedas de lugares, ocupaciones y organizaciones se hacen en su dispositivo: lo que escribe no se envía.",
+  "Al enviar recibe un código para pedir que se borren sus respuestas.",
+  "Al combinar respuestas, alguien que conozca su situación podría reconocerla: no podemos garantizar el anonimato.",
+];
+
+const SOURCES: readonly { title: string; text: string }[] = [
+  { title: "Organizaciones", text: "Catastro RUC del Servicio de Rentas Internas (SRI), datos abiertos con licencia CC BY 4.0. Es un listado real y público." },
+  { title: "Territorio y ocupaciones", text: "División Político-Administrativa 2026 y Clasificación Internacional Uniforme de Ocupaciones (CIUO 08) del INEC." },
+  { title: "Respuestas", text: "Durante las pruebas solo se guardan respuestas sintéticas, inventadas para probar el sistema. Ninguna describe a una persona real." },
+];
 
 export default function Home() {
+  const pilot = isPublicPilot(process.env);
   return (
     <div className={`${theme.surface} ${styles.page}`}>
-      <ThemisHeader context="Entorno local. Solo datos sintéticos." brand={false} />
-      <main className={styles.main}>
+      <a href="#contenido" className={styles.skip}>Saltar al contenido</a>
+      <ThemisHeader context={pilot ? "Piloto en pruebas" : "Entorno local de pruebas"} brand={false} />
+      <main id="contenido" tabIndex={-1} className={styles.main}>
         <section className={styles.hero} aria-labelledby="home-title">
-          <div className={styles.sparks} aria-hidden="true">
-            {SPARKS.map(([c, r, d]) => (
-              <span key={`${c}-${r}`} style={{ "--c": c, "--r": r, "--d": `${d}s` } as CSSProperties} />
-            ))}
-          </div>
           <div className={styles.heroInner}>
             <h1 id="home-title" className={styles.title}>
               <ThemisMark className={styles.logo} />
-              <span className={`${styles.subtitle} ${styles.enter}`} style={{ "--i": 1 } as CSSProperties}>
-                Labor Intelligence System para Ecuador
-              </span>
+              <span className={styles.subtitle}>Labor Intelligence System para Ecuador</span>
             </h1>
-            <p className={`${styles.lead} ${styles.enter}`} style={{ "--i": 2 } as CSSProperties}>
-              Proyecto independiente de investigación y desarrollo. No es un sistema oficial del IESS.
+            <p className={styles.lead}>
+              Un estudio sobre las condiciones de trabajo en Ecuador. Si en los últimos 12 meses
+              trabajó para otra persona, empresa o institución, puede contarnos cómo ha sido, en unos minutos
+              y sin dar su nombre.
+            </p>
+            <div className={styles.actions}>
+              <Link href="/research" prefetch={false} className={styles.cta}>
+                <PixelIcon name="form" className={styles.ctaIcon} />Participar en el estudio
+              </Link>
+              <Link href="/research/retiro" prefetch={false} className={styles.secondary}>
+                Retirar mis respuestas
+              </Link>
+            </div>
+            <p className={styles.status} role="note">
+              <strong>Estado:</strong> piloto en pruebas. Por ahora solo se admiten respuestas sintéticas de
+              prueba: el estudio todavía no recoge respuestas reales.
             </p>
           </div>
         </section>
-        <nav aria-labelledby="menu-title" className={styles.menuWrap}>
-          <div className={`${styles.menuHead} ${styles.enter}`} style={{ "--i": 3 } as CSSProperties}>
-            <h2 id="menu-title" className={styles.menuTitle}><PixelText text="Menú principal" /></h2>
-            <p className={styles.keysHint} aria-hidden="true">↑ ↓ para moverse · Enter para abrir</p>
-          </div>
-          <MenuKeys className={styles.menu}>
-            {ENTRIES.map((entry, i) => (
-              <Link key={entry.href} href={entry.href} prefetch={false} data-menu-item=""
-                className={`${styles.item} ${entry.primary ? styles.primary : ""} ${styles.enter}`}
-                style={{ "--i": i + 4 } as CSSProperties}>
-                <PixelIcon name="cursor" className={styles.cursor} />
-                <span className={styles.number} aria-hidden="true"><PixelText text={String(i + 1).padStart(2, "0")} /></span>
-                <span className={styles.icon} aria-hidden="true"><PixelIcon name={entry.icon} /></span>
-                <span className={styles.body}>
-                  <span className={styles.itemTitle}>{entry.title}</span>
-                  <span className={styles.itemText}>{entry.text}</span>
-                </span>
-              </Link>
-            ))}
-          </MenuKeys>
-          <Link href="/api/v1/health" prefetch={false} className={`${styles.health} ${styles.enter}`}
-            style={{ "--i": 8 } as CSSProperties}>
-            <PixelIcon name="pulse" className={styles.healthIcon} />Consultar estado local de la API
-          </Link>
-        </nav>
+
+        <div className={styles.sections}>
+          <section aria-labelledby="about-title" className={styles.block}>
+            <h2 id="about-title" className={styles.blockTitle}><PixelText text="El estudio" /></h2>
+            <dl className={styles.facts}>
+              {ABOUT.map((a) => (
+                <div key={a.title}><dt>{a.title}</dt><dd>{a.text}</dd></div>
+              ))}
+            </dl>
+          </section>
+
+          <section aria-labelledby="privacy-title" className={styles.block}>
+            <h2 id="privacy-title" className={styles.blockTitle}><PixelText text="Privacidad" /></h2>
+            <ul className={styles.list}>
+              {PRIVACY.map((p) => <li key={p}>{p}</li>)}
+            </ul>
+            <p className={styles.note}>
+              Antes de empezar verá la información completa del estudio y podrá decidir si participa.
+            </p>
+          </section>
+
+          <section aria-labelledby="sources-title" className={styles.block}>
+            <h2 id="sources-title" className={styles.blockTitle}><PixelText text="Datos" /></h2>
+            <dl className={styles.facts}>
+              {SOURCES.map((s) => (
+                <div key={s.title}><dt>{s.title}</dt><dd>{s.text}</dd></div>
+              ))}
+            </dl>
+          </section>
+
+          {!pilot && (
+            <nav aria-labelledby="internal-title" className={styles.block}>
+              <h2 id="internal-title" className={styles.blockTitle}><PixelText text="Módulos internos" /></h2>
+              <p className={styles.lede}>Solo en el entorno local; el perfil público del piloto no los expone.</p>
+              <ul className={styles.internal}>
+                {INTERNAL.map((m, i) => (
+                  <li key={m.href} style={{ "--i": i } as CSSProperties}>
+                    <Link href={m.href} prefetch={false} className={styles.internalLink}>
+                      <PixelIcon name={m.icon} className={styles.internalIcon} />
+                      <span><span className={styles.internalTitle}>{m.title}</span>{m.text}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+        </div>
       </main>
       <footer className={styles.footer}>
-        Iniciativa independiente de investigación y desarrollo del Ing. Jorge Andrés Urgilés.
+        THEMIS es una iniciativa independiente de investigación y desarrollo del Ing. Jorge Andrés Urgilés.
+        No es un sistema oficial del IESS ni de ninguna institución.
       </footer>
     </div>
   );

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isInternalPath, isPublicPilot } from "./lib/public-profile";
 import { isResearchPage, newNonce, researchCsp } from "./lib/research-csp";
 
 export function proxy(request: NextRequest) {
@@ -15,6 +16,13 @@ export function proxy(request: NextRequest) {
         "Content-Type": "application/problem+json",
         "Cache-Control": "no-store",
       } },
+    );
+  }
+  // 032: el perfil público del piloto no expone los módulos internos.
+  if (isPublicPilot(process.env) && isInternalPath(request.nextUrl.pathname)) {
+    return NextResponse.json(
+      { type: "about:blank", title: "No encontrado", status: 404 },
+      { status: 404, headers: { "Content-Type": "application/problem+json", "Cache-Control": "no-store" } },
     );
   }
   if (isResearchPage(request.nextUrl.pathname)) {
