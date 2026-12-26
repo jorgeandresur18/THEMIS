@@ -43,7 +43,7 @@ Ninguna condición de los grupos A a F la puede resolver un agente, salvo la par
 
 **F. Indicadores y clasificaciones de organizaciones (decisión del responsable, 033)**
 18. El consentimiento P-v0.6 informa del uso futuro. Antes de implementar algo, hace falta una autorización expresa de fase, una revisión nueva de la ERS y un ADR que sustituya, en lo pertinente, a ADR-0028. Hoy lo impiden normas vigentes que un agente no puede editar: ERS v0.8 RB-08, RB-13, RB-19 y RF-24 (fuera del MVP) y ADR-0028. También lo restringen ADR-0031 D31-06 (propuesto), `SECURITY.md` y `DATA-GOVERNANCE.md`.
-19. Antes de publicar: validación metodológica, ética, jurídica y de privacidad, con los criterios de PIL-13. No bloquea el inicio de la recopilación de R1: el desarrollo se hará en paralelo, sin retrasar el piloto.
+19. Propuesta metodológica y prototipo con datos ficticios (037): [RANKING-METHODOLOGY-PROPOSAL.md](RANKING-METHODOLOGY-PROPOSAL.md), en la rama `work/ranking-prototype`. Antes de publicar: validación metodológica, ética, jurídica y de privacidad, con los criterios de PIL-13. No bloquea el inicio de la recopilación de R1: el desarrollo se hará en paralelo, sin retrasar el piloto.
 
 ## 2. Mejoras posteriores al piloto (no bloquean R1)
 

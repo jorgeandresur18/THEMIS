@@ -315,6 +315,7 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | ID | Ítem | Prior. |
 |---|---|---|
 | ORG-01 | Indicadores y clasificaciones de organizaciones: ERS nueva, ADR que sustituya en lo pertinente a ADR-0028 y autorización de fase (grupo F de las condiciones) | Sin autorizar; en paralelo a R1 |
+| ORG-02 | **037 (rama `work/ranking-prototype`):** [propuesta metodológica](RANKING-METHODOLOGY-PROPOSAL.md) y prototipo `research/ranking/` con datos ficticios, aislado, sin puntuación compuesta. Decisiones abiertas D-RK-01 a D-RK-06 | Hecho como propuesta; no integrado |
 
 ### PROMPT 032 — Interfaz pública del piloto (rama `work/her-11-sri`, sin integrar en `main`)
 
