@@ -1,0 +1,9 @@
+# 040: local rehearsal of the S1 pilot (up.sh with THEMIS_PILOT_REHEARSAL=local). Overlay for the
+# domain A project, after compose.caddy.yaml. Caddy listens only on the loopback interface; for
+# the `localhost` site it issues its own internal certificate, so nothing is requested from a
+# public certificate authority and nothing is reachable from other machines.
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"

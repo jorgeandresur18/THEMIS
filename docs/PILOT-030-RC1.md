@@ -138,3 +138,7 @@ Tres puntos esenciales a la vista (qué es, qué se pregunta, privacidad) y los 
 - **Guía paso a paso** con créditos educativos: `deploy/pilot-s1/README.md` §8.
 - **Decisiones pendientes**, con recomendación: [R1-LAUNCH-CONDITIONS.md](R1-LAUNCH-CONDITIONS.md) §3.
 - Sin cambios en el cuestionario, la API ni la base científica.
+
+## 13. Despliegue público con USD 0 (040)
+
+Proveedor elegido (Azure for Students), coste, ensayo local completo del mismo `up.sh` (despliegue, rutas, formulario a través de Caddy, persistencia, respaldo y recuperación completa), estado privado `up.sh status`, tres estados de operación, condiciones de R1 y guía de los pasos del responsable: [PILOT-040-DEPLOYMENT.md](PILOT-040-DEPLOYMENT.md). Sin URL pública todavía y sin respuestas reales. Sin cambios en el cuestionario, la API ni la base científica.

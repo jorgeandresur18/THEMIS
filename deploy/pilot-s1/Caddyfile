@@ -4,6 +4,22 @@
 # everything else answers 404 (domain A, /workspace, the prototype, other API routes).
 {
 	admin off
+	# 040: Caddy's own warnings (for example, a download cut short by a phone) embed the request.
+	# Drop who made it and what was asked, so no IP, port, path or header reaches the logs.
+	log default {
+		output stderr
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				request>uri delete
+				request>headers delete
+				request>tls delete
+			}
+		}
+	}
 }
 
 {$THEMIS_DEMO_DOMAIN} {

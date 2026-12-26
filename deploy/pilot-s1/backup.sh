@@ -6,6 +6,7 @@
 #
 #   backup        <db-container> <research.env> <out-dir> <passphrase-file>
 #   restore-check <file.dump.gpg> <passphrase-file> <postgres-image>
+#   restore       <file.dump.gpg> <passphrase-file> <db-container> <research.env>   (040)
 #
 # Prints file names, sizes and counts only: never answers, keys or the passphrase.
 set -eu
@@ -14,7 +15,16 @@ need_key() {
   [ -s "$1" ] || { echo "Falta la frase de cifrado de los respaldos: $1" >&2; exit 1; }
   command -v gpg >/dev/null 2>&1 || { echo "Falta gpg en el servidor" >&2; exit 1; }
 }
-GPG="gpg --batch --quiet --no-tty --pinentry-mode loopback"
+# 040: --no-symkey-cache keeps the passphrase out of gpg-agent: otherwise the agent remembers it
+# after a backup, and a restore with a wrong passphrase file would still succeed.
+GPG="gpg --batch --quiet --no-tty --pinentry-mode loopback --no-symkey-cache"
+# 040: before any restore, the whole file is decrypted once to nowhere, so a wrong passphrase or
+# an altered file stops here, before a database is touched (gpg reports tampering only at the end).
+verify() {
+  # Compares the digest only, so the check still works after copying the pair to another folder.
+  if [ -f "$1.sha256" ] && [ "$(cut -c1-64 "$1.sha256")" != "$(sha256sum "$1" | cut -c1-64)" ]; then echo "Huella del respaldo distinta" >&2; exit 1; fi
+  $GPG --passphrase-file "$2" --decrypt "$1" >/dev/null || { echo "No se puede descifrar: frase incorrecta o archivo alterado" >&2; exit 1; }
+}
 
 case "${1:-}" in
 backup)
@@ -31,7 +41,7 @@ backup)
     $GPG --yes --passphrase-file "$KEY" --symmetric --cipher-algo AES256 \
       --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 65011712 --output "$FILE"
   if [ -e "$FAIL" ]; then rm -f "$FILE" "$FAIL"; echo "pg_dump falló: no hay respaldo" >&2; exit 1; fi
-  sha256sum "$FILE" > "$FILE.sha256"
+  (cd "$(dirname "$FILE")" && sha256sum "$(basename "$FILE")" > "$(basename "$FILE").sha256")
   echo "Respaldo cifrado: $FILE ($(wc -c < "$FILE") bytes). Puede copiarse fuera del servidor;"
   echo "la frase de cifrado se guarda aparte y sin conexión (sin ella no se puede restaurar)."
   ;;
@@ -39,7 +49,7 @@ restore-check)
   # Decrypts into a throwaway PostgreSQL 17 with no network, never into the pilot.
   FILE="${2:?}"; KEY="${3:?}"; PG="${4:?}"
   need_key "$KEY"
-  if [ -f "$FILE.sha256" ]; then sha256sum -c "$FILE.sha256" >/dev/null || { echo "Huella del respaldo distinta" >&2; exit 1; }; fi
+  verify "$FILE" "$KEY"
   NAME="themis-restore-check-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
   docker run -d --rm --name "$NAME" --network none -e POSTGRES_PASSWORD=restore-check "$PG" >/dev/null
   trap 'docker rm -f "$NAME" >/dev/null 2>&1' EXIT
@@ -52,5 +62,20 @@ restore-check)
     "SELECT 'tables=' || count(*) FROM pg_tables WHERE schemaname IN ('corpus','admission','ops');
      SELECT 'responses=' || count(*) FROM corpus.responses;"
   ;;
-*) echo "uso: backup.sh backup <db> <research.env> <dir> <frase> | restore-check <archivo.gpg> <frase> <imagen>" >&2; exit 2;;
+restore)
+  # 040 (full recovery, README §5): the complete dump (schema, data, owners and grants) into the
+  # freshly initialised scientific cluster of the pilot, which has its roles and an empty database
+  # (infra/postgres/init-research.sh). One transaction: on any error nothing stays. up.sh calls it
+  # only when the cluster volume did not exist, so it never overwrites data.
+  FILE="${2:?}"; KEY="${3:?}"; DB="${4:?}"; ENV="${5:?}"
+  need_key "$KEY"
+  verify "$FILE" "$KEY"
+  ADMIN=$(grep '^RESEARCH_DB_ADMIN_PASSWORD=' "$ENV" | cut -d= -f2)
+  $GPG --passphrase-file "$KEY" --decrypt "$FILE" |
+    docker exec -i -e PGPASSWORD="$ADMIN" "$DB" pg_restore -h 127.0.0.1 -U research_admin \
+      -d themis_research_test --single-transaction --exit-on-error
+  docker exec -e PGPASSWORD="$ADMIN" "$DB" psql -XAtq -h 127.0.0.1 -U research_admin -d themis_research_test -c \
+    "SELECT 'responses=' || count(*) FROM corpus.responses;"
+  ;;
+*) echo "uso: backup.sh backup <db> <research.env> <dir> <frase> | restore-check <archivo.gpg> <frase> <imagen> | restore <archivo.gpg> <frase> <db> <research.env>" >&2; exit 2;;
 esac

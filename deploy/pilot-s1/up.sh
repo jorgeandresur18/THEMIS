@@ -13,7 +13,8 @@
 #                               CUSTODY below (H11 snapshot, DPA 2026, CIUO 08 and the pixel map)
 #   THEMIS_H11_ACT              act that authorises H11 in the campaign (ADR-0030)
 #   THEMIS_H11_PUBLICATION_ACT  act that authorises publishing the catalogue; without it, stop
-# Usage: sh deploy/pilot-s1/up.sh up | update | down | check | backup | restore-check <file>
+#   THEMIS_PILOT_REHEARSAL      optional, `local` (040): rehearsal on the owner's machine, see below
+# Usage: sh deploy/pilot-s1/up.sh up | update | down | check | status | backup | restore-check <file> | restore <file>
 set -eu
 cd "$(dirname "$0")/../.."
 SELECTOR=H11-UED-SEL-1.0.0
@@ -34,12 +35,37 @@ SYN-CAT-CIUO08.json 240b3709aae36fca08689058f3ac2a241a26f6b61be23db7e501fc707373
 SYN-MAP-DPA2026.json c8aa50b6406c54f6f2e618e3136a00ff842bf950e45d08d01aa29e1675d753c0
 "
 
-case "${1:-}" in up|update|down|check|backup|restore-check) ;; *) echo "uso: up.sh up | update | down | check | backup | restore-check <archivo>" >&2; exit 2;; esac
-[ "${THEMIS_PILOT_ENABLE:-}" = yes ] || { echo "Perfil de Internet deshabilitado (THEMIS_PILOT_ENABLE=yes para activarlo, con autorización)" >&2; exit 2; }
+USAGE="uso: up.sh up | update | down | check | status | backup | restore-check <archivo> | restore <archivo>"
+case "${1:-}" in up|update|down|check|status|backup|restore-check|restore) ;; *) echo "$USAGE" >&2; exit 2;; esac
+[ "${THEMIS_PILOT_ENABLE:-}" = yes ] || { echo "Perfil de Internet deshabilitado (THEMIS_PILOT_ENABLE=yes para activarlo, con autorizaciÃ³n)" >&2; exit 2; }
 : "${THEMIS_DEMO_DOMAIN:?}" "${THEMIS_H11_SERVE_DIR:?}" "${THEMIS_H11_ACT:?}"
 : "${THEMIS_H11_PUBLICATION_ACT:?Publishing the H11 catalogue is not authorised: stop}"
+# 040: local rehearsal of this same procedure on the owner's machine (THEMIS_PILOT_REHEARSAL=local).
+# Own projects, image tag, secrets and backups (deploy/pilot-s1/.rehearsal/, git-ignored), domain
+# `localhost` only, Caddy with its internal certificate on 127.0.0.1:80/443 (never reachable from
+# the Internet) and no journald requirement (Docker Desktop). It never replaces the server checks
+# of README Â§8, and it never touches the pilot's projects, volumes or secrets.
+REHEARSAL="${THEMIS_PILOT_REHEARSAL:-}"
+EXTRA=""
+CURL="curl"
+CAMPAIGN_PREFIX=SYN-CAMP-pilot
+case "$REHEARSAL" in
+"") ;;
+local)
+  [ "$THEMIS_DEMO_DOMAIN" = localhost ] || { echo "El ensayo local solo admite THEMIS_DEMO_DOMAIN=localhost" >&2; exit 2; }
+  SECRETS=deploy/pilot-s1/.rehearsal/secrets
+  BACKUPS=deploy/pilot-s1/.rehearsal/backups
+  RESEARCH=themis-research-rehearsal
+  DOMAIN_A=themis-rehearsal-a
+  PORT=13253
+  TAG=rehearsal
+  EXTRA="-f deploy/pilot-s1/compose.rehearsal.yaml"
+  CURL="curl -k"
+  CAMPAIGN_PREFIX=SYN-CAMP-rehearsal;;
+*) echo "THEMIS_PILOT_REHEARSAL solo admite 'local'" >&2; exit 2;;
+esac
 R="docker compose -p $RESEARCH --env-file $SECRETS/research.env -f scripts/research/compose.yaml -f scripts/research/compose.integration.yaml -f scripts/research/compose.h11-campaign.yaml"
-A="docker compose -p $DOMAIN_A --env-file $SECRETS/domain-a.env -f compose.yaml -f scripts/research/compose.form.yaml -f scripts/research/compose.h11-web.yaml -f deploy/pilot-s1/compose.caddy.yaml"
+A="docker compose -p $DOMAIN_A --env-file $SECRETS/domain-a.env -f compose.yaml -f scripts/research/compose.form.yaml -f scripts/research/compose.h11-web.yaml -f deploy/pilot-s1/compose.caddy.yaml $EXTRA"
 DB="$RESEARCH-research-db-1"
 JOURNALD_CONF=/etc/systemd/journald.conf.d/themis-30d.conf
 
@@ -48,7 +74,7 @@ custody() {
   echo "$CUSTODY" | while read -r file sum; do
     [ -n "$file" ] || continue
     if [ ! -f "$THEMIS_H11_SERVE_DIR/$file" ]; then
-      [ "$file" = SYN-MAP-DPA2026.json ] && { echo "Aviso: falta $file; el formulario usará solo la búsqueda por nombre" >&2; continue; }
+      [ "$file" = SYN-MAP-DPA2026.json ] && { echo "Aviso: falta $file; el formulario usarÃ¡ solo la bÃºsqueda por nombre" >&2; continue; }
       echo "Falta $file en la carpeta de custodia" >&2; exit 1
     fi
     [ "$(sha256sum "$THEMIS_H11_SERVE_DIR/$file" | cut -d' ' -f1)" = "$sum" ] || { echo "Huella distinta: $file" >&2; exit 1; }
@@ -59,7 +85,7 @@ case "${1:-}" in
 down)
   $A down --remove-orphans
   $R --profile form down --remove-orphans
-  echo "Detenido. Los volúmenes se conservan: 'down -v' y borrar $SECRETS solo al destruir el piloto (D-24)."
+  echo "Detenido. Los volÃºmenes se conservan: 'down -v' y borrar $SECRETS solo al destruir el piloto (D-24)."
   exit 0;;
 check)
   # Health: every container healthy or running, the public routes that must answer and the ones
@@ -68,14 +94,60 @@ check)
   $A ps --format '{{.Service}} {{.State}} {{.Health}}'
   D="https://$THEMIS_DEMO_DOMAIN"
   for path in / /research /research/retiro /research-catalog/SYN-CAT-CIUO08.json /research-catalog/SYN-MAP-DPA2026.json \
-      "/research-selector-h11/$SELECTOR.json" /workspace /access /directory /research-prototype /api/v1/health /research-catalog/x.json; do
-    echo "$path $(curl -so /dev/null -w '%{http_code}' "$D$path")"
+      "/research-selector-h11/$SELECTOR.json" /workspace /workspace/cases /access /directory /directory/SYN-ORG-0001 \
+      /research-prototype /api/v1/health /api/v1/auth/login /docs /openapi.json /research-catalog/x.json; do
+    echo "$path $($CURL -so /dev/null -w '%{http_code}' "$D$path")"
   done
-  echo "caddy access log lines: $(docker logs "$DOMAIN_A-caddy-1" 2>&1 | grep -c '"request"' || true)"
+  echo "http redirect: $($CURL -so /dev/null -w '%{http_code}' "http://$THEMIS_DEMO_DOMAIN/")"
+  echo "caddy access log lines: $(docker logs "$DOMAIN_A-caddy-1" 2>&1 | grep -c 'http.log.access' || true)"
+  # 040: Caddy's warnings keep the request without who made it or what was asked (Caddyfile).
+  echo "caddy log lines with client IP, path or headers: $(docker logs "$DOMAIN_A-caddy-1" 2>&1 | grep -c -e '"remote_ip"' -e '"client_ip"' -e '"uri"' -e '"headers"' || true)"
+  # 040: no secret reaches the browser. The web container receives no RESEARCH_* or DB_* variable
+  # (AC-17), and no secret value of domain-a.env appears in the built client files. Counts only.
+  echo "web RESEARCH_/DB_ variables: $(docker exec "$DOMAIN_A-web-1" env | grep -c -e '^RESEARCH_' -e '^DB_' || true)"
+  leaks=0
+  for value in $(grep -e '_SECRET=' -e '_KEY=' -e '_PASSWORD=' "$SECRETS/domain-a.env" | cut -d= -f2); do
+    if docker exec "$DOMAIN_A-web-1" grep -rqF "$value" /app/.next/static /app/public; then leaks=$((leaks + 1)); fi
+  done
+  echo "secret values in web client files: $leaks"
   # 037 (P10-10, PIL-09): technical logs kept 30 days in journald, with no size-based copy.
   echo "log driver: $(docker info --format '{{.LoggingDriver}}')"
   echo "containers not on journald: $(docker ps -q | xargs -r docker inspect -f '{{.HostConfig.LogConfig.Type}}' | grep -vc '^journald$' || true)"
   echo "journald retention: $(grep -hs '^MaxRetentionSec=' $JOURNALD_CONF || echo missing)"
+  exit 0;;
+status)
+  # 040 (Â§14): private status for the owner, only through SSH on the server (no web route). Reads
+  # aggregate counters and the campaign state with the read-only backup role: never answers,
+  # codes, organisation references or keys. Partial answers are never stored: the form sends
+  # everything at the end, so Â«started without sendingÂ» is approximated from the counters.
+  $R ps --format '{{.Service}} {{.State}} {{.Health}}'
+  $A ps --format '{{.Service}} {{.State}} {{.Health}}'
+  if docker exec "$DB" pg_isready -q -h 127.0.0.1; then echo "base cientÃ­fica: disponible"; else echo "base cientÃ­fica: NO disponible"; fi
+  echo "portada: $($CURL -so /dev/null -w '%{http_code}' "https://$THEMIS_DEMO_DOMAIN/")"
+  PASS=$(grep '^RESEARCH_DB_BACKUP_PASSWORD=' "$SECRETS/research.env" | cut -d= -f2)
+  docker exec -e PGPASSWORD="$PASS" "$DB" psql -XAtq -h 127.0.0.1 -U research_backup -d themis_research_test -c "
+    SELECT 'campaÃ±a ' || code || ': ' || status || coalesce(' (' || pause_reason || ')', '') || coalesce(' (' || close_reason || ')', '')
+      || ', plazo ' || to_char(deadline AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD') FROM admission.campaigns ORDER BY opens_at;
+    SELECT label || '=' || coalesce(sum(c.value), 0) FROM (VALUES
+      (1, 'CNT-01', 'hojas_de_informaciÃ³n_abiertas'), (2, 'CNT-02', 'consentimientos'),
+      (3, 'CNT-03', 'rechazos_del_consentimiento'), (4, 'CNT-04', 'terminadas_por_F1'),
+      (5, 'CNT-05', 'terminadas_por_F2'), (6, 'CNT-06', 'respuestas_guardadas'),
+      (7, 'CNT-07', 'duplicados_rechazados'), (8, 'CNT-09', 'envÃ­os_rechazados_RL'),
+      (9, 'CNT-10', 'retiros_aplicados'), (10, 'CNT-11', 'rechazadas_tras_el_lÃ­mite'),
+      (11, 'CNT-12', 'rechazadas_tras_el_plazo')) AS k(o, code, label)
+      LEFT JOIN admission.counters c ON c.code = k.code GROUP BY k.o, label ORDER BY k.o;
+    SELECT 'respuestas_en_la_base=' || count(*) FROM corpus.responses;
+    SELECT 'retiros_solicitados_pendientes=' || count(*) FILTER (WHERE requested) FROM withdrawal.codes;"
+  echo "parciales: no se guardan (iniciadas sin enviar â‰ˆ consentimientos âˆ’ terminadas por F1/F2 âˆ’ respuestas guardadas)"
+  # Free-tier consumption: disk, memory, containers and outbound traffic since the last boot.
+  df -h . 2>/dev/null | tail -1 | awk '{print "disco: usado " $3 " de " $2 " (" $5 ")"}'
+  if command -v free >/dev/null 2>&1; then free -m | awk 'NR==2 {print "memoria: " $3 " MB usados de " $2 " MB"}'; fi
+  docker stats --no-stream --format '{{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}}' | grep -e "$RESEARCH" -e "$DOMAIN_A" || true
+  echo "respaldos locales: $(ls "$BACKUPS"/*.gpg 2>/dev/null | wc -l) archivo(s)"
+  if [ -r /proc/net/dev ]; then
+    awk 'NR > 2 && $1 !~ /^(lo|docker|veth|br-)/ {sub(":", "", $1); printf "salida desde el arranque %s: %.2f GB\n", $1, $10 / 1e9}' /proc/net/dev
+  fi
+  echo "crÃ©dito y salida mensual: compruÃ©belos en el portal del proveedor (README Â§8, paso 10)"
   exit 0;;
 backup)
   # 037 (MNE-12): encrypted logical backup of the scientific cluster with its own backup role
@@ -86,26 +158,44 @@ backup)
   exit 0;;
 restore-check)
   # Decrypts and restores into a throwaway PostgreSQL 17 with no network, never into the pilot.
-  # Prints table and row counts only. Full recovery: see README §5.
+  # Prints table and row counts only. Full recovery: see README Â§5.
   sh deploy/pilot-s1/backup.sh restore-check "${2:?uso: up.sh restore-check <archivo.dump.gpg>}" "$SECRETS/backup.pass" "$PG"
   exit 0;;
+restore)
+  # 040 (README Â§5): full recovery after losing the scientific volume or the server. Needs the
+  # original secrets back in $SECRETS (kept offline apart) and refuses if the cluster volume
+  # exists, so it never overwrites data. Then `update` applies migrations and starts everything.
+  FILE="${2:?uso: up.sh restore <archivo.dump.gpg>}"
+  [ -s "$SECRETS/research.env" ] && [ -s "$SECRETS/backup.pass" ] || { echo "Restaure primero los secretos originales en $SECRETS" >&2; exit 1; }
+  if docker volume inspect "${RESEARCH}_research-db-data" >/dev/null 2>&1; then
+    echo "El volumen ${RESEARCH}_research-db-data existe: no se sobrescribe (restaure solo en un clÃºster nuevo)" >&2; exit 1
+  fi
+  docker pull -q "$PG" >/dev/null
+  $R up -d --wait --wait-timeout 180 research-db
+  sh deploy/pilot-s1/backup.sh restore "$FILE" "$SECRETS/backup.pass" "$DB" "$SECRETS/research.env"
+  echo "Restaurado. Ejecute ahora: up.sh update"
+  exit 0;;
 up|update) ;;
-*) echo "uso: up.sh up | update | down | check | backup | restore-check <archivo>" >&2; exit 2;;
+*) echo "$USAGE" >&2; exit 2;;
 esac
 
 # up / update: idempotent. The first run creates the secrets and opens the campaign; later runs
 # (update, after `git pull` of the reviewed branch) rebuild the images, apply pending migrations
 # and restart the containers, keeping volumes, secrets and the campaign.
 # 037 (P10-10, PIL-09): refuse to start unless technical logs go to journald with 30-day retention
-# and no size-based cache (README §8, step 5), so no log outlives 30 days.
-[ "$(docker info --format '{{.LoggingDriver}}')" = journald ] || { echo "Registros: el demonio Docker debe usar journald (README §8, paso 5)" >&2; exit 1; }
-grep -qs '^MaxRetentionSec=30day$' "$JOURNALD_CONF" || { echo "Registros: falta la retención de 30 días en $JOURNALD_CONF (README §8, paso 5)" >&2; exit 1; }
+# and no size-based cache (README Â§8, step 5), so no log outlives 30 days.
+if [ -z "$REHEARSAL" ]; then
+  [ "$(docker info --format '{{.LoggingDriver}}')" = journald ] || { echo "Registros: el demonio Docker debe usar journald (README Â§8, paso 5)" >&2; exit 1; }
+  grep -qs '^MaxRetentionSec=30day$' "$JOURNALD_CONF" || { echo "Registros: falta la retenciÃ³n de 30 dÃ­as en $JOURNALD_CONF (README Â§8, paso 5)" >&2; exit 1; }
+else
+  echo "Ensayo local: sin el requisito de journald (solo se comprueba en el servidor)" >&2
+fi
 custody
 secret() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
 if [ ! -d "$SECRETS" ]; then
   [ "$1" = up ] || { echo "No hay piloto que actualizar: use 'up'" >&2; exit 1; }
   umask 077; mkdir -p "$SECRETS"
-  CAMPAIGN="SYN-CAMP-pilot-$(secret | cut -c1-8)"
+  CAMPAIGN="$CAMPAIGN_PREFIX-$(secret | cut -c1-8)"
   APP=$(secret)
   {
     for role in ADMIN MIGRATOR OPERATOR APPROVER ANALYST BACKUP IMPORTER; do echo "RESEARCH_DB_${role}_PASSWORD=$(secret)"; done
@@ -135,7 +225,7 @@ fi
 [ -s "$SECRETS/backup.pass" ] || (umask 077; printf '%s%s' "$(secret)" "$(secret)" > "$SECRETS/backup.pass")
 # The campaign fixes its instrument when it opens: an earlier pilot keeps its version (no silent
 # change); serving another version there needs a new campaign (destroy and redeploy, D-24).
-grep -q "^RESEARCH_FORM_INSTRUMENT=$INSTRUMENT$" "$SECRETS/domain-a.env" || echo "Aviso: el piloto existente conserva su instrumento; $INSTRUMENT requiere una campaña nueva" >&2
+grep -q "^RESEARCH_FORM_INSTRUMENT=$INSTRUMENT$" "$SECRETS/domain-a.env" || echo "Aviso: el piloto existente conserva su instrumento; $INSTRUMENT requiere una campaÃ±a nueva" >&2
 
 docker pull -q "$PG" >/dev/null
 docker build -q -t themis-api:test -t "themis-api:$TAG" apps/api >/dev/null
@@ -154,4 +244,4 @@ if [ "${FIRST:-0}" = 1 ]; then
   $A run --rm --no-deps migrate python -m themis.dike.lifecycle.operator initialize
 fi
 $A up -d --no-build --wait --wait-timeout 300
-echo "Piloto S1 sintético en https://$THEMIS_DEMO_DOMAIN/research"
+echo "Piloto S1 sintÃ©tico en https://$THEMIS_DEMO_DOMAIN/research"

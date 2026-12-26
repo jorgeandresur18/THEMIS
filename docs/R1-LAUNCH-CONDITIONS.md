@@ -10,7 +10,7 @@ Ninguna condición de los grupos A a F la puede resolver un agente, salvo la par
 |---|---|---|
 | 0.1 | Elegir el alojamiento y el dominio con USD 0 (B-1; comparación en `deploy/pilot-s1/README.md` §7). No se contrata nada sin autorización expresa | B-1, D-29 |
 | 0.2 | Acta de publicación del catálogo H11 (`THEMIS_H11_PUBLICATION_ACT`) con la atribución definitiva (L-1). Sin ella, el catálogo no se sirve a peticiones públicas | 028 §5 A1 |
-| 0.3 | En el servidor, con la guía de `deploy/pilot-s1/README.md` §8: validar el `Caddyfile`, fijar el digest de Caddy, HTTPS, `up.sh check` (incluidos los registros a 30 días), respaldo cifrado, recuperación completa y prueba con Caddy real | PIL-08, PIL-12, PIL-17 |
+| 0.3 | En el servidor, con la guía de `deploy/pilot-s1/README.md` §8: validar el `Caddyfile`, fijar el digest de Caddy, HTTPS, `up.sh check` (incluidos los registros a 30 días), respaldo cifrado, recuperación completa y prueba con Caddy real. **040:** digest fijado, `Caddyfile` validado y el resto ensayado en local ([PILOT-040](PILOT-040-DEPLOYMENT.md) §4); faltan las comprobaciones en el servidor | PIL-08, PIL-12, PIL-17 |
 
 ## 1. Bloqueantes de R1
 
@@ -37,7 +37,7 @@ Ninguna condición de los grupos A a F la puede resolver un agente, salvo la par
 **E. Perfil de participantes reales y servidor**
 13. Perfil de datos reales (Puerta B): base y modo distintos de `themis_research_test` y `synthetic_test`, con su ADR. Hoy el código los rechaza a propósito.
 14. Alojamiento de R1 con la ubicación que acepte la revisión jurídica (B-1).
-15. MNE-12: purga según D-24 con `research-operate`, cuentas nominales (B-07), plazo de conservación de los respaldos y ensayo de incidentes. **037:** el respaldo cifrado (`backup.sh`, probado en local) y la retención de registros a 30 días (P10-10, PIL-09; `journald`, se comprueba en el servidor con PIL-17) ya están preparados.
+15. MNE-12: purga según D-24 con `research-operate`, cuentas nominales (B-07), plazo de conservación de los respaldos y ensayo de incidentes. **037:** el respaldo cifrado (`backup.sh`, probado en local) y la retención de registros a 30 días (P10-10, PIL-09; `journald`, se comprueba en el servidor con PIL-17) ya están preparados. **040:** recuperación completa (`up.sh restore`) ensayada en local, con el respaldo diario y la copia fuera del servidor documentados ([PILOT-040](PILOT-040-DEPLOYMENT.md) §6). Los pasos para habilitar la recopilación real están en [PILOT-040](PILOT-040-DEPLOYMENT.md) §8.
 16. Selector: F29-M01 (fijación del selector y su instrumento), F29-M04 y M05; V-04, V-10, V-11 (obligatorio con datos reales) y V-12 a V-14; verificación CIIU de las actividades registradas.
 17. En el canal real: CP-05, CP-17 y PA-24; R-E2-3, R-E2-5 y LIM-M10-5.
 

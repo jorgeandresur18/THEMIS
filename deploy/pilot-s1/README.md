@@ -13,6 +13,8 @@ ADR-0030 (028), ADR-0031 (029) y [ADR-0032](../../docs/adr/0032-instrumento-s1-v
 2. el acta de publicación del catálogo (`THEMIS_H11_PUBLICATION_ACT`);
 3. `THEMIS_PILOT_ENABLE=yes`.
 
+**040:** proveedor elegido, coste, ensayo local completo, tres estados de operación y guía de los pasos del responsable en [`docs/PILOT-040-DEPLOYMENT.md`](../../docs/PILOT-040-DEPLOYMENT.md). Para ensayar este mismo procedimiento en el equipo del responsable, sin tocar el piloto: `THEMIS_PILOT_REHEARSAL=local` y `THEMIS_DEMO_DOMAIN=localhost` (proyectos `themis-*-rehearsal*`, secretos y respaldos en `deploy/pilot-s1/.rehearsal/`, Caddy solo en 127.0.0.1 con certificado interno y sin el requisito de journald).
+
 ## 1. Requisitos
 
 - **Servidor:** 2 vCPU y 4 GB, con Docker Engine y Compose v2.24 o posterior (`!reset` y `!override`).
@@ -41,7 +43,7 @@ export THEMIS_H11_PUBLICATION_ACT=<acta de publicación>   # sin ella, up.sh se 
 sh deploy/pilot-s1/up.sh up
 ```
 
-Antes del primer despliegue, fije el digest de `caddy:2-alpine` en `compose.caddy.yaml`.
+El digest de `caddy:2-alpine` está fijado en `compose.caddy.yaml` (PIL-08, 040). Se actualiza a propósito, nunca descargando la etiqueta.
 
 La primera ejecución:
 - genera los secretos en `deploy/pilot-s1/.secrets/`, con permisos 600 y fuera de Git;
@@ -64,9 +66,12 @@ Muestra el estado de cada contenedor y los códigos HTTP. Valores esperados:
 | Ruta | Código |
 |---|---|
 | `/`, `/research`, `/research/retiro`, los dos archivos de `/research-catalog/` y la instantánea H11 | 200 |
-| `/workspace`, `/access`, `/directory`, `/research-prototype`, `/api/v1/health` y `/research-catalog/x.json` | 404 |
+| `/workspace`, `/workspace/cases`, `/access`, `/directory`, `/directory/SYN-ORG-0001`, `/research-prototype`, `/api/v1/health`, `/api/v1/auth/login`, `/docs`, `/openapi.json` y `/research-catalog/x.json` | 404 |
+| `http://` (redirección a HTTPS) | 308 |
 
-También debe dar 0 líneas de registro de acceso en Caddy.
+También debe dar 0 líneas de registro de acceso en Caddy, 0 líneas con IP, ruta o cabeceras, 0 variables `RESEARCH_*` o `DB_*` en la web y 0 secretos en los archivos del navegador (040).
+
+**Estado privado (040):** `sh deploy/pilot-s1/up.sh status`, solo por SSH. Muestra la campaña, los contadores agregados, las respuestas y los retiros pendientes, la salud y el consumo; nunca respuestas, códigos ni claves ([PILOT-040](../../docs/PILOT-040-DEPLOYMENT.md) §6).
 
 Después, haga un recorrido completo en un teléfono hasta el código de retiro y la solicitud de retiro, solo con respuestas sintéticas.
 
@@ -85,13 +90,13 @@ sh deploy/pilot-s1/up.sh update
   - El dominio A no guarda nada del piloto.
   - Los secretos **no** se incluyen. Guarde aparte y sin conexión `RESEARCH_FORM_CODE_SECRET` (los códigos de retiro dependen de él) y `.secrets/backup.pass` (sin ella no se puede restaurar ningún respaldo). `RESEARCH_FORM_ORG_KEY` nunca va a los respaldos.
 - **Comprobar un respaldo:** `sh deploy/pilot-s1/up.sh restore-check <archivo.dump.gpg>`. Comprueba la huella, lo descifra y lo restaura en un PostgreSQL 17 desechable sin red, nunca en el piloto, e imprime solo recuentos. Con una frase incorrecta o un archivo alterado, se detiene.
-- **Recuperación completa** (pendiente de ensayo en el servidor):
-  1. `up.sh down`;
-  2. conservar `.secrets/`;
-  3. retirar el volumen del clúster científico;
-  4. `up.sh update`, que migra y aprovisiona un clúster vacío;
-  5. descifrar el volcado (`gpg --decrypt --passphrase-file .secrets/backup.pass`) y restaurar los datos con `pg_restore --data-only` como propietario;
-  6. `up.sh check`.
+- **Recuperación completa** (040, ensayada en local; pendiente en el servidor), tras perder el volumen científico o el servidor:
+  1. en un servidor nuevo, clonar la rama y restaurar en `deploy/pilot-s1/.secrets/` los secretos originales guardados sin conexión (con permisos 600);
+  2. `up.sh down` y, solo si el volumen científico está dañado, retirarlo (`docker volume rm themis-research-pilot_research-db-data`);
+  3. `up.sh restore <archivo.dump.gpg>`: comprueba la huella y la frase descifrando el archivo entero antes de tocar la base, y restaura el volcado completo en una sola transacción. Se niega si el volumen existe;
+  4. `up.sh update`, que aplica las migraciones pendientes y levanta todo con la misma campaña;
+  5. `up.sh check` y `up.sh status`.
+- **Programación y copia fuera del servidor:** [PILOT-040](../../docs/PILOT-040-DEPLOYMENT.md) §6 (respaldo diario con `cron`, conservación provisional de 30 días y copia por `scp`).
 
 ## 6. Operación y cierre
 
@@ -102,7 +107,9 @@ sh deploy/pilot-s1/up.sh update
 
 ## 7. Alojamiento con presupuesto de USD 0 (comparación única, 033)
 
-No se contrata ni se despliega nada. Se elegirá cuando estén activos los beneficios educativos. Las cifras se consultaron el 26-12-2026 en las páginas públicas de cada proveedor y **están pendientes de verificación** al elegir: cambian sin aviso.
+**040:** elegida la opción A con Azure for Students (no depende de los beneficios de GitHub Education). Condiciones verificadas, coste efectivo y riesgos en [PILOT-040](../../docs/PILOT-040-DEPLOYMENT.md) §1 y §2; esa comparación prevalece sobre la tabla siguiente, que se conserva como registro de 033.
+
+No se contrata ni se despliega nada. Las cifras se consultaron el 26-12-2026 en las páginas públicas de cada proveedor y **están pendientes de verificación** al elegir: cambian sin aviso.
 
 Cargas del piloto: web Next.js, API FastAPI, dos clústeres PostgreSQL 17 separados (dominios A y B), el reenviador local y el catálogo H11 (576 201 organizaciones, unos 146 MB sin comprimir y unos 29 MB comprimidos, que **cada participante descarga** al buscar su empresa: unos 29 MB de salida por persona, unos 19 MB con PIL-01).
 
@@ -154,7 +161,7 @@ Las condiciones de los proveedores se consultaron el 26-12-2026 y **están pendi
    - copiar los archivos de §1 por `scp` a `/srv/h11/`, desde el equipo del responsable, nunca por GitHub, Drive ni OneDrive;
    - dejar la carpeta en solo lectura;
    - `up.sh` comprueba las huellas.
-7. **Desplegar** según §2: clonar la rama revisada, fijar el digest de Caddy (PIL-08), exportar las variables y ejecutar `up.sh up`.
+7. **Desplegar** según §2: clonar la rama revisada (el digest de Caddy ya está fijado, PIL-08), exportar las variables y ejecutar `up.sh up`.
 8. **Comprobar (PIL-12, PIL-17):**
    - `up.sh check` debe dar los códigos de §3, 0 líneas de acceso, el controlador `journald`, 0 contenedores fuera de él y `MaxRetentionSec=30day`;
    - recorrido completo en un teléfono físico, con respuestas sintéticas;
