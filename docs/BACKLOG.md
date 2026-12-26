@@ -300,6 +300,24 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 028 — Piloto S1 con el buscador nacional (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (solo R0/S0; respuestas sintéticas; sin desplegar ni publicar):**
+- [ADR-0030](adr/0030-catalogo-h11-en-campana-s1-piloto.md), propuesto e implementado por autorización de 028;
+- `r0008_h11_selector`;
+- apertura de la campaña S1 con el pin H11 y el acta;
+- web con regla de publicación condicionada (`X-Themis-Public` y `THEMIS_H11_PUBLICATION_ACT`);
+- hoja S1 P-v0.2;
+- `check_form.ps1 -Variant H11`;
+- `deploy/pilot-s1/`.
+
+[Registro y condiciones para participantes reales](PILOT-028-S1.md) §5.
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PIL-11 | `favicon.ico` (hoy 404) | P3 |
+| PIL-12 | Prueba de extremo a extremo de la marca pública con Caddy real | P1 en el primer despliegue |
+
 ### PROMPT 027 — Última preparación técnica del piloto (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (solo R0/S0; R1 no habilitado):**

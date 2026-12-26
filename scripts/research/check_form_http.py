@@ -39,8 +39,12 @@ from themis.research.domain.withdrawal_codes import new_code  # noqa: E402
 
 FAILURES: list[str] = []
 SERVED = {"instrument": INSTRUMENT_VERSION}
-SELECTOR = "SYN-UED-SEL-1.0.0"
-SNAPSHOT = ROOT / "apps" / "web" / "public" / "research-selector" / f"{SELECTOR}.json"
+# HER-10b: the synthetic snapshot; ADR-0030 (028): --selector-dir with an H11 code uses the H11
+# snapshot of real organisations, served by /research-selector-h11/ to a loopback Host only.
+PIN: dict[str, Any] = {
+    "code": "SYN-UED-SEL-1.0.0",
+    "file": ROOT / "apps" / "web" / "public" / "research-selector" / "SYN-UED-SEL-1.0.0.json",
+}
 GROUP = {section: group for group, sections in V03_SECTIONS.items() for section in sections}
 CODE = re.compile(r"SYN-RET(-[0-9a-f]{4}){9}")
 
@@ -193,16 +197,33 @@ def main_checks(port: int) -> None:
 
 def s1_checks(port: int) -> None:
     """HER-10b: AC28-14, AC28-18, AC28-23 and AC28-24 through the web proxy."""
+    code, h11 = PIN["code"], str(PIN["code"]).startswith("H11-")
     pin = request(port, "opening", {})[2].get("selector")
-    expected = hashlib.sha256(SNAPSHOT.read_bytes()).hexdigest()
-    check("S1 opening pins one snapshot", pin == {"code": SELECTOR, "fingerprint": expected})
-    static = urllib.request.Request(f"http://127.0.0.1:{port}/research-selector/{SELECTOR}.json")
-    with urllib.request.urlopen(static, timeout=20) as response:
+    expected = hashlib.sha256(Path(PIN["file"]).read_bytes()).hexdigest()
+    check("S1 opening pins one snapshot", pin == {"code": code, "fingerprint": expected})
+    path = f"/research-selector{'-h11' if h11 else ''}/{code}.json"
+    static = urllib.request.Request(f"http://127.0.0.1:{port}{path}")
+    with urllib.request.urlopen(static, timeout=120) as response:
         body, headers = response.read(), {k.lower(): v for k, v in response.headers.items()}
     check(
-        "snapshot served statically with the pinned bytes and no cookie",
+        "snapshot served with the pinned bytes and no cookie",
         hashlib.sha256(body).hexdigest() == expected and "set-cookie" not in headers,
     )
+    if h11:
+        check(
+            "H11 snapshot not cached and not indexed",
+            headers.get("cache-control") == "no-store"
+            and headers.get("x-robots-tag") == "noindex, nofollow",
+        )
+        foreign = urllib.request.Request(
+            f"http://127.0.0.1:{port}{path}", headers={"Host": "pilot.example:443"}
+        )
+        try:
+            with urllib.request.urlopen(foreign, timeout=20):
+                denied = False
+        except urllib.error.HTTPError as error:
+            denied = error.code in (403, 404)
+        check("H11 snapshot refused to a non-loopback Host", denied)
     entry = next(e for e in json.loads(body)["entries"] if e["v20"] is not None)
     group = GROUP[entry["v20"].removeprefix("SYN-V20-")]
     routes = {
@@ -314,8 +335,12 @@ def run() -> int:
         choices=[INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION],
         default=INSTRUMENT_VERSION,
     )
+    parser.add_argument("--selector", default=PIN["code"])
+    parser.add_argument("--selector-dir", type=Path)
     args = parser.parse_args()
     SERVED["instrument"] = args.instrument
+    if args.selector_dir is not None:
+        PIN.update(code=args.selector, file=args.selector_dir / f"{args.selector}.json")
     if args.phase == "main":
         main_checks(args.port)
     elif args.phase == "s1":

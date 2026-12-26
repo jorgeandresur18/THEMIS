@@ -1,0 +1,37 @@
+# S1 pilot (ADR-0030, 028). No `log` directive: Caddy writes no access log (R-H6-3, AC27-01).
+# Only the channel A form, its withdrawal page, its API and the pinned H11 snapshot are exposed;
+# everything else answers 404 (domain A, /workspace, the prototype, other API routes).
+{
+	admin off
+}
+
+{$THEMIS_DEMO_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	redir / /research 302
+
+	@pilot {
+		path /research /research/retiro /api/v1/research/s0/* /_next/* /fonts/* /brand/*
+		path /research-selector-h11/H11-UED-SEL-*
+	}
+	handle @pilot {
+		reverse_proxy h11-forward:3000 {
+			# The web accepts only its loopback Host and Origin (proxy.ts); foreign origins
+			# still arrive unchanged and are refused with 403.
+			header_up Host 127.0.0.1:{$THEMIS_WEB_PORT}
+			header_up Origin "^https://{$THEMIS_DEMO_DOMAIN}$" "http://127.0.0.1:{$THEMIS_WEB_PORT}"
+			# Public request: the web serves H11 only with THEMIS_H11_PUBLICATION_ACT (ADR-0030).
+			header_up X-Themis-Public 1
+			header_up -X-Forwarded-For
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}

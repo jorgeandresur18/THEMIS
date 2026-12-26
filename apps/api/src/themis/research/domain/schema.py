@@ -2,4 +2,4 @@
 
 from __future__ import annotations
 
-SCHEMA_REVISION = "r0007_operator_purge"
+SCHEMA_REVISION = "r0008_h11_selector"

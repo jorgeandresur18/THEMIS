@@ -14,8 +14,10 @@ const headers = {
 export async function GET(request: Request, context: { params: Promise<{ code: string }> }) {
   const { code } = await context.params;
   const repository = repositoryRoot(process.cwd(), (dir) => existsSync(join(dir, "AGENTS.md")));
+  // ADR-0030: el proxy público añade X-Themis-Public; sin el acta de publicación, 404.
+  const viaPublicProxy = request.headers.get("x-themis-public") !== null;
   const file = h11SnapshotFile(process.env, code.replace(/\.json$/, ""), request.headers.get("host"),
-    repository);
+    repository, viaPublicProxy);
   if (file !== null) {
     try {
       if ((await stat(file)).size <= MAX_BYTES) {

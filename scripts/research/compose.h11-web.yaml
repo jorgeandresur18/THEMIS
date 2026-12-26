@@ -1,0 +1,32 @@
+# ADR-0030 (028): the channel A web serves the H11 snapshot pinned by the S1 campaign. Overlay for
+# the disposable domain A project (with compose.yaml and compose.form.yaml).
+# D29-03 (f) is kept: the web container that holds the snapshot is only on the internal backend
+# network (no route out, no published port). A read-only TCP forwarder, which never reads what it
+# relays and logs nothing, is the only container with a port, bound to 127.0.0.1.
+# THEMIS_H11_PUBLICATION_ACT is not set here: the web serves H11 only to a loopback Host.
+services:
+  web:
+    environment:
+      THEMIS_H11_ACT: ${THEMIS_H11_ACT:?Declare the act that authorises H11}
+      THEMIS_H11_SNAPSHOT_DIR: /h11
+    volumes:
+      - ${THEMIS_H11_SERVE_DIR:?Declare the custody folder of the H11 snapshot}:/h11:ro
+    ports: !reset []
+    networks: !override [backend]
+
+  h11-forward:
+    image: themis-web:${THEMIS_IMAGE_TAG}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      H11_FORWARD_TARGET: web
+    volumes:
+      - ./scripts/h11/loopback_forward.mjs:/forward.mjs:ro
+    command: ["node", "/forward.mjs"]
+    ports:
+      - "127.0.0.1:${THEMIS_WEB_PORT}:3000"
+    networks: [frontend, backend]
+    depends_on:
+      web:
+        condition: service_healthy

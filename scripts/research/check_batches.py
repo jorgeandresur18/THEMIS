@@ -251,7 +251,7 @@ class BatchIntake(unittest.TestCase):
         )[0]
         # r0006_campaign_selector since the reconciliation (024-F.28); every admitted row carries a
         # code digest.
-        if identity != ("themis_research_test", "research_admin", 17, "r0007_operator_purge"):
+        if identity != ("themis_research_test", "research_admin", 17, "r0008_h11_selector"):
             raise RuntimeError("Identidad o revisión de PostgreSQL no autorizada")
         if sql("backup", "SELECT EXISTS (SELECT FROM admission.batches)")[0][0]:
             raise RuntimeError("Se requiere un perfil sin lotes de pruebas anteriores")

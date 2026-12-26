@@ -22,7 +22,7 @@ export default function ResearchPage() {
   return (
     <div className={`${theme.surface} ${styles.page}`}>
       <a href="#contenido" className={styles.skip}>Saltar al cuestionario</a>
-      <ThemisHeader context="Cuestionario S0" />
+      <ThemisHeader context="Cuestionario" />
       <div className={styles.demoStrip} role="note" aria-label="Entorno de pruebas sintéticas">
         <div className={styles.demoStripInner}>
           <strong>Entorno de pruebas local. Solo respuestas sintéticas.</strong>

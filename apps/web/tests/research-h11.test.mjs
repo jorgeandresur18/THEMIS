@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -135,4 +135,16 @@ test("en H11, un nombre hecho solo de signos se admite y se encuentra por el RUC
   const ordinary = (norm) => snapshot("SYN-UED-SEL-0.1.0", [{ ...valid, name_norm: norm }]);
   assert.notEqual(parseSnapshot(ordinary(valid.name_norm), "SYN-UED-SEL-0.1.0"), null);
   assert.equal(parseSnapshot(ordinary(""), "SYN-UED-SEL-0.1.0"), null);
+});
+
+// ADR-0030 (028): detrás del proxy público, solo con el acta de publicación.
+test("la instantánea H11 no se sirve por el proxy público sin el acta de publicación", () => {
+  const file = join(outside, `${CODE}.json`);
+  assert.equal(h11SnapshotFile(ENV, CODE, "127.0.0.1:3000", repoRoot, true), null);
+  assert.equal(h11SnapshotFile({ ...ENV, THEMIS_H11_PUBLICATION_ACT: "" }, CODE, "127.0.0.1:3000", repoRoot, true), null);
+  assert.equal(h11SnapshotFile({ ...ENV, THEMIS_H11_PUBLICATION_ACT: "pub lica" }, CODE, "127.0.0.1:3000", repoRoot, true), null);
+  assert.equal(h11SnapshotFile({ ...ENV, THEMIS_H11_PUBLICATION_ACT: "H11-PUB-1" }, CODE, "127.0.0.1:3000", repoRoot, true), file);
+  assert.equal(h11SnapshotFile(ENV, CODE, "127.0.0.1:3000", repoRoot, false), file);
+  const route = readFileSync(join(repoRoot, "apps/web/app/research-selector-h11/[code]/route.ts"), "utf8");
+  assert.match(route, /x-themis-public/);
 });

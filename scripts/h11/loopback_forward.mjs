@@ -6,7 +6,8 @@
 // library only; it logs nothing and never reads the content it relays.
 import net from "node:net";
 
-const TARGET = "h11-web";
+// 028: the target is the web service of the campaign stack when H11_FORWARD_TARGET is set.
+const TARGET = process.env.H11_FORWARD_TARGET || "h11-web";
 const PORT = 3000;
 
 net.createServer((client) => {

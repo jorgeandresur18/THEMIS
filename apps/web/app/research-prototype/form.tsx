@@ -6,7 +6,7 @@ import { PixelIcon, PixelText } from "../pixel";
 import { announcement } from "./announcement";
 import { Choice } from "./choice";
 import { Combobox } from "./combobox";
-import { OMISSION_TEXT, describeAnswer, type Pin } from "./employer";
+import { OMISSION_TEXT, describeAnswer, isH11, type Pin } from "./employer";
 import { EmployerSelector, prefetchSnapshot } from "./employer-selector";
 import {
   EMPLOYER, advance, answerConsent, answerEmployer, answerF1, answerF2, answerItem, back, buildRecord,
@@ -15,6 +15,7 @@ import {
 } from "./flow";
 import {
   C1_OPTIONS, C1_PROMPT, CONSENT_SECTIONS, CONSENT_SUMMARY, CONSENT_TITLE, EMPLOYER_HELP, EMPLOYER_PROMPT,
+  H11_ATTRIBUTION, LIST_SOURCE, LIST_SOURCE_MARKER,
   F1_OPTIONS, F1_PROMPT, F2_HELP,
   F2_OPTIONS, F2_PROMPT, GUIDE_HELP, GUIDE_STEPS, GUIDE_TITLE, INSTRUMENT_VERSION, INTRO, ITEM_BY_ID,
   MESSAGES, NA, PERIOD_REMINDERS, PLACEHOLDERS, REMOTE_NOTE, S1_INSTRUMENT_VERSION, STATE_LABELS, type ConsentPart,
@@ -93,8 +94,10 @@ function MoreHelp({ text, summary = "Más ayuda" }: { text: string; summary?: st
 }
 
 /** Parte de la hoja de información, con su frase inicial destacada y los marcadores resaltados. */
-function Part({ part }: { part: ConsentPart }) {
-  return <>{part.title && <strong className={styles.leadIn}>{part.title} </strong>}<Rich text={part.text} /></>;
+function Part({ part, source }: { part: ConsentPart; source?: string }) {
+  // ADR-0030 (028): la fuente del listado sustituye su marcador cuando la campaña fija uno.
+  const text = source ? part.text.replace(LIST_SOURCE_MARKER, source) : part.text;
+  return <>{part.title && <strong className={styles.leadIn}>{part.title} </strong>}<Rich text={text} /></>;
 }
 
 /** Barra segmentada: un bloque por pregunta habilitada (o por etapa antes de las preguntas). */
@@ -160,6 +163,7 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
   const heading = useRef<HTMLHeadingElement>(null);
   const consentRef = useRef<HTMLDivElement>(null);
   const s1 = flow.variant === "S1";
+  const listSource = pin ? (isH11(pin) ? LIST_SOURCE.h11 : LIST_SOURCE.synthetic) : undefined;
 
   // 026: la descarga de la lista de organizaciones empieza al superar los requisitos (guía), no
   // al llegar a la última pregunta, para que en el teléfono ya esté lista. Sigue siendo igual para
@@ -559,7 +563,7 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
           la hoja. «Abrir todos» los despliega a la vez. */}
       <div className={styles.consent} ref={consentRef}>
         <ul className={styles.consentSummary}>
-          {CONSENT_SUMMARY.filter((p) => s1 || !p.s1).map((p) => <li key={p.title}><Part part={p} /></li>)}
+          {CONSENT_SUMMARY.filter((p) => s1 || !p.s1).map((p) => <li key={p.title}><Part part={p} source={listSource} /></li>)}
         </ul>
         <p className={styles.lead}>
           Lea los detalles antes de decidir:{" "}
@@ -569,7 +573,7 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
         {CONSENT_SECTIONS.map((section) => (
           <details key={section.heading} className={styles.more}>
             <summary>{section.heading}</summary>
-            {section.parts.filter((p) => s1 || !p.s1).map((p, i) => <p key={i}><Part part={p} /></p>)}
+            {section.parts.filter((p) => s1 || !p.s1).map((p, i) => <p key={i}><Part part={p} source={listSource} /></p>)}
           </details>
         ))}
       </div>
@@ -643,6 +647,7 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
           {EMPLOYER_PROMPT}
         </legend>
         <p className={styles.help}>{EMPLOYER_HELP}</p>
+        {pin && isH11(pin) && <p className={styles.help}>{H11_ATTRIBUTION}</p>}
         {/* S1 solo se activa con una instantánea fijada (withVariant). */}
         {pin && <EmployerSelector pin={pin} labelledBy="legend-Q16" answer={flow.employer}
           onAnswer={(answer) => setFlow(answerEmployer(flow, answer))} />}

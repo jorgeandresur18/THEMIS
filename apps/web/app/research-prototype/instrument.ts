@@ -248,8 +248,8 @@ export const PERIOD_REMINDERS: Readonly<Record<Period, string>> = {
   U: "Desde que empezó…",
 };
 
-/** Versión del texto visible (P-v0.1). Su huella está registrada en `text-version.ts` (027). */
-export const TEXT_VERSION = "P-v0.1";
+/** Versión del texto visible (P-v0.2 desde 028: hoja S1 con la fuente y el consumo de datos). Huella en `text-version.ts`. */
+export const TEXT_VERSION = "P-v0.2";
 
 /** Introducción a las preguntas, una sola vez (P-v0.1 §3; sustituye a la ayuda repetida). */
 export const INTRO =
@@ -269,6 +269,17 @@ export const EMPLOYER_PROMPT = "¿Para qué empresa o institución trabaja o tra
 export const EMPLOYER_HELP =
   "Búsquela por su nombre o su RUC. La búsqueda se hace en su dispositivo: solo se envían el tipo de organización y su actividad registrada.";
 export const EMPLOYER_TYPE_PROMPT = "¿Qué tipo de organización es? (Opcional)";
+
+// ADR-0030 (028): fuente del listado en la hoja S1, según la instantánea que fija la campaña. Se
+// sustituye en el marcador «[fuente del listado aprobada]»; la atribución definitiva (L-1) sigue
+// pendiente del responsable.
+export const LIST_SOURCE = {
+  h11: "el Catastro RUC del Servicio de Rentas Internas (SRI), publicado como datos abiertos",
+  synthetic: "un listado sintético de prueba",
+} as const;
+export const LIST_SOURCE_MARKER = "[fuente del listado aprobada]";
+export const H11_ATTRIBUTION =
+  "Fuente del listado: Servicio de Rentas Internas (SRI), Catastro RUC, datos abiertos, licencia CC BY 4.0.";
 
 // Entrada y elegibilidad (cuestionario §1).
 export const F1_PROMPT = "¿Tiene 18 años o más?";
@@ -324,6 +335,7 @@ export const CONSENT_SUMMARY: readonly ConsentPart[] = [
   { title: "Cuánto tarda.", text: "Unos [tiempo medido en CP-10; objetivo provisional: de 5 a 7] minutos." },
   { title: "Es voluntario.", text: "Puede saltar cualquier pregunta o salir. Solo se guarda si usted confirma el envío." },
   { title: "La organización.", s1: true, text: "Si quiere, puede buscarla en una lista. La búsqueda se hace en su teléfono o computadora: lo que escribe y el nombre que elige no se envían. Solo se envían dos datos de la lista: el tipo de organización (por ejemplo, empresa privada o entidad pública) y su actividad registrada (por ejemplo, comercio o salud)." },
+  { title: "Datos móviles.", s1: true, text: "La lista de organizaciones se descarga completa en su dispositivo al empezar, aunque no la use. Con el listado nacional son unos 29 MB: si su plan de datos es limitado, conviene usar wifi." },
   { title: "Riesgo.", text: "Al combinar sus respuestas, alguien que conozca su situación podría reconocerla. No podemos garantizar el anonimato." },
   { title: "Retiro.", text: "Al enviar recibirá un código para pedir que se borre su respuesta hasta [fecha o criterio de congelamiento]." },
 ];

@@ -1,0 +1,34 @@
+# ADR-0030 (028): public entry of the S1 pilot. Overlay for the domain A project, together with
+# compose.yaml, scripts/research/compose.form.yaml and scripts/research/compose.h11-web.yaml.
+# Caddy is the only container with public ports. It reaches the web only through the read-only
+# forwarder (h11-forward), because the web that holds the H11 snapshot has no route out (D29-03 f).
+services:
+  caddy:
+    # Pin the digest at deployment time: docker buildx imagetools inspect caddy:2-alpine
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      THEMIS_DEMO_DOMAIN: ${THEMIS_DEMO_DOMAIN:?Declare the pilot domain}
+      THEMIS_WEB_PORT: ${THEMIS_WEB_PORT}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/pilot-s1/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    networks: [frontend]
+    depends_on: [h11-forward]
+
+  web:
+    environment:
+      # Without this act the web refuses the H11 snapshot to every request marked public.
+      THEMIS_H11_PUBLICATION_ACT: ${THEMIS_H11_PUBLICATION_ACT:-}
+
+volumes:
+  caddy-data: {}
+  caddy-config: {}

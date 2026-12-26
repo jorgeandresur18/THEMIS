@@ -1,0 +1,10 @@
+# ADR-0030 (028): the S1 campaign pins the H11 snapshot of real organisations. Overlay for the
+# disposable scientific project (with compose.yaml and compose.integration.yaml). The custody
+# folder (outside the repository) is mounted read-only only in the one-shot service that
+# registers the pin (code, format and SHA-256; never the content). Responses stay synthetic.
+services:
+  research-form-campaign:
+    environment:
+      RESEARCH_FORM_H11_ACT: ${THEMIS_H11_ACT:?Declare the act that authorises H11}
+    volumes:
+      - ${THEMIS_H11_SERVE_DIR:?Declare the custody folder of the H11 snapshot}:/research/selector-h11:ro

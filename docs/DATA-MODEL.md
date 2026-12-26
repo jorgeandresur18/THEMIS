@@ -63,6 +63,11 @@
 - `withdrawal.close_campaign(campaña)`: borra las huellas de los códigos de retiro de una campaña **cerrada** sin retiros solicitados pendientes y devuelve cuántas; es idempotente. No toca respuestas, contadores ni instantáneas. Acción de auditoría nueva `close_withdrawals` (plazo de retiro, D-24).
 - Ambas son `SECURITY DEFINER` y solo para `research_operator`. Sin bajada.
 
+**028 - `r0008_h11_selector` (rama `work/her-11-sri`, sin integrar en `main`; solo R0/S0; [ADR-0030](adr/0030-catalogo-h11-en-campana-s1-piloto.md)):**
+- `SCHEMA_REVISION = 'r0008_h11_selector'`, después de `r0007_operator_purge`.
+- El CHECK del código de `admission.campaign_selectors` pasa a `^(SYN|H11)-UED-SEL-<x.y.z>`: una campaña S1 sintética puede fijar la instantánea H11 de organizaciones reales. Solo se guardan el código, el formato y la huella; la tabla sigue siendo inmutable y con protección contra TRUNCATE.
+- Sin tablas, columnas, roles ni funciones nuevas; `dataset_kind` sigue en `'synthetic'`. Sin bajada.
+
 ---
 
 ## 1. Convenciones

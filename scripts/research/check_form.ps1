@@ -11,7 +11,10 @@
 # and adds the s1 HTTP checks. -Tag names the derived images, so earlier evidence tags are kept
 # (E2-H03, HER-10b); Finish and Down read the tag of the Up run from its environment file.
 param([ValidateSet('Up', 'Finish', 'Down')][string]$Phase = 'Up', [int]$Port = 13250,
-      [ValidateSet('S0', 'S1')][string]$Variant = 'S0', [ValidatePattern('^test[a-z0-9]+$')][string]$Tag = 'testher06')
+      [ValidateSet('S0', 'S1', 'H11')][string]$Variant = 'S0', [ValidatePattern('^test[a-z0-9]+$')][string]$Tag = 'testher06',
+      # ADR-0030 (028): -Variant H11 pins the H11 snapshot of real organisations (custody folder
+      # outside the repository, read-only) in the S1 campaign. Responses stay synthetic.
+      [string]$H11Dir = 'D:\H11-CUSTODIA\servir', [ValidatePattern('^[A-Z0-9][A-Z0-9.-]{1,31}$')][string]$H11Act = 'H11-028')
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $state = Join-Path $root '.verify/her06-state.json'
@@ -39,8 +42,14 @@ try {
             research = "themis-research-her06-$hex"; domainA = "themis-her06-a-$hex"
             campaign = "SYN-CAMP-her06-$hex"; port = $Port; variant = $Variant
         }
-        $instrument = if ($Variant -eq 'S1') { 'SYN-INSTR-S1-v0.1' } else { 'SYN-INSTR-S0-v0.2' }
-        $selector = if ($Variant -eq 'S1') { 'SYN-UED-SEL-1.0.0' } else { '' }
+        $instrument = if ($Variant -ne 'S0') { 'SYN-INSTR-S1-v0.1' } else { 'SYN-INSTR-S0-v0.2' }
+        $selector = switch ($Variant) { 'S1' { 'SYN-UED-SEL-1.0.0' } 'H11' { 'H11-UED-SEL-1.0.0' } default { '' } }
+        $h11Env = @()
+        if ($Variant -eq 'H11') {
+            if (-not (Test-Path -LiteralPath (Join-Path $H11Dir "$selector.json"))) { throw 'Falta la instantánea H11 en la carpeta de custodia' }
+            if ((Resolve-Path -LiteralPath $H11Dir).Path.StartsWith($root)) { throw 'La carpeta H11 no puede estar en el repositorio' }
+            $h11Env = @("THEMIS_H11_ACT=$H11Act", "THEMIS_H11_SERVE_DIR=$H11Dir")
+        }
         New-Item -ItemType Directory -Force .verify | Out-Null
         $s | ConvertTo-Json | Set-Content -LiteralPath $state -Encoding ascii
         $rEnv = ".verify/$($s.research).env"; $aEnv = ".verify/$($s.domainA).env"
@@ -57,7 +66,7 @@ try {
         $roles = 'ADMIN', 'MIGRATOR', 'APP', 'OPERATOR', 'APPROVER', 'ANALYST', 'BACKUP', 'IMPORTER'
         $r = @{}; foreach ($role in $roles) { $r[$role] = Secret }
         ($roles | ForEach-Object { "RESEARCH_DB_${_}_PASSWORD=$($r[$_])" }) + "RESEARCH_FORM_CAMPAIGN=$($s.campaign)" +
-            "RESEARCH_FORM_INSTRUMENT=$instrument" + "RESEARCH_FORM_SELECTOR=$selector" |
+            "RESEARCH_FORM_INSTRUMENT=$instrument" + "RESEARCH_FORM_SELECTOR=$selector" + $h11Env |
             Out-File -LiteralPath $rEnv -Encoding ascii -NoClobber
         @("THEMIS_MODE=dev", "THEMIS_WEB_PORT=$Port", "THEMIS_IMAGE_TAG=$tag", "THEMIS_SCHEMA_REVISION=$head",
           "DB_ADMIN_PASSWORD=$(Secret)", "DB_APP_PASSWORD=$(Secret)", "DB_MIGRATION_PASSWORD=$(Secret)",
@@ -65,7 +74,7 @@ try {
           # ADR-0027 D27-03: disposable derivation secret, 64 hexadecimal digits.
           "RESEARCH_FORM_CODE_SECRET=$(Secret)$(Secret)",
           "RESEARCH_FORM_INSTRUMENT=$instrument",
-          "RESEARCH_NETWORK=$($s.research)_research-backend") |
+          "RESEARCH_NETWORK=$($s.research)_research-backend") + $h11Env |
             Out-File -LiteralPath $aEnv -Encoding ascii -NoClobber
         $r = $null
 
@@ -73,9 +82,11 @@ try {
         docker @R up -d --wait --wait-timeout 180 research-db; Need 'research-db'
         docker @R --profile migration run --rm research-migrate; Need 'migración científica'
         docker @R --profile provision run --rm research-provision; Need 'aprovisionamiento'
-        docker @R --profile form run --rm research-form-campaign; Need 'apertura de la campaña sintética'
+        $RC = if ($Variant -eq 'H11') { $R + @('-f', 'scripts/research/compose.h11-campaign.yaml') } else { $R }
+        docker @RC --profile form run --rm research-form-campaign; Need 'apertura de la campaña sintética'
 
         $A = @('compose', '-p', $s.domainA, '--env-file', $aEnv, '-f', 'compose.yaml', '-f', 'scripts/research/compose.form.yaml')
+        if ($Variant -eq 'H11') { $A += @('-f', 'scripts/research/compose.h11-web.yaml') }
         docker @A up -d --wait --wait-timeout 180 db; Need 'base del dominio A'
         docker @A run --rm --no-deps migrate alembic upgrade head; Need 'migración del dominio A desechable'
         docker @A run --rm --no-deps migrate python -m themis.dike.lifecycle.operator initialize; Need 'diario del dominio A'
@@ -84,7 +95,8 @@ try {
         $I = @('--instrument', $instrument)
         python -B scripts/research/check_form_http.py main --port $Port @I
         Check 'HTTP main' ($LASTEXITCODE -eq 0)
-        if ($Variant -eq 'S1') {
+        if ($Variant -eq 'H11') { $I += @('--selector', $selector, '--selector-dir', $H11Dir) }
+        if ($Variant -ne 'S0') {
             python -B scripts/research/check_form_http.py s1 --port $Port @I
             Check 'HTTP S1 selector' ($LASTEXITCODE -eq 0)
         }
@@ -108,6 +120,7 @@ try {
         $rEnv = ".verify/$($s.research).env"; $aEnv = ".verify/$($s.domainA).env"
         $R = @('compose', '-p', $s.research, '--env-file', $rEnv, '-f', 'scripts/research/compose.yaml', '-f', 'scripts/research/compose.integration.yaml')
         $A = @('compose', '-p', $s.domainA, '--env-file', $aEnv, '-f', 'compose.yaml', '-f', 'scripts/research/compose.form.yaml')
+        if ($s.variant -eq 'H11') { $A += @('-f', 'scripts/research/compose.h11-web.yaml') }
         $db = "$($s.research)-research-db-1"
         function Admin([string]$Sql) {
             docker exec $db psql -XAtq -v ON_ERROR_STOP=1 -U research_admin -d themis_research_test -c $Sql
@@ -128,7 +141,7 @@ try {
             -d themis_research_test -c "SELECT admission.pause_campaign('$($s.campaign)', 'pause')" | Out-Null
         $operator = $null
         Check 'campaign paused by research_operator' ($LASTEXITCODE -eq 0)
-        $instrument = if ($s.variant -eq 'S1') { 'SYN-INSTR-S1-v0.1' } else { 'SYN-INSTR-S0-v0.2' }
+        $instrument = if ($s.variant -ne 'S0') { 'SYN-INSTR-S1-v0.1' } else { 'SYN-INSTR-S0-v0.2' }
         python -B scripts/research/check_form_http.py closed --port $s.port --instrument $instrument
         Check 'HTTP paused campaign' ($LASTEXITCODE -eq 0)
 

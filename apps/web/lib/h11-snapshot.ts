@@ -11,7 +11,7 @@ export const H11_SNAPSHOT_CODE = /^H11-UED-SEL-[0-9]+\.[0-9]+\.[0-9]+$/;
 const ACT = /^[A-Z0-9][A-Z0-9.-]{1,31}$/;
 const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost):[0-9]{2,5}$/;
 
-/** Variables leídas: THEMIS_H11_ACT, THEMIS_H11_SNAPSHOT_DIR y THEMIS_H11_SELECTOR_PIN. */
+/** Variables: THEMIS_H11_ACT, THEMIS_H11_SNAPSHOT_DIR, THEMIS_H11_SELECTOR_PIN y THEMIS_H11_PUBLICATION_ACT. */
 export type H11Environment = Readonly<Record<string, string | undefined>>;
 
 /**
@@ -25,14 +25,22 @@ export function repositoryRoot(cwd: string, hasAgents: (dir: string) => boolean)
   }
 }
 
-/** Ruta absoluta del archivo, o `null` si el modo H11 no está habilitado para esta petición. */
+/**
+ * Ruta absoluta del archivo, o `null` si el modo H11 no está habilitado para esta petición.
+ *
+ * ADR-0030 (028): detrás del proxy público el `Host` llega reescrito a `127.0.0.1`, así que el
+ * bucle local no basta. El proxy marca cada petición pública (`X-Themis-Public: 1`; un cliente no
+ * puede quitarla) y entonces solo se sirve con el acta de publicación `THEMIS_H11_PUBLICATION_ACT`,
+ * que no se define mientras la publicación del catálogo no esté autorizada.
+ */
 export function h11SnapshotFile(
-  env: H11Environment, code: string, host: string | null, repository: string,
+  env: H11Environment, code: string, host: string | null, repository: string, viaPublicProxy = false,
 ): string | null {
   const act = env.THEMIS_H11_ACT;
   const dir = env.THEMIS_H11_SNAPSHOT_DIR;
   if (!act || !ACT.test(act) || !dir || !isAbsolute(dir)) return null;
   if (!host || !LOOPBACK_HOST.test(host) || !H11_SNAPSHOT_CODE.test(code)) return null;
+  if (viaPublicProxy && !ACT.test(env.THEMIS_H11_PUBLICATION_ACT ?? "")) return null;
   const folder = resolve(dir);
   const fromRepository = relative(resolve(repository), folder);
   if (!fromRepository.startsWith("..") && !isAbsolute(fromRepository)) return null;

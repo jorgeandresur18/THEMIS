@@ -11,15 +11,15 @@ import {
 } from "./employer.ts";
 import {
   ACTIVITY_LABELS, C1_OPTIONS, C1_PROMPT, CONSENT_SECTIONS, CONSENT_SUMMARY, CONSENT_TITLE,
-  EMPLOYER_HELP, EMPLOYER_PROMPT, EMPLOYER_TYPE_PROMPT, F1_OPTIONS, F1_PROMPT, F2_HELP, F2_OPTIONS,
+  EMPLOYER_HELP, EMPLOYER_PROMPT, EMPLOYER_TYPE_PROMPT, F1_OPTIONS, H11_ATTRIBUTION, LIST_SOURCE, F1_PROMPT, F2_HELP, F2_OPTIONS,
   F2_PROMPT, GUIDE_HELP, GUIDE_STEPS, GUIDE_TITLE, INTRO, ITEMS, MESSAGES, PERIOD_REMINDERS,
   PLACEHOLDERS, REMOTE_NOTE, STATE_LABELS, TEXT_VERSION,
 } from "./instrument.ts";
 
 export { TEXT_VERSION };
 
-/** Huella registrada de P-v0.1 (027). */
-export const TEXT_FINGERPRINT = "02c3210b3e3ca92091066452050266066acddb027f3590a7b301b3b22ae109c5";
+/** Huella registrada de P-v0.2 (028; P-v0.1 en 027: 02c3210b…09c5). */
+export const TEXT_FINGERPRINT = "47c8f21ca66f66e9979c9fdbf3cc3c3bd73e0bfbb44539d1e8993f4faec6ad1d";
 
 export function textPayload(): string {
   return JSON.stringify({
@@ -28,7 +28,7 @@ export function textPayload(): string {
     eligibility: { f1: [F1_PROMPT, F1_OPTIONS], f2: [F2_PROMPT, F2_OPTIONS, F2_HELP] },
     guide: { title: GUIDE_TITLE, steps: GUIDE_STEPS, help: GUIDE_HELP },
     questions: { intro: INTRO, remote: REMOTE_NOTE, items: ITEMS, placeholders: PLACEHOLDERS, periods: PERIOD_REMINDERS, states: STATE_LABELS, activities: ACTIVITY_LABELS },
-    employer: { prompt: EMPLOYER_PROMPT, help: EMPLOYER_HELP, type: EMPLOYER_TYPE_PROMPT, routes: ROUTE_LABELS, types: V18_LABELS, omission: OMISSION_TEXT },
+    employer: { prompt: EMPLOYER_PROMPT, help: EMPLOYER_HELP, type: EMPLOYER_TYPE_PROMPT, sources: LIST_SOURCE, attribution: H11_ATTRIBUTION, routes: ROUTE_LABELS, types: V18_LABELS, omission: OMISSION_TEXT },
     messages: MESSAGES,
   });
 }
