@@ -173,3 +173,26 @@ Las condiciones de los proveedores se consultaron el 26-12-2026 y **están pendi
     - cada participante descarga el catálogo, unos 29 MB, así que 100 participantes suponen unos 3 GB de salida;
     - comprobar la salida gratuita mensual del proveedor (por verificar) y el saldo del crédito cada semana.
 11. **Fuera de uso:** `up.sh down` y desasignar la máquina para que no consuma crédito. Al final del plazo, destruir según §6 (D-24) y levantar un acta.
+
+**041 (Azure for Students):**
+- [`azure/cloud-init.yaml`](azure/cloud-init.yaml) hace los pasos 4 y 5 al crear la máquina virtual (datos personalizados), sin secretos ni contenedores;
+- [`azure/pilot.env.example`](azure/pilot.env.example) es la plantilla de variables del paso 7, que se completa fuera del repositorio.
+
+Los pasos para Azure están en [R1-PUERTA-B-041 §6](../../docs/R1-PUERTA-B-041.md).
+
+## 9. Perfil de datos reales (041, ADR-0033 propuesto; R1 cerrado)
+
+`THEMIS_PILOT_PROFILE=real_r1` despliega el perfil real con sus propios recursos:
+- proyectos `themis-research-r1` y `themis-r1-a`;
+- clúster `themis_research_real`;
+- secretos en `.secrets-r1/` y respaldos en `backups-r1/`, ambos fuera de Git.
+
+**Hoy se niega a arrancar**, porque no hay versiones reales congeladas (B-6) y `docs/HERMES-RESEARCH-ANCHORS-REAL.json` está vacío. También se niega:
+- sin `THEMIS_R1_ACT` ni `THEMIS_R1_INSTRUMENT`;
+- con una versión `THM-CHECK-` o `SYN-`;
+- en el ensayo local;
+- con el piloto sintético en marcha.
+
+Nunca abre una campaña: la apertura la hacen dos personas con sus roles y el acta R1 ([R1-PUERTA-B-041 §4](../../docs/R1-PUERTA-B-041.md)). `backup` respalda la base del perfil, y `restore` se niega si el volcado pertenece a otro perfil.
+
+El perfil real se verifica sin datos reales y fuera del servidor con `scripts/research/check_real_profile.ps1` (perfil `real_check`).

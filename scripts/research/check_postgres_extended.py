@@ -563,6 +563,15 @@ class Privileges(unittest.TestCase):
                 ("instrument.register_retired_code", "research_approver"),
                 ("instrument.approve_version", "research_approver"),
                 ("instrument.retire_version", "research_approver"),
+                # 027 (r0007, R-E2-1 and R-E2-2): the operator purges failure windows and closes
+                # the withdrawals of a closed campaign (missing from this list until 041).
+                ("withdrawal.purge_failed_attempts", "research_operator"),
+                ("withdrawal.close_campaign", "research_operator"),
+                # 041 (r0010, ADR-0033): every process reads the dataset profile at startup.
+                ("instrument.dataset_profile", "research_app"),
+                ("instrument.dataset_profile", "research_operator"),
+                ("instrument.dataset_profile", "research_approver"),
+                ("instrument.dataset_profile", "research_backup"),
             },
         )
         public = sql(
@@ -1363,6 +1372,8 @@ class SchemaAndIsolation(unittest.TestCase):
                     "answers",
                     "quality_flags",
                     "dataset_kind",
+                    # 029 (ADR-0031): the keyed organisation reference, outside the answers.
+                    "organisation_ref",
                 )
             ),
             *(f"admission.submission_keys.{c}" for c in ("campaign", "digest", "dataset_kind")),
@@ -1584,6 +1595,11 @@ class SchemaAndIsolation(unittest.TestCase):
             *(
                 f"admission.campaign_selectors.{c}"
                 for c in ("campaign", "code", "format", "fingerprint", "dataset_kind")
+            ),
+            # 041 (r0010, ADR-0033): the dataset profile of the cluster; no participant data.
+            *(
+                f"ops.dataset_profile.{c}"
+                for c in ("singleton", "kind", "purpose", "database", "code_prefix", "recorded_at")
             ),
         }
         self.assertEqual(columns, allowed)

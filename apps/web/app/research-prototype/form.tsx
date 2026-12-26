@@ -23,6 +23,7 @@ import {
   BENEFIT_STEP, BENEFITS_NOTE, BENEFITS_TITLE, CANTON_MAP_HINT, CHANGE_PROVINCE, DERIVED_V06A_NOTES, DERIVED_V06A_REVIEW, MAP_HINT, REFERENCE_INSTRUMENTS,
   EMPLOYER_PROMPTS, TENSE_NOTE, TENSE_OPTIONS, TENSE_PROMPT, inTense, type Tense,
   S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION, RC1_INSTRUMENTS, EMPLOYER_NOTE,
+  REAL_CHECK_INSTRUMENT_VERSION, baseVersion, consentFor,
   C1_OPTIONS, C1_PROMPT, CONSENT_SECTIONS, CONSENT_SUMMARY, CONSENT_TITLE, EMPLOYER_HELP, EMPLOYER_HELP_REFERENCE, EMPLOYER_MORE_HELP_REFERENCE,
   H11_ATTRIBUTION, LIST_SOURCE, LIST_SOURCE_MARKER,
   F1_OPTIONS, F1_PROMPT, F2_HELP,
@@ -58,7 +59,8 @@ const SCENARIOS: readonly { code: Scenario; label: string }[] = [
 ];
 
 // SC-03 (024-F.28): versiones cuya clave pendiente se puede comprobar al abrir la página.
-const KNOWN_VERSIONS = [INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION] as const;
+// 041 (ADR-0033): también el gemelo de verificación del perfil real (mismo recorrido que S1 v0.4).
+const KNOWN_VERSIONS = [INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION, REAL_CHECK_INSTRUMENT_VERSION] as const;
 
 /** `rc1`: la campaña sirve S1 v0.3 (030). */
 function start(selector: Pin | null, rc1 = false, v04 = false): FlowState {
@@ -226,16 +228,19 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
     opened.current = true;
     void research.open().then(({ status, selector, instrument }) => {
       let open = status === "open";
+      // 041: un gemelo real sigue el recorrido de la versión sintética que reproduce; se envían
+      // la versión y el consentimiento servidos.
+      const base = instrument === undefined ? undefined : baseVersion(instrument);
       // 029: S1 v0.2 usa el catálogo DPA 2026; sin él, la campaña no se presenta (falla cerrada).
       // 030: S1 v0.3 también.
-      const withReference = instrument !== undefined && REFERENCE_INSTRUMENTS.includes(instrument);
+      const withReference = base !== undefined && REFERENCE_INSTRUMENTS.includes(base);
       if (open && withReference) {
         if (territorial?.length) activateUnits(territorial);
         else open = false;
       }
       if (open && selector) {
-        const isRc1 = instrument !== undefined && RC1_INSTRUMENTS.includes(instrument);
-        const isV04 = instrument === S1_V04_INSTRUMENT_VERSION;
+        const isRc1 = base !== undefined && RC1_INSTRUMENTS.includes(base);
+        const isV04 = base === S1_V04_INSTRUMENT_VERSION;
         setPin(selector);
         setRc1(isRc1);
         setV04(isV04);
@@ -400,7 +405,7 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
     // La clave del envío se fija al confirmar, de forma síncrona, y se conserva en los reintentos
     // (RL-07); el estado de React no sirve para esto porque se actualiza después del evento.
     // ADR-0027 D27-04: claimKey guarda solo la K02, la versión y la caducidad, nunca respuestas.
-    const record = gate.fix((key) => buildRecord(flow, key, { version: sentVersion.current, organisation: reference }));
+    const record = gate.fix((key) => buildRecord(flow, key, { version: sentVersion.current, consent: consentFor(sentVersion.current), organisation: reference }));
     setPayload(record);
     send(record);
   }

@@ -24,6 +24,8 @@ from ..domain.instrument import (
     REFERENCE_INSTRUMENTS,
     S1_INSTRUMENTS,
 )
+from ..domain.inventory import REAL_CHECK_CONSENTS, REAL_CHECK_TWINS
+from ..domain.profile import SYNTHETIC, DatasetProfile
 from ..domain.withdrawal_codes import CODE_KEY_BYTES, canonical_code, code_digest, derived_code
 from ..storage.postgres import ResearchStorageError
 from ..storage.submissions import (
@@ -134,8 +136,14 @@ class FormService:
         catalogs: Mapping[str, Catalog] = DEFAULT_CATALOGS,
         org_key: bytes | None = None,
         catalog_dir: Path | None = None,
+        profile: DatasetProfile = SYNTHETIC,
     ) -> None:
         self._storage, self._versions, self._campaign = storage, versions, campaign
+        # ADR-0033: codes, withdrawal namespace and served consent follow the dataset profile.
+        # A real twin is validated exactly as the synthetic version whose items it reproduces.
+        self._profile = profile
+        self._base = REAL_CHECK_TWINS.get(instrument, instrument)
+        self._consent = REAL_CHECK_CONSENTS.get(instrument, CONSENT_VERSION)
         self._limiter = limiter or GlobalLimiter()
         # ADR-0027 D27-03: the configured secret of the scientific profile (wiring). It is
         # mandatory and never replaced by a key of this process (024-F.24 RV-07): without it
@@ -156,7 +164,7 @@ class FormService:
         self._pin_lock = threading.Lock()
 
     def _code(self, key: str) -> str:
-        return derived_code(self._code_key, key)
+        return derived_code(self._code_key, key, self._profile.withdrawal_namespace)
 
     def open(self) -> bool:
         """Serve the form only if the version is anchored and the campaign admits (V-04).
@@ -180,7 +188,7 @@ class FormService:
         029: S1 v0.2 also fails closed while the identifiers of its H11 snapshot cannot be
         loaded with the pinned SHA-256 (the organisation could not be validated).
         """
-        if self._instrument not in S1_INSTRUMENTS or self._pin is not None:
+        if self._base not in S1_INSTRUMENTS or self._pin is not None:
             return True
         with self._pin_lock:
             if self._pin is not None:
@@ -203,7 +211,7 @@ class FormService:
 
     def _needs_members(self, pin: SelectorPin) -> bool:
         # 030: S1 v0.3 keeps the organisation reference of S1 v0.2 (ADR-0031).
-        return self._instrument in REFERENCE_INSTRUMENTS and pin.code.startswith("H11-")
+        return self._base in REFERENCE_INSTRUMENTS and pin.code.startswith("H11-")
 
     def _organisation(
         self, answers: Mapping[str, object], value: object
@@ -263,6 +271,7 @@ class FormService:
                 catalogs=self._catalogs,
                 organisation_ref=reference,
                 organisation_valid=valid,
+                profile=self._profile,
             )
 
     def status(self, key: str) -> tuple[StatusOutcome, str | None]:
@@ -287,7 +296,7 @@ class FormService:
         it exists, was already requested or was already applied. Independent of the campaign
         status: a participant may withdraw while the campaign is paused or closed. Since
         r0005 there is no global lockout (ADR-0027 D27-02)."""
-        canonical = canonical_code(code)
+        canonical = canonical_code(code, self._profile.withdrawal_namespace)
         if canonical is None:
             return "malformed"
         with self._limiter.slot():
@@ -296,4 +305,4 @@ class FormService:
 
     def served(self) -> tuple[str, str, SelectorPin | None]:
         """Versions served after a successful opening and, in S1, the campaign's snapshot."""
-        return self._instrument, CONSENT_VERSION, self._pin
+        return self._instrument, self._consent, self._pin

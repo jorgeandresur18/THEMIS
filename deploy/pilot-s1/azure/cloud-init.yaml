@@ -1,0 +1,56 @@
+#cloud-config
+# 041: preparation of the pilot VM on Azure for Students (README section 8, steps 4 and 5).
+# Ubuntu Server 24.04 LTS. It only prepares the host: Docker Engine and Compose from Docker's
+# official repository, journald as the Docker log driver with 30-day retention (P10-10, PIL-09),
+# automatic security updates, a host firewall with 22, 80 and 443 only and the empty, read-only
+# custody folder /srv/h11. It does NOT clone the repository, copy custody files, create secrets,
+# start containers, open a campaign or set any act: those are manual steps of the owner.
+# No secret goes in this file (custom data is readable from the VM metadata).
+package_update: true
+package_upgrade: true
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - git
+  - ufw
+  - unattended-upgrades
+
+write_files:
+  # Same content as deploy/pilot-s1/daemon.json.
+  - path: /etc/docker/daemon.json
+    permissions: "0644"
+    content: |
+      {
+        "log-driver": "journald",
+        "log-opts": { "tag": "{{.Name}}", "cache-disabled": "true" }
+      }
+  # Same content as deploy/pilot-s1/journald-themis-30d.conf.
+  - path: /etc/systemd/journald.conf.d/themis-30d.conf
+    permissions: "0644"
+    content: |
+      [Journal]
+      MaxRetentionSec=30day
+      MaxFileSec=1day
+
+runcmd:
+  - systemctl restart systemd-journald
+  # Docker Engine and the Compose plugin from Docker's official apt repository.
+  - install -m 0755 -d /etc/apt/keyrings
+  - curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  - chmod a+r /etc/apt/keyrings/docker.asc
+  - sh -c 'echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list'
+  - apt-get update
+  - apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  - systemctl enable --now docker
+  - systemctl restart docker
+  # Host firewall in addition to the network security group (README section 8, step 3).
+  - ufw default deny incoming
+  - ufw default allow outgoing
+  - ufw allow 22/tcp
+  - ufw allow 80/tcp
+  - ufw allow 443/tcp
+  - ufw --force enable
+  # Empty custody folder; the owner copies the files with scp and then leaves it read-only.
+  - install -d -m 0755 /srv/h11
+  - sh -c 'docker info --format "{{.LoggingDriver}}" > /var/log/themis-cloud-init-check.txt'

@@ -14,6 +14,12 @@
 #   THEMIS_H11_ACT              act that authorises H11 in the campaign (ADR-0030)
 #   THEMIS_H11_PUBLICATION_ACT  act that authorises publishing the catalogue; without it, stop
 #   THEMIS_PILOT_REHEARSAL      optional, `local` (040): rehearsal on the owner's machine, see below
+#   THEMIS_PILOT_PROFILE        optional (041, ADR-0033 Proposed): `synthetic_test` (default) or
+#                               `real_r1`. The real profile has its own projects, cluster
+#                               (themis_research_real), secrets and backups, and it refuses to start
+#                               until the frozen real versions exist (B-6), THEMIS_R1_ACT names the
+#                               owner's R1 act and THEMIS_R1_INSTRUMENT the frozen THM- version.
+#                               It NEVER opens a campaign: see docs/R1-PUERTA-B-041.md section 4.
 # Usage: sh deploy/pilot-s1/up.sh up | update | down | check | status | backup | restore-check <file> | restore <file>
 set -eu
 cd "$(dirname "$0")/../.."
@@ -64,8 +70,40 @@ local)
   CAMPAIGN_PREFIX=SYN-CAMP-rehearsal;;
 *) echo "THEMIS_PILOT_REHEARSAL solo admite 'local'" >&2; exit 2;;
 esac
-R="docker compose -p $RESEARCH --env-file $SECRETS/research.env -f scripts/research/compose.yaml -f scripts/research/compose.integration.yaml -f scripts/research/compose.h11-campaign.yaml"
-A="docker compose -p $DOMAIN_A --env-file $SECRETS/domain-a.env -f compose.yaml -f scripts/research/compose.form.yaml -f scripts/research/compose.h11-web.yaml -f deploy/pilot-s1/compose.caddy.yaml $EXTRA"
+# 041 (ADR-0033, Proposed): dataset profile. Synthetic and real never share a project, cluster,
+# volume, secret or backup, and never run at the same time on one server.
+PROFILE="${THEMIS_PILOT_PROFILE:-synthetic_test}"
+DBNAME=themis_research_test
+REAL_R=""
+REAL_A=""
+OTHER_A=themis-r1-a
+ANCHORS="$(pwd)/docs/HERMES-RESEARCH-ANCHORS-REAL.json"
+case "$PROFILE" in
+synthetic_test) ;;
+real_r1)
+  [ -z "$REHEARSAL" ] || { echo "El perfil real no se ensaya aqui: use scripts/research/check_real_profile.ps1 (real_check)" >&2; exit 2; }
+  : "${THEMIS_R1_ACT:?Falta el acta de autorizacion de R1 del responsable (CP-09)}"
+  : "${THEMIS_R1_INSTRUMENT:?Falta la version real congelada del instrumento (B-6)}"
+  echo "$THEMIS_R1_ACT" | grep -Eq '^[A-Z0-9][A-Z0-9.-]{2,63}$' || { echo "Codigo de acta R1 no valido" >&2; exit 2; }
+  case "$THEMIS_R1_INSTRUMENT" in THM-CHECK-*|SYN-*) echo "La version real no puede ser de prueba ni sintetica" >&2; exit 2;; THM-INSTR-*) ;; *) echo "Version real no valida" >&2; exit 2;; esac
+  # Closed by construction until B-6: no frozen real version, no real anchors, nothing starts.
+  [ "$(tr -d ' \r\n\t' < "$ANCHORS")" != "{}" ] || { echo "No hay versiones reales congeladas (B-6): la recopilacion real sigue cerrada" >&2; exit 1; }
+  SECRETS=deploy/pilot-s1/.secrets-r1
+  BACKUPS=deploy/pilot-s1/backups-r1
+  RESEARCH=themis-research-r1
+  DOMAIN_A=themis-r1-a
+  OTHER_A=themis-pilot-a
+  TAG=r1
+  CAMPAIGN_PREFIX=THM-CAMP-r1
+  INSTRUMENT="$THEMIS_R1_INSTRUMENT"
+  DBNAME=themis_research_real
+  REAL_R="-f scripts/research/compose.real.yaml"
+  REAL_A="-f scripts/research/compose.form-real.yaml";;
+*) echo "THEMIS_PILOT_PROFILE solo admite synthetic_test o real_r1" >&2; exit 2;;
+esac
+export RESEARCH_DB_NAME="$DBNAME"
+R="docker compose -p $RESEARCH --env-file $SECRETS/research.env -f scripts/research/compose.yaml -f scripts/research/compose.integration.yaml -f scripts/research/compose.h11-campaign.yaml $REAL_R"
+A="docker compose -p $DOMAIN_A --env-file $SECRETS/domain-a.env -f compose.yaml -f scripts/research/compose.form.yaml -f scripts/research/compose.h11-web.yaml $REAL_A -f deploy/pilot-s1/compose.caddy.yaml $EXTRA"
 DB="$RESEARCH-research-db-1"
 JOURNALD_CONF=/etc/systemd/journald.conf.d/themis-30d.conf
 
@@ -125,7 +163,7 @@ status)
   if docker exec "$DB" pg_isready -q -h 127.0.0.1; then echo "base cientÃ­fica: disponible"; else echo "base cientÃ­fica: NO disponible"; fi
   echo "portada: $($CURL -so /dev/null -w '%{http_code}' "https://$THEMIS_DEMO_DOMAIN/")"
   PASS=$(grep '^RESEARCH_DB_BACKUP_PASSWORD=' "$SECRETS/research.env" | cut -d= -f2)
-  docker exec -e PGPASSWORD="$PASS" "$DB" psql -XAtq -h 127.0.0.1 -U research_backup -d themis_research_test -c "
+  docker exec -e PGPASSWORD="$PASS" "$DB" psql -XAtq -h 127.0.0.1 -U research_backup -d "$DBNAME" -c "
     SELECT 'campaÃ±a ' || code || ': ' || status || coalesce(' (' || pause_reason || ')', '') || coalesce(' (' || close_reason || ')', '')
       || ', plazo ' || to_char(deadline AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD') FROM admission.campaigns ORDER BY opens_at;
     SELECT label || '=' || coalesce(sum(c.value), 0) FROM (VALUES
@@ -172,7 +210,7 @@ restore)
   fi
   docker pull -q "$PG" >/dev/null
   $R up -d --wait --wait-timeout 180 research-db
-  sh deploy/pilot-s1/backup.sh restore "$FILE" "$SECRETS/backup.pass" "$DB" "$SECRETS/research.env"
+  sh deploy/pilot-s1/backup.sh restore "$FILE" "$SECRETS/backup.pass" "$DB" "$SECRETS/research.env" "$PG"
   echo "Restaurado. Ejecute ahora: up.sh update"
   exit 0;;
 up|update) ;;
@@ -190,6 +228,10 @@ if [ -z "$REHEARSAL" ]; then
 else
   echo "Ensayo local: sin el requisito de journald (solo se comprueba en el servidor)" >&2
 fi
+# 041: never two profiles at once on one server (they would also compete for ports 80 and 443).
+if [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$OTHER_A")" ]; then
+  echo "El otro perfil ($OTHER_A) esta en ejecucion: detengalo antes (up.sh down con su perfil)" >&2; exit 1
+fi
 custody
 secret() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
 if [ ! -d "$SECRETS" ]; then
@@ -205,6 +247,9 @@ if [ ! -d "$SECRETS" ]; then
     echo "RESEARCH_FORM_SELECTOR=$SELECTOR"
     echo "THEMIS_H11_ACT=$THEMIS_H11_ACT"
     echo "THEMIS_H11_SERVE_DIR=$THEMIS_H11_SERVE_DIR"
+    if [ "$PROFILE" = real_r1 ]; then
+      echo "RESEARCH_DB_NAME=$DBNAME"; echo "RESEARCH_PROFILE_MODE=$PROFILE"; echo "RESEARCH_ANCHORS_FILE=$ANCHORS"
+    fi
   } > "$SECRETS/research.env"
   {
     echo "THEMIS_MODE=dev"; echo "THEMIS_WEB_PORT=$PORT"; echo "THEMIS_IMAGE_TAG=$TAG"
@@ -218,6 +263,7 @@ if [ ! -d "$SECRETS" ]; then
     echo "THEMIS_H11_ACT=$THEMIS_H11_ACT"; echo "THEMIS_H11_SERVE_DIR=$THEMIS_H11_SERVE_DIR"
     echo "THEMIS_DEMO_DOMAIN=$THEMIS_DEMO_DOMAIN"
     echo "THEMIS_H11_PUBLICATION_ACT=$THEMIS_H11_PUBLICATION_ACT"
+    if [ "$PROFILE" = real_r1 ]; then echo "RESEARCH_PROFILE_MODE=$PROFILE"; echo "RESEARCH_ANCHORS_FILE=$ANCHORS"; fi
   } > "$SECRETS/domain-a.env"
   FIRST=1
 fi
@@ -236,7 +282,9 @@ grep -q '^THEMIS_SCHEMA_REVISION=' "$SECRETS/domain-a.env" || echo "THEMIS_SCHEM
 $R up -d --wait --wait-timeout 180 research-db
 $R --profile migration run --rm research-migrate
 $R --profile provision run --rm research-provision
-if [ "${FIRST:-0}" = 1 ]; then $R --profile form run --rm research-form-campaign; fi
+# 041: the synthetic pilot opens its campaign here; a real campaign is NEVER opened by this script
+# (docs/R1-PUERTA-B-041.md section 4: operator and approver, each with their own role, and the act).
+if [ "${FIRST:-0}" = 1 ] && [ "$PROFILE" = synthetic_test ]; then $R --profile form run --rm research-form-campaign; fi
 
 $A up -d --wait --wait-timeout 180 db
 if [ "${FIRST:-0}" = 1 ]; then
@@ -244,4 +292,8 @@ if [ "${FIRST:-0}" = 1 ]; then
   $A run --rm --no-deps migrate python -m themis.dike.lifecycle.operator initialize
 fi
 $A up -d --no-build --wait --wait-timeout 300
-echo "Piloto S1 sintÃ©tico en https://$THEMIS_DEMO_DOMAIN/research"
+if [ "$PROFILE" = real_r1 ]; then
+  echo "Perfil real en marcha SIN campana abierta. Apertura: docs/R1-PUERTA-B-041.md seccion 4"
+else
+  echo "Piloto S1 sintÃ©tico en https://$THEMIS_DEMO_DOMAIN/research"
+fi

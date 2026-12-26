@@ -1,0 +1,59 @@
+# ADR-0033 (Proposed), Puerta B: overlay for a scientific project of a REAL profile, after
+# compose.yaml and compose.integration.yaml. One profile per project, cluster and volume:
+#   real_check  themis_research_realcheck  verification with fabricated answers, disposable
+#   real_r1     themis_research_real       real responses, only after the R1 conditions
+# Never combine it with a synthetic project, volume or secret file, and never restore a dump of
+# another profile here: the cluster records its profile (r0010) and every process refuses a
+# mismatch. Synthetic-only services (batches, snapshots, analysis, integration batteries) are
+# refused by the database of a real profile.
+services:
+  research-db:
+    environment:
+      POSTGRES_DB: ${RESEARCH_DB_NAME:?Declare the database of the real profile}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U research_admin -d \"$$POSTGRES_DB\""]
+
+  research-migrate:
+    environment:
+      RESEARCH_MIGRATION_MODE: ${RESEARCH_PROFILE_MODE:?Declare real_check or real_r1}
+
+  research-provision:
+    environment:
+      RESEARCH_STARTUP_MODE: ${RESEARCH_PROFILE_MODE:?Declare real_check or real_r1}
+    volumes:
+      - ${RESEARCH_ANCHORS_FILE:?Declare the anchors of the real profile}:/research/anchors.json:ro
+
+  research-gate:
+    environment:
+      RESEARCH_STARTUP_MODE: ${RESEARCH_PROFILE_MODE:?Declare real_check or real_r1}
+    volumes:
+      - ${RESEARCH_ANCHORS_FILE:?Declare the anchors of the real profile}:/research/anchors.json:ro
+
+  research-storage-ready:
+    environment:
+      RESEARCH_STARTUP_MODE: ${RESEARCH_PROFILE_MODE:?Declare real_check or real_r1}
+
+  # Campaign of a real profile, one role per step (scripts/research/real_campaign.py):
+  #   configure / request-opening / apply-opening  research_operator
+  #   authorize / approve-opening                  research_approver
+  # Only the password of the role of the step is passed (RESEARCH_CAMPAIGN_ROLE).
+  research-real-campaign:
+    image: themis-api:test
+    pull_policy: never
+    profiles: [campaign]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    environment:
+      PYTHONPATH: /research/src
+      PYTHONDONTWRITEBYTECODE: "1"
+      RESEARCH_CAMPAIGN_MODE: ${RESEARCH_PROFILE_MODE:?Declare real_check or real_r1}
+      RESEARCH_CAMPAIGN_PASSWORD: ${RESEARCH_CAMPAIGN_PASSWORD:-}
+      RESEARCH_FORM_H11_ACT: ${THEMIS_H11_ACT:-}
+    volumes:
+      - ../../apps/api/src:/research/src:ro
+      - ./real_campaign.py:/research/real_campaign.py:ro
+      - ${THEMIS_H11_SERVE_DIR:?Declare the custody folder of the H11 snapshot}:/research/selector-h11:ro
+    networks: [research-backend]
+    entrypoint: ["python", "-B", "/research/real_campaign.py"]

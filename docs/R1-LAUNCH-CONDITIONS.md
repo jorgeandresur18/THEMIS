@@ -35,7 +35,7 @@ Ninguna condición de los grupos A a F la puede resolver un agente, salvo la par
 12. PIL-14: custodia, rotación y destrucción de `RESEARCH_FORM_ORG_KEY`, y custodia de `RESEARCH_FORM_CODE_SECRET`.
 
 **E. Perfil de participantes reales y servidor**
-13. Perfil de datos reales (Puerta B): base y modo distintos de `themis_research_test` y `synthetic_test`, con su ADR. Hoy el código los rechaza a propósito.
+13. Perfil de datos reales (Puerta B): base y modo distintos de `themis_research_test` y `synthetic_test`, con su ADR. **041: preparado técnicamente** ([ADR-0033](adr/0033-perfil-de-datos-reales-puerta-b.md), propuesto; `r0010_dataset_profile`; verificado con respuestas fabricadas). Falta aceptar el ADR y congelar las versiones reales (B-6). Mientras tanto, la recopilación real sigue cerrada por construcción ([041](R1-PUERTA-B-041.md)).
 14. Alojamiento de R1 con la ubicación que acepte la revisión jurídica (B-1).
 15. MNE-12: purga según D-24 con `research-operate`, cuentas nominales (B-07), plazo de conservación de los respaldos y ensayo de incidentes. **037:** el respaldo cifrado (`backup.sh`, probado en local) y la retención de registros a 30 días (P10-10, PIL-09; `journald`, se comprueba en el servidor con PIL-17) ya están preparados. **040:** recuperación completa (`up.sh restore`) ensayada en local, con el respaldo diario y la copia fuera del servidor documentados ([PILOT-040](PILOT-040-DEPLOYMENT.md) §6). Los pasos para habilitar la recopilación real están en [PILOT-040](PILOT-040-DEPLOYMENT.md) §8.
 16. Selector: F29-M01 (fijación del selector y su instrumento), F29-M04 y M05; V-04, V-10, V-11 (obligatorio con datos reales) y V-12 a V-14; verificación CIIU de las actividades registradas.
@@ -60,6 +60,8 @@ Ninguna condición de los grupos A a F la puede resolver un agente, salvo la par
 PIL-11 (favicon) quedó resuelto en 033.
 
 ## 3. Decisiones pendientes del responsable, con recomendación (037)
+
+**041:** la lista única vigente de decisiones, validaciones externas y pasos de activación está en [R1-PUERTA-B-041.md](R1-PUERTA-B-041.md). Esta tabla se conserva como registro.
 
 Reúne en una sola tabla lo que solo el responsable puede decidir. Las recomendaciones parten de 027 §4, actualizadas con lo que RC1 ya implementa. Lo jurídico está pendiente de verificación.
 

@@ -86,6 +86,21 @@
   - `V06a_P`, la procedencia de V06a: `derived` solo si `V05 = yes` (y entonces `V06a = yes`); si no, `declared` (RL-04 (j));
   - `V14_02`, `V14_03` y `V14_04`, los décimos y las utilidades: `received`, `not_received`, `not_due_yet`, NA, NS, PNR, OM o AB. Nunca SE.
 - Los catálogos CIUO 08 y el mapa de píxeles son archivos externos de la web, fuera de la base y del repositorio.
+**041 - `r0010_dataset_profile` (rama `work/her-11-sri`, sin integrar en `main`; [ADR-0033](adr/0033-perfil-de-datos-reales-puerta-b.md), propuesto):**
+- `SCHEMA_REVISION = 'r0010_dataset_profile'`, después de `r0009_organisation_ref`.
+- **Todos los perfiles:** tabla `ops.dataset_profile`, con una sola fila inmutable (`kind`, `purpose`, `database`, `code_prefix`, `recorded_at`), fijada por el nombre de la base. La lee la función `instrument.dataset_profile()` (SECURITY DEFINER), concedida a `research_app`, `research_operator`, `research_approver` y `research_backup`. **En el clúster sintético no cambia nada más.**
+- **Perfiles reales** (`themis_research_realcheck` con `THM-CHECK-` y `themis_research_real` con `THM-`), en un clúster vacío:
+  - el dominio `instrument.synthetic_code` conserva su nombre, pero exige el prefijo del perfil (más `SYN-FP-1` y `SYN-FP-2`);
+  - todas las columnas `dataset_kind`: `DEFAULT 'real'` y `CHECK (dataset_kind = 'real')`;
+  - `instrument.versions.approval_scope`: `real_verification` o `real_production`;
+  - `corpus.responses.response_id`: prefijo del perfil;
+  - `admission.campaign_selectors.code`: solo `H11-UED-SEL-*`;
+  - disparadores por sentencia `refuse_in_real_profile` en `admission.batches`, `snapshot.snapshots` y `snapshot.publications`;
+  - tabla inmutable `admission.real_authorizations` (`campaign`, `act`, `authorized_by`, `authorized_at`);
+  - función `admission.authorize_real_campaign(campaña, acta)`, solo para `research_approver`, con la acción de auditoría `authorize_real_campaign`;
+  - disparador `require_real_authorization`, que rechaza el paso de `draft` a `open` sin autorización.
+- Sin bajada. Un clúster existente no cambia de perfil: se crea uno nuevo.
+- Inventarios por perfil: el gemelo de verificación `THM-CHECK-*-S1-v0.4` ([anclajes](HERMES-RESEARCH-ANCHORS-REAL-CHECK.json)); producción vacía hasta B-6 ([anclajes](HERMES-RESEARCH-ANCHORS-REAL.json), `{}`).
 
 ---
 

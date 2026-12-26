@@ -13,6 +13,7 @@ import argparse
 import os
 from pathlib import Path
 
+from themis.research.domain.profile import profile_for_mode
 from themis.research.lifecycle.journal import InvalidJournal
 from themis.research.storage.postgres import ResearchStorageError
 from themis.research.withdrawal.journal_file import DEFAULT_PATH, FileJournal
@@ -25,11 +26,14 @@ def main() -> None:
     parser.add_argument("--environment", required=True)
     parser.add_argument("--journal", type=Path, default=DEFAULT_PATH)
     args = parser.parse_args()
-    if os.environ.get("RESEARCH_WITHDRAW_MODE") != "synthetic_test":
+    # ADR-0033: synthetic_test, real_check or real_r1; each profile its own database.
+    profile = profile_for_mode(os.environ.get("RESEARCH_WITHDRAW_MODE"))
+    if profile is None:
         parser.exit(1, "Retiro no autorizado para el perfil científico\n")
     database: PostgresWithdrawals | None = None
     try:
-        database = PostgresWithdrawals.disposable(os.environ["RESEARCH_DB_OPERATOR_PASSWORD"])
+        password = os.environ["RESEARCH_DB_OPERATOR_PASSWORD"]
+        database = PostgresWithdrawals.disposable(password, profile)
         report = process(database, FileJournal(args.journal, environment=args.environment))
     except (KeyError, InvalidJournal, ResearchStorageError):
         parser.exit(1, "Retiro detenido: las intenciones pendientes se reconcilian al repetir\n")

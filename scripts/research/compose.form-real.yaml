@@ -1,0 +1,12 @@
+# ADR-0033 (Proposed), Puerta B: channel A of a REAL profile. Overlay for the domain A project,
+# after compose.form.yaml and compose.h11-web.yaml. The api serves only the versions of the
+# profile (FormSettings) from the database of that profile, with its own anchors; web still
+# receives no RESEARCH_* variable. real_r1 has no frozen version until B-6, so the form cannot be
+# configured and stays closed by construction.
+services:
+  api:
+    environment:
+      RESEARCH_FORM_MODE: ${RESEARCH_PROFILE_MODE:?Declare real_check or real_r1}
+      RESEARCH_FORM_INSTRUMENT: ${RESEARCH_FORM_INSTRUMENT:?Declare the version of the real profile}
+    volumes:
+      - ${RESEARCH_ANCHORS_FILE:?Declare the anchors of the real profile}:/research/anchors.json:ro

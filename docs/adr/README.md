@@ -45,6 +45,7 @@ Un ADR *Aceptado* no se edita: para cambiarlo se crea uno nuevo que lo sustituya
 | [0030](0030-catalogo-h11-en-campana-s1-piloto.md) | Catálogo H11 en la campaña S1 del piloto (respuestas sintéticas) y despliegue condicionado al acta de publicación | **Propuesto**; implementación autorizada en 028 («ADR-0030, deploy gated»); sustituye parcialmente D29-01, D29-03 (d) y D29-10 | Piloto S1, `r0008_h11_selector` |
 | [0031](0031-referencia-empresarial-y-catalogo-dpa.md) | Referencia empresarial interna estable (HMAC con clave independiente, fuera de las respuestas) y catálogo territorial DPA 2026 externo en S1 v0.2 | **Propuesto**; diseño aceptado e implementación autorizada en 029; sustituye parcialmente ADR-0028 D28-07 | Piloto S1, `r0009_organisation_ref` |
 | [0032](0032-instrumento-s1-v03-rc1.md) | Instrumento S1 v0.3 de THEMIS RC1: ocupación CIUO 08 por subgrupo, V06a derivada de V05 = Sí, décimos y utilidades, y mapa de píxeles | **Propuesto**; implementación autorizada en 030; no sustituye ninguno | Piloto S1 (RC1), sin migración |
+| [0033](0033-perfil-de-datos-reales-puerta-b.md) | Perfil de datos reales del clúster científico (Puerta B técnica): tres perfiles impuestos por la base, gemelo de verificación y apertura real solo con el acta R1 | **Propuesto**; preparación técnica autorizada en 041; R1 sigue cerrado; sustituye en lo pertinente la regla de base única sintética de ADR-0021, ADR-0022 y ADR-0027 | Puerta B, `r0010_dataset_profile` |
 
 ## Plantilla
 

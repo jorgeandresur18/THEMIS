@@ -45,6 +45,24 @@ export const S1_INSTRUMENTS: readonly string[] = [S1_INSTRUMENT_VERSION, S1_V02_
 export const REFERENCE_INSTRUMENTS: readonly string[] = [S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION];
 /** Versiones de RC1 (ocupación, V06a derivada y beneficios): S1 v0.3 y S1 v0.4. */
 export const RC1_INSTRUMENTS: readonly string[] = [S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION];
+/**
+ * 041 (ADR-0033, propuesto): versiones de un perfil real que reproducen exactamente las preguntas,
+ * opciones y códigos de una versión sintética. La web presenta el mismo recorrido y envía la versión
+ * y el consentimiento que sirvió la apertura. Hoy solo existe el gemelo de verificación (nadie
+ * responde); las versiones reales de R1 se añaden al congelarlas (B-6), sin cambiar textos.
+ */
+export const REAL_CHECK_INSTRUMENT_VERSION = "THM-CHECK-INSTR-S1-v0.4";
+export const REAL_CHECK_CONSENT_VERSION = "THM-CHECK-CONSENT-S1-v0.4";
+export const REAL_TWINS: Readonly<Record<string, string>> = { [REAL_CHECK_INSTRUMENT_VERSION]: S1_V04_INSTRUMENT_VERSION };
+const SERVED_CONSENTS: Readonly<Record<string, string>> = { [REAL_CHECK_INSTRUMENT_VERSION]: REAL_CHECK_CONSENT_VERSION };
+/** La versión sintética cuyas preguntas reproduce una versión servida (ella misma si no es un gemelo). */
+export function baseVersion(version: string): string {
+  return REAL_TWINS[version] ?? version;
+}
+/** El consentimiento que corresponde a una versión servida. */
+export function consentFor(version: string): string {
+  return SERVED_CONSENTS[version] ?? CONSENT_VERSION;
+}
 
 export const NS = "NS";
 export const PNR = "PNR";

@@ -300,6 +300,28 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 041 — Puerta B técnica: perfil de datos reales (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (sin datos reales; R1 cerrado):** [ADR-0033](adr/0033-perfil-de-datos-reales-puerta-b.md) propuesto, con los siguientes elementos:
+- `r0010_dataset_profile`: el perfil de la base lo fija y lo impone la propia base;
+- perfiles `real_check` (verificación desechable) y `real_r1`, separados del sintético;
+- gemelo `THM-CHECK-INSTR-S1-v0.4` de S1 v0.4 con P-v0.8;
+- códigos de retiro `THM-RET-`;
+- apertura real solo con el acta R1 registrada por el aprobador;
+- `real_campaign.py`, una orden y un rol por paso;
+- `up.sh` con `THEMIS_PILOT_PROFILE=real_r1`, que no arranca sin versiones congeladas y nunca abre la campaña;
+- `backup.sh`, que comprueba el perfil del volcado antes de restaurar;
+- configuración de Azure (`deploy/pilot-s1/azure/`);
+- [borrador del acta de publicación H11 con L-1](H11-PUBLICATION-ACT-DRAFT.md), sin aprobar.
+
+Sin cambios en las preguntas, los textos ni el contrato. [Lista única de decisiones, validaciones y activación](R1-PUERTA-B-041.md).
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PB-01 | Congelar las versiones reales (B-6), sus anclajes y el gemelo en la web (§4, paso 1) | P0 antes de R1 |
+| PB-02 | Cuentas nominales para operador y aprobador en el servidor (B-07) | P1 antes de R1 |
+| PB-03 | Decidir los códigos `SYN-V18-*` y `SYN-V20-*` de la instantánea H11 (R-06) | P1 en B-6 |
+
 ### PROMPT 035 — Ajustes focalizados del cuestionario (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (solo R0/S0; respuestas sintéticas):** `SYN-INSTR-S1-v0.4` con «servicios prestados sin factura acordada» en Q5 (ADR-0032 D32-14) y texto P-v0.7 (D32-15). Sin migraciones ni cambios del contrato. [Registro §10](PILOT-030-RC1.md).

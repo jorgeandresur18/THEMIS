@@ -322,7 +322,7 @@ export const ORGANISATION_FIELD = "ORG";
 export function buildRecord(
   state: FlowState,
   k02: string,
-  options: { readonly version?: string; readonly organisation?: boolean } = {},
+  options: { readonly version?: string; readonly consent?: string; readonly organisation?: boolean } = {},
 ): SubmissionRecord {
   if (state.step !== "confirm" || state.ending) throw new FlowError("falta la confirmación explícita");
   const record: Record<string, Answer> = {
@@ -330,7 +330,8 @@ export function buildRecord(
     // 029: la versión realmente servida (S1 v0.1 o v0.2); por omisión, la de la variante.
     M01a: options.version
       ?? (state.v04 ? S1_V04_INSTRUMENT_VERSION : state.rc1 ? S1_V03_INSTRUMENT_VERSION : state.variant === "S1" ? S1_INSTRUMENT_VERSION : INSTRUMENT_VERSION),
-    M01b: CONSENT_VERSION,
+    // 041: el consentimiento servido con la versión (el de S0/S1 sintéticos por omisión).
+    M01b: options.consent ?? CONSENT_VERSION,
   };
   for (const id of orderOf(state)) {
     const { variable } = ITEM_BY_ID[id];

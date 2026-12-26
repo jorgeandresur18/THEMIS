@@ -7,7 +7,8 @@ from collections.abc import Mapping, Sequence
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from ..domain.inventory import Artifact, retired_scientific_codes
+from ..domain.inventory import Artifact, retired_codes_for
+from ..domain.profile import SYNTHETIC, DatasetProfile
 from ..domain.schema import SCHEMA_REVISION
 from ..lifecycle.anchors import StoredVersion, verify_anchors
 
@@ -36,7 +37,19 @@ _INVENTORY = text("""
 """)
 
 
-def verify_database_identity(connection: Connection, role: str) -> None:
+# r0010 (ADR-0033): roles that read the dataset profile of the cluster at every identity check.
+_PROFILE_ROLES = frozenset(
+    {"research_migrator", "research_app", "research_operator", "research_approver"}
+)
+_PROFILE = text("SELECT kind, purpose, database, code_prefix FROM instrument.dataset_profile()")
+
+
+def verify_database_identity(
+    connection: Connection, role: str, profile: DatasetProfile = SYNTHETIC
+) -> None:
+    """The database, role, server and owner of the profile; and, for the roles that may read
+    it, the profile recorded in the cluster (r0010). A dump of another profile restored under
+    this database name is refused here, so synthetic and real data never meet."""
     identity = connection.execute(
         text("""
         SELECT current_database(), session_user,
@@ -45,8 +58,13 @@ def verify_database_identity(connection: Connection, role: str) -> None:
         FROM pg_database WHERE datname = current_database()
     """)
     ).one()
-    if tuple(identity) != ("themis_research_test", role, 17, "research_owner"):
+    if tuple(identity) != (profile.database, role, 17, "research_owner"):
         raise ValueError("Identidad del clúster científico incompatible")
+    if role in _PROFILE_ROLES:
+        recorded = connection.execute(_PROFILE).one_or_none()
+        expected = (profile.kind, profile.purpose, profile.database, profile.code_prefix)
+        if recorded is None or tuple(recorded) != expected:
+            raise ValueError("Perfil de datos del clúster científico incompatible")
 
 
 def verify_schema_revision(connection: Connection) -> None:
@@ -75,14 +93,17 @@ def verify_extensions(connection: Connection) -> None:
 
 
 def verify_version_gate(
-    engine: Engine, expected: Mapping[str, tuple[str, str]], artifacts: Sequence[Artifact]
+    engine: Engine,
+    expected: Mapping[str, tuple[str, str]],
+    artifacts: Sequence[Artifact],
+    profile: DatasetProfile = SYNTHETIC,
 ) -> None:
     """Refuse unknown/missing versions or an anchor mismatch; never start the service."""
     try:
         with engine.connect().execution_options(isolation_level="REPEATABLE READ") as connection:
             with connection.begin():
                 connection.exec_driver_sql("SET TRANSACTION READ ONLY")
-                verify_database_identity(connection, "research_migrator")
+                verify_database_identity(connection, "research_migrator", profile)
                 verify_schema_revision(connection)
                 verify_extensions(connection)
                 pinned = {artifact.key: artifact for artifact in artifacts}
@@ -114,7 +135,7 @@ def verify_version_gate(
                     SELECT variable, code, retired_in_version FROM instrument.retired_codes
                 """)
                 )
-                if {tuple(row) for row in codes} != set(retired_scientific_codes()):
+                if {tuple(row) for row in codes} != set(retired_codes_for(profile)):
                     raise ValueError("Códigos retirados incompatibles")
     except SQLAlchemyError:
         raise ValueError("No se pudo verificar el catálogo científico") from None

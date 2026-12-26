@@ -6,11 +6,16 @@ from collections.abc import Sequence
 
 from sqlalchemy import Connection, Engine, text
 
-from ..domain.inventory import Artifact, retired_scientific_codes
+from ..domain.inventory import Artifact, retired_codes_for
+from ..domain.profile import SYNTHETIC, DatasetProfile
 
 
 def provision_inventory(
-    inspection: Engine, operator: Engine, approver: Engine, artifacts: Sequence[Artifact]
+    inspection: Engine,
+    operator: Engine,
+    approver: Engine,
+    artifacts: Sequence[Artifact],
+    profile: DatasetProfile = SYNTHETIC,
 ) -> None:
     # Serialize provisioners; each action must commit as its own role. An interrupted run
     # can continue only from rows that still match the pinned inventory.
@@ -93,14 +98,14 @@ def provision_inventory(
                     raise ValueError("Estado de versión incompatible")
             if not artifact.retired and artifact.kind == "instrument":
                 # The codes reference the current draft, so approval checks they are not reused.
-                _provision_retired_codes(reader, approver)
+                _provision_retired_codes(reader, approver, profile)
             if state == "draft":
                 _operate(approver, "SELECT instrument.approve_version(:code)", code=artifact.code)
             if artifact.retired and state != "retired":
                 _operate(approver, "SELECT instrument.retire_version(:code)", code=artifact.code)
 
 
-def _provision_retired_codes(reader: Connection, approver: Engine) -> None:
+def _provision_retired_codes(reader: Connection, approver: Engine, profile: DatasetProfile) -> None:
     # The historical version has been approved and retired, and the current version is
     # registered, before activating these codes.
     existing = {
@@ -109,7 +114,7 @@ def _provision_retired_codes(reader: Connection, approver: Engine) -> None:
             text("SELECT variable, code, retired_in_version FROM instrument.retired_codes")
         )
     }
-    expected = set(retired_scientific_codes())
+    expected = set(retired_codes_for(profile))
     if not existing <= expected:
         raise ValueError("Inventario de códigos retirados incompatible")
     for variable, code, version in sorted(expected - existing):

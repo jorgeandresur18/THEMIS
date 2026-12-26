@@ -25,6 +25,7 @@ import sys
 from datetime import UTC, datetime
 
 from themis.research.admission.review import evaluate
+from themis.research.domain.profile import profile_for_mode
 from themis.research.storage.postgres import ResearchStorageError
 from themis.research.withdrawal.postgres import PostgresWithdrawals
 
@@ -54,9 +55,11 @@ def main() -> None:
     close.add_argument("--campaign", required=True)
     close.add_argument("--confirm-term-expired", action="store_true", required=True)
     args = parser.parse_args()
-    if os.environ.get("RESEARCH_OPERATE_MODE") != "synthetic_test":
+    # ADR-0033: synthetic_test, real_check or real_r1; each profile its own database.
+    profile = profile_for_mode(os.environ.get("RESEARCH_OPERATE_MODE"))
+    if profile is None:
         parser.exit(1, "Operación no autorizada para el perfil científico\n")
-    database = PostgresWithdrawals.disposable(os.environ["RESEARCH_DB_OPERATOR_PASSWORD"])
+    database = PostgresWithdrawals.disposable(os.environ["RESEARCH_DB_OPERATOR_PASSWORD"], profile)
     try:
         if args.action == "review":
             data = sys.stdin.buffer.read()

@@ -1,0 +1,22 @@
+{
+  "THM-CHECK-CAT-DPA2026": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "05d84b038e8696a94f86bb070394a52cb91196b61ce4716082f6d2edc2d1439c"
+  },
+  "THM-CHECK-CONSENT-S1-v0.4": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "73da87e547feaf0a703b701f7e6da5060b742b06740417de72812cdc38f5bf07"
+  },
+  "THM-CHECK-DICT-S1-v0.4": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "7f2c14e51e7799d171013c687c2288e28ae91e0af9bb23f60cef1287fb244a7d"
+  },
+  "THM-CHECK-INSTR-S1-v0.4": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "be723e90928bcec3fc4b9bc04c8779855ca9e0f354b20e3c9e27b8aaab608cd5"
+  },
+  "algorithm:SYN-FP-2": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "04da2e236b14ce3c63fab90404218e60515c2ef35b172b185b880c6f68dca15f"
+  }
+}

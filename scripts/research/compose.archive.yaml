@@ -44,7 +44,8 @@ services:
     environment:
       PYTHONPATH: /research/src
       PYTHONDONTWRITEBYTECODE: "1"
-      RESEARCH_WITHDRAW_MODE: synthetic_test
+      # ADR-0033: the profile of the project (real_check or real_r1 with compose.real.yaml).
+      RESEARCH_WITHDRAW_MODE: ${RESEARCH_PROFILE_MODE:-synthetic_test}
       RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?}
     networks: [research-backend]
     volumes:
@@ -68,7 +69,7 @@ services:
     environment:
       PYTHONPATH: /research/src
       PYTHONDONTWRITEBYTECODE: "1"
-      RESEARCH_OPERATE_MODE: synthetic_test
+      RESEARCH_OPERATE_MODE: ${RESEARCH_PROFILE_MODE:-synthetic_test}
       RESEARCH_DB_OPERATOR_PASSWORD: ${RESEARCH_DB_OPERATOR_PASSWORD:?}
     networks: [research-backend]
     volumes:

@@ -31,19 +31,20 @@ _PUBLICATION_LIMITS = (
 )
 
 
-def _engine(role: str, password: str) -> Engine:
+def _engine(role: str, password: str, database: str = "themis_research_test") -> Engine:
     url = URL.create(
         "postgresql+psycopg",
         username=role,
         password=password,
         host="research-db",
-        database="themis_research_test",
+        database=database,
     )
     return create_engine(url, hide_parameters=True, poolclass=NullPool)
 
 
-def operator_engine(password: str) -> Engine:
-    return _engine("research_operator", password)
+def operator_engine(password: str, database: str = "themis_research_test") -> Engine:
+    """ADR-0033: the operator of a real profile connects to the database of that profile."""
+    return _engine("research_operator", password, database)
 
 
 @dataclass(frozen=True)

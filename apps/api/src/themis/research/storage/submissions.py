@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from ..domain.catalog import Catalog, syn_cat_v1
+from ..domain.profile import SYNTHETIC, DatasetProfile
 from ..domain.rules import Rejection, validate_record
 from ..domain.withdrawal_codes import code_digest, new_code
 from .versions import AnchoredInstrument
@@ -107,6 +108,7 @@ def submit_with_code(
     catalogs: Mapping[str, Catalog] = DEFAULT_CATALOGS,
     organisation_ref: str | None = None,
     organisation_valid: bool = True,
+    profile: DatasetProfile = SYNTHETIC,
 ) -> tuple[SubmissionResult, str | None]:
     """As ``submit``; a withdrawal code goes with every attempt (only its digest crosses the
     boundary) and is returned only if the response is stored with it (D-19).
@@ -117,15 +119,22 @@ def submit_with_code(
 
     029: ``organisation_valid`` is the channel A verdict on the organisation identifier; a
     wrong one rejects the answers as invalid values (CNT-09), like any other invalid answer.
+
+    ADR-0033: campaign, consent and instrument codes must belong to ``profile``; the K02 keeps
+    its public form in every profile (a browser nonce of which only the SHA-256 is stored).
     """
     key = synthetic_code(k02)
-    code = codes(key) if codes is not None and key is not None else new_code()
+    code = (
+        codes(key)
+        if codes is not None and key is not None
+        else new_code(profile.withdrawal_namespace)
+    )
     submission = Submission(
-        synthetic_code(campaign),
+        profile.code(campaign),
         hashlib.sha256(key.encode("ascii")).digest() if key is not None else None,
         consent_affirmed is True,
-        synthetic_code(consent_version),
-        synthetic_code(instrument_version),
+        profile.code(consent_version),
+        profile.code(instrument_version),
         code_digest(code),
         organisation_ref if organisation_valid else None,
     )

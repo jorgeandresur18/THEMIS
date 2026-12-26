@@ -1,4 +1,9 @@
-"""Separate online migration environment for the disposable research database."""
+"""Separate online migration environment for the scientific databases.
+
+The mode states the dataset profile (ADR-0033): ``synthetic_test`` for the disposable R0/S0
+cluster, ``real_check`` for the disposable verification of the real profile and ``real_r1`` for
+the real cluster. Each profile has its own database; any other value refuses to migrate.
+"""
 
 import os
 
@@ -9,8 +14,16 @@ from sqlalchemy.pool import NullPool
 if context.is_offline_mode():
     raise RuntimeError("La migración científica requiere comprobar la identidad de la base")
 
-if os.environ.get("RESEARCH_MIGRATION_MODE") != "synthetic_test":
-    raise RuntimeError("Falta la autorización local del perfil científico desechable")
+# The migration environment does not import the application package (only the migrations are
+# mounted); this table repeats themis.research.domain.profile, and a test keeps both equal.
+DATABASES = {
+    "synthetic_test": "themis_research_test",
+    "real_check": "themis_research_realcheck",
+    "real_r1": "themis_research_real",
+}
+database = DATABASES.get(os.environ.get("RESEARCH_MIGRATION_MODE", ""))
+if database is None:
+    raise RuntimeError("Falta la autorización local del perfil científico")
 
 engine = create_engine(
     URL.create(
@@ -18,7 +31,7 @@ engine = create_engine(
         username="research_migrator",
         password=os.environ["RESEARCH_DB_MIGRATOR_PASSWORD"],
         host="research-db",
-        database="themis_research_test",
+        database=database,
     ),
     hide_parameters=True,
     poolclass=NullPool,
@@ -32,7 +45,7 @@ with engine.begin() as connection:
               FROM pg_database WHERE datname = current_database()
         """)
     ).one()
-    if tuple(identity) != ("themis_research_test", "research_migrator", 17, "research_owner"):
+    if tuple(identity) != (database, "research_migrator", 17, "research_owner"):
         raise RuntimeError("Identidad del clúster científico incompatible")
     connection.exec_driver_sql("SET LOCAL ROLE research_owner")
     connection.exec_driver_sql("CREATE SCHEMA IF NOT EXISTS ops AUTHORIZATION research_owner")

@@ -7,7 +7,8 @@ import re
 from pathlib import Path
 
 from ..domain.instrument import FP_V2, Item, canonical_instrument_payload, instrument_from_payload
-from ..domain.inventory import Artifact, scientific_inventory
+from ..domain.inventory import Artifact, inventory_for
+from ..domain.profile import SYNTHETIC, DatasetProfile
 from ..domain.rules import require_supported_items
 from .anchors import StoredVersion, verify_anchors
 
@@ -75,18 +76,25 @@ def _test_artifacts(path: Path, scientific: tuple[Artifact, ...]) -> tuple[Artif
 
 
 def load_inventory_manifest(
-    path: Path, *, test_anchors: Path | None = None, test_inventory: Path | None = None
+    path: Path,
+    *,
+    test_anchors: Path | None = None,
+    test_inventory: Path | None = None,
+    profile: DatasetProfile = SYNTHETIC,
 ) -> tuple[dict[str, tuple[str, str]], tuple[Artifact, ...]]:
     """Return the pinned anchors and the matching inventory.
 
     Optional test instruments require both their definition and their independent anchors;
     every anchor must match the reproduced payload exactly, as for the scientific inventory.
     """
+    if profile.real and test_anchors is not None:
+        raise ValueError("Los instrumentos de prueba solo existen en el perfil sintético")
     if (test_anchors is None) != (test_inventory is None):
         raise ValueError("El instrumento de prueba requiere definición y anclajes propios")
     try:
         expected = _read_anchors(path)
-        artifacts = scientific_inventory()
+        # ADR-0033: each dataset profile has its own inventory and its own anchor file.
+        artifacts = inventory_for(profile)
         if test_anchors is not None and test_inventory is not None:
             extra_expected = _read_anchors(test_anchors)
             extra = _test_artifacts(test_inventory, artifacts)

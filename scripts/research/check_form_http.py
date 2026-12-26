@@ -39,10 +39,21 @@ from themis.research.domain.instrument import (  # noqa: E402
     S1_V04_INSTRUMENT_VERSION,
     V03_SECTIONS,
 )
+from themis.research.domain.inventory import (  # noqa: E402
+    REAL_CHECK_CONSENTS,
+    REAL_CHECK_TWINS,
+)
 from themis.research.domain.withdrawal_codes import new_code  # noqa: E402
 
 FAILURES: list[str] = []
-SERVED = {"instrument": INSTRUMENT_VERSION}
+# ADR-0033 (041): a THM-CHECK- twin is checked exactly as the synthetic version it reproduces
+# ("base"), with its own consent and withdrawal namespace, on the real_check profile.
+SERVED = {
+    "instrument": INSTRUMENT_VERSION,
+    "base": INSTRUMENT_VERSION,
+    "consent": CONSENT_VERSION,
+    "namespace": "SYN",
+}
 # HER-10b: the synthetic snapshot; ADR-0030 (028): --selector-dir with an H11 code uses the H11
 # snapshot of real organisations, served by /research-selector-h11/ to a loopback Host only.
 PIN: dict[str, Any] = {
@@ -50,7 +61,7 @@ PIN: dict[str, Any] = {
     "file": ROOT / "apps" / "web" / "public" / "research-selector" / "SYN-UED-SEL-1.0.0.json",
 }
 GROUP = {section: group for group, sections in V03_SECTIONS.items() for section in sections}
-CODE = re.compile(r"SYN-RET(-[0-9a-f]{4}){9}")
+CODE = {ns: re.compile(rf"{ns}-RET(-[0-9a-f]{{4}}){{9}}") for ns in ("SYN", "THM")}
 
 
 def check(name: str, ok: bool) -> None:
@@ -91,13 +102,13 @@ def request(
 
 def answers() -> dict[str, object]:
     # 035: S1 v0.4 has the same variables as S1 v0.3 (one more V04 code).
-    v03 = SERVED["instrument"] in (S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION)
+    v03 = SERVED["base"] in (S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION)
     variables = [i.variable for i in S1_V03_ITEMS] if v03 else list(ITEM_BY_VAR)
     row: dict[str, object] = dict.fromkeys(variables, "AB")
     row.update(V16="SE", V06b="SE", V06c="SE")
     if v03:  # 030: V05 unreached, so V06a is asked (declared)
         row.update(V06a_P="declared")
-    if SERVED["instrument"] in S1_INSTRUMENTS:
+    if SERVED["base"] in S1_INSTRUMENTS:
         row.update(V18="AB", P18="unknown", V20="AB", PAR="unknown")
     return row
 
@@ -110,7 +121,7 @@ def submission(key: str, **changes: object) -> dict[str, object]:
     return {
         "submission_key": key,
         "consent_affirmed": True,
-        "consent_version": CONSENT_VERSION,
+        "consent_version": SERVED["consent"],
         "instrument_version": SERVED["instrument"],
         "answers": answers(),
         **changes,
@@ -128,7 +139,7 @@ def main_checks(port: int) -> None:
     check(
         "served versions",
         payload.get("instrument_version") == SERVED["instrument"]
-        and payload.get("consent_version") == CONSENT_VERSION,
+        and payload.get("consent_version") == SERVED["consent"],
     )
     check(
         "no-store and no cookie",
@@ -145,8 +156,8 @@ def main_checks(port: int) -> None:
     check("admitted", status == 200 and payload.get("result") == "admitted")
     # MNE-11 (ADR-0026 D11-02): the withdrawal code is shown once, only with ``admitted``.
     check(
-        "admitted carries a SYN-RET code",
-        isinstance(code, str) and CODE.fullmatch(code) is not None,
+        f"admitted carries a {SERVED['namespace']}-RET code",
+        isinstance(code, str) and CODE[SERVED["namespace"]].fullmatch(code) is not None,
     )
     status, _, payload = request(port, "submissions", submission(key))
     # ADR-0027 D27-03 (Proposed, 024-F.1 E2): the retry gets the same code back (AC27-07).
@@ -202,6 +213,22 @@ def main_checks(port: int) -> None:
         request(port, "submissions", b"{" + b" " * (17 * 1024) + b"}")[0] == 413,
     )
     check("other research path not routed", request(port, "admin", {})[0] == 404)
+    if SERVED["namespace"] != "SYN":
+        # ADR-0033: nothing synthetic crosses into a real profile.
+        check(
+            "real profile refuses the synthetic version",
+            result(port, submission(new_key(), instrument_version=SERVED["base"]))
+            == (200, "invalid"),
+        )
+        check(
+            "real profile refuses the synthetic consent",
+            result(port, submission(new_key(), consent_version=CONSENT_VERSION))[1]
+            not in {"admitted", "duplicate"},
+        )
+        check(
+            "real profile does not accept a SYN-RET code",
+            withdrawal(port, {"code": new_code()}) == (200, "malformed"),
+        )
 
 
 def s1_checks(port: int) -> None:
@@ -236,7 +263,7 @@ def s1_checks(port: int) -> None:
     entries = json.loads(body)["entries"]
     # 029 (ADR-0031): S1 v0.2 with H11 carries the RUC of the selected organisation; it must be
     # a company RUC of the pinned list. Identifiers are used, never printed.
-    org = h11 and SERVED["instrument"] in REFERENCE_INSTRUMENTS
+    org = h11 and SERVED["base"] in REFERENCE_INSTRUMENTS
     entry = next(e for e in entries if e["v20"] is not None and (not org or e["id"][2] in "69"))
     group = GROUP[entry["v20"].removeprefix("SYN-V20-")]
     routes = {
@@ -281,9 +308,9 @@ def s1_checks(port: int) -> None:
     }
     for name, values in refused.items():
         check(f"S1 {name} refused", result(port, for_route(values)) == (200, "invalid"))
-    if SERVED["instrument"] in (S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION):
+    if SERVED["base"] in (S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION):
         rc1_checks(port, for_route, routes["blank"])
-    if SERVED["instrument"] in REFERENCE_INSTRUMENTS:
+    if SERVED["base"] in REFERENCE_INSTRUMENTS:
         # 029: the official DPA 2026 codes, as text (spec §9.6); the 90 units are never stored.
         fixed = {**routes["blank"], "V17": "fixed_site"}
         territory = {
@@ -348,7 +375,7 @@ def rc1_checks(port: int, for_route: Any, blank: dict[str, object]) -> None:
         "benefit skipped refused": ({"V14_04": "SE"}, "invalid"),
     }
     # 035: services without an agreed invoice exist only in S1 v0.4, with any V10 and V11.
-    v04 = SERVED["instrument"] == S1_V04_INSTRUMENT_VERSION
+    v04 = SERVED["base"] == S1_V04_INSTRUMENT_VERSION
     cases["services without agreed invoice, invoices and fixed schedule"] = (
         {"V04": "uninvoiced_services", "V10": "yes", "V11": "yes", "V05": "no", "V06a": "no",
          "V06a_P": "declared", "V06b": "SE", "V06c": "SE"},
@@ -395,7 +422,7 @@ def withdrawal_checks(port: int, code: str) -> None:
         "lower case, spaces, no prefix accepted",
         withdrawal(port, {"code": loose[8:]})[1] == "received",
     )
-    unknown = new_code()
+    unknown = new_code(SERVED["namespace"])
     check(
         "unknown well-formed code is received too",
         withdrawal(port, {"code": unknown}) == (200, "received"),
@@ -435,13 +462,16 @@ def run() -> int:
     parser.add_argument("--key-file", type=Path)
     parser.add_argument(
         "--instrument",
-        choices=[INSTRUMENT_VERSION, *S1_INSTRUMENTS],
+        choices=[INSTRUMENT_VERSION, *S1_INSTRUMENTS, *REAL_CHECK_TWINS],
         default=INSTRUMENT_VERSION,
     )
     parser.add_argument("--selector", default=PIN["code"])
     parser.add_argument("--selector-dir", type=Path)
     args = parser.parse_args()
     SERVED["instrument"] = args.instrument
+    SERVED["base"] = REAL_CHECK_TWINS.get(args.instrument, args.instrument)
+    if args.instrument in REAL_CHECK_TWINS:
+        SERVED.update(consent=REAL_CHECK_CONSENTS[args.instrument], namespace="THM")
     if args.selector_dir is not None:
         PIN.update(code=args.selector, file=args.selector_dir / f"{args.selector}.json")
     if args.phase == "main":

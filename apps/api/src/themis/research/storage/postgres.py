@@ -10,12 +10,12 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql.elements import TextClause
 
+from ..domain.profile import SYNTHETIC, DatasetProfile
 from .submissions import (
     StatusResult,
     StorageResult,
     Submission,
     SubmissionResult,
-    synthetic_code,
 )
 from .versions import AnchoredVersions
 
@@ -54,8 +54,10 @@ class ResearchStorageError(RuntimeError):
 
 
 class PostgresSubmissionStorage:
-    def __init__(self, engine: Engine) -> None:
+    def __init__(self, engine: Engine, profile: DatasetProfile = SYNTHETIC) -> None:
         self._engine = engine
+        # ADR-0033: only codes of the profile of this cluster cross the boundary.
+        self._code = profile.code
 
     def close(self) -> None:
         self._engine.dispose()
@@ -65,15 +67,18 @@ class PostgresSubmissionStorage:
         return AnchoredVersions(self._engine, pinned)
 
     @classmethod
-    def disposable(cls, password: str) -> PostgresSubmissionStorage:
+    def disposable(
+        cls, password: str, profile: DatasetProfile = SYNTHETIC
+    ) -> PostgresSubmissionStorage:
         url = URL.create(
             "postgresql+psycopg",
             username="research_app",
             password=password,
             host="research-db",
-            database="themis_research_test",
+            database=profile.database,
         )
-        return cls(create_engine(url, hide_parameters=True, isolation_level="READ COMMITTED"))
+        engine = create_engine(url, hide_parameters=True, isolation_level="READ COMMITTED")
+        return cls(engine, profile)
 
     @staticmethod
     def _parameters(submission: Submission) -> dict[str, object]:
@@ -117,7 +122,7 @@ class PostgresSubmissionStorage:
             self._execute(
                 _SUBMISSION_STATUS,
                 {
-                    "campaign": synthetic_code(campaign),
+                    "campaign": self._code(campaign),
                     "digest": digest,
                     "withdrawal": withdrawal_digest,
                 },
@@ -135,7 +140,7 @@ class PostgresSubmissionStorage:
         try:
             with self._engine.connect() as connection:
                 row = connection.execute(
-                    _SELECTOR_PIN, {"campaign": synthetic_code(campaign)}
+                    _SELECTOR_PIN, {"campaign": self._code(campaign)}
                 ).one_or_none()
         except SQLAlchemyError:
             raise ResearchStorageError("Falló la operación de almacenamiento científico") from None
@@ -147,8 +152,8 @@ class PostgresSubmissionStorage:
         return self._execute(
             _RECORD_EVENT,
             {
-                "campaign": synthetic_code(campaign),
-                "instrument": synthetic_code(instrument),
+                "campaign": self._code(campaign),
+                "instrument": self._code(instrument),
                 "code": code,
                 "channel": channel,
             },
@@ -161,7 +166,7 @@ class PostgresSubmissionStorage:
         If the campaign is not open nothing is counted. If the breakdown is not recorded the
         whole transaction is rolled back, so CNT-01 = CNT-01c holds after any failure.
         """
-        base = {"campaign": synthetic_code(campaign), "instrument": synthetic_code(instrument)}
+        base = {"campaign": self._code(campaign), "instrument": self._code(instrument)}
         try:
             with self._engine.begin() as connection:
                 first = connection.execute(

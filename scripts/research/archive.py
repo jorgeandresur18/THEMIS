@@ -11,6 +11,7 @@ import argparse
 import os
 import re
 
+from themis.research.domain.profile import profile_for_mode
 from themis.research.lifecycle.pg_archive import (
     BACKUP_VOLUME,
     LIFECYCLE_VOLUME,
@@ -58,7 +59,10 @@ def main() -> None:
     inject = subcommands.add_parser("inject-test-intent")
     inject.add_argument("--response-digest", required=True)
     args = parser.parse_args()
-    if os.environ.get("RESEARCH_ARCHIVE_MODE") != "synthetic_test":
+    # ADR-0033: a real profile only initialises its own evidence volumes (the withdrawal
+    # journal); its backups go through deploy/pilot-s1/backup.sh, never through this tool.
+    profile = profile_for_mode(os.environ.get("RESEARCH_ARCHIVE_MODE"))
+    if profile is None or (profile.real and args.action != "init"):
         parser.exit(1, "Operación de archivo no autorizada para el perfil científico\n")
     try:
         volumes = EvidenceVolumes(args.lifecycle_volume, args.backup_volume)

@@ -5,7 +5,7 @@
 
 import type { Pin } from "./employer.ts";
 import { ORGANISATION_FIELD, type SubmissionRecord } from "./flow.ts";
-import { CONSENT_VERSION, INSTRUMENT_VERSION, S1_INSTRUMENTS } from "./instrument.ts";
+import { CONSENT_VERSION, INSTRUMENT_VERSION, S1_INSTRUMENTS, baseVersion, consentFor } from "./instrument.ts";
 
 const BASE = "/api/v1/research/s0";
 const METADATA = new Set(["K02", "M01a", "M01b", ORGANISATION_FIELD]);
@@ -130,10 +130,13 @@ export function createResearchService(fetcher: Fetch = globalThis.fetch.bind(glo
         if (data.status !== "open") return { status: "unavailable" };
         // F29-M03 (024-F.30): solo se presenta un instrumento y un consentimiento que esta web
         // conoce; cualquier otra apertura falla de forma cerrada.
-        if (data.consent_version !== CONSENT_VERSION) return { status: "unavailable" };
-        if (data.instrument_version === INSTRUMENT_VERSION) return { status: "open" };
+        // 041 (ADR-0033): un gemelo real se acepta solo con su propio consentimiento.
+        if (data.instrument_version === INSTRUMENT_VERSION) {
+          return data.consent_version === CONSENT_VERSION ? { status: "open" } : { status: "unavailable" };
+        }
         const instrument = data.instrument_version;
-        if (typeof instrument !== "string" || !S1_INSTRUMENTS.includes(instrument)) return { status: "unavailable" };
+        if (typeof instrument !== "string" || !S1_INSTRUMENTS.includes(baseVersion(instrument))) return { status: "unavailable" };
+        if (data.consent_version !== consentFor(instrument)) return { status: "unavailable" };
         const { code, fingerprint } = data.selector ?? {};
         // S1 sin instantánea fijada no es una apertura válida: falla de forma cerrada.
         if (typeof code !== "string" || typeof fingerprint !== "string") return { status: "unavailable" };

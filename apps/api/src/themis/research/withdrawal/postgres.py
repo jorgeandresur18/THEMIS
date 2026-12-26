@@ -8,6 +8,7 @@ from typing import cast
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from ..domain.profile import SYNTHETIC, DatasetProfile
 from ..storage.postgres import ResearchStorageError
 from ..storage.snapshots import operator_engine
 from ..storage.version_gate import verify_database_identity
@@ -21,12 +22,13 @@ _LIMITS = (
 
 
 class PostgresWithdrawals:
-    def __init__(self, engine: Engine) -> None:
+    def __init__(self, engine: Engine, profile: DatasetProfile = SYNTHETIC) -> None:
         self._engine = engine
+        self._profile = profile
 
     @classmethod
-    def disposable(cls, password: str) -> PostgresWithdrawals:
-        return cls(operator_engine(password))
+    def disposable(cls, password: str, profile: DatasetProfile = SYNTHETIC) -> PostgresWithdrawals:
+        return cls(operator_engine(password, profile.database), profile)
 
     def close(self) -> None:
         self._engine.dispose()
@@ -34,7 +36,7 @@ class PostgresWithdrawals:
     def pending(self) -> tuple[str, ...]:
         try:
             with self._engine.begin() as connection:
-                verify_database_identity(connection, "research_operator")
+                verify_database_identity(connection, "research_operator", self._profile)
                 rows = connection.execute(text("SELECT response_digest FROM withdrawal.pending()"))
                 return tuple(str(row.response_digest) for row in rows)
         except SQLAlchemyError:
@@ -43,7 +45,7 @@ class PostgresWithdrawals:
     def apply(self, response_digest: str, sequence: int) -> ApplyResult:
         try:
             with self._engine.begin() as connection:
-                verify_database_identity(connection, "research_operator")
+                verify_database_identity(connection, "research_operator", self._profile)
                 for statement in _LIMITS:
                     connection.exec_driver_sql(statement)
                 result = connection.execute(
@@ -60,7 +62,7 @@ class PostgresWithdrawals:
     def failure_windows(self) -> tuple[tuple[datetime, int], ...]:
         try:
             with self._engine.begin() as connection:
-                verify_database_identity(connection, "research_operator")
+                verify_database_identity(connection, "research_operator", self._profile)
                 rows = connection.execute(
                     text("SELECT window_start, failures FROM withdrawal.failure_windows()")
                 )
@@ -77,7 +79,7 @@ class PostgresWithdrawals:
     def _count(self, statement: str, parameters: dict[str, str]) -> int:
         try:
             with self._engine.begin() as connection:
-                verify_database_identity(connection, "research_operator")
+                verify_database_identity(connection, "research_operator", self._profile)
                 for limit in _LIMITS:
                     connection.exec_driver_sql(limit)
                 return int(connection.execute(text(statement), parameters).scalar_one())

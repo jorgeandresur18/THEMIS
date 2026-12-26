@@ -5,6 +5,8 @@ set -eu
 [ "$POSTGRES_USER" = research_admin ]
 case "$POSTGRES_DB" in
     themis_research_test) allow_app=true ;;
+    # ADR-0033 (Proposed): the real profiles, each in its own cluster (verification and R1).
+    themis_research_realcheck | themis_research_real) allow_app=true ;;
     themis_research_restore) allow_app=false ;;
     *) exit 1 ;;
 esac

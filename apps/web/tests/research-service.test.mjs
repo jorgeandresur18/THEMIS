@@ -7,7 +7,10 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { answerConsent, answerF1, answerF2, buildRecord, exit, requestSubmit } from "../app/research-prototype/flow.ts";
 import { initialState } from "../app/research-prototype/flow.ts";
-import { CONSENT_VERSION, INSTRUMENT_VERSION, ITEMS, S1_INSTRUMENT_VERSION } from "../app/research-prototype/instrument.ts";
+import {
+  CONSENT_VERSION, INSTRUMENT_VERSION, ITEMS, REAL_CHECK_CONSENT_VERSION, REAL_CHECK_INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION,
+  S1_V04_INSTRUMENT_VERSION,
+} from "../app/research-prototype/instrument.ts";
 import { newSubmissionKey } from "../app/research-prototype/mock-service.ts";
 import { createResearchService, envelope, retryDelay } from "../app/research-prototype/research-service.ts";
 import { createSubmissionGate } from "../app/research-prototype/submission-gate.ts";
@@ -565,4 +568,30 @@ test("024-F.32: pause, not_stored, resumption and late admission keep a single r
   assert.equal(pending(), 0);
   assert.deepEqual(calls.map((c) => c.url.split("/s0/")[1]), ["submissions", "submissions", "submissions/status", "submissions"]);
   assert.equal(new Set(calls.map((c) => c.body.submission_key)).size, 1, "a single K02 throughout");
+});
+// 041 (ADR-0033, propuesto): el gemelo de verificación del perfil real solo se presenta con su propio
+// consentimiento, sigue el recorrido de S1 v0.4 y envía la versión y el consentimiento servidos.
+test("a real twin opens only with its own consent and is sent with it", async () => {
+  const selector = { code: "H11-UED-SEL-1.0.0", fingerprint: "a".repeat(64) };
+  const twin = { status: "open", instrument_version: REAL_CHECK_INSTRUMENT_VERSION, selector };
+  const cases = [
+    [{ ...twin, consent_version: REAL_CHECK_CONSENT_VERSION },
+     { status: "open", selector, instrument: REAL_CHECK_INSTRUMENT_VERSION }],
+    [{ ...twin, consent_version: CONSENT_VERSION }, { status: "unavailable" }],
+    [{ ...twin, instrument_version: S1_V04_INSTRUMENT_VERSION, consent_version: REAL_CHECK_CONSENT_VERSION }, { status: "unavailable" }],
+    [{ ...OPEN_S0, consent_version: REAL_CHECK_CONSENT_VERSION }, { status: "unavailable" }],
+    [{ ...twin, instrument_version: "THM-CHECK-INSTR-S1-v9.9", consent_version: REAL_CHECK_CONSENT_VERSION }, { status: "unavailable" }],
+  ];
+  for (const [body, expected] of cases) {
+    const { fetcher } = fake([{ body }]);
+    assert.deepEqual(await createResearchService(fetcher).open(), expected, JSON.stringify(body));
+  }
+  let s = answerConsent(initialState, "accept");
+  s = answerF1(s, "yes");
+  s = answerF2(s, "yes");
+  const row = buildRecord(requestSubmit(s), newSubmissionKey(),
+    { version: REAL_CHECK_INSTRUMENT_VERSION, consent: REAL_CHECK_CONSENT_VERSION });
+  const sent = envelope(row);
+  assert.equal(sent.instrument_version, REAL_CHECK_INSTRUMENT_VERSION);
+  assert.equal(sent.consent_version, REAL_CHECK_CONSENT_VERSION);
 });
