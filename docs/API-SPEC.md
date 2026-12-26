@@ -280,6 +280,19 @@ Mismas protecciones que el envío (origen, formato, tamaño, capacidad global, `
 
 La instantánea es un archivo estático de `web` (`/research-selector/<code>.json`) y no pasa por esta API. El navegador la pide sin cookies ni referer, comprueba su SHA-256 con la huella de la apertura y busca solo en memoria.
 
+**029 ([ADR-0031](adr/0031-referencia-empresarial-y-catalogo-dpa.md) *Propuesto*; solo R0/S0; rama `work/her-11-sri`, sin integrar en `main`):** sin rutas nuevas. Cambio del contrato:
+
+| Método | Ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| POST | `/v1/research/s0/opening` | (sin cambios) | `instrument_version` puede ser también `SYN-INSTR-S1-v0.2`, con su `selector` |
+| POST | `/v1/research/s0/submissions` | Campo opcional nuevo `organisation`: 13 dígitos (RUC), **fuera de `answers`** | Sin cambios de forma |
+
+- `organisation` solo se admite con `SYN-INSTR-S1-v0.2`, una campaña que fija una instantánea H11 y la ruta «seleccionada» (`P18 = derived`), y en ese caso es obligatorio.
+- El RUC debe pertenecer a la instantánea fijada (archivo de custodia con el SHA-256 de la campaña) y tener tercer dígito 6 o 9 (sociedad pública o privada). Si no cumple, o aparece con otra ruta, el envío es `invalid` (CNT-09). Un valor mal formado se rechaza con 422 sin consultar la base.
+- La API **no guarda, no registra y no devuelve** el RUC. Deriva `ORG-` y 32 hexadecimales con HMAC-SHA-256 y la clave independiente `RESEARCH_FORM_ORG_KEY`, y lo guarda en `corpus.responses.organisation_ref`, fuera de las respuestas.
+- Con S1 v0.2, el proceso `api` necesita además `RESEARCH_FORM_ORG_KEY` (64 hexadecimales) y `RESEARCH_FORM_CATALOG_DIR` (carpeta de custodia en solo lectura, con el catálogo DPA 2026 y la instantánea H11). Sin ellos, el formulario no arranca. La web sigue sin variables `RESEARCH_*`.
+- `packages/contracts/openapi.json` y `apps/web/lib/api-types.ts` se regeneraron.
+
 **024-F.28 (reconciliación de E2 y HER-10b; rama `work/r1-reconciliation`, sin integrar en `main`; solo R0/S0; [registro](R1-RECONCILIATION-RECORD.md)):** sin rutas nuevas. Las dos ampliaciones se suman: en S1 valen también el código de retiro derivado, `duplicate` con código, la consulta de estado y la ausencia de registro por petición de E2. El proceso `api` recibe `RESEARCH_FORM_CODE_SECRET` y `RESEARCH_FORM_INSTRUMENT` (AC-17 con cinco nombres `RESEARCH_*`). La clave pendiente guarda la versión realmente enviada, y al abrir la página se aceptan las claves de S0 y de S1, también con la campaña pausada (SC-03). El contrato `packages/contracts/openapi.json` y `apps/web/lib/api-types.ts` se regeneraron una sola vez desde la aplicación (SC-09).
 
 ## 13. Rutas excluidas (por diseño)

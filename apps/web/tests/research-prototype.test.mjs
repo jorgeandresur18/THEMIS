@@ -421,7 +421,7 @@ test("oráculo: el validador del backend admite todas las filas del prototipo", 
 
 // 027 (B-6): el texto visible tiene versión y huella registradas; cambiarlo exige una versión nueva.
 test("el texto visible coincide con la huella registrada de su versión", () => {
-  assert.equal(TEXT_VERSION, "P-v0.2");
+  assert.equal(TEXT_VERSION, "P-v0.3");
   const digest = createHash("sha256").update(textPayload(), "utf8").digest("hex");
   assert.equal(digest, TEXT_FINGERPRINT, "texto cambiado: registre una versión nueva y su huella");
   assert.ok(!/SYN-K02-|SYN-RET-/.test(textPayload()));

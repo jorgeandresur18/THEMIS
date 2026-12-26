@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from ..domain.catalog import syn_cat_v1
+from ..domain.catalog import Catalog, syn_cat_v1
 from ..domain.rules import Rejection, validate_record
 from ..domain.withdrawal_codes import code_digest, new_code
 from .versions import AnchoredInstrument
@@ -33,6 +33,8 @@ StorageResult = SubmissionResult | Literal["duplicate_coded"]
 StatusResult = Literal["stored_coded", "stored", "not_stored", "invalid"]
 _SYNTHETIC_CODE = re.compile(r"SYN-[A-Za-z0-9][A-Za-z0-9._-]{0,126}", re.ASCII)
 _CATALOG = syn_cat_v1()
+# Catalogues the validator knows by version; channel A adds the external DPA 2026 one (029).
+DEFAULT_CATALOGS: Mapping[str, Catalog] = {_CATALOG.catalog_version: _CATALOG}
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,8 @@ class Submission:
     instrument_version: str | None
     # MNE-11: digest of a fresh withdrawal code, stored only together with an admission.
     withdrawal_digest: bytes | None = None
+    # 029 (ADR-0031): ``ORG-<hex>`` of the confirmed organisation, outside the answers.
+    organisation_ref: str | None = None
 
 
 class SubmissionStorage(Protocol):
@@ -100,6 +104,9 @@ def submit_with_code(
     instrument_version: object,
     answers: object,
     codes: Callable[[str], str] | None = None,
+    catalogs: Mapping[str, Catalog] = DEFAULT_CATALOGS,
+    organisation_ref: str | None = None,
+    organisation_valid: bool = True,
 ) -> tuple[SubmissionResult, str | None]:
     """As ``submit``; a withdrawal code goes with every attempt (only its digest crosses the
     boundary) and is returned only if the response is stored with it (D-19).
@@ -107,6 +114,9 @@ def submit_with_code(
     With ``codes`` (channel A, ADR-0027 D27-03) the code is derived from the K02, so a retry
     that finds the response already stored gets ``duplicate`` with the same code, as long as
     the code is still registered. Without it the code is random and a duplicate gets none.
+
+    029: ``organisation_valid`` is the channel A verdict on the organisation identifier; a
+    wrong one rejects the answers as invalid values (CNT-09), like any other invalid answer.
     """
     key = synthetic_code(k02)
     code = codes(key) if codes is not None and key is not None else new_code()
@@ -117,8 +127,9 @@ def submit_with_code(
         synthetic_code(consent_version),
         synthetic_code(instrument_version),
         code_digest(code),
+        organisation_ref if organisation_valid else None,
     )
-    result = _submit(storage, versions, submission, key, answers)
+    result = _submit(storage, versions, submission, key, answers, catalogs, organisation_valid)
     if result == "duplicate_coded":
         return "duplicate", code
     return result, code if result == "admitted" else None
@@ -130,15 +141,14 @@ def _submit(
     submission: Submission,
     key: str | None,
     answers: object,
+    catalogs: Mapping[str, Catalog] = DEFAULT_CATALOGS,
+    organisation_valid: bool = True,
 ) -> StorageResult:
     # Only an approved version anchored at startup is validated; anything else reaches the
     # database without answers, which applies the admission matrix (CNT-09 or precedence).
     instrument = versions.resolve(submission.instrument_version)
-    if (
-        instrument is None
-        or key is None
-        or instrument.entry.catalog_version != (_CATALOG.catalog_version)
-    ):
+    catalog = catalogs.get(instrument.entry.catalog_version) if instrument is not None else None
+    if instrument is None or key is None or catalog is None:
         return storage.admit(submission, None)
     if not isinstance(answers, Mapping) or answers.keys() != instrument.items.keys():
         return storage.admit(submission, None)
@@ -154,7 +164,9 @@ def _submit(
         "K02": key,
     }
     try:
-        validate_record(row, _CATALOG, {instrument.code: instrument.entry}, items=instrument.items)
+        validate_record(row, catalog, {instrument.code: instrument.entry}, items=instrument.items)
     except Rejection:
+        return storage.reject_invalid(submission)
+    if not organisation_valid:
         return storage.reject_invalid(submission)
     return storage.admit(submission, clean)

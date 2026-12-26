@@ -1,4 +1,8 @@
 {
+  "SYN-CAT-DPA2026": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "2a5494a61598f67615162f4229ee3c761e4bf31e555e6a9ddd8668e86a718dc6"
+  },
   "SYN-CAT-v1": {
     "algorithm": "SYN-FP-2",
     "sha256": "5963f3be1bd44149fde545c6bda7c33e8c93e2609e3165ec49736dde17c761af"
@@ -30,6 +34,10 @@
   "SYN-INSTR-S1-v0.1": {
     "algorithm": "SYN-FP-2",
     "sha256": "3897c9138c7af60ad6a1ba4deb6f0677b30d3a7ed0b97923cd215806bdc05a2b"
+  },
+  "SYN-INSTR-S1-v0.2": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "c3fc5cfc7fcc3496a68bbe7c11637efee1749acca8385a34eb092b25dd5abf73"
   },
   "algorithm:SYN-FP-1": {
     "algorithm": "SYN-FP-1",

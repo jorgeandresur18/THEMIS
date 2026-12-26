@@ -16,6 +16,7 @@
 - **Dominio:** registro A (y AAAA, si hay IPv6) hacia el servidor.
 - **Cortafuegos:** solo 22 (SSH con clave), 80 y 443.
 - **Catálogo:** `H11-UED-SEL-1.0.0.json` copiado al servidor **fuera del repositorio**, por ejemplo en `/srv/h11/`, en solo lectura. Su SHA-256 debe ser `a28c224d489c0a2f89fd213f03c44f447f528f245a578cf3232bf735d581e4ee`. **Nunca** por GitHub, Drive ni OneDrive.
+- **Catálogo territorial (029, [ADR-0031](../../docs/adr/0031-referencia-empresarial-y-catalogo-dpa.md)):** `SYN-CAT-DPA2026.json` en la misma carpeta, con SHA-256 `64f4b6af317e7c13c62b4970a19ee739e58748e3a7b69da0e6b433192d358a9c`. Se genera con `scripts/research/build_dpa_catalog.py` desde `cdpa2026.xlsx` del INEC y **no se versiona** (reutilización no confirmada). La campaña sirve `SYN-INSTR-S1-v0.2`; `up.sh` genera la clave independiente `RESEARCH_FORM_ORG_KEY` de la referencia empresarial, que no debe copiarse a la web ni a los respaldos.
 
 ## 2. Despliegue
 

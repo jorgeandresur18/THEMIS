@@ -8,25 +8,36 @@ anti-abuse limits that identify nobody (OV-07-12): no IP, user agent, cookie or 
 from __future__ import annotations
 
 import hashlib
+import re
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal, Protocol
 
-from ..domain.instrument import CONSENT_VERSION, INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION
+from ..domain.catalog import Catalog
+from ..domain.instrument import (
+    CONSENT_VERSION,
+    INSTRUMENT_VERSION,
+    S1_INSTRUMENTS,
+    S1_V02_INSTRUMENT_VERSION,
+)
 from ..domain.withdrawal_codes import CODE_KEY_BYTES, canonical_code, code_digest, derived_code
 from ..storage.postgres import ResearchStorageError
 from ..storage.submissions import (
+    DEFAULT_CATALOGS,
     StatusResult,
     SubmissionResult,
     SubmissionStorage,
     VersionResolver,
     submit_with_code,
 )
+from .organisations import company_ruc, load_members, organisation_ref
 
 CHANNEL_A = "CH-01"
+_H11_CODE = re.compile(r"H11-UED-SEL-[0-9]+\.[0-9]+\.[0-9]+", re.ASCII)
 # ADR-0027 D27-02 (Proposed): no global lockout, so ``throttled`` is no longer an outcome.
 WithdrawalResult = Literal["received", "malformed"]
 StatusOutcome = Literal["stored", "not_stored"]
@@ -120,6 +131,9 @@ class FormService:
         *,
         code_key: bytes,
         instrument: str = INSTRUMENT_VERSION,
+        catalogs: Mapping[str, Catalog] = DEFAULT_CATALOGS,
+        org_key: bytes | None = None,
+        catalog_dir: Path | None = None,
     ) -> None:
         self._storage, self._versions, self._campaign = storage, versions, campaign
         self._limiter = limiter or GlobalLimiter()
@@ -133,6 +147,13 @@ class FormService:
         # Registered while the campaign is a draft and immutable afterwards, so it is kept once
         # found; its absence is never kept.
         self._pin: SelectorPin | None = None
+        # 029 (ADR-0031): S1 v0.2 with an H11 pin validates the organisation identifier against
+        # the identifiers of that snapshot, loaded once from the read-only custody folder.
+        self._catalogs = catalogs
+        self._org_key = org_key
+        self._catalog_dir = catalog_dir
+        self._members: frozenset[str] | None = None
+        self._pin_lock = threading.Lock()
 
     def _code(self, key: str) -> str:
         return derived_code(self._code_key, key)
@@ -154,14 +175,52 @@ class FormService:
             return opened == "recorded"
 
     def _pinned(self) -> bool:
-        """S1 fails closed without a registered snapshot (AC28-14, AC28-40); S0 needs none."""
-        if self._instrument != S1_INSTRUMENT_VERSION or self._pin is not None:
+        """S1 fails closed without a registered snapshot (AC28-14, AC28-40); S0 needs none.
+
+        029: S1 v0.2 also fails closed while the identifiers of its H11 snapshot cannot be
+        loaded with the pinned SHA-256 (the organisation could not be validated).
+        """
+        if self._instrument not in S1_INSTRUMENTS or self._pin is not None:
             return True
-        pin = self._storage.selector_pin(self._campaign)
-        if pin is None:
-            return False
-        self._pin = SelectorPin(*pin)
-        return True
+        with self._pin_lock:
+            if self._pin is not None:
+                return True
+            pin = self._storage.selector_pin(self._campaign)
+            if pin is None:
+                return False
+            found = SelectorPin(*pin)
+            if self._needs_members(found):
+                members = None
+                if self._catalog_dir is not None and _H11_CODE.fullmatch(found.code):
+                    members = load_members(
+                        self._catalog_dir / f"{found.code}.json", found.fingerprint
+                    )
+                if members is None:
+                    return False
+                self._members = members
+            self._pin = found
+            return True
+
+    def _needs_members(self, pin: SelectorPin) -> bool:
+        return self._instrument == S1_V02_INSTRUMENT_VERSION and pin.code.startswith("H11-")
+
+    def _organisation(
+        self, answers: Mapping[str, object], value: object
+    ) -> tuple[str | None, bool]:
+        """ADR-0031: the reference and whether the identifier is acceptable.
+
+        Required with the «selected» route (P18 derived) of S1 v0.2 with an H11 pin and refused
+        everywhere else, so no other route ever carries an organisation.
+        """
+        selected = answers.get("P18") == "derived"
+        if self._members is None or self._org_key is None:
+            return None, value is None
+        if not selected:
+            return None, value is None
+        ruc = company_ruc(value, self._members)
+        if ruc is None:
+            return None, False
+        return organisation_ref(self._org_key, ruc), True
 
     def record(self, event: FormEvent) -> bool:
         with self._limiter.slot():
@@ -176,6 +235,7 @@ class FormService:
         consent_version: str,
         instrument_version: str,
         answers: Mapping[str, object],
+        organisation: str | None = None,
     ) -> tuple[SubmissionResult, str | None]:
         """The result and the withdrawal code of the stored response: with ``admitted``, and
         with ``duplicate`` while the code derived from the same K02 is still registered
@@ -188,6 +248,7 @@ class FormService:
         """
         with self._limiter.slot():
             served = instrument_version == self._instrument and self._pinned()
+            reference, valid = self._organisation(answers, organisation) if served else (None, True)
             return submit_with_code(
                 self._storage,
                 versions=self._versions,
@@ -198,6 +259,9 @@ class FormService:
                 instrument_version=instrument_version,
                 answers=dict(answers) if served else None,
                 codes=self._code,
+                catalogs=self._catalogs,
+                organisation_ref=reference,
+                organisation_valid=valid,
             )
 
     def status(self, key: str) -> tuple[StatusOutcome, str | None]:

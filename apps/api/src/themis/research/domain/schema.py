@@ -2,4 +2,4 @@
 
 from __future__ import annotations
 
-SCHEMA_REVISION = "r0008_h11_selector"
+SCHEMA_REVISION = "r0009_organisation_ref"

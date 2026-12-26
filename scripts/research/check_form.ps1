@@ -42,14 +42,18 @@ try {
             research = "themis-research-her06-$hex"; domainA = "themis-her06-a-$hex"
             campaign = "SYN-CAMP-her06-$hex"; port = $Port; variant = $Variant
         }
-        $instrument = if ($Variant -ne 'S0') { 'SYN-INSTR-S1-v0.1' } else { 'SYN-INSTR-S0-v0.2' }
+        # 029 (ADR-0031): -Variant H11 serves S1 v0.2 (DPA 2026 catalogue and organisation reference).
+        $instrument = switch ($Variant) { 'S1' { 'SYN-INSTR-S1-v0.1' } 'H11' { 'SYN-INSTR-S1-v0.2' } default { 'SYN-INSTR-S0-v0.2' } }
         $selector = switch ($Variant) { 'S1' { 'SYN-UED-SEL-1.0.0' } 'H11' { 'H11-UED-SEL-1.0.0' } default { '' } }
         $h11Env = @()
         if ($Variant -eq 'H11') {
             if (-not (Test-Path -LiteralPath (Join-Path $H11Dir "$selector.json"))) { throw 'Falta la instantánea H11 en la carpeta de custodia' }
             if ((Resolve-Path -LiteralPath $H11Dir).Path.StartsWith($root)) { throw 'La carpeta H11 no puede estar en el repositorio' }
+            if (-not (Test-Path -LiteralPath (Join-Path $H11Dir 'SYN-CAT-DPA2026.json'))) { throw 'Falta el catálogo DPA 2026 en la carpeta de custodia' }
             $h11Env = @("THEMIS_H11_ACT=$H11Act", "THEMIS_H11_SERVE_DIR=$H11Dir")
         }
+        # 029: independent key of the organisation reference and the api's custody folder (H11 only).
+        $orgEnv = if ($Variant -eq 'H11') { @("RESEARCH_FORM_ORG_KEY=$(Secret)$(Secret)", 'RESEARCH_FORM_CATALOG_DIR=/h11') } else { @() }
         New-Item -ItemType Directory -Force .verify | Out-Null
         $s | ConvertTo-Json | Set-Content -LiteralPath $state -Encoding ascii
         $rEnv = ".verify/$($s.research).env"; $aEnv = ".verify/$($s.domainA).env"
@@ -74,7 +78,7 @@ try {
           # ADR-0027 D27-03: disposable derivation secret, 64 hexadecimal digits.
           "RESEARCH_FORM_CODE_SECRET=$(Secret)$(Secret)",
           "RESEARCH_FORM_INSTRUMENT=$instrument",
-          "RESEARCH_NETWORK=$($s.research)_research-backend") + $h11Env |
+          "RESEARCH_NETWORK=$($s.research)_research-backend") + $h11Env + $orgEnv |
             Out-File -LiteralPath $aEnv -Encoding ascii -NoClobber
         $r = $null
 
@@ -135,13 +139,23 @@ try {
         $keys = Admin "SELECT count(*) FROM admission.submission_keys WHERE $where"
         "Filas admitidas: $rows; claves K02 (solo sha256): $keys"
         Check 'K02 stored only as 32-byte digests' ((Admin "SELECT bool_and(octet_length(digest) = 32) FROM admission.submission_keys WHERE $where") -eq 't')
+        if ($s.variant -eq 'H11') {
+            # 029 (ADR-0031): counts only; the reference never appears in this output.
+            $refs = Admin "SELECT count(organisation_ref) FROM corpus.responses WHERE $where"
+            "Referencias empresariales: $refs"
+            Check 'organisation references only with the selected route, keyed shape' ([int]$refs -gt 0 -and (Admin "SELECT count(*) FROM corpus.responses WHERE $where AND organisation_ref IS NOT NULL AND (organisation_ref !~ '^ORG-[0-9a-f]{32}$' OR answers->>'P18' <> 'derived')") -eq '0')
+            Check 'no RUC-like value in answers or references' ((Admin "SELECT count(*) FROM corpus.responses WHERE $where AND (answers::text ~ '[0-9]{13}' OR organisation_ref ~ '[0-9]{13}')") -eq '0')
+            # Only the roles that already read the whole corpus (bootstrap superuser, the owner and its migrator member, research_backup via pg_read_all_data) reach it; no application or analysis role does.
+            Check 'no application or analysis role may read the reference' ((Admin "SELECT count(*) FROM pg_roles r WHERE r.rolname IN ('research_app', 'research_analyst', 'research_operator', 'research_approver', 'research_importer') AND has_column_privilege(r.oid, 'corpus.responses', 'organisation_ref', 'SELECT')") -eq '0')
+            Check 'snapshots copy answers only (no reference column)' ((Admin "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'snapshot' AND column_name = 'organisation_ref'") -eq '0')
+        }
 
         $operator = (Select-String -LiteralPath $rEnv -Pattern '^RESEARCH_DB_OPERATOR_PASSWORD=(.+)$').Matches[0].Groups[1].Value
         docker exec -e "PGPASSWORD=$operator" $db psql -XAtq -v ON_ERROR_STOP=1 -h 127.0.0.1 -U research_operator `
             -d themis_research_test -c "SELECT admission.pause_campaign('$($s.campaign)', 'pause')" | Out-Null
         $operator = $null
         Check 'campaign paused by research_operator' ($LASTEXITCODE -eq 0)
-        $instrument = if ($s.variant -ne 'S0') { 'SYN-INSTR-S1-v0.1' } else { 'SYN-INSTR-S0-v0.2' }
+        $instrument = switch ($s.variant) { 'S1' { 'SYN-INSTR-S1-v0.1' } 'H11' { 'SYN-INSTR-S1-v0.2' } default { 'SYN-INSTR-S0-v0.2' } }
         python -B scripts/research/check_form_http.py closed --port $s.port --instrument $instrument
         Check 'HTTP paused campaign' ($LASTEXITCODE -eq 0)
 
@@ -152,7 +166,9 @@ try {
             Where-Object { $_ } | ForEach-Object { ($_ -split '=', 2)[0] }
         $apiResearch = @($apiEnv | Where-Object { $_ -like 'RESEARCH_*' } | Sort-Object)
         # SC-06 (024-F.28): research_app, the campaign, the code secret (AC27-09), the variant and the mode.
-        Check 'AC-17 api holds only research_app, the code secret and the variant (AC27-09)' (($apiResearch -join ',') -eq 'RESEARCH_DB_APP_PASSWORD,RESEARCH_FORM_CAMPAIGN,RESEARCH_FORM_CODE_SECRET,RESEARCH_FORM_INSTRUMENT,RESEARCH_FORM_MODE') ($apiResearch -join ',')
+        # 029 (ADR-0031): with H11 also the organisation key and the read-only custody folder.
+        $expected = if ($s.variant -eq 'H11') { 'RESEARCH_DB_APP_PASSWORD,RESEARCH_FORM_CAMPAIGN,RESEARCH_FORM_CATALOG_DIR,RESEARCH_FORM_CODE_SECRET,RESEARCH_FORM_INSTRUMENT,RESEARCH_FORM_MODE,RESEARCH_FORM_ORG_KEY' } else { 'RESEARCH_DB_APP_PASSWORD,RESEARCH_FORM_CAMPAIGN,RESEARCH_FORM_CODE_SECRET,RESEARCH_FORM_INSTRUMENT,RESEARCH_FORM_MODE' }
+        Check 'AC-17 api holds only research_app, the code secret and the variant (AC27-09)' (($apiResearch -join ',') -eq $expected) ($apiResearch -join ',')
         Check 'AC-17 web holds no RESEARCH_*' (@($webEnv | Where-Object { $_ -like 'RESEARCH_*' }).Count -eq 0)
         $webNets = docker inspect "$($s.domainA)-web-1" --format '{{range $k, $v := .NetworkSettings.Networks}}{{println $k}}{{end}}' | Where-Object { $_ }
         Check 'web is not on the scientific network' (-not ($webNets -contains "$($s.research)_research-backend"))

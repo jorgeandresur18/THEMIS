@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { unitName } from "./catalog";
+import { activateUnits, unitName, type Unit } from "./catalog";
 import { PixelIcon, PixelText } from "../pixel";
 import { announcement } from "./announcement";
 import { Choice } from "./choice";
@@ -14,7 +14,8 @@ import {
   type Answer, type FlowState, type SubmissionRecord,
 } from "./flow";
 import {
-  C1_OPTIONS, C1_PROMPT, CONSENT_SECTIONS, CONSENT_SUMMARY, CONSENT_TITLE, EMPLOYER_HELP, EMPLOYER_PROMPT,
+  C1_OPTIONS, C1_PROMPT, CONSENT_SECTIONS, CONSENT_SUMMARY, CONSENT_TITLE, EMPLOYER_HELP, EMPLOYER_HELP_REFERENCE,
+  EMPLOYER_PROMPT, S1_V02_INSTRUMENT_VERSION,
   H11_ATTRIBUTION, LIST_SOURCE, LIST_SOURCE_MARKER,
   F1_OPTIONS, F1_PROMPT, F2_HELP,
   F2_OPTIONS, F2_PROMPT, GUIDE_HELP, GUIDE_STEPS, GUIDE_TITLE, INSTRUMENT_VERSION, INTRO, ITEM_BY_ID,
@@ -49,7 +50,7 @@ const SCENARIOS: readonly { code: Scenario; label: string }[] = [
 ];
 
 // SC-03 (024-F.28): versiones cuya clave pendiente se puede comprobar al abrir la página.
-const KNOWN_VERSIONS = [INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION] as const;
+const KNOWN_VERSIONS = [INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION] as const;
 
 function start(selector: Pin | null): FlowState {
   return selector ? withVariant(initialState, "S1") : initialState;
@@ -94,9 +95,11 @@ function MoreHelp({ text, summary = "Más ayuda" }: { text: string; summary?: st
 }
 
 /** Parte de la hoja de información, con su frase inicial destacada y los marcadores resaltados. */
-function Part({ part, source }: { part: ConsentPart; source?: string }) {
+function Part({ part, source, reference }: { part: ConsentPart; source?: string; reference: boolean }) {
   // ADR-0030 (028): la fuente del listado sustituye su marcador cuando la campaña fija uno.
-  const text = source ? part.text.replace(LIST_SOURCE_MARKER, source) : part.text;
+  // ADR-0031 (029): con la referencia interna, el texto que la explica sustituye al anterior.
+  const base = reference && part.withReference ? part.withReference : part.text;
+  const text = source ? base.replace(LIST_SOURCE_MARKER, source) : base;
   return <>{part.title && <strong className={styles.leadIn}>{part.title} </strong>}<Rich text={text} /></>;
 }
 
@@ -131,7 +134,15 @@ function Progress({ stage, question }: {
  * `live`: canal A real (HER-06) contra el proxy same-origin; sin controles de demostración.
  * Sin `live`: demostración aislada con el servicio simulado (024-D.8).
  */
-export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; demoSelector?: Pin }) {
+/**
+ * `territorial` (029, ADR-0031): unidades del catálogo DPA 2026 que la página leyó de la carpeta de
+ * custodia y comprobó por su huella; sin ellas, una campaña de S1 v0.2 no se presenta.
+ */
+export function PrototypeForm({ live = false, demoSelector, territorial }: {
+  live?: boolean;
+  demoSelector?: Pin;
+  territorial?: readonly Unit[];
+}) {
   const service = useMemo(() => createMockService(), []);
   const research = useMemo(() => (live ? createResearchService() : null), [live]);
   // Solo el canal real guarda la clave pendiente (ADR-0027 D27-04); la demostración no.
@@ -146,6 +157,8 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
   const [flow, setFlow] = useState<FlowState>(() => start(demoSelector ?? null));
   // SC-03 (024-F.28): la clave pendiente guarda la versión realmente servida (S0 o S1).
   const sentVersion = useRef(demoSelector ? S1_INSTRUMENT_VERSION : INSTRUMENT_VERSION);
+  // ADR-0031: S1 v0.2 con un listado H11 guarda la referencia interna de la organización.
+  const [reference, setReference] = useState(false);
   const [phase, setPhase] = useState<Phase>(live ? "opening" : "answering");
   const opened = useRef(false);
   const [scenario, setScenario] = useState<Scenario>("admitted");
@@ -185,12 +198,18 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
   useEffect(() => {
     if (!research || opened.current) return;
     opened.current = true;
-    void research.open().then(({ status, selector }) => {
-      const open = status === "open";
+    void research.open().then(({ status, selector, instrument }) => {
+      let open = status === "open";
+      // 029: S1 v0.2 usa el catálogo DPA 2026; sin él, la campaña no se presenta (falla cerrada).
+      if (open && instrument === S1_V02_INSTRUMENT_VERSION) {
+        if (territorial?.length) activateUnits(territorial);
+        else open = false;
+      }
       if (open && selector) {
         setPin(selector);
         setFlow(start(selector));
-        sentVersion.current = S1_INSTRUMENT_VERSION;
+        sentVersion.current = instrument ?? S1_INSTRUMENT_VERSION;
+        setReference(instrument === S1_V02_INSTRUMENT_VERSION && isH11(selector));
       }
       // Un envío anterior sin confirmar en esta pestaña se comprueba antes de responder de nuevo,
       // también con la campaña pausada o cerrada (RV-03); solo se responde si está abierta. Con
@@ -201,7 +220,7 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
       setPendingKey(pending?.k02 ?? null);
       setPhase(openingPhase(open, pending !== null));
     });
-  }, [research, store]);
+  }, [research, store, territorial]);
 
   // F29-A02 (024-F.30): la K02 en memoria se revalida al volver a la pestaña y al caducar; los
   // temporizadores se suspenden en segundo plano, por eso se revalida también antes de cada uso.
@@ -348,7 +367,7 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
     // La clave del envío se fija al confirmar, de forma síncrona, y se conserva en los reintentos
     // (RL-07); el estado de React no sirve para esto porque se actualiza después del evento.
     // ADR-0027 D27-04: claimKey guarda solo la K02, la versión y la caducidad, nunca respuestas.
-    const record = gate.fix((key) => buildRecord(flow, key));
+    const record = gate.fix((key) => buildRecord(flow, key, { version: sentVersion.current, organisation: reference }));
     setPayload(record);
     send(record);
   }
@@ -563,7 +582,7 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
           la hoja. «Abrir todos» los despliega a la vez. */}
       <div className={styles.consent} ref={consentRef}>
         <ul className={styles.consentSummary}>
-          {CONSENT_SUMMARY.filter((p) => s1 || !p.s1).map((p) => <li key={p.title}><Part part={p} source={listSource} /></li>)}
+          {CONSENT_SUMMARY.filter((p) => (s1 || !p.s1) && (reference || !p.reference)).map((p) => <li key={p.title}><Part part={p} source={listSource} reference={reference} /></li>)}
         </ul>
         <p className={styles.lead}>
           Lea los detalles antes de decidir:{" "}
@@ -573,7 +592,7 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
         {CONSENT_SECTIONS.map((section) => (
           <details key={section.heading} className={styles.more}>
             <summary>{section.heading}</summary>
-            {section.parts.filter((p) => s1 || !p.s1).map((p, i) => <p key={i}><Part part={p} source={listSource} /></p>)}
+            {section.parts.filter((p) => (s1 || !p.s1) && (reference || !p.reference)).map((p, i) => <p key={i}><Part part={p} source={listSource} reference={reference} /></p>)}
           </details>
         ))}
       </div>
@@ -646,14 +665,14 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
           <span className={styles.reminder}>{PERIOD_REMINDERS.H}</span>
           {EMPLOYER_PROMPT}
         </legend>
-        <p className={styles.help}>{EMPLOYER_HELP}</p>
+        <p className={styles.help}>{reference ? EMPLOYER_HELP_REFERENCE : EMPLOYER_HELP}</p>
         {pin && isH11(pin) && <p className={styles.help}>{H11_ATTRIBUTION}</p>}
         {/* S1 solo se activa con una instantánea fijada (withVariant). */}
-        {pin && <EmployerSelector pin={pin} labelledBy="legend-Q16" answer={flow.employer}
+        {pin && <EmployerSelector pin={pin} labelledBy="legend-Q16" answer={flow.employer} reference={reference}
           onAnswer={(answer) => setFlow(answerEmployer(flow, answer))} />}
       </fieldset>
       <p className={styles.current} aria-live="polite">
-        Respuesta actual: <strong>{flow.employer ? describeAnswer(flow.employer) : OMISSION_TEXT}</strong>
+        Respuesta actual: <strong>{flow.employer ? describeAnswer(flow.employer, reference) : OMISSION_TEXT}</strong>
       </p>
       <div className={styles.actions}>
         <button type="submit" className={styles.btnPrimary}>Continuar</button>
@@ -703,7 +722,7 @@ export function PrototypeForm({ live = false, demoSelector }: { live?: boolean; 
               <dt>{EMPLOYER_PROMPT}</dt>
               <dd>
                 <span data-blank={!flow.employer || undefined} className={styles.reviewAnswer}>
-                  {flow.employer ? describeAnswer(flow.employer) : OMISSION_TEXT}
+                  {flow.employer ? describeAnswer(flow.employer, reference) : OMISSION_TEXT}
                 </span>
                 <button type="button" className={styles.btnLink} onClick={() => apply(revisit(flow, EMPLOYER))}>
                   Revisar<span className={styles.sr}>: {EMPLOYER_PROMPT}</span>

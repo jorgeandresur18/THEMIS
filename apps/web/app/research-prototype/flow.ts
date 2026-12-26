@@ -284,11 +284,19 @@ export function toggleMulti(item: Item, current: Answer | undefined, code: strin
  * SE si el filtro excluye, OM si se presentó en blanco y AB si no se alcanzó. K01 lo asigna el
  * servicio; K02 es la clave del envío y se conserva en cada reintento (RL-07).
  */
-export function buildRecord(state: FlowState, k02: string): SubmissionRecord {
+/** Clave reservada del sobre (no es una variable): `envelope` la saca de las respuestas. */
+export const ORGANISATION_FIELD = "ORG";
+
+export function buildRecord(
+  state: FlowState,
+  k02: string,
+  options: { readonly version?: string; readonly organisation?: boolean } = {},
+): SubmissionRecord {
   if (state.step !== "confirm" || state.ending) throw new FlowError("falta la confirmación explícita");
   const record: Record<string, Answer> = {
     K02: k02,
-    M01a: state.variant === "S1" ? S1_INSTRUMENT_VERSION : INSTRUMENT_VERSION,
+    // 029: la versión realmente servida (S1 v0.1 o v0.2); por omisión, la de la variante.
+    M01a: options.version ?? (state.variant === "S1" ? S1_INSTRUMENT_VERSION : INSTRUMENT_VERSION),
     M01b: CONSENT_VERSION,
   };
   for (const id of ITEM_ORDER) {
@@ -303,6 +311,10 @@ export function buildRecord(state: FlowState, k02: string): SubmissionRecord {
     // Solo V18, P18, V20 y PAR: ni la ruta, ni la consulta, ni la organización (AC28-14).
     const { V18, P18, V20, PAR } = state.employer ?? unanswered(state.employerPresented ? OM : AB);
     Object.assign(record, { V18, P18, V20, PAR });
+    // ADR-0031: solo con S1 v0.2 y un listado H11, y solo la selección confirmada lleva el
+    // identificador, que la API convierte en la referencia interna y nunca guarda.
+    const organisation = state.employer?.route === "selected" ? state.employer.organisation : undefined;
+    if (options.organisation && organisation) record[ORGANISATION_FIELD] = organisation;
   }
   return record;
 }

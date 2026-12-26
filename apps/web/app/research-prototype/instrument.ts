@@ -15,6 +15,13 @@ export const PINNED_FINGERPRINT = "c8c487dda7aca20478d190583dae2b0e1d1902ce46366
 export const S1_INSTRUMENT_VERSION = "SYN-INSTR-S1-v0.1";
 export const S1_DICTIONARY_VERSION = "SYN-DICT-S1-v0.1";
 export const S1_PINNED_FINGERPRINT = "3897c9138c7af60ad6a1ba4deb6f0677b30d3a7ed0b97923cd215806bdc05a2b";
+// 029 (ADR-0031): S1 v0.2 = S1 v0.1 con el catálogo oficial DPA 2026 (archivo externo de custodia,
+// comprobado por su huella) y, con un listado H11, la referencia interna de la organización.
+export const S1_V02_INSTRUMENT_VERSION = "SYN-INSTR-S1-v0.2";
+export const S1_V02_PINNED_FINGERPRINT = "c3fc5cfc7fcc3496a68bbe7c11637efee1749acca8385a34eb092b25dd5abf73";
+export const DPA_CATALOG_VERSION = "SYN-CAT-DPA2026";
+export const DPA_CATALOG_SHA256 = "64f4b6af317e7c13c62b4970a19ee739e58748e3a7b69da0e6b433192d358a9c";
+export const S1_INSTRUMENTS: readonly string[] = [S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION];
 
 export const NS = "NS";
 export const PNR = "PNR";
@@ -248,8 +255,12 @@ export const PERIOD_REMINDERS: Readonly<Record<Period, string>> = {
   U: "Desde que empezó…",
 };
 
-/** Versión del texto visible (P-v0.2 desde 028: hoja S1 con la fuente y el consumo de datos). Huella en `text-version.ts`. */
-export const TEXT_VERSION = "P-v0.2";
+/**
+ * Versión del texto visible. P-v0.2 (028): hoja S1 con la fuente y el consumo de datos. P-v0.3
+ * (029): referencia interna de la organización y catálogo territorial oficial. Huella en
+ * `text-version.ts`.
+ */
+export const TEXT_VERSION = "P-v0.3";
 
 /** Introducción a las preguntas, una sola vez (P-v0.1 §3; sustituye a la ayuda repetida). */
 export const INTRO =
@@ -259,7 +270,7 @@ export const REMOTE_NOTE =
   "Piense en dónde estaba al trabajar. Si le incomoda, puede dejarla en blanco.";
 
 export const PLACEHOLDERS: Partial<Record<ItemId, string>> = {
-  Q2: "Por ejemplo: provincia sintética",
+  Q2: "Escriba el nombre de la provincia",
   Q3: "Cantón o ciudad cabecera",
   Q4: "Por ejemplo: hospital, tienda, construcción",
 };
@@ -268,6 +279,9 @@ export const PLACEHOLDERS: Partial<Record<ItemId, string>> = {
 export const EMPLOYER_PROMPT = "¿Para qué empresa o institución trabaja o trabajó? (Opcional)";
 export const EMPLOYER_HELP =
   "Búsquela por su nombre o su RUC. La búsqueda se hace en su dispositivo: solo se envían el tipo de organización y su actividad registrada.";
+// 029 (ADR-0031): con la referencia interna, la ayuda dice qué se envía y qué se guarda.
+export const EMPLOYER_HELP_REFERENCE =
+  "Búsquela por su nombre o su RUC. La búsqueda se hace en su dispositivo. Si confirma una organización, se envían su tipo, su actividad registrada y su RUC; THEMIS no guarda el RUC ni el nombre: los convierte en una referencia interna cifrada.";
 export const EMPLOYER_TYPE_PROMPT = "¿Qué tipo de organización es? (Opcional)";
 
 // ADR-0030 (028): fuente del listado en la hoja S1, según la instantánea que fija la campaña. Se
@@ -327,6 +341,10 @@ export interface ConsentPart {
   readonly title: string;
   readonly text: string;
   readonly s1?: true;
+  /** 029 (ADR-0031): solo se muestra cuando se guarda la referencia interna de la organización. */
+  readonly reference?: true;
+  /** 029: texto que sustituye a `text` cuando se guarda la referencia interna. */
+  readonly withReference?: string;
 }
 
 export const CONSENT_SUMMARY: readonly ConsentPart[] = [
@@ -334,7 +352,8 @@ export const CONSENT_SUMMARY: readonly ConsentPart[] = [
   { title: "Qué le preguntamos.", text: "Sobre un solo trabajo de los últimos 12 meses: contrato, horario, tiempo, afiliación al IESS, pagos y vacaciones pagadas. Las respuestas son categorías, como un rango de pago, no montos exactos." },
   { title: "Cuánto tarda.", text: "Unos [tiempo medido en CP-10; objetivo provisional: de 5 a 7] minutos." },
   { title: "Es voluntario.", text: "Puede saltar cualquier pregunta o salir. Solo se guarda si usted confirma el envío." },
-  { title: "La organización.", s1: true, text: "Si quiere, puede buscarla en una lista. La búsqueda se hace en su teléfono o computadora: lo que escribe y el nombre que elige no se envían. Solo se envían dos datos de la lista: el tipo de organización (por ejemplo, empresa privada o entidad pública) y su actividad registrada (por ejemplo, comercio o salud)." },
+  { title: "La organización.", s1: true, text: "Si quiere, puede buscarla en una lista. La búsqueda se hace en su teléfono o computadora: lo que escribe y el nombre que elige no se envían. Solo se envían dos datos de la lista: el tipo de organización (por ejemplo, empresa privada o entidad pública) y su actividad registrada (por ejemplo, comercio o salud).",
+    withReference: "Si quiere, puede buscarla en una lista. La búsqueda se hace en su teléfono o computadora: lo que escribe no se envía. Si confirma una organización, THEMIS guarda su tipo, su actividad registrada y una referencia interna cifrada de esa organización, nunca su nombre ni su RUC. La referencia sirve para estudiar en conjunto lo que cuentan las personas de una misma organización; no se publica ni se usa para clasificar organizaciones." },
   { title: "Datos móviles.", s1: true, text: "La lista de organizaciones se descarga completa en su dispositivo al empezar, aunque no la use. Con el listado nacional son unos 29 MB: si su plan de datos es limitado, conviene usar wifi." },
   { title: "Riesgo.", text: "Al combinar sus respuestas, alguien que conozca su situación podría reconocerla. No podemos garantizar el anonimato." },
   { title: "Retiro.", text: "Al enviar recibirá un código para pedir que se borre su respuesta hasta [fecha o criterio de congelamiento]." },
@@ -351,16 +370,19 @@ export const CONSENT_SECTIONS: readonly { readonly heading: string; readonly par
   ] },
   { heading: "Qué datos se envían y cuáles no", parts: [
     { title: "Se envían:", text: "sus respuestas, en categorías. La provincia y el cantón son opcionales." },
-    { title: "Sobre la organización para la que trabaja (opcional):", s1: true, text: "puede buscarla por su nombre o su identificador en una lista que se descarga completa y es igual para todas las personas. La búsqueda se hace en su dispositivo. Lo que escribe, los resultados y el nombre o el identificador que elige no se envían a THEMIS. Si confirma una organización de la lista, se envían solo su tipo y su actividad registrada, tal como figuran en la lista. Son datos de [fuente del listado aprobada], no una comprobación sobre usted. En lugar de buscarla, puede decir que trabaja para una persona particular, que no la encuentra, que no sabe quién es, que prefiere no decir cuál es o que prefiere no responder. Si no la identifica, puede indicar el tipo de organización si quiere." },
+    { title: "Sobre la organización para la que trabaja (opcional):", s1: true, text: "puede buscarla por su nombre o su identificador en una lista que se descarga completa y es igual para todas las personas. La búsqueda se hace en su dispositivo. Lo que escribe, los resultados y el nombre o el identificador que elige no se envían a THEMIS. Si confirma una organización de la lista, se envían solo su tipo y su actividad registrada, tal como figuran en la lista. Son datos de [fuente del listado aprobada], no una comprobación sobre usted. En lugar de buscarla, puede decir que trabaja para una persona particular, que no la encuentra, que no sabe quién es, que prefiere no decir cuál es o que prefiere no responder. Si no la identifica, puede indicar el tipo de organización si quiere.",
+      withReference: "puede buscarla por su nombre o su RUC en una lista que se descarga completa y es igual para todas las personas. La búsqueda se hace en su dispositivo: lo que escribe y los resultados no se envían a THEMIS. Si confirma una organización de la lista, se envían su tipo, su actividad registrada y su RUC. THEMIS comprueba que el RUC pertenece a la lista y lo convierte de inmediato en una referencia interna cifrada con una clave secreta; no guarda ni el RUC ni el nombre. La misma organización tiene siempre la misma referencia, de modo que se puedan estudiar juntas las respuestas sobre ella. Son datos de [fuente del listado aprobada], no una comprobación sobre usted. En lugar de buscarla, puede decir que trabaja para una persona particular, que no la encuentra, que no sabe quién es, que prefiere no decir cuál es o que prefiere no responder: en esos casos no se guarda ninguna referencia. Si no la identifica, puede indicar el tipo de organización si quiere." },
     { title: "No le pedimos", text: "su nombre ni el de otras personas, ni cédula, dirección, teléfono, correo o documentos. Tampoco le pedimos que escriba el nombre de un lugar de trabajo para enviarlo." },
   ] },
   { heading: "Riesgos", parts: [
     { title: "", text: "Al combinar varios datos, alguien que conozca su situación podría reconocerla o deducir algo sobre usted. Eso podría causarle incomodidad o temor a consecuencias en el trabajo." },
     { title: "", s1: true, text: "El tipo y la actividad de la organización, junto con la provincia o el cantón, pueden hacer más reconocible una respuesta, sobre todo si hay pocas organizaciones así en su zona." },
+    { title: "", s1: true, reference: true, text: "Con la referencia interna, las respuestas de varias personas sobre una misma organización pueden estudiarse juntas. Si participan muy pocas personas de una organización, sería más fácil reconocerlas: por eso no se publicarán resultados por organización sin controles de privacidad aprobados." },
     { title: "", text: "Si trabaja a distancia, la provincia donde trabaja podría coincidir con la de su vivienda. Para reducir el riesgo, puede dejar en blanco cualquiera de esas preguntas. No podemos garantizar el anonimato." },
   ] },
   { heading: "Uso y acceso", parts: [
     { title: "", text: "El uso previsto es la investigación científica. Solo [persona o función autorizada, D-26] puede ver las respuestas individuales. Los resultados se analizan en conjunto. Publicar datos agrupados necesitará una autorización específica y controles para proteger a los grupos pequeños." },
+    { title: "", s1: true, reference: true, text: "La referencia interna de la organización se guarda aparte de sus respuestas y ninguna cuenta de análisis puede leerla. Volver a unirla con el nombre de la organización exige una clave secreta que custodia [persona o función autorizada, D-26]. No se publicarán resultados, listas ni clasificaciones (rankings) por organización sin criterios de privacidad y divulgación aprobados." },
   ] },
   { heading: "Quién trata los datos, cómo y por cuánto tiempo", parts: [
     { title: "Quién trata los datos y cómo contactarle:", text: "[responsable del tratamiento, medio de contacto y canal de ejercicio de derechos — D-26]." },

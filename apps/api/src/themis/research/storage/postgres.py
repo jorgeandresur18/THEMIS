@@ -19,9 +19,10 @@ from .submissions import (
 )
 from .versions import AnchoredVersions
 
+# r0009 (ADR-0031): the organisation reference travels apart from the answers.
 _ADMIT = text(
     "SELECT admission.admit(:campaign, :digest, :affirmed, :consent, :instrument, :answers,"
-    " :withdrawal)"
+    " :withdrawal, :organisation)"
 ).bindparams(
     bindparam("digest", type_=LargeBinary),
     bindparam("answers", type_=JSONB(none_as_null=True)),
@@ -100,6 +101,7 @@ class PostgresSubmissionStorage:
         parameters = self._parameters(submission)
         parameters["answers"] = dict(answers) if answers is not None else None
         parameters["withdrawal"] = submission.withdrawal_digest
+        parameters["organisation"] = submission.organisation_ref if answers is not None else None
         return cast(StorageResult, self._execute(_ADMIT, parameters, _RESULTS))
 
     def request_withdrawal(self, code_digest: bytes) -> str:

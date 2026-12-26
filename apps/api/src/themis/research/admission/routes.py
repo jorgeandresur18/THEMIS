@@ -60,6 +60,10 @@ class ResearchSubmissionRequest(BaseModel):
     consent_version: _Code
     instrument_version: _Code
     answers: Annotated[dict[_Variable, _Answer], Field(max_length=40)]
+    # 029 (ADR-0031): RUC of the organisation confirmed in the pinned list, only with the
+    # «selected» route of S1 v0.2. Never stored, logged or returned: the API keeps only the
+    # keyed reference derived from it, outside the answers.
+    organisation: Annotated[str, StringConstraints(pattern=r"^[0-9]{13}$")] | None = None
 
 
 class ResearchSubmissionResult(BaseModel):
@@ -186,6 +190,7 @@ def submission(
             consent_version=body.consent_version,
             instrument_version=body.instrument_version,
             answers=body.answers,
+            organisation=body.organisation,
         ),
     )
     if isinstance(result, JSONResponse):

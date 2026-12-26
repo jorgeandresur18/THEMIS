@@ -240,7 +240,7 @@ test("apertura S1: sin instantánea fijada no se abre", async () => {
   const opening = (selector) => createResearchService(async () => new Response(JSON.stringify({
     status: "open", instrument_version: S1_INSTRUMENT_VERSION, consent_version: CONSENT_VERSION, selector,
   }), { status: 200, headers: { "Content-Type": "application/json" } })).open();
-  assert.deepEqual(await opening(DEMO_SELECTOR), { status: "open", selector: DEMO_SELECTOR });
+  assert.deepEqual(await opening(DEMO_SELECTOR), { status: "open", selector: DEMO_SELECTOR, instrument: S1_INSTRUMENT_VERSION });
   assert.deepEqual(await opening(null), { status: "unavailable" });
 });
 

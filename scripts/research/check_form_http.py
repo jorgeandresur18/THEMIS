@@ -32,7 +32,8 @@ from themis.research.domain.instrument import (  # noqa: E402
     CONSENT_VERSION,
     INSTRUMENT_VERSION,
     ITEM_BY_VAR,
-    S1_INSTRUMENT_VERSION,
+    S1_INSTRUMENTS,
+    S1_V02_INSTRUMENT_VERSION,
     V03_SECTIONS,
 )
 from themis.research.domain.withdrawal_codes import new_code  # noqa: E402
@@ -88,7 +89,7 @@ def request(
 def answers() -> dict[str, object]:
     row: dict[str, object] = dict.fromkeys(ITEM_BY_VAR, "AB")
     row.update(V16="SE", V06b="SE", V06c="SE")
-    if SERVED["instrument"] == S1_INSTRUMENT_VERSION:
+    if SERVED["instrument"] in S1_INSTRUMENTS:
         row.update(V18="AB", P18="unknown", V20="AB", PAR="unknown")
     return row
 
@@ -224,7 +225,11 @@ def s1_checks(port: int) -> None:
         except urllib.error.HTTPError as error:
             denied = error.code in (403, 404)
         check("H11 snapshot refused to a non-loopback Host", denied)
-    entry = next(e for e in json.loads(body)["entries"] if e["v20"] is not None)
+    entries = json.loads(body)["entries"]
+    # 029 (ADR-0031): S1 v0.2 with H11 carries the RUC of the selected organisation; it must be
+    # a company RUC of the pinned list. Identifiers are used, never printed.
+    org = h11 and SERVED["instrument"] == S1_V02_INSTRUMENT_VERSION
+    entry = next(e for e in entries if e["v20"] is not None and (not org or e["id"][2] in "69"))
     group = GROUP[entry["v20"].removeprefix("SYN-V20-")]
     routes = {
         "selected": {"V18": entry["v18"], "P18": "derived", "V20": group, "PAR": "derived"},
@@ -241,9 +246,14 @@ def s1_checks(port: int) -> None:
         "refused": {"V18": "PNR", "P18": "unknown", "V20": "PNR", "PAR": "unknown"},
         "blank": {"V18": "OM", "P18": "unknown", "V20": "OM", "PAR": "unknown"},
     }
+
+    def for_route(values: dict[str, object], **extra: object) -> dict[str, object]:
+        if org and values.get("P18") == "derived" and "organisation" not in extra:
+            extra["organisation"] = entry["id"]
+        return submission(new_key(), answers={**answers(), **values}, **extra)
+
     for name, values in routes.items():
-        body_ok = submission(new_key(), answers={**answers(), **values})
-        check(f"S1 route {name} admitted", result(port, body_ok) == (200, "admitted"))
+        check(f"S1 route {name} admitted", result(port, for_route(values)) == (200, "admitted"))
     selected = routes["selected"]
     refused = {
         "natural person derived": {**selected, "V18": "SYN-V18-PNAT"},
@@ -262,10 +272,47 @@ def s1_checks(port: int) -> None:
         "identifier field": {**selected, "EMPLOYER_ID": entry["id"]},
     }
     for name, values in refused.items():
+        check(f"S1 {name} refused", result(port, for_route(values)) == (200, "invalid"))
+    if SERVED["instrument"] == S1_V02_INSTRUMENT_VERSION:
+        # 029: the official DPA 2026 codes, as text (spec §9.6); the 90 units are never stored.
+        fixed = {**routes["blank"], "V17": "fixed_site"}
+        territory = {
+            "DPA province and its canton admitted": (
+                {**fixed, "V02": "17", "V16": "1701"},
+                "admitted",
+            ),
+            "synthetic province refused under DPA": (
+                {**fixed, "V02": "SYN-P01", "V16": "SE"},
+                "invalid",
+            ),
+            "canton of another province refused": (
+                {**fixed, "V02": "17", "V16": "0101"},
+                "invalid",
+            ),
+            "special unit 90 refused": ({**fixed, "V02": "90", "V16": "SE"}, "invalid"),
+        }
+        for name, (values, expected) in territory.items():
+            check(f"S1 v0.2 {name}", result(port, for_route(values)) == (200, expected))
+    if org:
+        ids = {e["id"] for e in entries}
+        outside = next(f"179{n:010d}" for n in range(10**6) if f"179{n:010d}" not in ids)
+        person = next((e["id"] for e in entries if e["id"][2] not in "69"), None)
+        organisation_refused = {
+            "selected without its organisation": for_route(selected, organisation=None),
+            "organisation outside the pinned list": for_route(selected, organisation=outside),
+            "organisation with another route": for_route(
+                routes["not found, declared"], organisation=entry["id"]
+            ),
+        }
+        if person is not None:  # a member that is not a company RUC (third digit 0-5)
+            organisation_refused["member that is not a company RUC"] = for_route(
+                selected, organisation=person
+            )
+        for name, payload in organisation_refused.items():
+            check(f"S1 {name} refused", result(port, payload) == (200, "invalid"))
         check(
-            f"S1 {name} refused",
-            result(port, submission(new_key(), answers={**answers(), **values}))
-            == (200, "invalid"),
+            "malformed organisation refused before storage",
+            result(port, for_route(selected, organisation=entry["id"][:12]))[0] == 422,
         )
 
 
@@ -332,7 +379,7 @@ def run() -> int:
     parser.add_argument("--key-file", type=Path)
     parser.add_argument(
         "--instrument",
-        choices=[INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION],
+        choices=[INSTRUMENT_VERSION, *S1_INSTRUMENTS],
         default=INSTRUMENT_VERSION,
     )
     parser.add_argument("--selector", default=PIN["code"])

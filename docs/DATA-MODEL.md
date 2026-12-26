@@ -68,6 +68,16 @@
 - El CHECK del código de `admission.campaign_selectors` pasa a `^(SYN|H11)-UED-SEL-<x.y.z>`: una campaña S1 sintética puede fijar la instantánea H11 de organizaciones reales. Solo se guardan el código, el formato y la huella; la tabla sigue siendo inmutable y con protección contra TRUNCATE.
 - Sin tablas, columnas, roles ni funciones nuevas; `dataset_kind` sigue en `'synthetic'`. Sin bajada.
 
+**029 - `r0009_organisation_ref` (rama `work/her-11-sri`, sin integrar en `main`; solo R0/S0; [ADR-0031](adr/0031-referencia-empresarial-y-catalogo-dpa.md)):**
+- `SCHEMA_REVISION = 'r0009_organisation_ref'`, después de `r0008_h11_selector`.
+- Columna nueva `corpus.responses.organisation_ref text`, **fuera de `answers`**:
+  - forma `^ORG-[0-9a-f]{32}$` (HMAC-SHA-256 del RUC con la clave independiente de la API; nunca el RUC);
+  - solo con `answers->>'P18' = 'derived'` (CHECK `responses_organisation_ref_route`);
+  - ningún rol tiene permisos concedidos sobre la tabla salvo su propietario (la migración lo comprueba antes de cambiar nada): no la leen `research_app`, `research_analyst`, `research_operator`, `research_approver` ni `research_importer`; solo los roles que ya leen todo el corpus (superusuario de arranque, `research_migrator` como miembro del propietario y `research_backup`); las instantáneas copian solo `answers`; el retiro y la purga la borran con la fila.
+- `admission.evaluate` pasa a 9 argumentos (el último, la referencia). `admission.admit` de 8 argumentos es la del canal A (`research_app`); la de 7 se conserva sin referencia para los demás llamadores; `reject_invalid` se redefine sin cambios de resultado.
+- Sin tablas, roles ni funciones de vinculación nuevos; `dataset_kind` sigue en `'synthetic'`. Sin bajada.
+- Versiones nuevas en el inventario: `SYN-CAT-DPA2026` (artefacto que fija por SHA-256 el archivo externo del catálogo, sin su contenido) y `SYN-INSTR-S1-v0.2`.
+
 ---
 
 ## 1. Convenciones

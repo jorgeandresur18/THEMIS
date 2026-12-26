@@ -1,5 +1,7 @@
 // Catálogo territorial SINTÉTICO SYN-CAT-v1 para el prototipo (mismos datos ficticios que
-// themis.research.domain.catalog). No usa ni reproduce los catálogos oficiales locales.
+// themis.research.domain.catalog). 029 (ADR-0031): con S1 v0.2 la página entrega el catálogo
+// oficial DPA 2026 (provincias y cantones), leído de la carpeta de custodia y comprobado por su
+// huella en el servidor; nunca se copia en el repositorio ni en `public/`.
 
 import { normalize, type SearchOption } from "./search.ts";
 
@@ -30,20 +32,54 @@ export const ALIASES: readonly { readonly name: string; readonly canton: string 
   { name: "LOCALIDAD SINTÉTICA B1", canton: "SYN-P02-C01" },
 ];
 
+// Catálogo activo: el sintético salvo que la apertura de S1 v0.2 active el DPA 2026.
+let active: readonly Unit[] = UNITS;
+
+/** Activa el catálogo de la versión servida (`null` vuelve al sintético). */
+export function activateUnits(units: readonly Unit[] | null): void {
+  active = units ?? UNITS;
+}
+
+/** Formato del archivo externo DPA 2026 (scripts/research/build_dpa_catalog.py). */
+export const DPA_FORMAT = "THEMIS-DPA v1";
+
+/**
+ * Unidades del catálogo DPA 2026 ya comprobado por huella. Solo provincias, cantones y las
+ * unidades 90, que nunca se pueden elegir; cualquier forma inesperada lo anula (`null`).
+ */
+export function parseDpaUnits(text: string, version: string): Unit[] | null {
+  let document: { format?: unknown; catalog?: unknown; units?: unknown };
+  try {
+    document = JSON.parse(text) as typeof document;
+  } catch {
+    return null;
+  }
+  if (document?.format !== DPA_FORMAT || document.catalog !== version || !Array.isArray(document.units)) return null;
+  const units: Unit[] = [];
+  for (const raw of document.units as Record<string, unknown>[]) {
+    const { code, name, level, parent, selectable } = raw ?? {};
+    if (typeof code !== "string" || typeof name !== "string" || typeof selectable !== "boolean"
+      || (level !== "province" && level !== "canton" && level !== "special")
+      || (parent !== null && typeof parent !== "string") || selectable !== (level !== "special")) return null;
+    units.push({ code, name, level, parent, selectable });
+  }
+  return units.length ? units : null;
+}
+
 export function isRegularProvince(code: unknown): boolean {
-  return UNITS.some((u) => u.code === code && u.level === "province" && u.selectable);
+  return active.some((u) => u.code === code && u.level === "province" && u.selectable);
 }
 
 export function provinces(): readonly Unit[] {
-  return UNITS.filter((u) => u.level === "province" && u.selectable);
+  return active.filter((u) => u.level === "province" && u.selectable);
 }
 
 export function cantonsOf(province: string): readonly Unit[] {
-  return UNITS.filter((u) => u.level === "canton" && u.parent === province && u.selectable);
+  return active.filter((u) => u.level === "canton" && u.parent === province && u.selectable);
 }
 
 export function unitName(code: string): string | undefined {
-  return UNITS.find((u) => u.code === code)?.name;
+  return active.find((u) => u.code === code)?.name;
 }
 
 /** Opciones de búsqueda de Q3: cantones de la provincia, con sus alias como términos. */

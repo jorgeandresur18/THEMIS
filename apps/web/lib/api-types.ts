@@ -1272,6 +1272,8 @@ export interface components {
             consent_version: string;
             /** Instrument Version */
             instrument_version: string;
+            /** Organisation */
+            organisation?: string | null;
             /** Submission Key */
             submission_key: string;
         };

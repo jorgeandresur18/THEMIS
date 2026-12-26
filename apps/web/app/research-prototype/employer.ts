@@ -94,9 +94,14 @@ export const S1_ITEM_ROWS: readonly (readonly [string, string, readonly string[]
 export type EmployerRoute =
   | "selected" | "particular" | "not_found" | "dont_know" | "not_identified" | "refused";
 
-/** Respuesta del ítem. `route` y `declared` son estado de la interfaz: no se envían. */
+/**
+ * Respuesta del ítem. `route` es estado de la interfaz: no se envía. `organisation` es el
+ * identificador de la entrada confirmada: solo se envía con S1 v0.2 y un listado H11 (ADR-0031),
+ * para que la API lo convierta en la referencia interna; nunca se guarda en el navegador.
+ */
 export interface EmployerAnswer {
   readonly route: EmployerRoute;
+  readonly organisation?: string;
   readonly V18: string;
   readonly P18: string;
   readonly V20: string;
@@ -108,6 +113,7 @@ export function fromSelection(entry: Entry): EmployerAnswer {
   const group = entry.v20 === null ? undefined : GROUP_OF_SECTION[V20_SECTION.exec(entry.v20)?.[1] ?? ""];
   return {
     route: "selected", V18: entry.v18, P18: DERIVED, V20: group ?? NS, PAR: group ? DERIVED : UNKNOWN,
+    organisation: entry.id,
   };
 }
 
@@ -156,11 +162,20 @@ const ACTIVITY_STATES: Readonly<Record<string, string>> = {
   [PNR]: "«prefiere no responder» (PNR)",
 };
 
-/** Lo que se enviará, en categorías y estados; nunca el nombre ni el identificador (R10B-04). */
-export function sentSummary(answer: EmployerAnswer): string {
+/** 029 (ADR-0031): lo que añade una selección confirmada cuando se guarda la referencia interna. */
+export const REFERENCE_SUMMARY = "y su RUC, que THEMIS convierte en una referencia interna cifrada (no guarda el RUC ni el nombre)";
+
+/**
+ * Lo que se enviará, en categorías y estados; nunca el nombre (R10B-04). Con `reference`
+ * (ADR-0031) la selección confirmada añade la referencia interna, que no es el RUC ni el nombre.
+ */
+export function sentSummary(answer: EmployerAnswer, reference = false): string {
   const type = V18_LABELS[answer.V18] ? `«${V18_LABELS[answer.V18]}»` : TYPE_STATES[answer.V18];
   const activity = ACTIVITY_LABELS[answer.V20] ? `«${ACTIVITY_LABELS[answer.V20]}»` : ACTIVITY_STATES[answer.V20];
-  return `tipo de organización ${type}; actividad registrada ${activity}`;
+  const base = `tipo de organización ${type}; actividad registrada ${activity}`;
+  return reference && answer.route === "selected"
+    ? `${base}; ${REFERENCE_SUMMARY}`
+    : base;
 }
 
 /**
@@ -168,8 +183,8 @@ export function sentSummary(answer: EmployerAnswer): string {
  * expresa («Dejar en blanco» o continuar sin responder) no es una respuesta: se envía OM y se
  * describe con `OMISSION_TEXT`.
  */
-export function describeAnswer(answer: EmployerAnswer): string {
-  return `${ROUTE_LABELS[answer.route]}. Se enviará: ${sentSummary(answer)}.`;
+export function describeAnswer(answer: EmployerAnswer, reference = false): string {
+  return `${ROUTE_LABELS[answer.route]}. Se enviará: ${sentSummary(answer, reference)}.`;
 }
 
 export const OMISSION_TEXT = "En blanco: se registra como pregunta omitida (OM)";

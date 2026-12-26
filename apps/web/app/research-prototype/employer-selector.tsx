@@ -40,8 +40,10 @@ export function prefetchSnapshot(pin: Pin): void {
  * al confirmar o al salir del ítem se descartan, y hacia el formulario solo pasan los cuatro
  * códigos (AC28-21). Ante cualquier fallo de la instantánea quedan todas las demás rutas (AC28-25).
  */
-export function EmployerSelector({ pin, labelledBy, answer, onAnswer }: {
+export function EmployerSelector({ pin, labelledBy, answer, onAnswer, reference = false }: {
   pin: Pin;
+  /** 029 (ADR-0031): la selección confirmada lleva el RUC para la referencia interna. */
+  reference?: boolean;
   labelledBy: string;
   answer: EmployerAnswer | null;
   onAnswer: (answer: EmployerAnswer | null) => void;
@@ -111,9 +113,9 @@ export function EmployerSelector({ pin, labelledBy, answer, onAnswer }: {
         <div ref={confirmRef} tabIndex={-1} className={styles.callout} role="group" aria-label="Confirmar la organización">
           {/* R10B-04: la confirmación solo muestra lo que se enviará, nunca el nombre. */}
           <p><strong>Si confirma la organización que eligió, se enviará solo esto:</strong>{" "}
-            {sentSummary(fromSelection(candidate.entry))}.</p>
+            {sentSummary(fromSelection(candidate.entry), reference)}.</p>
           {/* 025-E (H-2): el catálogo H11 no es sintético. */}
-          <p>El nombre y el identificador no se envían. {isH11(pin)
+          <p>{reference ? "El nombre no se envía, y THEMIS no guarda el RUC." : "El nombre y el identificador no se envían."} {isH11(pin)
             ? "Son datos del catálogo de prueba H11 (catastro del RUC del SRI), no una comprobación."
             : "Son datos del listado sintético, no una comprobación."} Mientras no confirme, no se
             registra ninguna organización.</p>
@@ -129,7 +131,7 @@ export function EmployerSelector({ pin, labelledBy, answer, onAnswer }: {
         </div>
       )}
       {answer?.route === "selected" && !candidate && (
-        <p ref={confirmedRef} tabIndex={-1} className={styles.help}>{describeAnswer(answer)}</p>
+        <p ref={confirmedRef} tabIndex={-1} className={styles.help}>{describeAnswer(answer, reference)}</p>
       )}
       {typeof snapshot === "object" && !candidate && <p className={styles.otherLabel} aria-hidden="true">O bien:</p>}
       <div className={styles.choices}>

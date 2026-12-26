@@ -359,7 +359,7 @@ test("the form claims the pending key at confirmation and clears it only at a de
   // RV-02 (024-F.24): the K02 comes from claimKey, which reuses a pending key or saves a new one.
   // SC-03 (024-F.28): with the version actually served (S0, or S1 once the opening pins it).
   assert.match(form, /createSubmissionGate<SubmissionRecord>\(\s*\(\) => claimKey\(store, sentVersion\.current, newSubmissionKey\),?\s*\)/);
-  assert.match(form, /sentVersion\.current = S1_INSTRUMENT_VERSION;/);
+  assert.match(form, /sentVersion\.current = instrument \?\? S1_INSTRUMENT_VERSION;/);
   assert.match(form, /const pending = loadPending\(store, KNOWN_VERSIONS\);/);
   assert.doesNotMatch(form, /savePending/);
   assert.match(form, /if \(outcome\.status !== "uncertain"\) clearPending\(store\);/);

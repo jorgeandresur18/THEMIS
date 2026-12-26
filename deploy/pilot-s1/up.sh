@@ -6,7 +6,8 @@
 #
 # Required environment:
 #   THEMIS_DEMO_DOMAIN          approved domain, with its A/AAAA record pointing here
-#   THEMIS_H11_SERVE_DIR        absolute folder holding H11-UED-SEL-1.0.0.json (outside the repo)
+#   THEMIS_H11_SERVE_DIR        absolute folder holding H11-UED-SEL-1.0.0.json and the DPA 2026
+#                               catalogue SYN-CAT-DPA2026.json (outside the repo; 029, ADR-0031)
 #   THEMIS_H11_ACT              act that authorises H11 in the campaign (ADR-0030)
 #   THEMIS_H11_PUBLICATION_ACT  act that authorises publishing the catalogue; without it, stop
 # Usage: sh deploy/pilot-s1/up.sh up | down
@@ -15,6 +16,7 @@ cd "$(dirname "$0")/../.."
 : "${THEMIS_DEMO_DOMAIN:?}" "${THEMIS_H11_SERVE_DIR:?}" "${THEMIS_H11_ACT:?}"
 : "${THEMIS_H11_PUBLICATION_ACT:?Publishing the H11 catalogue is not authorised: stop}"
 SELECTOR=H11-UED-SEL-1.0.0
+INSTRUMENT=SYN-INSTR-S1-v0.2
 SECRETS=deploy/pilot-s1/.secrets
 RESEARCH=themis-research-pilot
 DOMAIN_A=themis-pilot-a
@@ -32,6 +34,7 @@ fi
 [ "${1:-}" = up ] || { echo "uso: up.sh up | down" >&2; exit 2; }
 case "$THEMIS_H11_SERVE_DIR" in "$(pwd)"*) echo "La carpeta H11 no puede estar en el repositorio" >&2; exit 1;; esac
 [ -f "$THEMIS_H11_SERVE_DIR/$SELECTOR.json" ] || { echo "Falta $SELECTOR.json" >&2; exit 1; }
+[ -f "$THEMIS_H11_SERVE_DIR/SYN-CAT-DPA2026.json" ] || { echo "Falta SYN-CAT-DPA2026.json" >&2; exit 1; }
 
 secret() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
 if [ ! -d "$SECRETS" ]; then
@@ -42,7 +45,7 @@ if [ ! -d "$SECRETS" ]; then
     for role in ADMIN MIGRATOR OPERATOR APPROVER ANALYST BACKUP IMPORTER; do echo "RESEARCH_DB_${role}_PASSWORD=$(secret)"; done
     echo "RESEARCH_DB_APP_PASSWORD=$APP"
     echo "RESEARCH_FORM_CAMPAIGN=$CAMPAIGN"
-    echo "RESEARCH_FORM_INSTRUMENT=SYN-INSTR-S1-v0.1"
+    echo "RESEARCH_FORM_INSTRUMENT=$INSTRUMENT"
     echo "RESEARCH_FORM_SELECTOR=$SELECTOR"
     echo "THEMIS_H11_ACT=$THEMIS_H11_ACT"
     echo "THEMIS_H11_SERVE_DIR=$THEMIS_H11_SERVE_DIR"
@@ -52,7 +55,9 @@ if [ ! -d "$SECRETS" ]; then
     echo "DB_ADMIN_PASSWORD=$(secret)"; echo "DB_APP_PASSWORD=$(secret)"; echo "DB_MIGRATION_PASSWORD=$(secret)"
     echo "RESEARCH_DB_APP_PASSWORD=$APP"; echo "RESEARCH_FORM_CAMPAIGN=$CAMPAIGN"
     echo "RESEARCH_FORM_CODE_SECRET=$(secret)$(secret)"
-    echo "RESEARCH_FORM_INSTRUMENT=SYN-INSTR-S1-v0.1"
+    echo "RESEARCH_FORM_INSTRUMENT=$INSTRUMENT"
+    # ADR-0031: independent key of the organisation reference; never for the web or backups.
+    echo "RESEARCH_FORM_ORG_KEY=$(secret)$(secret)"; echo "RESEARCH_FORM_CATALOG_DIR=/h11"
     echo "RESEARCH_NETWORK=${RESEARCH}_research-backend"
     echo "THEMIS_H11_ACT=$THEMIS_H11_ACT"; echo "THEMIS_H11_SERVE_DIR=$THEMIS_H11_SERVE_DIR"
     echo "THEMIS_DEMO_DOMAIN=$THEMIS_DEMO_DOMAIN"

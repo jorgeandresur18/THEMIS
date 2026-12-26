@@ -12,6 +12,10 @@ from .instrument import (
     CATALOG_VERSION,
     CONSENT_VERSION,
     DICTIONARY_VERSION,
+    DPA_CATALOG_FILE,
+    DPA_CATALOG_SHA256,
+    DPA_CATALOG_VERSION,
+    DPA_SOURCE_SHA256,
     FP_V1,
     FP_V2,
     INSTRUMENT_VERSION,
@@ -20,6 +24,7 @@ from .instrument import (
     S1_DICTIONARY_VERSION,
     S1_INSTRUMENT_VERSION,
     S1_ITEMS,
+    S1_V02_INSTRUMENT_VERSION,
     Item,
     canonical_instrument_payload,
     s0_v01_items,
@@ -68,16 +73,22 @@ def _dictionary(code: str, items: tuple[Item, ...]) -> Artifact:
     )
 
 
-def _instrument(code: str, items: tuple[Item, ...], dictionary: str, algorithm: str) -> Artifact:
+def _instrument(
+    code: str,
+    items: tuple[Item, ...],
+    dictionary: str,
+    algorithm: str,
+    catalog: str = CATALOG_VERSION,
+) -> Artifact:
     return Artifact(
         code,
         "instrument",
         algorithm,
         canonical_instrument_payload(
-            items, version=code, catalog=CATALOG_VERSION, dictionary=dictionary, algorithm=algorithm
+            items, version=code, catalog=catalog, dictionary=dictionary, algorithm=algorithm
         ),
         dictionary,
-        CATALOG_VERSION,
+        catalog,
         (CONSENT_VERSION,),
         retired=code == HISTORICAL_INSTRUMENT,
     )
@@ -115,6 +126,24 @@ def scientific_inventory() -> tuple[Artifact, ...]:
         # HER-10b: synthetic S1 variant, with the same consent and catalogue as S0 v0.2.
         _dictionary(S1_DICTIONARY_VERSION, S1_ITEMS),
         _instrument(S1_INSTRUMENT_VERSION, S1_ITEMS, S1_DICTIONARY_VERSION, FP_V2),
+        # 029 (ADR-0031): the DPA 2026 catalogue lives in an external custody file; the artifact
+        # pins it by SHA-256 and never carries its content.
+        Artifact(
+            DPA_CATALOG_VERSION,
+            "catalog",
+            FP_V2,
+            _canonical(
+                {
+                    "version": DPA_CATALOG_VERSION,
+                    "file": DPA_CATALOG_FILE,
+                    "sha256": DPA_CATALOG_SHA256,
+                    "source": {"file": "cdpa2026.xlsx", "sha256": DPA_SOURCE_SHA256},
+                }
+            ),
+        ),
+        _instrument(
+            S1_V02_INSTRUMENT_VERSION, S1_ITEMS, S1_DICTIONARY_VERSION, FP_V2, DPA_CATALOG_VERSION
+        ),
     )
 
 

@@ -5,6 +5,17 @@
 # relays and logs nothing, is the only container with a port, bound to 127.0.0.1.
 # THEMIS_H11_PUBLICATION_ACT is not set here: the web serves H11 only to a loopback Host.
 services:
+  # 029 (ADR-0031): with S1 v0.2 the api validates the organisation against the identifiers of
+  # the pinned snapshot and reads the DPA 2026 catalogue, both from the same read-only custody
+  # folder; it derives the reference with its own key. Its networks (backend, research-backend)
+  # are internal: no route out, as for the web.
+  api:
+    environment:
+      RESEARCH_FORM_ORG_KEY: ${RESEARCH_FORM_ORG_KEY:-}
+      RESEARCH_FORM_CATALOG_DIR: ${RESEARCH_FORM_CATALOG_DIR:-}
+    volumes:
+      - ${THEMIS_H11_SERVE_DIR:?Declare the custody folder of the H11 snapshot}:/h11:ro
+
   web:
     environment:
       THEMIS_H11_ACT: ${THEMIS_H11_ACT:?Declare the act that authorises H11}

@@ -1,6 +1,6 @@
 """MNE-11 integration checks of the synthetic withdrawal with a code on PostgreSQL 17 (CASA).
 
-Run in a disposable project migrated to the head (r0008_h11_selector since 028) and
+Run in a disposable project migrated to the head (r0009_organisation_ref since 029) and
 provisioned, through the ``integration-withdrawal`` profile. Evaluated operations use the operational roles (app
 requests, operator applies and freezes, analyst registers publications, importer loads the
 MNE-08 reference batch); ``research_admin`` is only a fixture for owner-level reads and
@@ -273,7 +273,7 @@ class Withdrawal(unittest.TestCase):
             "themis_research_test",
             "research_admin",
             17,
-            "r0008_h11_selector",
+            "r0009_organisation_ref",
         ):
             raise RuntimeError("Identidad o revisión de PostgreSQL no autorizada")
         if sql(

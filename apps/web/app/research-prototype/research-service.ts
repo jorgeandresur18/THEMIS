@@ -4,15 +4,19 @@
 // única clave pendiente la gestiona pending-submission.ts (ADR-0027 D27-04, propuesto).
 
 import type { Pin } from "./employer.ts";
-import type { SubmissionRecord } from "./flow.ts";
-import { CONSENT_VERSION, INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION } from "./instrument.ts";
+import { ORGANISATION_FIELD, type SubmissionRecord } from "./flow.ts";
+import { CONSENT_VERSION, INSTRUMENT_VERSION, S1_INSTRUMENTS } from "./instrument.ts";
 
 const BASE = "/api/v1/research/s0";
-const METADATA = new Set(["K02", "M01a", "M01b"]);
+const METADATA = new Set(["K02", "M01a", "M01b", ORGANISATION_FIELD]);
 
 export type FormEvent = "consent_accepted" | "consent_declined" | "ended_by_f1" | "ended_by_f2";
-/** En S1 (HER-10b), la apertura trae la instantánea que fija la campaña. */
-export type Opening = { readonly status: "open" | "unavailable" | "uncertain"; readonly selector?: Pin };
+/** En S1 (HER-10b), la apertura trae la instantánea que fija la campaña y la versión servida. */
+export type Opening = {
+  readonly status: "open" | "unavailable" | "uncertain";
+  readonly selector?: Pin;
+  readonly instrument?: string;
+};
 export type LiveOutcome =
   | { readonly status: "admitted"; readonly duplicate: boolean; readonly code: string | null }
   | { readonly status: "rejected" }
@@ -72,12 +76,15 @@ export function envelope(record: SubmissionRecord) {
   for (const [name, value] of Object.entries(record)) {
     if (!METADATA.has(name)) answers[name] = value;
   }
+  // ADR-0031: el identificador de la organización viaja fuera de las respuestas, solo si existe.
+  const organisation = record[ORGANISATION_FIELD];
   return {
     submission_key: String(record.K02),
     consent_affirmed: true,
     consent_version: String(record.M01b),
     instrument_version: String(record.M01a),
     answers,
+    ...(typeof organisation === "string" ? { organisation } : {}),
   };
 }
 
@@ -125,11 +132,12 @@ export function createResearchService(fetcher: Fetch = globalThis.fetch.bind(glo
         // conoce; cualquier otra apertura falla de forma cerrada.
         if (data.consent_version !== CONSENT_VERSION) return { status: "unavailable" };
         if (data.instrument_version === INSTRUMENT_VERSION) return { status: "open" };
-        if (data.instrument_version !== S1_INSTRUMENT_VERSION) return { status: "unavailable" };
+        const instrument = data.instrument_version;
+        if (typeof instrument !== "string" || !S1_INSTRUMENTS.includes(instrument)) return { status: "unavailable" };
         const { code, fingerprint } = data.selector ?? {};
         // S1 sin instantánea fijada no es una apertura válida: falla de forma cerrada.
         if (typeof code !== "string" || typeof fingerprint !== "string") return { status: "unavailable" };
-        return { status: "open", selector: { code, fingerprint } };
+        return { status: "open", selector: { code, fingerprint }, instrument };
       } catch {
         return { status: "uncertain" };
       }

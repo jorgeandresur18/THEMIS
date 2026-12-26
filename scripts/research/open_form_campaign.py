@@ -24,7 +24,7 @@ from typing import Any
 
 import psycopg
 
-from themis.research.domain.instrument import INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION
+from themis.research.domain.instrument import INSTRUMENT_VERSION, S1_INSTRUMENTS
 
 SELECTORS = Path("/research/selector")
 # ADR-0030 (028): the H11 snapshot of real organisations, mounted read-only from the custody
@@ -73,8 +73,9 @@ def main() -> int:
         return 2
     instrument = os.environ.get("RESEARCH_FORM_INSTRUMENT", INSTRUMENT_VERSION)
     selector = os.environ.get("RESEARCH_FORM_SELECTOR", "")
-    if instrument not in (INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION) or (
-        (instrument == S1_INSTRUMENT_VERSION) != bool(selector)
+    # 029: S1 v0.2 (DPA 2026 catalogue) pins a snapshot exactly like S1 v0.1.
+    if instrument not in (INSTRUMENT_VERSION, *S1_INSTRUMENTS) or (
+        (instrument in S1_INSTRUMENTS) != bool(selector)
     ):
         print("S1 requires exactly one selector snapshot", file=sys.stderr)
         return 2

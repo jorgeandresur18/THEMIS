@@ -300,6 +300,16 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 029 — Referencia empresarial interna y catálogo DPA 2026 (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (solo R0/S0; respuestas sintéticas):** [ADR-0031](adr/0031-referencia-empresarial-y-catalogo-dpa.md) propuesto; `SYN-INSTR-S1-v0.2`; catálogo `SYN-CAT-DPA2026` externo; `r0009_organisation_ref`; campo `organisation` del contrato; hoja P-v0.3. [Registro y condiciones](PILOT-029-S1.md).
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PIL-13 | Criterios de privacidad y divulgación por organización (umbral, supresión, sin rankings) antes de cualquier análisis | P0 antes de R1 |
+| PIL-14 | Custodia, rotación y destrucción de `RESEARCH_FORM_ORG_KEY` (D-24, D-26) | P0 antes de R1 |
+| PIL-15 | Prueba de actualización r0008 → r0009 en un clúster existente | P2 |
+
 ### PROMPT 028 — Piloto S1 con el buscador nacional (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (solo R0/S0; respuestas sintéticas; sin desplegar ni publicar):**

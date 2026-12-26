@@ -1,11 +1,13 @@
 """Catálogo territorial SINTÉTICO (SYN-CAT-v1 y SYN-CAT-v2) y sus reglas.
 
 Fuente: MNEMOSYNE-TERRITORIAL-CATALOG-SPEC-v0.1.md §§2-5 y 8. Datos ficticios: no
-corresponden a unidades reales. No se usan los catálogos oficiales locales.
+corresponden a unidades reales. 029 (ADR-0031): ``catalog_from_dpa`` lee además el catálogo
+oficial DPA 2026 desde su archivo externo de custodia (nunca desde el repositorio).
 """
 
 from __future__ import annotations
 
+import json
 import unicodedata
 from dataclasses import dataclass, field
 
@@ -81,7 +83,58 @@ def parent_from_code(code: str) -> str | None:
     """TC-12: el padre se deriva del código (prefijo), nunca del nombre."""
     if code.startswith("SYN-P") and "-C" in code:
         return code.rsplit("-C", 1)[0]
+    if len(code) == 4 and code.isascii() and code.isdigit():  # DPA 2026 canton (spec §9.6)
+        return code[:2]
     return None
+
+
+DPA_FORMAT = "THEMIS-DPA v1"
+_DPA_UNIT_KEYS = frozenset({"code", "level", "name", "parent", "region", "selectable", "type"})
+
+
+def catalog_from_dpa(payload: bytes, version: str) -> Catalog:
+    """The official DPA 2026 catalogue from its external file (029, ADR-0031).
+
+    The caller has already checked the file's pinned SHA-256. Provinces and cantons only; the 90
+    units are special (spec §9.2). Any unexpected shape or rule failure raises ``CatalogError``.
+    """
+    try:
+        document = json.loads(payload.decode("utf-8"))
+    except (UnicodeError, ValueError, RecursionError):
+        raise CatalogError("catálogo DPA ilegible") from None
+    if (
+        not isinstance(document, dict)
+        or document.get("format") != DPA_FORMAT
+        or document.get("catalog") != version
+        or not isinstance(document.get("units"), list)
+    ):
+        raise CatalogError("catálogo DPA no reconocido")
+    units: list[Unit] = []
+    regions: dict[str, str] = {}
+    for raw in document["units"]:
+        if not isinstance(raw, dict) or raw.keys() != _DPA_UNIT_KEYS:
+            raise CatalogError("unidad DPA no admitida")
+        validate_unit_row(raw)
+        code, name, level, parent = raw["code"], raw["name"], raw["level"], raw["parent"]
+        if (
+            not isinstance(code, str)
+            or not isinstance(name, str)
+            or level not in ("province", "canton", "special")
+            or raw["type"] != ("special" if level == "special" else "regular")
+            or raw["selectable"] is not (level != "special")
+            or not (parent is None or isinstance(parent, str))
+        ):
+            raise CatalogError("unidad DPA no admitida")
+        units.append(Unit(code, name, level, parent, raw["type"], raw["selectable"]))
+        if level == "province":
+            if raw["region"] not in ("R1", "R2", "R3", "R4"):
+                raise CatalogError("TC-07: provincia DPA sin región")
+            regions[code] = raw["region"]
+        elif raw["region"] is not None:
+            raise CatalogError("TC-06: región en una unidad que no es provincia")
+    catalog = Catalog(version, units, regions)
+    validate_catalog(catalog)
+    return catalog
 
 
 def _units_v1() -> list[Unit]:

@@ -1706,6 +1706,18 @@
             "title": "Instrument Version",
             "type": "string"
           },
+          "organisation": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{13}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organisation"
+          },
           "submission_key": {
             "pattern": "^SYN-K02-[0-9a-f]{32}$",
             "title": "Submission Key",

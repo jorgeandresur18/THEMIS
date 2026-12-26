@@ -155,6 +155,19 @@ S1_VARIABLES: frozenset[str] = frozenset({"V18", "P18", "V20", "PAR"})
 # new version).
 S1_PINNED_FINGERPRINT = "3897c9138c7af60ad6a1ba4deb6f0677b30d3a7ed0b97923cd215806bdc05a2b"
 
+# --- 029 (ADR-0031, Proposed): S1 v0.2 = S1 v0.1 with the official DPA 2026 catalogue ---
+# Same items and dictionary as S1 v0.1; only the catalogue changes (Q2/V02 province and Q3/V16
+# canton of the workplace, as defined by the instrument). INEC's reuse conditions are not
+# confirmed, so the catalogue is an external file in the custody folder (never in the
+# repository), built by scripts/research/build_dpa_catalog.py and pinned here by its SHA-256.
+DPA_CATALOG_VERSION = "SYN-CAT-DPA2026"
+DPA_CATALOG_FILE = f"{DPA_CATALOG_VERSION}.json"
+DPA_CATALOG_SHA256 = "64f4b6af317e7c13c62b4970a19ee739e58748e3a7b69da0e6b433192d358a9c"
+DPA_SOURCE_SHA256 = "0d0ae33a0a0023ed44abcaa6b38a1c173fbda423e368a8f12bedda59d65d8f3a"
+S1_V02_INSTRUMENT_VERSION = "SYN-INSTR-S1-v0.2"
+S1_V02_PINNED_FINGERPRINT = "c3fc5cfc7fcc3496a68bbe7c11637efee1749acca8385a34eb092b25dd5abf73"
+S1_INSTRUMENTS: tuple[str, ...] = (S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION)
+
 # Conjuntos de HE-4 (protocolo §6.2).
 HE4_LEGAL: tuple[str, ...] = ("V04", "V06a", "V06b", "V06c", "V14_01")
 HE4_FACTUAL: tuple[str, ...] = ("V07", "V08")
