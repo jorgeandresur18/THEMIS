@@ -18,27 +18,21 @@ const INTERNAL: readonly { href: string; title: string; text: string; icon: Pixe
   { href: "/api/v1/health", title: "Estado de la API", text: "Comprobación local del servicio.", icon: "pulse" },
 ];
 
-const ABOUT: readonly { title: string; text: string }[] = [
-  { title: "Qué es", text: "Un proyecto independiente de investigación laboral del Ing. Jorge Andrés Urgilés sobre las condiciones de trabajo en Ecuador. No es un trámite, una inspección ni una denuncia, y no es un sistema oficial del IESS ni de ninguna institución." },
-  { title: "Qué se pregunta", text: "Sobre un solo trabajo de los últimos 12 meses: lugar, ocupación, contrato, horario, afiliación al IESS, pagos y beneficios laborales. Las respuestas son categorías, no montos exactos." },
-  { title: "Para qué", text: "Para describir en conjunto lo que cuentan las personas y, más adelante, elaborar indicadores sobre las condiciones de trabajo en las organizaciones. No evalúa casos individuales, y nada se publicará por organización sin una validación metodológica, ética, jurídica y de privacidad." },
+// 037: portada simplificada. Tres puntos esenciales a la vista; los fines y las fuentes, plegados.
+const ESSENTIALS: readonly { title: string; text: string }[] = [
+  { title: "Qué es", text: "Un proyecto independiente de investigación laboral del Ing. Jorge Andrés Urgilés. No es un trámite, una inspección ni una denuncia, ni un sistema oficial del IESS o de otra institución." },
+  { title: "Qué se pregunta", text: "Sobre un trabajo de los últimos 12 meses: lugar, contrato, horario, afiliación al IESS, pagos y beneficios. Todo es opcional y se responde con categorías, no con montos exactos." },
+  { title: "Su privacidad", text: "No pedimos su nombre, cédula ni datos de contacto. Al enviar recibe un código para borrar sus respuestas. Al combinar respuestas, alguien que conozca su situación podría reconocerla: no podemos garantizar el anonimato." },
 ];
 
-const PRIVACY: readonly string[] = [
-  "No le pedimos su nombre, cédula, dirección, teléfono ni correo.",
-  "Todas las preguntas son opcionales y solo se guarda lo que usted decida enviar.",
+const MORE: readonly string[] = [
+  "Para qué: describir en conjunto lo que cuentan las personas y, más adelante, elaborar indicadores sobre las condiciones de trabajo en las organizaciones. No se evalúan casos individuales, y nada se publicará por organización sin una validación metodológica, ética, jurídica y de privacidad.",
   "Las búsquedas de lugares, ocupaciones y organizaciones se hacen en su dispositivo: lo que escribe no se envía.",
-  "Al enviar recibe un código para pedir que se borren sus respuestas.",
-  "Al combinar respuestas, alguien que conozca su situación podría reconocerla: no podemos garantizar el anonimato.",
+  "Organizaciones: catastro RUC del Servicio de Rentas Internas (SRI), datos abiertos con licencia CC BY 4.0. Es un listado real y público.",
+  "Provincias y cantones: División Político-Administrativa 2026 del INEC. Actividades y ocupaciones: CIIU 4.1 y CIUO 08 del INEC.",
+  "Respuestas: durante las pruebas solo se guardan respuestas sintéticas, inventadas para probar el sistema. Ninguna describe a una persona real.",
+  "Antes de empezar verá la información completa del estudio y podrá decidir si participa.",
 ];
-
-const SOURCES: readonly { title: string; text: string }[] = [
-  { title: "Organizaciones", text: "Catastro RUC del Servicio de Rentas Internas (SRI), datos abiertos con licencia CC BY 4.0. Es un listado real y público." },
-  { title: "Provincias y cantones", text: "División Político-Administrativa 2026 del INEC, con sus códigos oficiales." },
-  { title: "Actividades y ocupaciones", text: "Clasificaciones del INEC: CIIU 4.1 para la actividad del lugar de trabajo y CIUO 08 para la ocupación." },
-  { title: "Respuestas", text: "Durante las pruebas solo se guardan respuestas sintéticas, inventadas para probar el sistema. Ninguna describe a una persona real." },
-];
-
 export default function Home() {
   const pilot = isPublicPilot(process.env);
   return (
@@ -53,9 +47,8 @@ export default function Home() {
               <span className={styles.subtitle}>Labor Intelligence System para Ecuador</span>
             </h1>
             <p className={styles.lead}>
-              Un estudio sobre las condiciones de trabajo en Ecuador. Si en los últimos 12 meses
-              trabajó para otra persona, empresa o institución, puede contarnos cómo ha sido, en unos minutos
-              y sin dar su nombre.
+              Un estudio sobre las condiciones de trabajo en Ecuador. Si en los últimos 12 meses trabajó para otra
+              persona, empresa o institución, puede responder en unos minutos y sin dar su nombre.
             </p>
             <div className={styles.actions}>
               <Link href="/research" prefetch={false} className={styles.cta}>
@@ -66,42 +59,27 @@ export default function Home() {
               </Link>
             </div>
             <p className={styles.status} role="note">
-              <strong>Estado:</strong> piloto en pruebas. Los catálogos de organizaciones, territorio, actividades
-              y ocupaciones son oficiales; las respuestas que se admiten por ahora son sintéticas, de prueba. El
-              estudio todavía no recoge respuestas reales.
+              <strong>Piloto en pruebas.</strong> Las listas son oficiales (organizaciones: catastro RUC del SRI; territorio, actividades y ocupaciones: INEC);
+              las respuestas, por ahora, son de prueba: el estudio todavía no recoge respuestas reales.
             </p>
           </div>
         </section>
 
         <div className={styles.sections}>
-          <section aria-labelledby="about-title" className={styles.block}>
-            <h2 id="about-title" className={styles.blockTitle}><PixelText text="El estudio" /></h2>
+          <section aria-labelledby="essentials-title" className={styles.block}>
+            <h2 id="essentials-title" className={styles.blockTitle}><PixelText text="Lo esencial" /></h2>
             <dl className={styles.facts}>
-              {ABOUT.map((a) => (
+              {ESSENTIALS.map((a) => (
                 <div key={a.title}><dt>{a.title}</dt><dd>{a.text}</dd></div>
               ))}
             </dl>
+            <details className={styles.more}>
+              <summary>Más información: fines y fuentes de datos</summary>
+              <ul className={styles.list}>
+                {MORE.map((m) => <li key={m}>{m}</li>)}
+              </ul>
+            </details>
           </section>
-
-          <section aria-labelledby="privacy-title" className={styles.block}>
-            <h2 id="privacy-title" className={styles.blockTitle}><PixelText text="Privacidad" /></h2>
-            <ul className={styles.list}>
-              {PRIVACY.map((p) => <li key={p}>{p}</li>)}
-            </ul>
-            <p className={styles.note}>
-              Antes de empezar verá la información completa del estudio y podrá decidir si participa.
-            </p>
-          </section>
-
-          <section aria-labelledby="sources-title" className={styles.block}>
-            <h2 id="sources-title" className={styles.blockTitle}><PixelText text="Datos" /></h2>
-            <dl className={styles.facts}>
-              {SOURCES.map((s) => (
-                <div key={s.title}><dt>{s.title}</dt><dd>{s.text}</dd></div>
-              ))}
-            </dl>
-          </section>
-
           {!pilot && (
             <nav aria-labelledby="internal-title" className={styles.block}>
               <h2 id="internal-title" className={styles.blockTitle}><PixelText text="Módulos internos" /></h2>

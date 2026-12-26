@@ -126,3 +126,7 @@ Sin cambios en el cuestionario, el instrumento, el texto visible (P-v0.5), la AP
 - **Verificación (26-12-2026, local):** pruebas afectadas de la API (56) y de la web, Ruff, mypy, ESLint y TypeScript; oráculo con 400 recorridos de S1 v0.4 (0 rechazos); `check_form.ps1 -Variant H11` con S1 v0.4 (0 fallos); recorrido en Edge en el perfil público, en escritorio (presente) y en móvil (pasado), con servicios prestados sin factura acordada, facturas, horario fijo, sin afiliación, envío y retiro.
 - **Pendiente:** ratificar en CP-10 la nueva categoría y el «No aplica» de los beneficios (PIL-20).
 - **036:** texto P-v0.8 (D32-16). La ayuda de «No aplica» en décimos y utilidades deja de usar el criterio de vacaciones y separa esa respuesta de «No sé». S1 v0.4 no cambia. Verificado con TypeScript, ESLint y las pruebas web.
+
+## 11. Portada simplificada (037)
+
+Tres puntos esenciales a la vista (qué es, qué se pregunta, privacidad) y los fines y las fuentes en un bloque plegable. La atribución del SRI y del INEC sigue visible en el aviso de estado. Sin cambios en el cuestionario (S1 v0.4 y P-v0.8 congelados), la API ni la base científica. Verificado con TypeScript, ESLint, `public-profile.test.mjs` y la portada en Edge en escritorio y móvil (perfil público, sin desbordamiento ni peticiones a terceros).
