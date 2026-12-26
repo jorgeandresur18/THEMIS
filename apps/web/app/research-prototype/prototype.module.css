@@ -174,7 +174,9 @@
   border: 2px solid var(--control);
   background: var(--canvas);
 }
-.comboField:focus-within { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 031: un solo anillo de foco (borde más sombra), en lugar de borde y contorno separados. */
+.comboField:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+@media (forced-colors: active) { .comboField:focus-within { outline: 2px solid CanvasText; outline-offset: 2px; } }
 .comboIcon { display: flex; padding-left: calc(var(--u) * 1.5); color: var(--accent); font-size: 1.125rem; }
 .comboField input, .comboToggle { background: transparent; color: inherit; border: 0; min-height: 2.875rem; }
 .comboField input { flex: 1; min-width: 0; font: inherit; padding: var(--u) calc(var(--u) * 1.25); }
@@ -317,18 +319,9 @@
   white-space: nowrap;
 }
 
-/* ---- 030 (RC1): beneficios laborales en una pantalla, cada uno por separado ---- */
-.groupTitle { margin: 0 0 calc(var(--u) / 2); font-size: clamp(1.25rem, 3vw, 1.625rem); font-weight: 600; line-height: 1.25; }
-.reminderLine { margin: 0 0 var(--u); color: var(--muted); font-size: .9rem; }
-.subQuestion { margin: 0 0 calc(var(--u) * 2); padding: calc(var(--u) * 1.5) calc(var(--u) * 1.5) var(--u); border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--canvas); min-width: 0; }
-.subTitle { padding: 0; font-size: 1.0625rem; font-weight: 600; }
-.subPrompt { margin: calc(var(--u) / 2) 0 var(--u); color: var(--muted); font-size: .9rem; max-width: 65ch; }
-.subQuestion .more { margin-bottom: var(--u); }
-.choicesCompact { display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: calc(var(--u) / 2); }
-.choicesCompact .choice { min-height: 2.75rem; padding-block: var(--u); background: var(--surface); }
-.subCurrent { display: flex; flex-wrap: wrap; align-items: center; gap: 0 calc(var(--u) * 1.5); margin: var(--u) 0 0; color: var(--muted); font-size: .875rem; }
-.subCurrent strong { color: var(--text); font-weight: 600; }
-.subCurrent .btnLink { min-height: 2.75rem; font-size: .875rem; }
+/* ---- 031: beneficios laborales de uno en uno, con su indicador interno ---- */
+.benefitStep { margin: 0 0 var(--u); color: var(--accent); font-size: .9rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.intro { margin: 0 0 var(--u); color: var(--muted); max-width: 65ch; }
 
 /* ---- 030: organización (lista de lo que se envía) y ocupación (CIUO 08) ---- */
 .sentList { margin: 0 0 var(--u); padding-left: 1.2em; }

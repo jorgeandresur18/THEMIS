@@ -300,6 +300,14 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 031 — RC1: redacción y experiencia de uso (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (solo R0/S0; respuestas sintéticas):** texto P-v0.5, con redacción en presente, pasado o neutral según una respuesta local de la guía que no se envía (D32-12), y los cuatro beneficios de uno en uno (D32-13). Sin cambios en el instrumento, el esquema ni el contrato. [Registro §7](PILOT-030-RC1.md). **Diseño y funciones congelados.**
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PIL-19 | Ratificar en CP-10 la pregunta local «¿Sigue en ese trabajo?» o sustituirla por una variable registrada | P1 antes de R1 |
+
 ### PROMPT 030 — THEMIS RC1 (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (solo R0/S0; respuestas sintéticas; sin desplegar ni publicar):** [ADR-0032](adr/0032-instrumento-s1-v03-rc1.md) propuesto; `SYN-INSTR-S1-v0.3` (ocupación CIUO 08 por subgrupo, V06a derivada de V05 = Sí, décimos y utilidades); catálogo `SYN-CAT-CIUO08` y mapa `SYN-MAP-DPA2026` externos; pantalla «Beneficios laborales»; mapa de píxeles; texto P-v0.4; perfil de Internet deshabilitado por omisión, con comprobación, respaldo, restauración y actualización. Sin migraciones ni cambios del contrato. [Registro, verificación y condiciones](PILOT-030-RC1.md). **Congelamiento de funciones tras RC1.**

@@ -127,38 +127,40 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = {
 // Orden del instrumento (cuestionario §6). Texto visible: redacción P-v0.1 (026), aplicada sin
 // cambiar códigos, estados, saltos ni períodos de referencia (MNEMOSYNE-S1-WORDING-PROPOSAL-v0.1).
 export const ITEMS: readonly Item[] = [
+  // 031 (P-v0.5): el texto de base es la redacción neutral, válida si la persona sigue o no en ese
+  // trabajo; TENSE_TEXTS da la redacción en presente o en pasado (sin cambiar códigos ni períodos).
   item("Q1", "V17", "PNR OM AB", "L",
-    "¿Dónde trabajó la mayor parte del tiempo?", {
+    "¿Dónde ha hecho ese trabajo la mayor parte del tiempo?", {
       fixed_site: "En persona, en un mismo lugar",
       remote: "A distancia o en teletrabajo",
       itinerant: "En persona, moviéndome entre lugares como parte del trabajo",
-      no_fixed_site: "En persona, sin un lugar habitual (moverme no era parte del trabajo)",
+      no_fixed_site: "En persona, sin un lugar habitual (moverme no es parte del trabajo)",
     }, {
-      help: "Si combinó varias formas, elija la de más tiempo. Si empatan, la más reciente. Si no puede decidir, deje la pregunta en blanco.",
+      help: "Si ha combinado varias formas, elija la de más tiempo. Si empatan, la más reciente. Si no puede decidir, deje la pregunta en blanco.",
     }),
   item("Q2", "V02", "NS PNR OM AB SE", "L",
-    "¿En qué provincia hizo ese trabajo la mayor parte del tiempo? (Opcional)", {
+    "¿En qué provincia ha hecho ese trabajo la mayor parte del tiempo? (Opcional)", {
       [MULTI_PROVINCE]: "Varias provincias",
       [SPECIAL_OR_UNDETERMINED]: "Zona especial o sin provincia definida",
     }, { territorial: true }),
   item("Q3", "V16", "NS PNR OM AB SE", "L",
-    "¿En qué cantón estaba ese lugar fijo de trabajo? (Opcional)", {}, {
+    "¿En qué cantón queda ese lugar de trabajo? (Opcional)", {}, {
       territorial: true,
       codes: [],
       help: "Puede buscarlo por el nombre de la ciudad principal del cantón.",
     }),
   item("Q4", "V03", "NS PNR OM AB", "H",
-    "¿A qué se dedicaba principalmente el lugar donde hacía ese trabajo?", { ...ACTIVITY_LABELS }, {
+    "¿A qué se dedica o se dedicaba principalmente su lugar de trabajo?", { ...ACTIVITY_LABELS }, {
       note: "Piense en el lugar, no en su oficio.",
       help: [
-        "Por ejemplo, si trabajó como contador en un hospital, elija «Salud».",
+        "Por ejemplo, para un contador que trabaja en un hospital, la respuesta es «Salud».",
         "Si una empresa le envió a trabajar a otro lugar, elija la actividad de ese lugar.",
-        "Si trabajó en varios lugares: el de Ecuador donde pasó más horas en los últimos 12 meses; si empatan, el último en que trabajó.",
-        "Si el lugar hacía varias cosas, elija la principal, aunque usted hiciera otra tarea. Si no puede saberlo, marque «No sé».",
+        "Si ha trabajado en varios lugares: el de Ecuador donde pasó más horas en los últimos 12 meses; si empatan, el último.",
+        "Si el lugar hace varias cosas, elija la principal, aunque su tarea sea otra. Si no puede saberlo, marque «No sé».",
       ].join("\n"),
     }),
   item("Q5", "V04", "NS PNR OM AB", "H",
-    "¿Qué acuerdo tenía en ese trabajo la mayor parte del tiempo? Elija la primera opción que lo describa.", {
+    "¿Qué acuerdo ha tenido en ese trabajo la mayor parte del tiempo? Elija la primera opción que lo describa.", {
       paid_internship: "Práctica o pasantía pagada",
       dependent_contract: "Me contrataron como empleado o empleada",
       invoiced_services: "Acordé prestar servicios con factura",
@@ -166,12 +168,14 @@ export const ITEMS: readonly Item[] = [
       other: "Otro tipo de acuerdo",
     }),
   item("Q6", "V10", "NS PNR OM AB", "H",
-    "¿Le entregaba facturas por su trabajo a quien le contrató?", { ...yesNo }),
+    "¿Ha entregado facturas a quien le contrató por ese trabajo?", { ...yesNo }),
   item("Q7", "V11", "NS PNR OM AB", "H",
-    "¿Quien le contrató decidía su horario? Cuente también si se lo comunicaba otra persona en su nombre.", {
+    "¿Quien le contrató decide o decidía su horario?", {
       yes: "Sí",
-      partial: "En parte: fijaba algunos horarios y yo decidía los demás",
+      partial: "En parte: me fija algunos horarios y los demás los decido yo",
       no: "No",
+    }, {
+      note: "Cuente también si otra persona le comunica el horario en nombre de quien le contrató.",
     }),
   item("Q8", "V07", "NS PNR OM AB", "T",
     "En total, ¿cuánto ha durado ese trabajo? Si ya terminó, cuente hasta que terminó.", {
@@ -182,13 +186,13 @@ export const ITEMS: readonly Item[] = [
       b5: "Más de 5 años",
     }),
   item("Q9", "V08", "NS PNR OM AB", "H",
-    "¿Cuántas horas trabajaba en una semana normal?", {
+    "¿Cuántas horas trabaja o trabajaba en una semana normal?", {
       h_lt20: "Menos de 20",
       h20_39: "De 20 a menos de 40",
       h40: "Exactamente 40",
       h41_48: "Más de 40 y hasta 48",
       h_gt48: "Más de 48",
-      variable: "Variaba tanto que no había una semana normal",
+      variable: "Varía tanto que no hay una semana normal",
     }),
   // 030 (P-v0.4): redacción simplificada sin cambiar códigos, estados ni períodos. V05 es la
   // situación actual o al terminar; V06a, el historial durante ese trabajo.
@@ -198,7 +202,7 @@ export const ITEMS: readonly Item[] = [
       help: "No cuente una afiliación por otro trabajo, por cuenta propia o como familiar.",
     }),
   item("Q11a", "V06a", "NS PNR OM AB", "T",
-    "¿Estuvo afiliado al IESS alguna vez durante ese trabajo?", { ...yesNo }, {
+    "¿Ha estado afiliado al IESS alguna vez durante ese trabajo?", { ...yesNo }, {
       help: "Cuente cualquier momento desde que empezó ese trabajo. No cuente una afiliación por otro trabajo, por cuenta propia o como familiar.",
     }),
   item("Q11b", "V06b", "NS PNR OM AB SE", "T",
@@ -207,11 +211,11 @@ export const ITEMS: readonly Item[] = [
       after_start: "Después de empezar ese trabajo",
     }),
   item("Q11c", "V06c", "NS PNR OM AB SE", "T",
-    "Después de su primera afiliación por ese trabajo, ¿hubo algún tiempo en que siguió trabajando allí sin estar afiliado o afiliada?", { ...yesNo }, {
-      help: "Marque «Sí» aunque después no volviera a estar afiliado o afiliada por ese trabajo. No cuente cambios después de que el trabajo terminó.",
+    "Después de su primera afiliación por ese trabajo, ¿ha habido algún tiempo en que ha seguido trabajando allí sin estar afiliado o afiliada?", { ...yesNo }, {
+      help: "Marque «Sí» aunque después no haya vuelto a estar afiliado o afiliada por ese trabajo. Si el trabajo ya terminó, no cuente lo que pasó después.",
     }),
   item("Q12", "V09", "NS PNR OM AB", "H",
-    "En un mes normal, ¿cuánto ganaba en ese trabajo antes de descuentos?", {
+    "En un mes normal, ¿cuánto gana o ganaba en ese trabajo antes de descuentos?", {
       p1: "Menos de USD 482",
       p2: "De USD 482 a menos de 723",
       p3: "De USD 723 a menos de 964",
@@ -219,10 +223,10 @@ export const ITEMS: readonly Item[] = [
       p5: "USD 1 446 o más",
     }, {
       help: [
-        "Incluya lo que normalmente ganaba por ese trabajo antes de aportes, impuestos u otros descuentos, aunque cambiara un poco de un mes a otro.",
+        "Cuente el pago normal de un mes por ese trabajo antes de aportes, impuestos u otros descuentos, aunque cambie un poco de un mes a otro.",
         "No incluya lo de otros trabajos, devoluciones de gastos ni pagos extraordinarios, como liquidación, décimos o utilidades.",
-        "Si le pagaban por semana, quincena o tarea: calcule un mes normal (dos quincenas, unas cuatro semanas y un tercio, o las tareas de un mes).",
-        "Si no puede calcularlo o solo recuerda lo que recibía después de descuentos, puede marcar «No sé».",
+        "Si el pago es por semana, quincena o tarea: calcule un mes normal (dos quincenas, unas cuatro semanas y un tercio, o las tareas de un mes).",
+        "Si no puede calcularlo o solo conoce lo que recibe después de descuentos, puede marcar «No sé».",
       ].join("\n"),
     }),
   item("Q13", "V12", "NS PNR OM AB NA", "W",
@@ -238,7 +242,7 @@ export const ITEMS: readonly Item[] = [
       help: "Cuente cada pago cuyo plazo acordado pasó dentro de esos 12 meses, aunque sea uno solo.",
     }),
   item("Q14", "V13", "NS PNR OM AB", "H",
-    "¿Qué descuentos vio en sus pagos de ese trabajo? Puede marcar varios.", {
+    "¿Qué descuentos ha visto en sus pagos de ese trabajo? Puede marcar varios.", {
       ss_contribution: "Aporte al IESS o a la seguridad social",
       other_explained: "Otros descuentos que me explicaron",
       other_unexplained: "Otros descuentos que no me explicaron",
@@ -248,13 +252,13 @@ export const ITEMS: readonly Item[] = [
       help: "Marque «Ningún descuento» solo si sabe, por sus pagos, que no le descontaron nada. Si no recibió pagos o no pudo saberlo, marque «No sé» o déjela en blanco.",
     }),
   item("Q15.01", "V14_01", "NS PNR OM AB NA", "H",
-    "Según lo que le dijeron o acordaron, ¿ese trabajo incluía vacaciones pagadas, es decir, días de descanso en los que seguía recibiendo su pago?", {
-      included: "Sí, incluía vacaciones pagadas",
-      not_included: "No incluía vacaciones pagadas",
+    "Según lo que le dijeron o acordaron, ¿ese trabajo incluye o incluía vacaciones pagadas?", {
+      included: "Sí, con vacaciones pagadas",
+      not_included: "No, sin vacaciones pagadas",
     }, {
       naLabel: "No aplica a mi situación",
       // HARM-02: define «Sí» y «No aplica»; no se pliega.
-      note: "Marque «Sí» aunque no las haya tomado. «No aplica» es solo para un encargo puntual por un precio único, sin períodos de trabajo y descanso.",
+      note: "Son días de descanso en los que se sigue recibiendo el pago. Marque «Sí» aunque todavía no las haya tomado. «No aplica» es solo para un encargo puntual por un precio único, sin períodos de trabajo y descanso.",
       help: "Cobrar por tarea, llevar poco tiempo o haber terminado no significa que no aplique. No cuente feriados, descansos semanales ni el dinero recibido al terminar como vacaciones pagadas. Si no sabe si estaban incluidas, marque «No sé».",
       short: "Vacaciones pagadas",
     }),
@@ -271,39 +275,112 @@ export const V21_CODES: readonly string[] = CIUO_GROUPS.map((g) => `ciuo_${g}`);
 const benefit = (received: string, notReceived: string) =>
   ({ received, not_received: notReceived, not_due_yet: "Todavía no me correspondía" });
 const DECIMO_HELP = [
-  "Cuente también si se lo pagaban cada mes junto con el sueldo (mensualizado) o todo junto una vez al año (acumulado).",
-  "Marque «Todavía no me correspondía» si en esos 12 meses aún no llegaba la fecha de pago y no se lo pagaban cada mes.",
+  "Cuente también el pago de cada mes junto con el sueldo (mensualizado) o el de una sola vez al año (acumulado).",
+  "Elija «Todavía no me correspondía» si en esos 12 meses aún no llegaba la fecha de pago y no se lo pagaban cada mes.",
 ].join("\n");
 export const RC1_ITEMS: readonly Item[] = [
   item("Q4b", "V21", "NS PNR OM AB", "H",
-    "¿Qué trabajo realizaba principalmente? (Opcional)", {}, {
+    "¿Qué trabajo realiza o realizaba principalmente? (Opcional)", {}, {
       codes: V21_CODES,
-      note: "Piense en su tarea, no en el lugar. Por ejemplo, si programaba en una clínica, busque «programador».",
+      note: "Piense en su tarea, no en el lugar. Por ejemplo, quien programa en una clínica busca «programador».",
       help: [
         "Escriba su oficio o profesión con sus palabras y elija el título más parecido de la lista oficial CIUO 08 del INEC.",
         "Solo se guarda el grupo al que pertenece ese título, por ejemplo «Profesionales de la salud»; el título que elige no se envía.",
-        "Si hacía varias tareas, elija la que le ocupaba más tiempo. Si no encuentra su trabajo, marque «No sé» o deje la pregunta en blanco.",
+        "Si son varias tareas, elija la que lleva más tiempo. Si no encuentra su trabajo, marque «No sé» o deje la pregunta en blanco.",
       ].join("\n"),
     }),
   item("Q15.02", "V14_02", "NS PNR OM AB NA", "W",
-    "En los últimos 12 meses, ¿recibió el décimo tercer sueldo de ese trabajo?",
+    "En los últimos 12 meses, ¿ha recibido el décimo tercer sueldo de ese trabajo?",
     benefit("Sí, lo recibí", "No lo recibí"),
     { naLabel: "No aplica a mi situación", help: DECIMO_HELP, short: "Décimo tercer sueldo" }),
   item("Q15.03", "V14_03", "NS PNR OM AB NA", "W",
-    "En los últimos 12 meses, ¿recibió el décimo cuarto sueldo de ese trabajo?",
+    "En los últimos 12 meses, ¿ha recibido el décimo cuarto sueldo de ese trabajo?",
     benefit("Sí, lo recibí", "No lo recibí"),
     { naLabel: "No aplica a mi situación", help: DECIMO_HELP, short: "Décimo cuarto sueldo" }),
   item("Q15.04", "V14_04", "NS PNR OM AB NA", "W",
-    "En los últimos 12 meses, ¿recibió utilidades de ese trabajo?",
+    "En los últimos 12 meses, ¿ha recibido utilidades de ese trabajo?",
     benefit("Sí, las recibí", "No las recibí"), {
       naLabel: "No aplica a mi situación",
       short: "Utilidades",
+      note: "No todas las organizaciones reparten utilidades: responder «No» no significa que haya una irregularidad.",
       help: [
-        "Las utilidades son una parte de las ganancias del año que algunas organizaciones reparten entre quienes trabajan. No todas las reparten, por ejemplo si no tuvieron ganancias: responder «No» no significa que haya una irregularidad.",
-        "Marque «Todavía no me correspondía» si en esos 12 meses aún no llegaba la fecha del reparto.",
+        "Las utilidades son una parte de las ganancias del año que algunas organizaciones reparten entre quienes trabajan, por ejemplo si tuvieron ganancias.",
+        "Elija «Todavía no me correspondía» si en esos 12 meses aún no llegaba la fecha del reparto.",
       ].join("\n"),
     }),
 ];
+
+// 031 (P-v0.5): redacción según la respuesta local «¿Sigue en ese trabajo?» de la guía. Esa
+// respuesta no se envía ni se guarda: solo elige el tiempo verbal. Sin respuesta, el texto de base
+// (neutral). Solo cambia el texto: los códigos, los estados y los períodos son los mismos.
+export type Tense = "current" | "past" | "neutral";
+type TenseText = Partial<Pick<Item, "prompt" | "note" | "help">> & { readonly labels?: Readonly<Record<string, string>> };
+export const TENSE_TEXTS: Readonly<Record<"current" | "past", Partial<Record<ItemId, TenseText>>>> = {
+  current: {
+    Q1: { prompt: "¿Dónde hace ese trabajo la mayor parte del tiempo?" },
+    Q2: { prompt: "¿En qué provincia hace ese trabajo la mayor parte del tiempo? (Opcional)" },
+    Q4: { prompt: "¿A qué se dedica principalmente su lugar de trabajo?" },
+    Q4b: { prompt: "¿Qué trabajo realiza principalmente? (Opcional)" },
+    Q5: { prompt: "¿Qué acuerdo tiene en ese trabajo la mayor parte del tiempo? Elija la primera opción que lo describa." },
+    Q6: { prompt: "¿Entrega facturas a quien le contrató por ese trabajo?" },
+    Q7: { prompt: "¿Quien le contrató decide su horario?" },
+    Q8: { prompt: "Hasta hoy, ¿cuánto tiempo lleva en ese trabajo?" },
+    Q9: { prompt: "¿Cuántas horas trabaja en una semana normal?" },
+    Q10: { note: "" },
+    Q11c: { help: "Marque «Sí» aunque después haya vuelto a estar afiliado o afiliada por ese trabajo." },
+    Q12: { prompt: "En un mes normal, ¿cuánto gana en ese trabajo antes de descuentos?" },
+    "Q15.01": { prompt: "Según lo que le dijeron o acordaron, ¿ese trabajo incluye vacaciones pagadas?" },
+    "Q15.02": { labels: { not_due_yet: "Todavía no me corresponde" } },
+    "Q15.03": { labels: { not_due_yet: "Todavía no me corresponde" } },
+    "Q15.04": { labels: { not_due_yet: "Todavía no me corresponde" } },
+  },
+  past: {
+    Q1: { prompt: "¿Dónde hacía ese trabajo la mayor parte del tiempo?",
+      labels: { no_fixed_site: "En persona, sin un lugar habitual (moverme no era parte del trabajo)" } },
+    Q2: { prompt: "¿En qué provincia hacía ese trabajo la mayor parte del tiempo? (Opcional)" },
+    Q3: { prompt: "¿En qué cantón quedaba ese lugar de trabajo? (Opcional)" },
+    Q4: { prompt: "¿A qué se dedicaba principalmente su lugar de trabajo?" },
+    Q4b: { prompt: "¿Qué trabajo realizaba principalmente? (Opcional)" },
+    Q5: { prompt: "¿Qué acuerdo tenía en ese trabajo la mayor parte del tiempo? Elija la primera opción que lo describa." },
+    Q6: { prompt: "¿Entregaba facturas a quien le contrató por ese trabajo?" },
+    Q7: { prompt: "¿Quien le contrató decidía su horario?",
+      labels: { partial: "En parte: me fijaba algunos horarios y los demás los decidía yo" },
+      note: "Cuente también si otra persona le comunicaba el horario en nombre de quien le contrató." },
+    Q8: { prompt: "En total, ¿cuánto duró ese trabajo?" },
+    Q9: { prompt: "¿Cuántas horas trabajaba en una semana normal?",
+      labels: { variable: "Variaba tanto que no había una semana normal" } },
+    Q10: { prompt: "Cuando terminó ese trabajo, ¿estaba afiliado al IESS por él?", note: "" },
+    Q11a: { prompt: "¿Estuvo afiliado al IESS alguna vez durante ese trabajo?" },
+    Q11c: { prompt: "Después de su primera afiliación por ese trabajo, ¿hubo algún tiempo en que siguió trabajando allí sin estar afiliado o afiliada?" },
+    Q12: { prompt: "En un mes normal, ¿cuánto ganaba en ese trabajo antes de descuentos?" },
+    Q14: { prompt: "¿Qué descuentos vio en sus pagos de ese trabajo? Puede marcar varios." },
+    "Q15.01": { prompt: "Según lo que le dijeron o acordaron, ¿ese trabajo incluía vacaciones pagadas?" },
+    "Q15.02": { prompt: "En los últimos 12 meses, ¿recibió el décimo tercer sueldo de ese trabajo?" },
+    "Q15.03": { prompt: "En los últimos 12 meses, ¿recibió el décimo cuarto sueldo de ese trabajo?" },
+    "Q15.04": { prompt: "En los últimos 12 meses, ¿recibió utilidades de ese trabajo?" },
+  },
+};
+
+/** El ítem con la redacción del tiempo verbal elegido; sin cambios en códigos ni estados. */
+export function inTense(item: Item, tense: Tense): Item {
+  const t = tense === "neutral" ? undefined : TENSE_TEXTS[tense][item.id];
+  if (!t) return item;
+  return {
+    ...item,
+    prompt: t.prompt ?? item.prompt,
+    note: t.note === undefined ? item.note : t.note || undefined,
+    help: t.help ?? item.help,
+    labels: t.labels ? { ...item.labels, ...t.labels } : item.labels,
+  };
+}
+
+export const TENSE_PROMPT = "¿Sigue en ese trabajo? (Opcional)";
+export const TENSE_OPTIONS: readonly Option[] = [
+  { code: "current", label: "Sí, sigo en ese trabajo" },
+  { code: "past", label: "No, ese trabajo ya terminó" },
+  { code: "neutral", label: "Prefiero no decirlo" },
+];
+export const TENSE_NOTE = "Solo sirve para hacerle las preguntas en presente o en pasado. Esta respuesta no se envía ni se guarda.";
 
 export const ITEM_ORDER: readonly ItemId[] = ITEMS.map((i) => i.id);
 /** 030: orden de S1 v0.3 (la ocupación tras la actividad; los beneficios tras las vacaciones). */
@@ -322,21 +399,22 @@ export const STATE_LABELS: Readonly<Record<string, string>> = {
 
 // 030 (P-v0.4): sin encabezados que confundían el período (Q10 pregunta por la situación actual o
 // al terminar, no «desde que empezó»). Cada pregunta ya nombra su período; queda solo el de los
-// últimos 12 meses.
+// últimos 12 meses. 031: ese también se retira, porque las preguntas W ya lo nombran.
 export const PERIOD_REMINDERS: Readonly<Record<Period, string>> = {
   H: "",
   L: "",
-  W: "En los últimos 12 meses…",
+  W: "",
   T: "",
   U: "",
 };
 
 /**
  * Versión del texto visible. P-v0.2 (028): hoja S1 con la fuente y el consumo de datos. P-v0.3
- * (029): referencia interna de la organización y catálogo territorial oficial. Huella en
+ * (029): referencia interna de la organización y catálogo territorial oficial. P-v0.4 (030): RC1.
+ * P-v0.5 (031): redacción en presente, pasado o neutral y beneficios de uno en uno. Huella en
  * `text-version.ts`.
  */
-export const TEXT_VERSION = "P-v0.4";
+export const TEXT_VERSION = "P-v0.5";
 
 /** Introducción a las preguntas, una sola vez (P-v0.1 §3; sustituye a la ayuda repetida). */
 export const INTRO =
@@ -354,9 +432,14 @@ export const PLACEHOLDERS: Partial<Record<ItemId, string>> = {
 
 // 030: textos de las pantallas de RC1.
 export const BENEFITS_TITLE = "Beneficios laborales";
-export const BENEFITS_NOTE = "Responda cada uno por separado: recibir o no uno de ellos no dice nada sobre los demás.";
-export const DERIVED_V06A_NOTE =
-  "Como respondió que está afiliado al IESS por ese trabajo, ya sabemos que lo estuvo en algún momento y no se lo volvemos a preguntar.";
+// 031: los cuatro beneficios se preguntan de uno en uno; la nota se muestra en el primero.
+export const BENEFITS_NOTE = "Son cuatro preguntas breves. Responda cada una por separado: recibir o no un beneficio no dice nada sobre los demás.";
+export const BENEFIT_STEP = (n: number, of: number) => `Beneficio ${n} de ${of}`;
+export const DERIVED_V06A_NOTES: Readonly<Record<Tense, string>> = {
+  current: "Como respondió que está afiliado al IESS por ese trabajo, ya sabemos que lo ha estado en algún momento y no se lo volvemos a preguntar.",
+  past: "Como respondió que estaba afiliado al IESS al terminar ese trabajo, ya sabemos que lo estuvo en algún momento y no se lo volvemos a preguntar.",
+  neutral: "Como respondió que está afiliado al IESS por ese trabajo (o que lo estaba al terminar), ya sabemos que lo ha estado en algún momento y no se lo volvemos a preguntar.",
+};
 export const MAP_HINT = "Toque su provincia en el mapa o búsquela por su nombre.";
 export const CANTON_MAP_HINT = "Toque su cantón en el mapa o búsquelo por su nombre.";
 export const OCCUPATION_UNAVAILABLE =
@@ -373,6 +456,12 @@ export const CHANGE_PROVINCE = "Cambiar de provincia";
 
 // Q16 en P-v0.1 (nivel T-b, diseño HER-07 §6.1), pendiente de CP-10 y de revisión jurídica.
 export const EMPLOYER_PROMPT = "¿Para qué empresa o institución trabaja o trabajó? (Opcional)";
+// 031 (P-v0.5): según la respuesta local de la guía; sin ella, EMPLOYER_PROMPT.
+export const EMPLOYER_PROMPTS: Readonly<Record<Tense, string>> = {
+  current: "¿Para qué empresa o institución trabaja? (Opcional)",
+  past: "¿Para qué empresa o institución trabajaba? (Opcional)",
+  neutral: EMPLOYER_PROMPT,
+};
 export const EMPLOYER_HELP =
   "Búsquela por su nombre o su RUC. La búsqueda se hace en su dispositivo: solo se envían el tipo de organización y su actividad registrada.";
 // 029 (ADR-0031): con la referencia interna, la ayuda dice qué se envía y qué se guarda.

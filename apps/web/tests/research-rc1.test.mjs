@@ -7,11 +7,12 @@ import test from "node:test";
 import { S1_ITEM_ROWS, fromRoute } from "../app/research-prototype/employer.ts";
 import {
   EMPLOYER, advance, answerConsent, answerEmployer, answerF1, answerF2, answerItem, back, buildRecord,
-  enabledItems, enabledScreens, initialState, isEnabled, requestSubmit, revisit, screenItems, toggleMulti,
+  enabledItems, initialState, isEnabled, requestSubmit, revisit, toggleMulti,
   visibleOptions, withVariant,
 } from "../app/research-prototype/flow.ts";
 import {
-  CONSENT_SUMMARY, DPA_CATALOG_VERSION, ITEM_BY_ID, RC1_ORDER, S1_V03_DICTIONARY_VERSION,
+  CONSENT_SUMMARY, DPA_CATALOG_VERSION, EMPLOYER_PROMPTS, ITEM_BY_ID, RC1_ORDER, S1_V03_DICTIONARY_VERSION,
+  TENSE_OPTIONS, TENSE_TEXTS, inTense,
   S1_V03_INSTRUMENT_VERSION, S1_V03_PINNED_FINGERPRINT, V21_CODES,
 } from "../app/research-prototype/instrument.ts";
 import {
@@ -74,29 +75,63 @@ test("V06a se deriva de V05 = Sí, con su procedencia; si no, se pregunta", () =
   }
 });
 
-test("los beneficios laborales comparten pantalla, pero cada uno se responde por separado", () => {
+test("los cuatro beneficios se preguntan de uno en uno y cada uno se responde por separado", () => {
+  const BEN = ["Q15.01", "Q15.02", "Q15.03", "Q15.04"];
   let s = goTo(start(), "Q15.01");
-  assert.deepEqual(screenItems(s, "Q15.01"), ["Q15.01", "Q15.02", "Q15.03", "Q15.04"]);
-  for (const id of ["Q15.01", "Q15.02", "Q15.03", "Q15.04"]) assert.ok(s.presented.includes(id), id);
-  assert.equal(blockOf("Q15.03", true), "Beneficios laborales");
-  assert.equal(enabledScreens(s).length, enabledItems(s).length - 3);
-  s = answerItem(s, "Q15.03", "not_due_yet");
+  assert.deepEqual(s.presented.filter((id) => BEN.includes(id)), ["Q15.01"], "solo el primero está presentado");
+  for (const id of BEN) assert.equal(blockOf(id, true), "Beneficios laborales");
+  // Enviar ahora: los no presentados son AB, el presentado sin respuesta es OM.
+  let rec = buildRecord(requestSubmit(s), "SYN-K02-x");
+  assert.deepEqual([rec.V14_01, rec.V14_02, rec.V14_03, rec.V14_04], ["OM", "AB", "AB", "AB"]);
+  // Secuencia: 1 → 2 → 3 → 4 → organización; al volver se conservan las respuestas.
+  s = advance(s);
+  assert.equal(s.step, "Q15.02");
+  s = advance(answerItem(s, "Q15.02", "not_received"));
+  s = advance(answerItem(s, "Q15.03", "not_due_yet"));
+  assert.equal(s.step, "Q15.04");
+  s = back(back(s));
+  assert.equal(s.step, "Q15.02");
+  assert.equal(s.answers["Q15.02"], "not_received");
+  s = goTo(s, "Q15.04");
   s = answerItem(s, "Q15.04", "NA");
   assert.equal(advance(s).step, EMPLOYER);
-  const rec = buildRecord(requestSubmit(s), "SYN-K02-x");
+  rec = buildRecord(requestSubmit(s), "SYN-K02-x");
   // Ni la afiliación ni otro beneficio cambian lo que se pregunta o se guarda.
-  assert.deepEqual([rec.V14_01, rec.V14_02, rec.V14_03, rec.V14_04], ["OM", "OM", "not_due_yet", "NA"]);
+  assert.deepEqual([rec.V14_01, rec.V14_02, rec.V14_03, rec.V14_04], ["OM", "not_received", "not_due_yet", "NA"]);
   for (const id of ["Q15.02", "Q15.03", "Q15.04"]) {
     const codes = visibleOptions(ITEM_BY_ID[id], s).map((o) => o.code);
     assert.deepEqual(codes, ["received", "not_received", "not_due_yet", "NA", "NS", "PNR"], id);
   }
-  // Revisar un beneficio vuelve a su pantalla.
+  // Revisar un beneficio vuelve a ese mismo beneficio.
   let r = advance(answerEmployer(advance(s), fromRoute("particular")));
   assert.equal(r.step, "review");
-  r = revisit(r, "Q15.04");
-  assert.equal(r.step, "Q15.01");
+  r = revisit(r, "Q15.03");
+  assert.equal(r.step, "Q15.03");
 });
 
+test("la redacción en presente o pasado solo cambia textos, nunca códigos ni estados", () => {
+  assert.deepEqual(TENSE_OPTIONS.map((o) => o.code), ["current", "past", "neutral"]);
+  for (const tense of ["current", "past"]) {
+    for (const [id, t] of Object.entries(TENSE_TEXTS[tense])) {
+      const base = ITEM_BY_ID[id];
+      const told = inTense(base, tense);
+      assert.deepEqual([told.id, told.variable, told.codes, told.states, told.period], [base.id, base.variable, base.codes, base.states, base.period], id);
+      for (const code of Object.keys(t.labels ?? {})) assert.ok(code in base.labels, `${id}.${code}`);
+      if (t.prompt) assert.notEqual(told.prompt, base.prompt, id);
+    }
+  }
+  assert.equal(inTense(ITEM_BY_ID.Q4b, "current").prompt, "¿Qué trabajo realiza principalmente? (Opcional)");
+  assert.equal(inTense(ITEM_BY_ID.Q4b, "past").prompt, "¿Qué trabajo realizaba principalmente? (Opcional)");
+  assert.equal(inTense(ITEM_BY_ID.Q4, "current").prompt, "¿A qué se dedica principalmente su lugar de trabajo?");
+  assert.equal(inTense(ITEM_BY_ID.Q6, "past").prompt, "¿Entregaba facturas a quien le contrató por ese trabajo?");
+  assert.equal(inTense(ITEM_BY_ID.Q10, "neutral"), ITEM_BY_ID.Q10, "sin respuesta, la redacción neutral");
+  assert.equal(inTense(ITEM_BY_ID.Q10, "current").note, undefined, "en presente no hace falta la nota del final");
+  assert.equal(EMPLOYER_PROMPTS.current, "¿Para qué empresa o institución trabaja? (Opcional)");
+  assert.equal(EMPLOYER_PROMPTS.past, "¿Para qué empresa o institución trabajaba? (Opcional)");
+  // La respuesta de la guía no forma parte del estado del recorrido ni de la fila enviada.
+  const rec = buildRecord(requestSubmit(start()), "SYN-K02-x");
+  assert.ok(!JSON.stringify(rec).match(/current|past|neutral|tense/i));
+});
 test("la ocupación es opcional y solo guarda el subgrupo principal", () => {
   let s = goTo(start(), "Q4b");
   assert.equal(blockOf("Q4b", true), "Ocupación");
@@ -212,7 +247,8 @@ export function rc1Records(count, seed) {
       if (s.step === "review") s = r < 0.3 ? revisit(s, pick(s.presented.filter((id) => enabledItems(s).includes(id)))) : requestSubmit(s);
       else if (s.step === EMPLOYER) s = advance(r < 0.8 ? answerEmployer(s, fromRoute(pick(routes))) : s);
       else {
-        for (const id of screenItems(s, s.step).filter((m) => isEnabled(s, m))) {
+        {
+          const id = s.step;
           const item = ITEM_BY_ID[id];
           const options = visibleOptions(item, s).filter((o) => item.id !== "Q3" || o.code.startsWith("SYN-"));
           if (rnd() < 0.75 && options.length) {

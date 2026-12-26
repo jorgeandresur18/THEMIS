@@ -14,17 +14,18 @@ import {
   EMPLOYER_HELP, EMPLOYER_HELP_REFERENCE, EMPLOYER_PROMPT, EMPLOYER_TYPE_PROMPT, F1_OPTIONS, H11_ATTRIBUTION, LIST_SOURCE, F1_PROMPT, F2_HELP, F2_OPTIONS,
   F2_PROMPT, GUIDE_HELP, GUIDE_STEPS, GUIDE_TITLE, INTRO, ITEMS, MESSAGES, PERIOD_REMINDERS,
   PLACEHOLDERS, REMOTE_NOTE, STATE_LABELS, TEXT_VERSION,
-  BENEFITS_NOTE, BENEFITS_TITLE, CANTON_MAP_HINT, CHANGE_PROVINCE, DERIVED_V06A_NOTE, DERIVED_V06A_REVIEW,
+  BENEFIT_STEP, BENEFITS_NOTE, BENEFITS_TITLE, CANTON_MAP_HINT, CHANGE_PROVINCE, DERIVED_V06A_NOTES, DERIVED_V06A_REVIEW,
+  EMPLOYER_PROMPTS, TENSE_NOTE, TENSE_OPTIONS, TENSE_PROMPT, TENSE_TEXTS,
   MAP_HINT, OCCUPATION_SAVED, OCCUPATION_SEARCH, OCCUPATION_UNAVAILABLE, RC1_ITEMS,
 } from "./instrument.ts";
 
 export { TEXT_VERSION };
 
 /**
- * Huella registrada de P-v0.4 (030; P-v0.3 en 029: 1648881e…a2ac; P-v0.2 en 028: 47c8f21c…ad1d;
- * P-v0.1 en 027: 02c3210b…09c5).
+ * Huella registrada de P-v0.5 (031; P-v0.4 en 030: ccb9eace…68ac; P-v0.3 en 029: 1648881e…a2ac;
+ * P-v0.2 en 028: 47c8f21c…ad1d; P-v0.1 en 027: 02c3210b…09c5).
  */
-export const TEXT_FINGERPRINT = "ccb9eace744d107065a5aad6639c8dc4d9ddedede61efea443e833e345fd68ac";
+export const TEXT_FINGERPRINT = "a42af4df2ea24f736fe7e2559f755a19af465b5e13272dc50f86744d7da0191a";
 
 export function textPayload(): string {
   return JSON.stringify({
@@ -37,9 +38,11 @@ export function textPayload(): string {
     messages: MESSAGES,
     // 030 (P-v0.4): textos de S1 v0.3 (ocupación, beneficios laborales, V06a derivada y mapa).
     rc1: {
-      items: RC1_ITEMS, benefits: [BENEFITS_TITLE, BENEFITS_NOTE], derived: [DERIVED_V06A_NOTE, DERIVED_V06A_REVIEW],
+      items: RC1_ITEMS, benefits: [BENEFITS_TITLE, BENEFITS_NOTE, BENEFIT_STEP(1, 4)], derived: [DERIVED_V06A_NOTES, DERIVED_V06A_REVIEW],
       map: [MAP_HINT, CANTON_MAP_HINT, CHANGE_PROVINCE],
       occupation: { saved: OCCUPATION_SAVED, unavailable: OCCUPATION_UNAVAILABLE, search: OCCUPATION_SEARCH },
     },
+    // 031 (P-v0.5): redacción según la respuesta local de la guía, que no se envía.
+    tense: { prompt: TENSE_PROMPT, options: TENSE_OPTIONS, note: TENSE_NOTE, texts: TENSE_TEXTS, employer: EMPLOYER_PROMPTS },
   });
 }

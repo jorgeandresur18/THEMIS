@@ -10,7 +10,7 @@ import { OMISSION_TEXT, describeAnswer, isH11, type Pin } from "./employer";
 import { EmployerSelector, prefetchSnapshot } from "./employer-selector";
 import {
   EMPLOYER, advance, answerConsent, answerEmployer, answerF1, answerF2, answerItem, back, buildRecord,
-  enabledItems, enabledScreens, exit, initialState, requestSubmit, revisit, screenItems, toggleMulti,
+  enabledItems, exit, initialState, requestSubmit, revisit, toggleMulti,
   v06aDerived, withVariant,
   type Answer, type FlowState, type SubmissionRecord,
 } from "./flow";
@@ -20,10 +20,10 @@ import { OccupationSearch } from "./occupation-search";
 import type { PixelMap } from "./pixel-map";
 import { PixelMapPicker } from "./pixel-map-picker";
 import {
-  BENEFITS_NOTE, BENEFITS_TITLE, CANTON_MAP_HINT, CHANGE_PROVINCE, DERIVED_V06A_NOTE, DERIVED_V06A_REVIEW, MAP_HINT, REFERENCE_INSTRUMENTS,
+  BENEFIT_STEP, BENEFITS_NOTE, BENEFITS_TITLE, CANTON_MAP_HINT, CHANGE_PROVINCE, DERIVED_V06A_NOTES, DERIVED_V06A_REVIEW, MAP_HINT, REFERENCE_INSTRUMENTS,
+  EMPLOYER_PROMPTS, TENSE_NOTE, TENSE_OPTIONS, TENSE_PROMPT, inTense, type Tense,
   S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION,
   C1_OPTIONS, C1_PROMPT, CONSENT_SECTIONS, CONSENT_SUMMARY, CONSENT_TITLE, EMPLOYER_HELP, EMPLOYER_HELP_REFERENCE,
-  EMPLOYER_PROMPT,
   H11_ATTRIBUTION, LIST_SOURCE, LIST_SOURCE_MARKER,
   F1_OPTIONS, F1_PROMPT, F2_HELP,
   F2_OPTIONS, F2_PROMPT, GUIDE_HELP, GUIDE_STEPS, GUIDE_TITLE, INSTRUMENT_VERSION, INTRO, ITEM_BY_ID,
@@ -173,6 +173,10 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   // 030: S1 v0.3 (RC1) y su mapa de píxeles, si la custodia lo entrega.
   const [rc1, setRc1] = useState(false);
   const [map, setMap] = useState<PixelMap | null>(null);
+  // 031: tiempo verbal elegido en la guía. Solo cambia la redacción; no se envía ni se guarda.
+  const [chosenTense, setTense] = useState<Tense | null>(null);
+  const tense: Tense = chosenTense ?? "neutral";
+  const told = (id: ItemId) => inTense(ITEM_BY_ID[id], tense);
   const [phase, setPhase] = useState<Phase>(live ? "opening" : "answering");
   const opened = useRef(false);
   const [scenario, setScenario] = useState<Scenario>("admitted");
@@ -292,6 +296,7 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
 
   function reset() {
     setFlow(start(pin, rc1));
+    setTense(null);
     setPhase("answering");
     clearPending(store);
     setPendingKey(null);
@@ -658,8 +663,19 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
       <div className={styles.guide}>
         <ol>{GUIDE_STEPS.map((p, i) => <li key={i}>{p}</li>)}</ol>
         <MoreHelp text={GUIDE_HELP} />
-        <p className={styles.lead}>{INTRO}</p>
       </div>
+      {/* 031: respuesta local, no enviada: solo elige el tiempo verbal de las preguntas. */}
+      <fieldset className={styles.question}>
+        <legend className={styles.prompt}>{TENSE_PROMPT}</legend>
+        <p className={styles.help}>{TENSE_NOTE}</p>
+        <div className={styles.choices}>
+          {TENSE_OPTIONS.map((o) => (
+            <Choice key={o.code} type="radio" name="tense" option={o} checked={chosenTense === o.code}
+              onChange={() => setTense(o.code as Tense)} />
+          ))}
+        </div>
+      </fieldset>
+      <p className={styles.lead}>{INTRO}</p>
       <div className={styles.actions}>
         <button type="button" className={styles.btnPrimary} onClick={() => apply(advance(flow))}>Empezar las preguntas</button>
         <div className={styles.secondaryActions}>{submitEarly}{exitButton}</div>
@@ -678,8 +694,7 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   }
 
   const enabled = enabledItems(flow);
-  // 030: una pantalla que reúne varios ítems (beneficios laborales) cuenta como una pregunta.
-  const screens = enabledScreens(flow);
+  const screens = enabled;
   // S1: el ítem de organización cuenta como una pregunta más, la última.
   const total = screens.length + (flow.variant === "S1" ? 1 : 0);
 
@@ -689,7 +704,7 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
       <fieldset className={styles.question}>
         <legend id="legend-Q16" className={styles.prompt}>
           <span className={styles.reminder}>{PERIOD_REMINDERS.H}</span>
-          {EMPLOYER_PROMPT}
+          {EMPLOYER_PROMPTS[tense]}
         </legend>
         <p className={styles.help}>{reference ? EMPLOYER_HELP_REFERENCE : EMPLOYER_HELP}</p>
         {pin && isH11(pin) && <p className={styles.help}>{H11_ATTRIBUTION}</p>}
@@ -727,20 +742,20 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
               {ids.map((id) => (
                 <Fragment key={id}>
                   <div className={styles.reviewRow}>
-                    <dt>{ITEM_BY_ID[id].prompt}</dt>
+                    <dt>{told(id).prompt}</dt>
                     <dd>
                       <span data-blank={flow.answers[id] === undefined || undefined} className={styles.reviewAnswer}>
-                        {describe(ITEM_BY_ID[id], flow.answers[id])}
+                        {describe(told(id), flow.answers[id])}
                       </span>
                       <button type="button" className={styles.btnLink} onClick={() => apply(revisit(flow, id))}>
-                        Revisar<span className={styles.sr}>: {ITEM_BY_ID[id].prompt}</span>
+                        Revisar<span className={styles.sr}>: {told(id).prompt}</span>
                       </button>
                     </dd>
                   </div>
                   {/* 030: V06a derivada de V05 = Sí: se muestra, sin pregunta que revisar. */}
                   {id === "Q10" && derived && (
                     <div className={styles.reviewRow}>
-                      <dt>{ITEM_BY_ID.Q11a.prompt}</dt>
+                      <dt>{told("Q11a").prompt}</dt>
                       <dd><span className={styles.reviewAnswer}>{DERIVED_V06A_REVIEW}</span></dd>
                     </div>
                   )}
@@ -755,13 +770,13 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
           <h3>Organización empleadora</h3>
           <dl className={styles.review}>
             <div className={styles.reviewRow}>
-              <dt>{EMPLOYER_PROMPT}</dt>
+              <dt>{EMPLOYER_PROMPTS[tense]}</dt>
               <dd>
                 <span data-blank={!flow.employer || undefined} className={styles.reviewAnswer}>
                   {flow.employer ? describeAnswer(flow.employer, reference) : OMISSION_TEXT}
                 </span>
                 <button type="button" className={styles.btnLink} onClick={() => apply(revisit(flow, EMPLOYER))}>
-                  Revisar<span className={styles.sr}>: {EMPLOYER_PROMPT}</span>
+                  Revisar<span className={styles.sr}>: {EMPLOYER_PROMPTS[tense]}</span>
                 </button>
               </dd>
             </div>
@@ -780,7 +795,6 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   const id: ItemId = flow.step;
   const position = screens.indexOf(id) + 1;
   const topic = blockOf(id, flow.rc1);
-  const members = screenItems(flow, id).filter((m) => enabled.includes(m));
   const actions = (blank?: ReactNode) => (
     <div className={styles.actions}>
       <button type="submit" className={styles.btnPrimary}>Continuar</button>
@@ -790,48 +804,16 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
     </div>
   );
 
-  // 030 (S1 v0.3): «Beneficios laborales», una pantalla con cada beneficio por separado. Cada uno
-  // conserva su variable, sus códigos, sus estados y su período; ninguno condiciona a otro.
-  if (members.length > 1) {
-    return frame(`Pregunta ${position} de ${total}`, <form
-      onSubmit={(e) => { e.preventDefault(); apply(advance(flow)); }} noValidate>
-      <h3 className={styles.groupTitle}>{BENEFITS_TITLE}</h3>
-      <p className={styles.reminderLine}>{PERIOD_REMINDERS.W}</p>
-      <p className={styles.help}>{BENEFITS_NOTE}</p>
-      {members.map((m) => {
-        const sub = ITEM_BY_ID[m];
-        const value = flow.answers[m];
-        const subLegend = `legend-${m.replace(".", "-")}`;
-        return (
-          <fieldset key={m} className={styles.subQuestion} aria-describedby={`${subLegend}-prompt`}>
-            <legend id={subLegend} className={styles.subTitle}>{sub.short ?? sub.prompt}</legend>
-            <p id={`${subLegend}-prompt`} className={styles.subPrompt}>{sub.prompt}</p>
-            {sub.note && <p className={styles.help}>{sub.note}</p>}
-            {sub.help && <MoreHelp text={sub.help} />}
-            <div className={styles.choicesCompact}>
-              {splitOptions(m, flow).cards.map((o) => (
-                <Choice key={o.code} type="radio" name={m} option={o} checked={value === o.code}
-                  onChange={() => apply(answerItem(flow, m, o.code))} />
-              ))}
-            </div>
-            <p className={styles.subCurrent}>
-              Respuesta: <strong>{describe(sub, value)}</strong>
-              {value !== undefined && (
-                <button type="button" className={styles.btnLink} onClick={() => apply(answerItem(flow, m, null))}>
-                  Dejar en blanco<span className={styles.sr}>: {sub.short ?? sub.prompt}</span>
-                </button>
-              )}
-            </p>
-          </fieldset>
-        );
-      })}
-      {actions()}
-    </form>, { position, total, topic });
-  }
-
-  const item = ITEM_BY_ID[id];
+  const item = told(id);
   const current = flow.answers[id];
-  const { list, cards } = splitOptions(id, flow);
+  // 031: las etiquetas siguen el tiempo verbal; códigos y orden no cambian.
+  const split = splitOptions(id, flow);
+  const relabel = <T extends Option>(o: T): T => ({ ...o, label: item.labels[o.code] ?? o.label });
+  const list = split.list.map(relabel);
+  const cards = split.cards.map(relabel);
+  // 031: los cuatro beneficios laborales se preguntan de uno en uno, con su propio indicador.
+  const benefits = flow.rc1 ? enabled.filter((m) => blockOf(m, true) === BENEFITS_TITLE) : [];
+  const benefitIndex = benefits.indexOf(id);
   const set = (value: Answer | null) => apply(answerItem(flow, id, value));
   const legendId = `legend-${id.replace(".", "-")}`;
   const reminder = PERIOD_REMINDERS[item.period];
@@ -848,16 +830,20 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
 
   return frame(`Pregunta ${position} de ${total}`, <form
     onSubmit={(e) => { e.preventDefault(); apply(advance(flow)); }} noValidate>
+    {benefitIndex >= 0 && (
+      <p className={styles.benefitStep}>{BENEFIT_STEP(benefitIndex + 1, benefits.length)}</p>
+    )}
     <fieldset className={styles.question}>
       <legend id={legendId} className={styles.prompt}>
         {reminder && <span className={styles.reminder}>{reminder}</span>}
         {item.prompt}
       </legend>
+      {benefitIndex === 0 && <p className={styles.intro}>{BENEFITS_NOTE}</p>}
       {item.note && <p className={styles.help}>{item.note}</p>}
       {item.help && <MoreHelp text={item.help} />}
       {id === "Q2" && flow.answers.Q1 === "remote" && <p className={styles.help}>{REMOTE_NOTE}</p>}
       {/* 030: V06a se dedujo de V05 = Sí; se explica por qué no se pregunta. */}
-      {id === "Q11b" && v06aDerived(flow) && <p className={styles.help}>{DERIVED_V06A_NOTE}</p>}
+      {id === "Q11b" && v06aDerived(flow) && <p className={styles.help}>{DERIVED_V06A_NOTES[tense]}</p>}
       {mapLayers && (
         <PixelMapPicker key={`map-${id}`} layers={mapLayers} selectable={listCodes}
           selected={typeof current === "string" ? current : undefined}

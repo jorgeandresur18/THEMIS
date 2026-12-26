@@ -70,26 +70,6 @@ export function orderOf(state: FlowState): readonly ItemId[] {
   return state.rc1 ? RC1_ORDER : ITEM_ORDER;
 }
 
-/**
- * 030: pantallas que reúnen varios ítems, cada uno con su variable, sus códigos y su período. Es
- * solo presentación: cada ítem se responde por separado y ninguno condiciona a otro.
- */
-export const RC1_SCREENS: Readonly<Partial<Record<ItemId, readonly ItemId[]>>> = {
-  "Q15.01": ["Q15.01", "Q15.02", "Q15.03", "Q15.04"],
-};
-
-/** Ítems de la pantalla que encabeza `id` (él mismo si no reúne otros). */
-export function screenItems(state: FlowState, id: ItemId): readonly ItemId[] {
-  return (state.rc1 && RC1_SCREENS[id]) || [id];
-}
-
-/** Pantalla en la que se responde `id`. */
-export function screenOf(state: FlowState, id: ItemId): ItemId {
-  if (!state.rc1) return id;
-  for (const [head, members] of Object.entries(RC1_SCREENS)) if (members?.includes(id)) return head as ItemId;
-  return id;
-}
-
 /** 030: V06a se deriva de V05 = Sí en S1 v0.3 (no se pregunta). */
 export function v06aDerived(state: FlowState): boolean {
   return state.rc1 && state.answers.Q10 === "yes";
@@ -128,11 +108,6 @@ export function enabledItems(state: FlowState): ItemId[] {
   return orderOf(state).filter((id) => isEnabled(state, id));
 }
 
-/** Pantallas habilitadas, en orden: lo que cuenta la barra de progreso. */
-export function enabledScreens(state: FlowState): ItemId[] {
-  return enabledItems(state).filter((id) => screenOf(state, id) === id);
-}
-
 function ensureActive(state: FlowState): void {
   if (state.ending) throw new FlowError("la sesión terminó");
 }
@@ -145,8 +120,7 @@ function goTo(state: FlowState, step: Step): FlowState {
   if (isItem(step)) {
     if (state.f2 !== "yes") throw new FlowError("el bloque sustantivo requiere F2 = Sí");
     if (!isEnabled(state, step)) throw new FlowError(`${step} no está habilitado`);
-    const shown = screenItems(state, step).filter((id) => isEnabled(state, id));
-    const presented = [...state.presented, ...shown.filter((id) => !state.presented.includes(id))];
+    const presented = state.presented.includes(step) ? state.presented : [...state.presented, step];
     return { ...state, step, presented };
   }
   return { ...state, step };
@@ -219,7 +193,7 @@ function invalidate(state: FlowState, changed: ItemId): FlowState {
 /** Responde el ítem actual. ``null`` lo deja en blanco (OM al enviar). */
 export function answerItem(state: FlowState, id: ItemId, value: Answer | null): FlowState {
   ensureActive(state);
-  if (!isItem(state.step) || !screenItems(state, state.step).includes(id)) {
+  if (state.step !== id) {
     throw new FlowError(`${id} no es el ítem presentado`);
   }
   const old = state.answers[id];
@@ -244,7 +218,7 @@ export function advance(state: FlowState): FlowState {
   if (!isItem(state.step)) throw new FlowError("no hay un ítem activo");
   const order = orderOf(state);
   const current = order.indexOf(state.step);
-  const next = enabledScreens(state).find((id) => order.indexOf(id) > current);
+  const next = enabledItems(state).find((id) => order.indexOf(id) > current);
   return next ? goTo(state, next) : goTo(state, state.variant === "S1" ? EMPLOYER : "review");
 }
 
@@ -254,13 +228,13 @@ export function back(state: FlowState): FlowState {
   if (state.step === "confirm") return goTo({ ...state, returnTo: null }, state.returnTo ?? "review");
   if (state.step === "review" && state.variant === "S1") return goTo(state, EMPLOYER);
   if (state.step === "review" || state.step === EMPLOYER) {
-    const screens = enabledScreens(state);
+    const screens = enabledItems(state);
     return goTo(state, screens[screens.length - 1]);
   }
   if (!isItem(state.step)) throw new FlowError("no se puede volver desde aquí");
   const order = orderOf(state);
   const current = order.indexOf(state.step);
-  const prev = [...enabledScreens(state)].reverse().find((id) => order.indexOf(id) < current);
+  const prev = [...enabledItems(state)].reverse().find((id) => order.indexOf(id) < current);
   return prev ? goTo(state, prev) : goTo(state, "guide");
 }
 
@@ -268,7 +242,7 @@ export function back(state: FlowState): FlowState {
 export function revisit(state: FlowState, id: ItemId | typeof EMPLOYER): FlowState {
   ensureActive(state);
   if (state.step !== "review") throw new FlowError("solo desde la revisión");
-  return goTo(state, id === EMPLOYER ? id : screenOf(state, id));
+  return goTo(state, id);
 }
 
 /** «Terminar y enviar lo respondido» o «Enviar respuestas» desde la revisión. */

@@ -88,3 +88,36 @@ Reúne las de [028 §5](PILOT-028-S1.md) y [029 §5](PILOT-029-S1.md), más las 
 **D. Técnico, tras las decisiones**
 16. Pendientes de 028 §5 D (selector F29-M01, M04 y M05) y PIL-15 (r0008 → r0009 en un clúster existente).
 17. En el servidor: las comprobaciones del §3 «No verificado aquí», el cifrado de los respaldos fuera del servidor y su plazo (MNE-12), y la custodia de `RESEARCH_FORM_CODE_SECRET`.
+
+## 7. Refinamiento de redacción y experiencia de uso (031)
+
+Solo cambian la presentación y el texto visible, que pasa a la versión **P-v0.5** (huella `a42af4df…191a`). No cambian el instrumento ni su huella (S1 v0.3), el esquema, el contrato ni las dependencias. Decisiones: D32-12 y D32-13 de [ADR-0032](adr/0032-instrumento-s1-v03-rc1.md). **Tras 031 se congelan el diseño y las funciones**, salvo los defectos que impidan usar el formulario o comprometan la calidad de la investigación.
+
+| Problema encontrado | Corrección |
+|---|---|
+| Las preguntas daban por terminado el trabajo («¿A qué se dedicaba…?», «¿Le entregaba facturas…?»), aunque la persona puede seguir en él | La guía pregunta «¿Sigue en ese trabajo?». La respuesta es local y no se envía. Según ella, las preguntas, las opciones y el ítem de organización se formulan en presente o en pasado; sin respuesta, en forma neutral («¿A qué se dedica o se dedicaba…?», «¿Ha entregado facturas…?») |
+| Q10 en pasado era confusa («¿Está afiliado…?» más una nota para quien ya terminó) | En presente, sin nota. En pasado, «Cuando terminó ese trabajo, ¿estaba afiliado al IESS por él?». En neutral, la redacción y la nota de 030. Mismo código y mismo significado (V05) |
+| La nota de V06a derivada estaba siempre en presente | Tiene una versión por cada tiempo verbal |
+| La pantalla de beneficios tenía cuatro recuadros con bordes, títulos y opciones a la vez | Un beneficio por pantalla, con el indicador «Beneficio n de 4», opciones verticales, «Volver» y «Dejar en blanco», y las respuestas conservadas al retroceder. La nota de independencia aparece solo en el primero |
+| La definición de vacaciones pagadas alargaba el enunciado | El enunciado es breve y la definición (HARM-02) queda visible en la nota, con el mismo significado: «Sí» aunque todavía no las haya tomado |
+| La aclaración «responder "No" no significa una irregularidad» estaba plegada en «Más ayuda» | Se ve bajo la pregunta de utilidades; la definición queda en «Más ayuda» |
+| El aviso «En los últimos 12 meses…» repetía lo que ya dice cada pregunta | Se retira; el período sigue en cada enunciado |
+| Q7 usaba la expresión técnica «esa parte» | «En parte: me fija algunos horarios y los demás los decido yo» |
+| Las ayudas de Q4, Q4b y Q12 suponían el pasado («si trabajó como contador», «lo que ganaba») | Tienen una redacción válida en los dos casos |
+| El buscador enfocado mostraba dos anillos de foco | Muestra uno solo; en modo de alto contraste se conserva el contorno |
+
+**Verificación de 031:**
+
+| Comprobación | Resultado |
+|---|---|
+| `tsc` y ESLint | Sin errores |
+| `research-prototype.test.mjs` y `research-rc1.test.mjs`, con pruebas nuevas de la redacción por tiempo verbal y de los beneficios secuenciales | Todas aprobadas. En la batería web completa solo falla la prueba de medición H11, por los enlaces simbólicos de la copia del contenedor, igual que en 030; 031 no la toca |
+| Oráculo del backend sobre 400 recorridos de S1 v0.3 generados por la web | 400 comprobados, 0 rechazados |
+| Recorrido en Edge en escritorio (presente) y en móvil emulado (390 × 844, pasado) | Completos hasta el código y el retiro recibido. Enunciados correctos en cada tiempo verbal, también en la revisión. Los cuatro beneficios aparecen de uno en uno (17 a 20 de 21) y se conservan al retroceder. La carga útil no lleva el tiempo verbal, el título ni la búsqueda. 0 peticiones externas, 0 almacenamiento y 0 cookies. Único error de consola: `favicon.ico` 404 |
+
+No se repitieron las pruebas de la API, PostgreSQL, E2, HERMES ni el análisis, porque sus componentes no cambiaron.
+
+**Pendientes metodológicos que requieren una decisión del responsable** (para CP-10):
+1. Ratificar la pregunta local «¿Sigue en ese trabajo?», o sustituirla por una variable registrada en una versión futura.
+2. Q13 (pagos a tiempo) sigue siendo la pregunta más difícil. Su definición (HARM-01) no se tocó.
+3. Las vacaciones (lo que incluye el trabajo) y los demás beneficios (lo recibido en los últimos 12 meses) tienen períodos distintos a propósito (HARM-02). Conviene comprobar en CP-10 que se entienden en la misma secuencia.
