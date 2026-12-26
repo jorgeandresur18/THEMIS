@@ -332,6 +332,8 @@ test("035: textos de Q5, Q6, Q12, Q13, beneficios y organización", () => {
   assert.match(ITEM_BY_ID.Q13.naLabel, /no venció ningún pago/);
   for (const id of ["Q15.02", "Q15.03", "Q15.04"]) {
     for (const label of ["No aplica a mi situación", "Todavía no me correspondía", "No sé"]) assert.ok(ITEM_BY_ID[id].help.includes(`«${label}»`), `${id} ${label}`);
+    // 036: el criterio de vacaciones (HARM-02) no se traslada a décimos ni utilidades.
+    assert.doesNotMatch(ITEM_BY_ID[id].help, /encargo puntual|precio único/, id);
   }
   for (const t of ["current", "past", "neutral"]) assert.match(EMPLOYER_PROMPTS[t], /le contrató/);
 });

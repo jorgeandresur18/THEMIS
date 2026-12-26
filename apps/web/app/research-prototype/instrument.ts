@@ -305,11 +305,12 @@ export const V21_CODES: readonly string[] = CIUO_GROUPS.map((g) => `ciuo_${g}`);
 const benefit = (received: string, notReceived: string) =>
   ({ received, not_received: notReceived, not_due_yet: "Todavía no me correspondía" });
 // 035: diferencia entre las respuestas de los beneficios, igual en las tres pantallas. «No aplica»
-// sigue el criterio de HARM-02 para V14_01, pendiente de ratificación en CP-10.
+// no traslada el criterio de HARM-02 (vacaciones): no define cuándo corresponde cada pago, solo
+// separa «No aplica» de «No sé». Pendiente de ratificación en CP-10 (PIL-20). P-v0.8 (036).
 const BENEFIT_ANSWERS_HELP = [
   "«No lo recibí»: ya le correspondía en esos 12 meses y no se lo pagaron.",
   "«Todavía no me correspondía»: en esos 12 meses aún no llegaba la fecha de pago.",
-  "«No aplica a mi situación»: es solo para un encargo puntual por un precio único, sin períodos de trabajo y pago.",
+  "«No aplica a mi situación»: si considera que este pago no forma parte de su forma de trabajo. Si no sabe si le correspondía, marque «No sé».",
   "«No sé»: no puede saber si lo recibió o si le correspondía.",
 ].join("\n");
 const DECIMO_HELP = [
@@ -345,7 +346,7 @@ export const RC1_ITEMS: readonly Item[] = [
         "Las utilidades son una parte de las ganancias del año que algunas organizaciones reparten entre quienes trabajan, por ejemplo si tuvieron ganancias.",
         "«No las recibí»: ya le correspondían en esos 12 meses y no se las pagaron.",
         "«Todavía no me correspondía»: en esos 12 meses aún no llegaba la fecha del reparto.",
-        "«No aplica a mi situación»: es solo para un encargo puntual por un precio único, sin períodos de trabajo y pago.",
+        "«No aplica a mi situación»: si considera que el reparto de utilidades no forma parte de su forma de trabajo. Si no sabe si le correspondía, marque «No sé».",
         "«No sé»: no puede saber si las recibió o si le correspondían.",
       ].join("\n"),
     }),
@@ -459,10 +460,11 @@ export const PERIOD_REMINDERS: Readonly<Record<Period, string>> = {
  * código interno (HMAC) explicado sin llamarlo cifrado, uso futuro en indicadores y sin códigos
  * internos a la vista. P-v0.7 (035): servicios prestados sin factura acordada (S1 v0.4), facturación
  * en la práctica, horario, pagos no mensuales, pagos atrasados, beneficios y organización contratante.
+ * P-v0.8 (036): ayuda de «No aplica» en décimos y utilidades sin el criterio de vacaciones.
  * Huella en
  * `text-version.ts`.
  */
-export const TEXT_VERSION = "P-v0.7";
+export const TEXT_VERSION = "P-v0.8";
 
 /** Introducción a las preguntas, una sola vez (P-v0.1 §3; sustituye a la ayuda repetida). */
 export const INTRO =

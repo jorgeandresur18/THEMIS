@@ -306,7 +306,7 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 
 | ID | Ítem | Prior. |
 |---|---|---|
-| PIL-20 | Ratificar en CP-10 la categoría `uninvoiced_services` y el «No aplica» de los décimos y las utilidades | P1 antes de R1 |
+| PIL-20 | Ratificar en CP-10 la categoría `uninvoiced_services` y el «No aplica» de los décimos y las utilidades (texto P-v0.8, 036) | P1 antes de R1 |
 
 ### PROMPT 033 — Cierre técnico de RC1 (rama `work/her-11-sri`, sin integrar en `main`)
 

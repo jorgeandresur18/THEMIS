@@ -125,3 +125,4 @@ Sin cambios en el cuestionario, el instrumento, el texto visible (P-v0.5), la AP
 - **Sin cambios:** esquema (sin migración), contrato, rangos de Q12, categorías y período de Q13, buscador del SRI y referencia HMAC.
 - **Verificación (26-12-2026, local):** pruebas afectadas de la API (56) y de la web, Ruff, mypy, ESLint y TypeScript; oráculo con 400 recorridos de S1 v0.4 (0 rechazos); `check_form.ps1 -Variant H11` con S1 v0.4 (0 fallos); recorrido en Edge en el perfil público, en escritorio (presente) y en móvil (pasado), con servicios prestados sin factura acordada, facturas, horario fijo, sin afiliación, envío y retiro.
 - **Pendiente:** ratificar en CP-10 la nueva categoría y el «No aplica» de los beneficios (PIL-20).
+- **036:** texto P-v0.8 (D32-16). La ayuda de «No aplica» en décimos y utilidades deja de usar el criterio de vacaciones y separa esa respuesta de «No sé». S1 v0.4 no cambia. Verificado con TypeScript, ESLint y las pruebas web.
