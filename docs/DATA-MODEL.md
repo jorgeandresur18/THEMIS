@@ -80,6 +80,7 @@
 
 **030 - THEMIS RC1 (rama `work/her-11-sri`, sin integrar en `main`; solo R0/S0; [ADR-0032](adr/0032-instrumento-s1-v03-rc1.md)):** **sin migración**; `SCHEMA_REVISION` sigue en `r0009_organisation_ref`.
 - Versiones nuevas en el inventario: `SYN-DICT-S1-v0.3` y `SYN-INSTR-S1-v0.3` (14 artefactos anclados).
+- 035: `SYN-DICT-S1-v0.4` y `SYN-INSTR-S1-v0.4`, con el código `uninvoiced_services` en V04 (16 artefactos anclados). Sin migración: las respuestas siguen en `corpus.responses.answers`.
 - Variables nuevas de S1 v0.3 dentro de `answers` (r0006 ya admite variables con prefijo V):
   - `V21`, la ocupación: `ciuo_XX` (43 subgrupos CIUO 08), NS, PNR, OM o AB. Nunca el título ni el texto de búsqueda;
   - `V06a_P`, la procedencia de V06a: `derived` solo si `V05 = yes` (y entonces `V06a = yes`); si no, `declared` (RL-04 (j));

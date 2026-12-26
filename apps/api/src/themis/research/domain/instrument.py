@@ -223,13 +223,44 @@ def _s1_v03_items() -> tuple[Item, ...]:
 S1_V03_ITEMS: tuple[Item, ...] = _s1_v03_items()
 # SYN-FP-2, anchored in docs/HERMES-RESEARCH-ANCHORS.json (PA-16).
 S1_V03_PINNED_FINGERPRINT = "1e9f0c8c7f8b26c4329f67f19513f036c53e4fb55a8221c579c1aefc8fc93c29"
+
+# --- 035 (ADR-0032 D32-14, Proposed): S1 v0.4 = S1 v0.3 with one more V04 code ---
+# ``uninvoiced_services``: services provided without an agreed invoice, or without that being
+# defined. It is offered right after ``invoiced_services``, whose meaning (services agreed with an
+# invoice) does not change, and before ``verbal_agreement``, which keeps «only a verbal agreement,
+# none of the above», so a verbal agreement to provide services is not filed as verbal only because
+# it is not written. The declared category is not a legal finding on the employment relationship.
+# S1 v0.3 and earlier are not altered. S1 stays admission only (``require_derivable`` refuses it).
+S1_V04_INSTRUMENT_VERSION = "SYN-INSTR-S1-v0.4"
+S1_V04_DICTIONARY_VERSION = "SYN-DICT-S1-v0.4"
+V04_UNINVOICED = "uninvoiced_services"
+S1_V04_V04_CODES: tuple[str, ...] = (
+    "paid_internship",
+    "dependent_contract",
+    "invoiced_services",
+    V04_UNINVOICED,
+    "verbal_agreement",
+    "other",
+)
+S1_V04_ITEMS: tuple[Item, ...] = tuple(
+    _item("Q5", "V04", S1_V04_V04_CODES, "NS PNR OM AB") if i.variable == "V04" else i
+    for i in S1_V03_ITEMS
+)
+# SYN-FP-2, anchored in docs/HERMES-RESEARCH-ANCHORS.json (PA-16).
+S1_V04_PINNED_FINGERPRINT = "3a7c93b4889336f4294b4567bc1c845bde08a73182a20f60407e52f055138647"
+
 # Versions whose selected route carries the organisation reference (ADR-0031) and whose
 # territory is the DPA 2026 catalogue.
-REFERENCE_INSTRUMENTS: tuple[str, ...] = (S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION)
+REFERENCE_INSTRUMENTS: tuple[str, ...] = (
+    S1_V02_INSTRUMENT_VERSION,
+    S1_V03_INSTRUMENT_VERSION,
+    S1_V04_INSTRUMENT_VERSION,
+)
 S1_INSTRUMENTS: tuple[str, ...] = (
     S1_INSTRUMENT_VERSION,
     S1_V02_INSTRUMENT_VERSION,
     S1_V03_INSTRUMENT_VERSION,
+    S1_V04_INSTRUMENT_VERSION,
 )
 
 # Conjuntos de HE-4 (protocolo §6.2).

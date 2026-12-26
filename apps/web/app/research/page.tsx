@@ -10,7 +10,7 @@ import { ThemisHeader } from "../themis-header";
 import theme from "../themis-theme.module.css";
 import { PrototypeForm } from "../research-prototype/form";
 import {
-  CONSENT_VERSION, DPA_CATALOG_SHA256, DPA_CATALOG_VERSION, S1_V03_INSTRUMENT_VERSION, TEXT_VERSION,
+  CONSENT_VERSION, DPA_CATALOG_SHA256, DPA_CATALOG_VERSION, S1_V04_INSTRUMENT_VERSION, TEXT_VERSION,
 } from "../research-prototype/instrument";
 import styles from "../research-prototype/prototype.module.css";
 
@@ -64,7 +64,7 @@ export default function ResearchPage() {
             no recoge respuestas reales: la fase R1 no está autorizada. La hoja de información no tiene
             aprobación jurídica ni ética y conserva sus marcadores pendientes.</p>
           <p>
-            Instrumento {S1_V03_INSTRUMENT_VERSION} (versión de RC1, no congelada; la campaña fija la
+            Instrumento {S1_V04_INSTRUMENT_VERSION} (versión de RC1, no congelada; la campaña fija la
             versión que se sirve) · Texto visible {TEXT_VERSION} · Consentimiento {CONSENT_VERSION} ·{" "}
             <Link href="/research/retiro" prefetch={false}>Retirar mis respuestas</Link>
           </p>

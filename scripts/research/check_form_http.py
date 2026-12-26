@@ -36,6 +36,7 @@ from themis.research.domain.instrument import (  # noqa: E402
     S1_INSTRUMENTS,
     S1_V03_INSTRUMENT_VERSION,
     S1_V03_ITEMS,
+    S1_V04_INSTRUMENT_VERSION,
     V03_SECTIONS,
 )
 from themis.research.domain.withdrawal_codes import new_code  # noqa: E402
@@ -89,7 +90,8 @@ def request(
 
 
 def answers() -> dict[str, object]:
-    v03 = SERVED["instrument"] == S1_V03_INSTRUMENT_VERSION
+    # 035: S1 v0.4 has the same variables as S1 v0.3 (one more V04 code).
+    v03 = SERVED["instrument"] in (S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION)
     variables = [i.variable for i in S1_V03_ITEMS] if v03 else list(ITEM_BY_VAR)
     row: dict[str, object] = dict.fromkeys(variables, "AB")
     row.update(V16="SE", V06b="SE", V06c="SE")
@@ -279,7 +281,7 @@ def s1_checks(port: int) -> None:
     }
     for name, values in refused.items():
         check(f"S1 {name} refused", result(port, for_route(values)) == (200, "invalid"))
-    if SERVED["instrument"] == S1_V03_INSTRUMENT_VERSION:
+    if SERVED["instrument"] in (S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION):
         rc1_checks(port, for_route, routes["blank"])
     if SERVED["instrument"] in REFERENCE_INSTRUMENTS:
         # 029: the official DPA 2026 codes, as text (spec §9.6); the 90 units are never stored.
@@ -345,8 +347,15 @@ def rc1_checks(port: int, for_route: Any, blank: dict[str, object]) -> None:
         "occupation unit group refused": ({"V21": "2512"}, "invalid"),
         "benefit skipped refused": ({"V14_04": "SE"}, "invalid"),
     }
+    # 035: services without an agreed invoice exist only in S1 v0.4, with any V10 and V11.
+    v04 = SERVED["instrument"] == S1_V04_INSTRUMENT_VERSION
+    cases["services without agreed invoice, invoices and fixed schedule"] = (
+        {"V04": "uninvoiced_services", "V10": "yes", "V11": "yes", "V05": "no", "V06a": "no",
+         "V06a_P": "declared", "V06b": "SE", "V06c": "SE"},
+        "admitted" if v04 else "invalid",
+    )
     for name, (values, expected) in cases.items():
-        check(f"S1 v0.3 {name}", result(port, for_route({**blank, **values})) == (200, expected))
+        check(f"S1 RC1 {name}", result(port, for_route({**blank, **values})) == (200, expected))
     # The CIUO 08 catalogue and the pixel map: custody bytes only, nothing else from that route.
     folder = Path(PIN["file"]).parent
     for file in ("SYN-CAT-CIUO08.json", "SYN-MAP-DPA2026.json", "H11-UED-SEL-1.0.0.json"):

@@ -44,7 +44,7 @@ try {
         }
         # 029 (ADR-0031): -Variant H11 serves S1 v0.2 (DPA 2026 catalogue and organisation reference).
         # 030: S1 v0.3 (RC1), which keeps both and adds occupation, V06a provenance and benefits.
-        $instrument = switch ($Variant) { 'S1' { 'SYN-INSTR-S1-v0.1' } 'H11' { 'SYN-INSTR-S1-v0.3' } default { 'SYN-INSTR-S0-v0.2' } }
+        $instrument = switch ($Variant) { 'S1' { 'SYN-INSTR-S1-v0.1' } 'H11' { 'SYN-INSTR-S1-v0.4' } default { 'SYN-INSTR-S0-v0.2' } }
         $selector = switch ($Variant) { 'S1' { 'SYN-UED-SEL-1.0.0' } 'H11' { 'H11-UED-SEL-1.0.0' } default { '' } }
         $h11Env = @()
         if ($Variant -eq 'H11') {
@@ -158,7 +158,7 @@ try {
             -d themis_research_test -c "SELECT admission.pause_campaign('$($s.campaign)', 'pause')" | Out-Null
         $operator = $null
         Check 'campaign paused by research_operator' ($LASTEXITCODE -eq 0)
-        $instrument = switch ($s.variant) { 'S1' { 'SYN-INSTR-S1-v0.1' } 'H11' { 'SYN-INSTR-S1-v0.3' } default { 'SYN-INSTR-S0-v0.2' } }
+        $instrument = switch ($s.variant) { 'S1' { 'SYN-INSTR-S1-v0.1' } 'H11' { 'SYN-INSTR-S1-v0.4' } default { 'SYN-INSTR-S0-v0.2' } }
         python -B scripts/research/check_form_http.py closed --port $s.port --instrument $instrument
         Check 'HTTP paused campaign' ($LASTEXITCODE -eq 0)
 

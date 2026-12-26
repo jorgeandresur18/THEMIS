@@ -294,6 +294,7 @@ La instantánea es un archivo estático de `web` (`/research-selector/<code>.jso
 
 **030 ([ADR-0032](adr/0032-instrumento-s1-v03-rc1.md) *Propuesto*; solo R0/S0; rama `work/her-11-sri`, sin integrar en `main`):** sin rutas ni campos nuevos; el OpenAPI generado no cambia.
 - `opening` puede devolver `instrument_version = SYN-INSTR-S1-v0.3`. Esa versión conserva el campo `organisation` y las condiciones de S1 v0.2, con las mismas variables de entorno.
+- 035: también `SYN-INSTR-S1-v0.4`, igual que S1 v0.3 salvo el código `uninvoiced_services` en V04. El contrato no cambia.
 - `answers` de S1 v0.3 lleva además V21, V06a_P y V14_02 a V14_04 (véase DATA-MODEL). Una combinación incoherente de V05, V06a y V06a_P es `invalid` por RL-04 (j).
 - La web sirve aparte `GET /research-catalog/SYN-CAT-CIUO08.json` y `GET /research-catalog/SYN-MAP-DPA2026.json` desde la carpeta de custodia: solo con `THEMIS_H11_ACT`, solo esos dos nombres y solo si la huella coincide. En cualquier otro caso responde 404. No pasa por esta API.
 - `packages/contracts/openapi.json` y `apps/web/lib/api-types.ts` se regeneraron.

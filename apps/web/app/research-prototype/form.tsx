@@ -22,7 +22,7 @@ import { PixelMapPicker } from "./pixel-map-picker";
 import {
   BENEFIT_STEP, BENEFITS_NOTE, BENEFITS_TITLE, CANTON_MAP_HINT, CHANGE_PROVINCE, DERIVED_V06A_NOTES, DERIVED_V06A_REVIEW, MAP_HINT, REFERENCE_INSTRUMENTS,
   EMPLOYER_PROMPTS, TENSE_NOTE, TENSE_OPTIONS, TENSE_PROMPT, inTense, type Tense,
-  S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION,
+  S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION, RC1_INSTRUMENTS, EMPLOYER_NOTE,
   C1_OPTIONS, C1_PROMPT, CONSENT_SECTIONS, CONSENT_SUMMARY, CONSENT_TITLE, EMPLOYER_HELP, EMPLOYER_HELP_REFERENCE, EMPLOYER_MORE_HELP_REFERENCE,
   H11_ATTRIBUTION, LIST_SOURCE, LIST_SOURCE_MARKER,
   F1_OPTIONS, F1_PROMPT, F2_HELP,
@@ -58,11 +58,11 @@ const SCENARIOS: readonly { code: Scenario; label: string }[] = [
 ];
 
 // SC-03 (024-F.28): versiones cuya clave pendiente se puede comprobar al abrir la página.
-const KNOWN_VERSIONS = [INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION] as const;
+const KNOWN_VERSIONS = [INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION] as const;
 
 /** `rc1`: la campaña sirve S1 v0.3 (030). */
-function start(selector: Pin | null, rc1 = false): FlowState {
-  return selector ? withVariant(initialState, "S1", rc1) : initialState;
+function start(selector: Pin | null, rc1 = false, v04 = false): FlowState {
+  return selector ? withVariant(initialState, "S1", rc1, v04) : initialState;
 }
 
 function describe(item: Item, answer: Answer | undefined): string {
@@ -172,6 +172,8 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   const [reference, setReference] = useState(false);
   // 030: S1 v0.3 (RC1) y su mapa de píxeles, si la custodia lo entrega.
   const [rc1, setRc1] = useState(false);
+  // 035: S1 v0.4 (Q5 con servicios prestados sin factura acordada).
+  const [v04, setV04] = useState(false);
   const [map, setMap] = useState<PixelMap | null>(null);
   // 031: tiempo verbal elegido en la guía. Solo cambia la redacción; no se envía ni se guarda.
   const [chosenTense, setTense] = useState<Tense | null>(null);
@@ -232,10 +234,12 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
         else open = false;
       }
       if (open && selector) {
-        const isRc1 = instrument === S1_V03_INSTRUMENT_VERSION;
+        const isRc1 = instrument !== undefined && RC1_INSTRUMENTS.includes(instrument);
+        const isV04 = instrument === S1_V04_INSTRUMENT_VERSION;
         setPin(selector);
         setRc1(isRc1);
-        setFlow(start(selector, isRc1));
+        setV04(isV04);
+        setFlow(start(selector, isRc1, isV04));
         sentVersion.current = instrument ?? S1_INSTRUMENT_VERSION;
         setReference(withReference && isH11(selector));
       }
@@ -295,7 +299,7 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   }
 
   function reset() {
-    setFlow(start(pin, rc1));
+    setFlow(start(pin, rc1, v04));
     setTense(null);
     setPhase("answering");
     clearPending(store);
@@ -706,6 +710,7 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
           <span className={styles.reminder}>{PERIOD_REMINDERS.H}</span>
           {EMPLOYER_PROMPTS[tense]}
         </legend>
+        <p className={styles.help}>{EMPLOYER_NOTE}</p>
         <p className={styles.help}>{reference ? EMPLOYER_HELP_REFERENCE : EMPLOYER_HELP}</p>
         {reference && <MoreHelp text={EMPLOYER_MORE_HELP_REFERENCE} />}
         {pin && isH11(pin) && <p className={styles.help}>{H11_ATTRIBUTION}</p>}

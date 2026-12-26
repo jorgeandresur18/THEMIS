@@ -17,7 +17,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 SELECTOR=H11-UED-SEL-1.0.0
-INSTRUMENT=SYN-INSTR-S1-v0.3
+INSTRUMENT=SYN-INSTR-S1-v0.4
 SECRETS=deploy/pilot-s1/.secrets
 BACKUPS=deploy/pilot-s1/backups
 RESEARCH=themis-research-pilot

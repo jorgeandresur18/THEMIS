@@ -6,7 +6,7 @@ themis.research.domain.rules.validate_record. The prototype never validates on i
 script only checks that what the form would send is admissible by the existing backend rules.
 HER-10b: records of the synthetic S1 variant (M01a = SYN-INSTR-S1-v0.1) are validated with the
 S1 items and their pinned fingerprint. 030: records of S1 v0.3 (RC1) are validated with the
-S1 v0.3 items; the synthetic catalogue stands in for DPA 2026, kept in custody outside the repo.
+S1 v0.3 items (035: S1 v0.4 with its own); the synthetic catalogue stands in for DPA 2026, kept in custody outside the repo.
 
 Usage (from the repository root):
     node --test apps/web/tests/research-prototype.test.mjs   # spawns this script if Python exists
@@ -37,6 +37,9 @@ from themis.research.domain.instrument import (  # noqa: E402
     S1_V03_INSTRUMENT_VERSION,
     S1_V03_ITEMS,
     S1_V03_PINNED_FINGERPRINT,
+    S1_V04_INSTRUMENT_VERSION,
+    S1_V04_ITEMS,
+    S1_V04_PINNED_FINGERPRINT,
     VersionEntry,
     default_registry,
     fingerprint_of,
@@ -71,9 +74,13 @@ def main() -> int:
         S1_V03_INSTRUMENT_VERSION: VersionEntry(
             S1_V03_INSTRUMENT_VERSION, current, CATALOG_VERSION, S1_V03_PINNED_FINGERPRINT, FP_V2
         ),
+        S1_V04_INSTRUMENT_VERSION: VersionEntry(
+            S1_V04_INSTRUMENT_VERSION, current, CATALOG_VERSION, S1_V04_PINNED_FINGERPRINT, FP_V2
+        ),
     }
     s1_items = {item.variable: item for item in S1_ITEMS}
     v03_items = {item.variable: item for item in S1_V03_ITEMS}
+    v04_items = {item.variable: item for item in S1_V04_ITEMS}
     failures = 0
     for index, record in enumerate(records):
         version = record.get("M01a")
@@ -82,6 +89,8 @@ def main() -> int:
             if version == S1_INSTRUMENT_VERSION
             else v03_items
             if version == S1_V03_INSTRUMENT_VERSION
+            else v04_items
+            if version == S1_V04_INSTRUMENT_VERSION
             else None
         )
         try:

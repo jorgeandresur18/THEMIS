@@ -25,7 +25,7 @@ Ninguna condición de los grupos A a F la puede resolver un agente, salvo la par
 6. Licencias del INEC para la DPA, la CIUO 08 y la cartografía, o mantener los archivos externos con atribución (PIL-18).
 
 **C. Consentimiento e instrumento**
-7. Fase cognitiva CP-10: ocupación, preguntas del IESS, beneficios, código interno, la pregunta local «¿Sigue en ese trabajo?» (PIL-19), lector de pantalla (R-H6-4) y teléfono físico de gama baja (PIL-06).
+7. Fase cognitiva CP-10: ocupación, preguntas del IESS, beneficios, código interno, la pregunta local «¿Sigue en ese trabajo?» (PIL-19), la categoría de servicios prestados sin factura acordada y el «No aplica» de los beneficios (PIL-20), lector de pantalla (R-H6-4) y teléfono físico de gama baja (PIL-06).
 8. Revisión metodológica de los sinónimos CIUO y de los términos CIIU (PIL-16, PIL-07).
 9. Consentimiento final y congelamiento: versiones sin `SYN` del instrumento, el consentimiento, el diccionario y la campaña, con la huella del texto final.
 10. PA-16-F, PA-23 y PP-14 sobre la versión congelada.

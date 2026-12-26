@@ -14,6 +14,7 @@ import {
   CONSENT_SUMMARY, DPA_CATALOG_VERSION, EMPLOYER_PROMPTS, ITEM_BY_ID, RC1_ORDER, S1_V03_DICTIONARY_VERSION,
   TENSE_OPTIONS, TENSE_TEXTS, inTense,
   S1_V03_INSTRUMENT_VERSION, S1_V03_PINNED_FINGERPRINT, V21_CODES,
+  S1_V04_DICTIONARY_VERSION, S1_V04_INSTRUMENT_VERSION, S1_V04_PINNED_FINGERPRINT, V04_SERVICES_CODES, V04_UNINVOICED,
 } from "../app/research-prototype/instrument.ts";
 import {
   activateOccupations, occupationGroupName, parseOccupations, searchOccupations, stem,
@@ -126,8 +127,8 @@ test("la redacción en presente o pasado solo cambia textos, nunca códigos ni e
   assert.equal(inTense(ITEM_BY_ID.Q6, "past").prompt, "¿Entregaba facturas a quien le contrató por ese trabajo?");
   assert.equal(inTense(ITEM_BY_ID.Q10, "neutral"), ITEM_BY_ID.Q10, "sin respuesta, la redacción neutral");
   assert.equal(inTense(ITEM_BY_ID.Q10, "current").note, undefined, "en presente no hace falta la nota del final");
-  assert.equal(EMPLOYER_PROMPTS.current, "¿Para qué empresa o institución trabaja? (Opcional)");
-  assert.equal(EMPLOYER_PROMPTS.past, "¿Para qué empresa o institución trabajaba? (Opcional)");
+  assert.equal(EMPLOYER_PROMPTS.current, "¿Qué empresa, institución u organización le contrató para ese trabajo? (Opcional)");
+  assert.equal(EMPLOYER_PROMPTS.past, EMPLOYER_PROMPTS.current, "035: «le contrató» vale en presente y en pasado");
   // La respuesta de la guía no forma parte del estado del recorrido ni de la fila enviada.
   const rec = buildRecord(requestSubmit(start()), "SYN-K02-x");
   assert.ok(!JSON.stringify(rec).match(/current|past|neutral|tense/i));
@@ -274,4 +275,63 @@ test("recorridos aleatorios de S1 v0.3: V06a_P coherente y beneficios sin saltos
     for (const v of ["V14_02", "V14_03", "V14_04"]) assert.notEqual(rec[v], "SE", v);
     assert.ok(V21_CODES.includes(rec.V21) || ["NS", "PNR", "OM", "AB"].includes(rec.V21), rec.V21);
   }
+});
+
+// 035 (ADR-0032 D32-14, Propuesto): S1 v0.4 = S1 v0.3 con «servicios prestados sin factura acordada».
+test("S1 v0.4 reproduce la huella anclada del backend y solo cambia Q5", () => {
+  const rows = [];
+  for (const id of RC1_ORDER) {
+    const i = ITEM_BY_ID[id];
+    rows.push([i.id, i.variable, id === "Q5" ? [...V04_SERVICES_CODES] : [...i.codes], [...i.states].sort(), i.territorial, i.multi]);
+    if (id === "Q11a") rows.push(PROVENANCE_ROW);
+  }
+  for (const [id, variable, codes, states] of S1_ITEM_ROWS) rows.push([id, variable, [...codes], [...states].sort(), false, false]);
+  const payload = { catalog: DPA_CATALOG_VERSION, dictionary: S1_V04_DICTIONARY_VERSION, items: rows, version: S1_V04_INSTRUMENT_VERSION };
+  assert.equal(createHash("sha256").update(JSON.stringify(payload), "utf8").digest("hex"), S1_V04_PINNED_FINGERPRINT);
+  assert.deepEqual(V04_SERVICES_CODES.filter((c) => !ITEM_BY_ID.Q5.codes.includes(c)), [V04_UNINVOICED]);
+});
+
+test("la opción de servicios sin factura acordada solo se ofrece en S1 v0.4", () => {
+  const at = (v04) => goTo(advance(answerF2(answerF1(answerConsent(withVariant(initialState, "S1", true, v04), "accept"), "yes"), "yes")), "Q5");
+  const codes = (s) => visibleOptions(ITEM_BY_ID.Q5, s).map((o) => o.code);
+  assert.ok(!codes(at(false)).includes(V04_UNINVOICED), "S1 v0.3 no cambia");
+  const v04 = codes(at(true));
+  assert.deepEqual(v04.slice(0, 6), [...V04_SERVICES_CODES]);
+  assert.ok(v04.indexOf(V04_UNINVOICED) < v04.indexOf("verbal_agreement"), "lo de palabra va después de los servicios");
+  // Sin S1 (S0) tampoco aparece.
+  assert.ok(!visibleOptions(ITEM_BY_ID.Q5, initialState).some((o) => o.code === V04_UNINVOICED));
+});
+
+test("S1 v0.4: servicios sin factura acordada, con facturas, horario fijo y sin afiliación", () => {
+  let s = goTo(advance(answerF2(answerF1(answerConsent(withVariant(initialState, "S1", true, true), "accept"), "yes"), "yes")), "Q5");
+  s = advance(answerItem(s, "Q5", V04_UNINVOICED));
+  assert.equal(s.step, "Q6", "Q6 se pregunta siempre: la facturación no se deduce de Q5");
+  s = advance(answerItem(s, "Q6", "yes"));
+  assert.equal(s.step, "Q7");
+  s = goTo(answerItem(s, "Q7", "yes"), "Q10");
+  s = advance(answerItem(s, "Q10", "no"));
+  assert.equal(s.step, "Q11a");
+  s = answerItem(s, "Q11a", "no");
+  const rec = buildRecord(requestSubmit(s), "SYN-K02-x");
+  assert.equal(rec.M01a, S1_V04_INSTRUMENT_VERSION);
+  assert.deepEqual([rec.V04, rec.V10, rec.V11, rec.V05, rec.V06a, rec.V06a_P], [V04_UNINVOICED, "yes", "yes", "no", "no", "declared"]);
+  // Ningún beneficio se deduce de la afiliación ni de la modalidad.
+  for (const v of ["V14_01", "V14_02", "V14_03", "V14_04"]) assert.equal(rec[v], "AB", v);
+});
+
+test("035: textos de Q5, Q6, Q12, Q13, beneficios y organización", () => {
+  const q5 = ITEM_BY_ID.Q5;
+  assert.match(q5.note, /acuerdo de palabra/);
+  assert.match(q5.help, /no decide qué tipo de relación laboral es/);
+  assert.match(q5.labels.invoiced_services, /factura/);
+  for (const t of ["current", "past"]) assert.match(inTense(ITEM_BY_ID.Q6, t).note, /en la práctica/);
+  assert.match(ITEM_BY_ID.Q12.note, /semana, quincena, comisión o tarea/);
+  assert.match(ITEM_BY_ID.Q12.prompt, /antes de descuentos/);
+  // HARM-01: «Todas las veces» y «No aplica» conservan su definición.
+  assert.match(ITEM_BY_ID.Q13.help, /Marque «Todas las veces» si el único pago que venció llegó tarde o se lo deben/);
+  assert.match(ITEM_BY_ID.Q13.naLabel, /no venció ningún pago/);
+  for (const id of ["Q15.02", "Q15.03", "Q15.04"]) {
+    for (const label of ["No aplica a mi situación", "Todavía no me correspondía", "No sé"]) assert.ok(ITEM_BY_ID[id].help.includes(`«${label}»`), `${id} ${label}`);
+  }
+  for (const t of ["current", "past", "neutral"]) assert.match(EMPLOYER_PROMPTS[t], /le contrató/);
 });

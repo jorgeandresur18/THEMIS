@@ -2,7 +2,7 @@
 
 ADR-0030 (028), ADR-0031 (029) y [ADR-0032](../../docs/adr/0032-instrumento-s1-v03-rc1.md) (030). Registro: [`docs/PILOT-030-RC1.md`](../../docs/PILOT-030-RC1.md).
 
-**Qué despliega:** la portada pública (`/`, 032), el canal A del formulario (`/research`, con el retiro en `/research/retiro`) con una campaña **sintética** `SYN-INSTR-S1-v0.3`. Esa campaña fija el directorio nacional de organizaciones `H11-UED-SEL-1.0.0`. Funciona en un solo servidor, con la web Next.js, la API FastAPI, PostgreSQL 17 (dominio A y clúster científico separados) y Caddy con HTTPS automático.
+**Qué despliega:** la portada pública (`/`, 032), el canal A del formulario (`/research`, con el retiro en `/research/retiro`) con una campaña **sintética** `SYN-INSTR-S1-v0.4` (035). Esa campaña fija el directorio nacional de organizaciones `H11-UED-SEL-1.0.0`. Funciona en un solo servidor, con la web Next.js, la API FastAPI, PostgreSQL 17 (dominio A y clúster científico separados) y Caddy con HTTPS automático.
 
 **Qué no hace:**
 - no recopila respuestas reales: el perfil es `synthetic_test`, con la base `themis_research_test` y códigos `SYN`, y el código rechaza datos reales;

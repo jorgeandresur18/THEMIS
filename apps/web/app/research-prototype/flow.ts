@@ -9,7 +9,7 @@ import { cantonsOf, isRegularProvince, provinces } from "./catalog.ts";
 import { unanswered, type EmployerAnswer } from "./employer.ts";
 import {
   AB, CONSENT_VERSION, INSTRUMENT_VERSION, ITEM_BY_ID, ITEM_ORDER, MULTI_PROVINCE, NA, NS, OM, PNR,
-  RC1_ORDER, S1_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, SE, V06A_PROVENANCE, SPECIAL_OR_UNDETERMINED, STATE_LABELS, V13_EXCLUSIVE, type Item,
+  RC1_ORDER, S1_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION, SE, V04_SERVICES_CODES, V06A_PROVENANCE, SPECIAL_OR_UNDETERMINED, STATE_LABELS, V13_EXCLUSIVE, type Item,
   type ItemId, type Option,
 } from "./instrument.ts";
 
@@ -36,6 +36,8 @@ export interface FlowState {
   readonly employerPresented: boolean;
   /** 030: S1 v0.3 (RC1): ocupación, V06a derivada de V05 y pantalla común de beneficios. */
   readonly rc1: boolean;
+  /** 035: S1 v0.4, con «servicios prestados sin factura acordada» en Q5. Solo con `rc1`. */
+  readonly v04: boolean;
 }
 
 export type SubmissionRecord = Readonly<Record<string, Answer>>;
@@ -53,14 +55,15 @@ export const initialState: FlowState = {
   employer: null,
   employerPresented: false,
   rc1: false,
+  v04: false,
 };
 
 export class FlowError extends Error {}
 
 /** La variante la fija la apertura de la campaña, antes de cualquier respuesta. */
-export function withVariant(state: FlowState, variant: Variant, rc1 = false): FlowState {
+export function withVariant(state: FlowState, variant: Variant, rc1 = false, v04 = false): FlowState {
   if (state.step !== "consent" || state.consent || state.ending) throw new FlowError("la variante se fija al abrir");
-  return { ...state, variant, rc1: variant === "S1" && rc1 };
+  return { ...state, variant, rc1: variant === "S1" && rc1, v04: variant === "S1" && rc1 && v04 };
 }
 
 const isItem = (step: Step): step is ItemId => (RC1_ORDER as readonly string[]).includes(step);
@@ -284,7 +287,8 @@ export function visibleOptions(item: Item, state: FlowState): Option[] {
       for (const c of cantonsOf(province)) options.push({ code: c.code, label: c.name });
     }
   } else {
-    for (const code of item.codes) options.push({ code, label: item.labels[code] });
+    const codes = item.id === "Q5" && state.v04 ? V04_SERVICES_CODES : item.codes;
+    for (const code of codes) options.push({ code, label: item.labels[code] });
   }
   if (item.states.includes(NA) && item.naLabel) options.push({ code: NA, label: item.naLabel });
   for (const s of [NS, PNR]) if (item.states.includes(s)) options.push({ code: s, label: STATE_LABELS[s] });
@@ -325,7 +329,7 @@ export function buildRecord(
     K02: k02,
     // 029: la versión realmente servida (S1 v0.1 o v0.2); por omisión, la de la variante.
     M01a: options.version
-      ?? (state.rc1 ? S1_V03_INSTRUMENT_VERSION : state.variant === "S1" ? S1_INSTRUMENT_VERSION : INSTRUMENT_VERSION),
+      ?? (state.v04 ? S1_V04_INSTRUMENT_VERSION : state.rc1 ? S1_V03_INSTRUMENT_VERSION : state.variant === "S1" ? S1_INSTRUMENT_VERSION : INSTRUMENT_VERSION),
     M01b: CONSENT_VERSION,
   };
   for (const id of orderOf(state)) {

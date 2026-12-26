@@ -31,9 +31,20 @@ export const CIUO_CATALOG_VERSION = "SYN-CAT-CIUO08";
 export const CIUO_CATALOG_SHA256 = "240b3709aae36fca08689058f3ac2a241a26f6b61be23db7e501fc7073731eb1";
 export const MAP_VERSION = "SYN-MAP-DPA2026";
 export const MAP_SHA256 = "c8aa50b6406c54f6f2e618e3136a00ff842bf950e45d08d01aa29e1675d753c0";
-export const S1_INSTRUMENTS: readonly string[] = [S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION];
-/** Versiones con la referencia interna de la organización y el catálogo DPA 2026 (029, 030). */
-export const REFERENCE_INSTRUMENTS: readonly string[] = [S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION];
+// 035 (ADR-0032 D32-14): S1 v0.4 = S1 v0.3 con un código más en V04 (Q5), «servicios prestados sin
+// factura acordada o sin que se definiera». Los demás códigos de V04 conservan su significado.
+export const S1_V04_INSTRUMENT_VERSION = "SYN-INSTR-S1-v0.4";
+export const S1_V04_DICTIONARY_VERSION = "SYN-DICT-S1-v0.4";
+export const S1_V04_PINNED_FINGERPRINT = "3a7c93b4889336f4294b4567bc1c845bde08a73182a20f60407e52f055138647";
+export const V04_UNINVOICED = "uninvoiced_services";
+export const V04_BASE_CODES: readonly string[] = ["paid_internship", "dependent_contract", "invoiced_services", "verbal_agreement", "other"];
+/** Códigos de V04 en S1 v0.4, en el orden en que se muestran (primera opción que describa el acuerdo). */
+export const V04_SERVICES_CODES: readonly string[] = ["paid_internship", "dependent_contract", "invoiced_services", V04_UNINVOICED, "verbal_agreement", "other"];
+export const S1_INSTRUMENTS: readonly string[] = [S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION];
+/** Versiones con la referencia interna de la organización y el catálogo DPA 2026 (029, 030, 035). */
+export const REFERENCE_INSTRUMENTS: readonly string[] = [S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION];
+/** Versiones de RC1 (ocupación, V06a derivada y beneficios): S1 v0.3 y S1 v0.4. */
+export const RC1_INSTRUMENTS: readonly string[] = [S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION];
 
 export const NS = "NS";
 export const PNR = "PNR";
@@ -163,19 +174,32 @@ export const ITEMS: readonly Item[] = [
     "¿Qué acuerdo ha tenido en ese trabajo la mayor parte del tiempo? Elija la primera opción que lo describa.", {
       paid_internship: "Práctica o pasantía pagada",
       dependent_contract: "Me contrataron como empleado o empleada",
-      invoiced_services: "Acordé prestar servicios con factura",
-      verbal_agreement: "Solo un acuerdo de palabra",
+      invoiced_services: "Servicios prestados, acordando entregar factura",
+      // 035 (S1 v0.4): solo se ofrece cuando la campaña sirve S1 v0.4 (`V04_SERVICES_CODES`).
+      [V04_UNINVOICED]: "Servicios prestados, sin acordar factura o sin que eso se definiera",
+      verbal_agreement: "Solo un acuerdo de palabra, sin ninguna de las formas anteriores",
       other: "Otro tipo de acuerdo",
+    }, {
+      codes: V04_BASE_CODES,
+      note: "Un acuerdo de palabra también puede ser de servicios prestados: elija lo que se acordó, aunque no esté por escrito.",
+      help: [
+        "Esta respuesta describe cómo se acordó el trabajo; no decide qué tipo de relación laboral es.",
+        "Si entregó facturas en la práctica se pregunta después, por separado.",
+        "Si no sabe cuál corresponde, marque «No sé».",
+      ].join("\n"),
     }),
   item("Q6", "V10", "NS PNR OM AB", "H",
-    "¿Ha entregado facturas a quien le contrató por ese trabajo?", { ...yesNo }),
+    "¿Ha entregado facturas a quien le contrató por ese trabajo?", { ...yesNo }, {
+      note: "Responda según lo que ha hecho en la práctica, aunque se haya acordado otra cosa.",
+    }),
   item("Q7", "V11", "NS PNR OM AB", "H",
     "¿Quien le contrató decide o decidía su horario?", {
-      yes: "Sí",
+      yes: "Sí, quien me contrató lo decide",
       partial: "En parte: me fija algunos horarios y los demás los decido yo",
-      no: "No",
+      no: "No, lo decido yo",
     }, {
       note: "Cuente también si otra persona le comunica el horario en nombre de quien le contrató.",
+      help: "Responda igual si presta servicios o entrega facturas: la pregunta es solo sobre quién decide el horario.",
     }),
   item("Q8", "V07", "NS PNR OM AB", "T",
     "En total, ¿cuánto ha durado ese trabajo? Si ya terminó, cuente hasta que terminó.", {
@@ -222,15 +246,17 @@ export const ITEMS: readonly Item[] = [
       p4: "De USD 964 a menos de 1 446",
       p5: "USD 1 446 o más",
     }, {
+      // 035: ayuda visible para pagos que no son mensuales; los rangos y la variable no cambian.
+      note: "Si el pago es por semana, quincena, comisión o tarea, sume lo de un mes normal.",
       help: [
-        "Cuente el pago normal de un mes por ese trabajo antes de aportes, impuestos u otros descuentos, aunque cambie un poco de un mes a otro.",
+        "Cuente el pago antes de aportes, impuestos u otros descuentos, aunque cambie un poco de un mes a otro.",
+        "Un mes tiene dos quincenas o unas cuatro semanas y un tercio.",
         "No incluya lo de otros trabajos, devoluciones de gastos ni pagos extraordinarios, como liquidación, décimos o utilidades.",
-        "Si el pago es por semana, quincena o tarea: calcule un mes normal (dos quincenas, unas cuatro semanas y un tercio, o las tareas de un mes).",
-        "Si no puede calcularlo o solo conoce lo que recibe después de descuentos, puede marcar «No sé».",
+        "Si no puede calcularlo o solo conoce lo que recibe después de descuentos, marque «No sé».",
       ].join("\n"),
     }),
   item("Q13", "V12", "NS PNR OM AB NA", "W",
-    "De los pagos de ese trabajo que ya tenían que hacerle en los últimos 12 meses, ¿con qué frecuencia no le pagaron a tiempo?", {
+    "En los últimos 12 meses, ¿con qué frecuencia no le pagaron a tiempo en ese trabajo? Cuente solo los pagos cuya fecha acordada ya había llegado.", {
       never: "Nunca",
       occasional: "Algunas veces (menos de la mitad)",
       frequent: "La mitad de las veces o más, pero no todas",
@@ -238,8 +264,12 @@ export const ITEMS: readonly Item[] = [
     }, {
       naLabel: "No aplica: en esos 12 meses no venció ningún pago de ese trabajo",
       // HARM-01: define «Todas las veces» y «No aplica»; no se pliega.
-      note: "Un pago no llegó a tiempo si llegó tarde o todavía se lo deben. Marque «Todas las veces» si el único pago que venció llegó tarde o se lo deben, o si todos los pagos vencidos siguen pendientes, aunque no haya recibido nada.",
-      help: "Cuente cada pago cuyo plazo acordado pasó dentro de esos 12 meses, aunque sea uno solo.",
+      note: "«No le pagaron a tiempo» quiere decir que el pago llegó tarde o que todavía se lo deben.",
+      help: [
+        "Cuente cada pago cuyo plazo acordado pasó dentro de esos 12 meses, aunque sea uno solo.",
+        "Marque «Todas las veces» si el único pago que venció llegó tarde o se lo deben, o si todos los pagos vencidos siguen pendientes, aunque no haya recibido nada.",
+        "Si en esos 12 meses no venció ningún pago de ese trabajo, marque «No aplica».",
+      ].join("\n"),
     }),
   item("Q14", "V13", "NS PNR OM AB", "H",
     "¿Qué descuentos ha visto en sus pagos de ese trabajo? Puede marcar varios.", {
@@ -274,9 +304,17 @@ export const CIUO_GROUPS: readonly string[] = [
 export const V21_CODES: readonly string[] = CIUO_GROUPS.map((g) => `ciuo_${g}`);
 const benefit = (received: string, notReceived: string) =>
   ({ received, not_received: notReceived, not_due_yet: "Todavía no me correspondía" });
+// 035: diferencia entre las respuestas de los beneficios, igual en las tres pantallas. «No aplica»
+// sigue el criterio de HARM-02 para V14_01, pendiente de ratificación en CP-10.
+const BENEFIT_ANSWERS_HELP = [
+  "«No lo recibí»: ya le correspondía en esos 12 meses y no se lo pagaron.",
+  "«Todavía no me correspondía»: en esos 12 meses aún no llegaba la fecha de pago.",
+  "«No aplica a mi situación»: es solo para un encargo puntual por un precio único, sin períodos de trabajo y pago.",
+  "«No sé»: no puede saber si lo recibió o si le correspondía.",
+].join("\n");
 const DECIMO_HELP = [
   "Cuente también el pago de cada mes junto con el sueldo (mensualizado) o el de una sola vez al año (acumulado).",
-  "Elija «Todavía no me correspondía» si en esos 12 meses aún no llegaba la fecha de pago y no se lo pagaban cada mes.",
+  BENEFIT_ANSWERS_HELP,
 ].join("\n");
 export const RC1_ITEMS: readonly Item[] = [
   item("Q4b", "V21", "NS PNR OM AB", "H",
@@ -305,7 +343,10 @@ export const RC1_ITEMS: readonly Item[] = [
       note: "No todas las organizaciones reparten utilidades: responder «No» no significa que haya una irregularidad.",
       help: [
         "Las utilidades son una parte de las ganancias del año que algunas organizaciones reparten entre quienes trabajan, por ejemplo si tuvieron ganancias.",
-        "Elija «Todavía no me correspondía» si en esos 12 meses aún no llegaba la fecha del reparto.",
+        "«No las recibí»: ya le correspondían en esos 12 meses y no se las pagaron.",
+        "«Todavía no me correspondía»: en esos 12 meses aún no llegaba la fecha del reparto.",
+        "«No aplica a mi situación»: es solo para un encargo puntual por un precio único, sin períodos de trabajo y pago.",
+        "«No sé»: no puede saber si las recibió o si le correspondían.",
       ].join("\n"),
     }),
 ];
@@ -322,7 +363,8 @@ export const TENSE_TEXTS: Readonly<Record<"current" | "past", Partial<Record<Ite
     Q4: { prompt: "¿A qué se dedica principalmente su lugar de trabajo?" },
     Q4b: { prompt: "¿Qué trabajo realiza principalmente? (Opcional)" },
     Q5: { prompt: "¿Qué acuerdo tiene en ese trabajo la mayor parte del tiempo? Elija la primera opción que lo describa." },
-    Q6: { prompt: "¿Entrega facturas a quien le contrató por ese trabajo?" },
+    Q6: { prompt: "¿Entrega facturas a quien le contrató por ese trabajo?",
+      note: "Responda según lo que hace en la práctica, aunque se haya acordado otra cosa." },
     Q7: { prompt: "¿Quien le contrató decide su horario?" },
     Q8: { prompt: "Hasta hoy, ¿cuánto tiempo lleva en ese trabajo?" },
     Q9: { prompt: "¿Cuántas horas trabaja en una semana normal?" },
@@ -342,10 +384,12 @@ export const TENSE_TEXTS: Readonly<Record<"current" | "past", Partial<Record<Ite
     Q4: { prompt: "¿A qué se dedicaba principalmente su lugar de trabajo?" },
     Q4b: { prompt: "¿Qué trabajo realizaba principalmente? (Opcional)" },
     Q5: { prompt: "¿Qué acuerdo tenía en ese trabajo la mayor parte del tiempo? Elija la primera opción que lo describa." },
-    Q6: { prompt: "¿Entregaba facturas a quien le contrató por ese trabajo?" },
+    Q6: { prompt: "¿Entregaba facturas a quien le contrató por ese trabajo?",
+      note: "Responda según lo que hacía en la práctica, aunque se hubiera acordado otra cosa." },
     Q7: { prompt: "¿Quien le contrató decidía su horario?",
-      labels: { partial: "En parte: me fijaba algunos horarios y los demás los decidía yo" },
-      note: "Cuente también si otra persona le comunicaba el horario en nombre de quien le contrató." },
+      labels: { yes: "Sí, quien me contrató lo decidía", partial: "En parte: me fijaba algunos horarios y los demás los decidía yo", no: "No, lo decidía yo" },
+      note: "Cuente también si otra persona le comunicaba el horario en nombre de quien le contrató.",
+      help: "Responda igual si prestaba servicios o entregaba facturas: la pregunta es solo sobre quién decidía el horario." },
     Q8: { prompt: "En total, ¿cuánto duró ese trabajo?" },
     Q9: { prompt: "¿Cuántas horas trabajaba en una semana normal?",
       labels: { variable: "Variaba tanto que no había una semana normal" } },
@@ -413,10 +457,12 @@ export const PERIOD_REMINDERS: Readonly<Record<Period, string>> = {
  * (029): referencia interna de la organización y catálogo territorial oficial. P-v0.4 (030): RC1.
  * P-v0.5 (031): redacción en presente, pasado o neutral y beneficios de uno en uno. P-v0.6 (033):
  * código interno (HMAC) explicado sin llamarlo cifrado, uso futuro en indicadores y sin códigos
- * internos a la vista. Huella en
+ * internos a la vista. P-v0.7 (035): servicios prestados sin factura acordada (S1 v0.4), facturación
+ * en la práctica, horario, pagos no mensuales, pagos atrasados, beneficios y organización contratante.
+ * Huella en
  * `text-version.ts`.
  */
-export const TEXT_VERSION = "P-v0.6";
+export const TEXT_VERSION = "P-v0.7";
 
 /** Introducción a las preguntas, una sola vez (P-v0.1 §3; sustituye a la ayuda repetida). */
 export const INTRO =
@@ -457,11 +503,13 @@ export const DERIVED_V06A_REVIEW = "Sí, por su respuesta anterior";
 export const CHANGE_PROVINCE = "Cambiar de provincia";
 
 // Q16 en P-v0.1 (nivel T-b, diseño HER-07 §6.1), pendiente de CP-10 y de revisión jurídica.
-export const EMPLOYER_PROMPT = "¿Para qué empresa o institución trabaja o trabajó? (Opcional)";
+// 035: la organización que contrató, aunque el trabajo se haga en las instalaciones de otra.
+export const EMPLOYER_PROMPT = "¿Qué empresa, institución u organización le contrató para ese trabajo? (Opcional)";
+export const EMPLOYER_NOTE = "Elija a quien le contrató, aunque haga el trabajo en las instalaciones de otra organización.";
 // 031 (P-v0.5): según la respuesta local de la guía; sin ella, EMPLOYER_PROMPT.
 export const EMPLOYER_PROMPTS: Readonly<Record<Tense, string>> = {
-  current: "¿Para qué empresa o institución trabaja? (Opcional)",
-  past: "¿Para qué empresa o institución trabajaba? (Opcional)",
+  current: "¿Qué empresa, institución u organización le contrató para ese trabajo? (Opcional)",
+  past: "¿Qué empresa, institución u organización le contrató para ese trabajo? (Opcional)",
   neutral: EMPLOYER_PROMPT,
 };
 export const EMPLOYER_HELP =

@@ -99,7 +99,8 @@ class PayloadTest(unittest.TestCase):
 class TestInventoryTest(unittest.TestCase):
     def test_second_instrument_is_pinned_independently(self) -> None:
         pinned, artifacts = full_inventory()
-        self.assertEqual(len(artifacts), 15)  # 14 pinned (029: DPA, S1 v0.2; 030: S1 v0.3) + 1
+        # 16 pinned (029: DPA, S1 v0.2; 030: S1 v0.3; 035: S1 v0.4) + 1 test instrument.
+        self.assertEqual(len(artifacts), 17)
         self.assertEqual(pinned[TEST_CODE][0], FP_V2)
         test = artifacts[-1]
         self.assertEqual((test.code, test.retired), (TEST_CODE, False))

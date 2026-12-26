@@ -117,3 +117,11 @@ Sin cambios en el cuestionario, el instrumento, el texto visible (P-v0.5), la AP
 - **Favicon:** `app/icon.svg`, generado con la balanza del logotipo (PIL-11 resuelto).
 - **Condiciones de R1:** [lista única](R1-LAUNCH-CONDITIONS.md). **Alojamiento:** comparación única en `deploy/pilot-s1/README.md` §7.
 - **Tras 033 se congela el desarrollo funcional de RC1.**
+
+## 10. Ajustes focalizados del cuestionario (035)
+
+- **Cambio metodológico:** `SYN-INSTR-S1-v0.4` añade a Q5 (V04) «Servicios prestados, sin acordar factura o sin que eso se definiera» (`uninvoiced_services`), y el acuerdo de palabra pasa a «sin ninguna de las formas anteriores». S1 v0.3 no cambia. Detalle, comparabilidad y efecto en CD-1: [ADR-0032](adr/0032-instrumento-s1-v03-rc1.md) D32-14.
+- **Solo texto (P-v0.7, D32-15):** Q6 según la práctica, opciones de Q7 explícitas, ayuda visible de Q12, Q13 más clara con HARM-01 intacta, diferencias entre las respuestas de los beneficios y la organización contratante. Sin pantallas nuevas.
+- **Sin cambios:** esquema (sin migración), contrato, rangos de Q12, categorías y período de Q13, buscador del SRI y referencia HMAC.
+- **Verificación (26-12-2026, local):** pruebas afectadas de la API (56) y de la web, Ruff, mypy, ESLint y TypeScript; oráculo con 400 recorridos de S1 v0.4 (0 rechazos); `check_form.ps1 -Variant H11` con S1 v0.4 (0 fallos); recorrido en Edge en el perfil público, en escritorio (presente) y en móvil (pasado), con servicios prestados sin factura acordada, facturas, horario fijo, sin afiliación, envío y retiro.
+- **Pendiente:** ratificar en CP-10 la nueva categoría y el «No aplica» de los beneficios (PIL-20).

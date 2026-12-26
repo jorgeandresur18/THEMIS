@@ -300,6 +300,14 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 035 — Ajustes focalizados del cuestionario (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (solo R0/S0; respuestas sintéticas):** `SYN-INSTR-S1-v0.4` con «servicios prestados sin factura acordada» en Q5 (ADR-0032 D32-14) y texto P-v0.7 (D32-15). Sin migraciones ni cambios del contrato. [Registro §10](PILOT-030-RC1.md).
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PIL-20 | Ratificar en CP-10 la categoría `uninvoiced_services` y el «No aplica» de los décimos y las utilidades | P1 antes de R1 |
+
 ### PROMPT 033 — Cierre técnico de RC1 (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (solo R0/S0; respuestas sintéticas):** perfil público local, texto de la organización con «Más ayuda» sobre el código HMAC, textos sin códigos internos, avisos de datos, consentimiento P-v0.6 con el uso futuro en indicadores y clasificaciones, favicon (PIL-11), [lista única de condiciones de R1](R1-LAUNCH-CONDITIONS.md) y comparación única de alojamiento con USD 0. [Registro §9](PILOT-030-RC1.md). **Desarrollo funcional de RC1 congelado.**
