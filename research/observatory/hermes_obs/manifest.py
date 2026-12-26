@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .catalog import Source
+from .catalog import SOURCES, Source
 
 FORMAT = "HERMES-OBS-MANIFEST v1"
 
@@ -50,9 +50,16 @@ def load_manifest(custody: Path, code: str) -> dict[str, Any]:
 
 
 def write_manifest(custody: Path, code: str, manifest: dict[str, Any]) -> None:
+    """Escribe el manifiesto (y, si la fuente lo declara, su copia en la carpeta de la fuente)."""
     manifest["format"] = FORMAT
     manifest["code"] = code
-    path = manifest_path(custody, code)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    text = json.dumps(manifest, ensure_ascii=False, indent=2)
+    paths = [manifest_path(custody, code)]
+    mirror = next((s.mirror for s in SOURCES if s.code == code), None)
+    if mirror:
+        paths.append(custody / mirror / f"{code}.json")
+    for path in paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)

@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from . import dpa as dpa_mod
+from . import suios as sx
 from .build import read_jsonl, read_partial
 from .catalog import SOURCES
 from .common import OK_STATUSES, Context, dump
@@ -25,8 +27,12 @@ from .parse import fold
 
 FORMAT = "HERMES-OBS-WEB v1"
 SHARDS = 256
+# 039-A añade al final: tipo de organización, estado registral (SUIOS), institución que otorgó la
+# personalidad jurídica (índice en ``institutions``) y base de la vinculación.
 INDEX_COLUMNS = ("id", "name", "ruc", "province", "canton", "section", "segment", "year",
-                 "revenue", "employees", "sources", "sri_status")
+                 "revenue", "employees", "sources", "sri_status", "kind", "reg_status", "inst",
+                 "link")
+MAX_CANDIDATES = 5
 
 
 def shard_of(identifier: str) -> str:
@@ -59,7 +65,8 @@ def assemble(build_dir: Path, status: dict[str, dict[str, Any]], ctx: Context) -
 
     def put(name: str, obj: Any) -> None:
         dump(web / name, {"format": FORMAT, "build": build_dir.name, **obj})
-        exposed.append(name)
+        if name not in exposed:
+            exposed.append(name)
 
     # Panorama nacional.
     pano: dict[str, Any] = {}
@@ -157,6 +164,37 @@ def assemble(build_dir: Path, status: dict[str, dict[str, Any]], ctx: Context) -
         indicators.append({"id": "sri.active", "label": "Sociedades activas en el RUC",
                            "unit": "sociedades", "source": "SRI", "period": d["version"],
                            "level": "canton", "kind": "count"})
+    o = part.get("SUIOS")
+    sri_rows: dict[str, dict[str, Any]] = (
+        {r["ruc"]: r for r in read_jsonl(build_dir / "src" / "SRI" / "orgs.jsonl")} if q else {})
+    companies = read_jsonl(build_dir / "src" / "SCVS" / "companies.jsonl") if s else []
+    links = link_social_orgs(build_dir, part, sri_rows, companies) if o else None
+    if o and links:
+        d = o["data"]
+        for code, v in d["by_province"].items():
+            if code in provinces:
+                provinces[code]["suios"] = {**v, "linked": links.linked_by_province.get(code, 0)}
+        for code, v in d["by_canton"].items():
+            if code in cantons:
+                cantons[code]["suios"] = v
+        national["suios"] = {k: d.get(k) for k in (
+            "organizations", "by_type", "by_status", "status_labels", "by_institution",
+            "institutions_without_records", "unlocated", "version", "directory_total", "gap",
+            "exported_rows", "with_ruc", "shared_ruc")}
+        v = d["version"]
+        indicators += [
+            {"id": "suios.registered", "label": "Organizaciones sociales en estado «Registrada»",
+             "unit": "organizaciones", "source": "SUIOS", "period": v, "level": "canton", "kind": "count"},
+            {"id": "suios.all", "label": "Organizaciones sociales en el SUIOS (todos los estados)",
+             "unit": "organizaciones", "source": "SUIOS", "period": v, "level": "canton", "kind": "count"},
+            {"id": "suios.fundacion", "label": "Fundaciones", "unit": "organizaciones",
+             "source": "SUIOS", "period": v, "level": "province", "kind": "count"},
+            {"id": "suios.corporacion", "label": "Corporaciones (primer, segundo y tercer grado)",
+             "unit": "organizaciones", "source": "SUIOS", "period": v, "level": "province", "kind": "count"},
+            {"id": "suios.linked_pct", "label": "Organizaciones sociales enlazadas por RUC exacto con el SRI o la SCVS",
+             "unit": "% de las organizaciones del SUIOS de la provincia", "source": "SUIOS",
+             "period": v, "level": "province", "kind": "rate", "derived": True},
+        ]
     put("territory.json", {"provinces": provinces, "cantons": cantons, "national": national,
                            "indicators": indicators})
 
@@ -173,23 +211,130 @@ def assemble(build_dir: Path, status: dict[str, dict[str, Any]], ctx: Context) -
                          "reess_period": r["data"]["latest"] if r else None,
                          "scvs_year": s["data"]["latest_year"] if s else None})
 
+    # 039-A: organizaciones sociales en el panorama (registro vigente y fuentes complementarias).
+    if o and links:
+        pano_social = {**national["suios"], "linking": links.summary,
+                       "sdh": (part.get("SDH-OS") or {}).get("data"),
+                       "sgdpn": (part.get("SGDPN") or {}).get("data")}
+        pano["social_orgs"] = pano_social
+        put("panorama.json", pano)
+
     # Organizaciones: índice consultable en el servidor y fichas por fragmentos.
-    if s or q:
-        _organizations(build_dir, web, s, q, exposed)
+    if s or q or o:
+        _organizations(build_dir, web, s, q, exposed, sri_rows, companies, links, part)
 
     # Fuentes y actualizaciones (metadatos de todas, incluidas las que solo están en custodia).
     put("sources.json", {"sources": [_source_summary(src.code, ctx, status) for src in SOURCES]})
     return exposed, custody_only
 
 
+@dataclass
+class SocialLinks:
+    """Vinculación de las organizaciones sociales (039-A) con el SRI y la SCVS.
+
+    - ``by_ruc``: organización del SUIOS enlazada por RUC exacto y único (en el SUIOS) que existe
+      como sociedad en el SRI o como compañía en la SCVS. Base ``ruc_suios``; si el SUIOS vigente
+      no informa el RUC y el extracto SDH 2022 sí lo informa para el mismo código SUIOS, base
+      ``ruc_sdh2022`` (identificadores oficiales exactos en ambos pasos).
+    - El resto de organizaciones del SUIOS quedan como registros separados. Las coincidencias por
+      denominación normalizada idéntica son solo candidatas y nunca se fusionan.
+    """
+
+    records: list[dict[str, Any]]
+    sdh: dict[str, dict[str, Any]]
+    by_ruc: dict[str, tuple[dict[str, Any], str]]
+    linked_by_province: dict[str, int]
+    summary: dict[str, Any]
+    acts_by_key: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    shared_rucs: set[str] = field(default_factory=set)
+
+
+def link_social_orgs(build_dir: Path, part: dict[str, Any], sri_rows: dict[str, dict[str, Any]],
+                     companies: list[dict[str, Any]]) -> SocialLinks:
+    records = read_jsonl(build_dir / "src" / "SUIOS" / "orgs.jsonl")
+    sdh = ({r["code"]: r for r in read_jsonl(build_dir / "src" / "SDH-OS" / "orgs.jsonl")}
+           if part.get("SDH-OS") else {})
+    acts = read_jsonl(build_dir / "src" / "SGDPN" / "acts.jsonl") if part.get("SGDPN") else []
+    scvs_rucs = Counter(c["ruc"] for c in companies if c.get("ruc"))
+    proposed: dict[str, tuple[str, str]] = {}  # código → (RUC, base)
+    for r in records:
+        if r["ruc"]:
+            proposed[r["code"]] = (r["ruc"], "ruc_suios")
+        elif (h := sdh.get(r["code"])) and h.get("ruc"):
+            proposed[r["code"]] = (h["ruc"], "ruc_sdh2022")
+    uses = Counter(ruc for ruc, _ in proposed.values())
+    by_ruc: dict[str, tuple[dict[str, Any], str]] = {}
+    stats: Counter[str] = Counter()
+    linked_by_province: Counter[str] = Counter()
+    for r in records:
+        if r["code"] not in proposed:
+            stats["without_ruc"] += 1
+            continue
+        ruc, basis = proposed[r["code"]]
+        if uses[ruc] > 1:
+            stats["ruc_shared_in_suios"] += 1  # ambiguo: no se enlaza
+            continue
+        if ruc in sri_rows or scvs_rucs.get(ruc) == 1:
+            by_ruc[ruc] = (r, basis)
+            stats[f"linked_{basis}"] += 1
+            stats["linked_scvs"] += ruc in scvs_rucs
+            stats["linked_sri"] += ruc in sri_rows
+            if r["province"]:
+                linked_by_province[r["province"]] += 1
+        else:
+            stats["ruc_not_found"] += 1
+    acts_by_key: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for a in acts:
+        acts_by_key[a["name_key"]].append(a)
+    stats["sdh_codes_in_suios"] = sum(1 for r in records if r["code"] in sdh)
+    stats["sdh_codes_not_in_suios"] = len(sdh.keys() - {r["code"] for r in records})
+    return SocialLinks(records=records, sdh=sdh, by_ruc=by_ruc,
+                       linked_by_province=dict(linked_by_province),
+                       summary=dict(sorted(stats.items())), acts_by_key=dict(acts_by_key),
+                       shared_rucs={ruc for ruc, n in uses.items() if n > 1})
+
+
+def _social_detail(rec: dict[str, Any], links: SocialLinks, basis: str | None) -> dict[str, Any]:
+    out: dict[str, Any] = {"suios": rec}
+    if basis:
+        out["suios_link"] = {"basis": basis,
+                             "ruc": rec["ruc"] or (links.sdh.get(rec["code"]) or {}).get("ruc")}
+    if (h := links.sdh.get(rec["code"])) is not None:
+        out["suios_2022"] = {k: h.get(k) for k in ("ruc", "ruc_note", "institution", "classification",
+                                                   "scope", "purpose", "updated", "status",
+                                                   "status_label", "province", "canton")}
+    acts = links.acts_by_key.get(sx.name_key(rec["name"]), [])
+    if acts:
+        out["sgdpn_acts"] = [{k: a.get(k) for k in ("kind", "number", "date", "service", "province")}
+                             for a in acts[:10]]
+        out["sgdpn_acts_total"] = len(acts)
+    return out
+
+
 def _organizations(build_dir: Path, web: Path, s: dict[str, Any] | None, q: dict[str, Any] | None,
-                   exposed: list[str]) -> None:
-    sri_rows = {r["ruc"]: r for r in read_jsonl(build_dir / "src" / "SRI" / "orgs.jsonl")} if q else {}
-    companies = read_jsonl(build_dir / "src" / "SCVS" / "companies.jsonl") if s else []
+                   exposed: list[str], sri_rows: dict[str, dict[str, Any]],
+                   companies: list[dict[str, Any]], links: SocialLinks | None,
+                   part: dict[str, Any]) -> None:
     history = {h["exp"]: h["years"] for h in read_jsonl(build_dir / "src" / "SCVS" / "history.jsonl")} if s else {}
     index: list[list[Any]] = []
     shards: dict[str, dict[str, Any]] = defaultdict(dict)
     linked: set[str] = set()
+    social_used: set[str] = set()
+    institutions: list[str] = sorted({r["institution"] for r in links.records}) if links else []
+    inst_ix = {name: i for i, name in enumerate(institutions)}
+
+    def social_cols(rec: dict[str, Any] | None, basis: str | None) -> list[Any]:
+        if rec is None:
+            return [None, None, None, None]
+        return [rec["type"], rec["status"], inst_ix.get(rec["institution"]), basis]
+
+    def social_for(ruc: str | None) -> tuple[dict[str, Any] | None, str | None]:
+        if not links or not ruc or ruc not in links.by_ruc:
+            return None, None
+        rec, basis = links.by_ruc[ruc]
+        social_used.add(rec["code"])
+        return rec, basis
+
     for c in companies:
         ident = f"E{c['exp']}"
         sri_rec = None
@@ -197,29 +342,93 @@ def _organizations(build_dir: Path, web: Path, s: dict[str, Any] | None, q: dict
             sri_rec = sri_rows.get(c["ruc"])
             if sri_rec:
                 linked.add(c["ruc"])
+        soc, basis = social_for(c.get("ruc") if not c.get("dup_ruc") else None)
+        sources = "S" + ("R" if sri_rec else "") + ("O" if soc else "")
         index.append([ident, c["name"], c.get("ruc"), c.get("province"),
                       sri_rec["canton"] if sri_rec else None, c.get("section"), c.get("segment"),
                       c.get("year"), c.get("ingresos_ventas"), c.get("employees"),
-                      "SR" if sri_rec else "S", sri_rec["status"] if sri_rec else None])
-        shards[shard_of(ident)][ident] = {"scvs": {k: c.get(k) for k in (
+                      sources, sri_rec["status"] if sri_rec else None,
+                      *(social_cols(soc, basis) if soc else ["mercantil", None, None, None])])
+        item: dict[str, Any] = {"scvs": {k: c.get(k) for k in (
             "exp", "ruc", "name", "type", "province", "year", "segment", "ciiu", "section",
             "employees", "ingresos_ventas", "utilidad_neta", "utilidad_an_imp", "activos",
             "patrimonio", "dup_ruc")}, "history": history.get(c["exp"], []), "sri": sri_rec}
+        if soc and links:
+            item.update(_social_detail(soc, links, basis))
+        shards[shard_of(ident)][ident] = item
     ambiguous = {c["ruc"] for c in companies if c.get("dup_ruc") and c.get("ruc")}
     for ruc, rec in sri_rows.items():
         if ruc in linked:
             continue
         ident = f"R{ruc}"
         section = rec["ciiu"][0] if rec.get("ciiu") and rec["ciiu"][0].isalpha() else None
+        soc, basis = social_for(ruc)
         index.append([ident, rec["name"], ruc, rec.get("province"), rec.get("canton"), section,
-                      None, None, None, None, "R", rec["status"]])
-        shards[shard_of(ident)][ident] = {"sri": rec, "ambiguous_scvs_link": ruc in ambiguous}
+                      None, None, None, None, "R" + ("O" if soc else ""), rec["status"],
+                      *(social_cols(soc, basis) if soc else ["no_determinado", None, None, None])])
+        item = {"sri": rec, "ambiguous_scvs_link": ruc in ambiguous}
+        if soc and links:
+            item.update(_social_detail(soc, links, basis))
+        shards[shard_of(ident)][ident] = item
+
+    candidates_total = 0
+    if links:
+        # Registros del SUIOS sin vinculación por RUC: entidades separadas. Coincidencias
+        # candidatas por denominación normalizada idéntica (nunca se fusionan).
+        by_name: dict[str, list[int]] = defaultdict(list)
+        for i, row in enumerate(index):
+            by_name[sx.name_key(str(row[1]))].append(i)
+        homonyms = Counter(sx.name_key(r["name"]) for r in links.records)
+        for rec in links.records:
+            if rec["code"] in social_used:
+                continue
+            ident = f"O{rec['code']}"
+            key = sx.name_key(rec["name"])
+            found = [index[i] for i in by_name.get(key, [])]
+            # Un RUC distinto en ambas fuentes demuestra que son entidades jurídicas diferentes.
+            # Tampoco se propone una entidad ya enlazada por RUC con otra organización del SUIOS.
+            found = [f for f in found if "O" not in str(f[10])
+                     and not (rec["ruc"] and f[2] and f[2] != rec["ruc"])]
+            item = _social_detail(rec, links, None)
+            item["homonyms_in_suios"] = homonyms[key] - 1
+            if rec["ruc"]:
+                item["suios_ruc_status"] = ("shared_in_suios" if rec["ruc"] in links.shared_rucs
+                                            else "not_found_in_sri_scvs")
+            if found:
+                candidates_total += 1
+                item["entity_candidates"] = [
+                    {"id": f[0], "name": f[1], "ruc": f[2], "province": f[3], "sources": f[10],
+                     "same_province": bool(rec["province"] and f[3] == rec["province"])}
+                    for f in found[:MAX_CANDIDATES]]
+                item["entity_candidates_total"] = len(found)
+                for f in found[:MAX_CANDIDATES]:
+                    target = shards[shard_of(str(f[0]))].get(str(f[0]))
+                    if target is not None:
+                        target.setdefault("suios_candidates", []).append(
+                            {"id": ident, "name": rec["name"], "code": rec["code"],
+                             "province": rec["province"], "status": rec["status"]})
+            index.append([ident, rec["name"], rec["ruc"], rec["province"], rec["canton"], None,
+                          None, None, None, None, "O", None,
+                          *social_cols(rec, "candidate" if found else None)])
+            shards[shard_of(ident)][ident] = item
+        # Marca de candidata también en las entidades SRI/SCVS que recibieron una propuesta.
+        flagged = {ident for shard in shards.values() for ident, it in shard.items()
+                   if it.get("suios_candidates")}
+        for row in index:
+            if row[0] in flagged and row[15] is None:
+                row[15] = "candidate"
+        links.summary["suios_without_link_with_candidates"] = candidates_total
+        links.summary["suios_separate_records"] = len(links.records) - len(social_used)
     # Orden alfabético sin signos iniciales (comillas, guiones), sin alterar el nombre mostrado.
     index.sort(key=lambda r: (fold(str(r[1])), r[0]))
+    o = part.get("SUIOS")
     dump(web / "companies" / "index.json", {"format": FORMAT, "build": build_dir.name,
                                             "columns": list(INDEX_COLUMNS), "rows": index,
                                             "scvs_year": s["data"]["latest_year"] if s else None,
                                             "sri_version": q["data"]["version"] if q else None,
+                                            "suios_version": o["data"]["version"] if o else None,
+                                            "sdh_cut": "2022-08" if part.get("SDH-OS") else None,
+                                            "institutions": institutions,
                                             "employees_warning": s["data"]["employees_warning"] if s else None,
                                             "segments": s["data"]["segments"] if s else {},
                                             "ciiu": s["data"]["ciiu"] if s else {}})

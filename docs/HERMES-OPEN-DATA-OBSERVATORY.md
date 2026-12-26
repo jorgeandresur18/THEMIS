@@ -5,6 +5,8 @@
 - **ADR:** [ADR-0033](adr/0033-observatorio-datos-abiertos.md), en estado *Propuesto*.
 - **Fecha:** 2026-12-26.
 
+> **039-A:** las organizaciones sociales (SUIOS, SDH 2022 y SGDPN) se documentan en [HERMES-OPEN-DATA-SUIOS.md](HERMES-OPEN-DATA-SUIOS.md).
+
 ## 1. Registro de la autorización (excepción limitada a AGENTS.md §4.6)
 
 En el PROMPT 039, el responsable autorizó lo siguiente:

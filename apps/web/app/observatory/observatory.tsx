@@ -15,9 +15,10 @@ import { HeatMap } from "../ranking-prototype/heat-map";
 import rk from "../ranking-prototype/ranking.module.css";
 import { LineChart } from "./line-chart";
 import {
-  COL, EMPTY_QUERY, MAX_COMPARE, SOURCES_LABEL, SRI_STATUS_LABEL, STUDY_INDICATORS, evidenceOf, fold,
-  formatCompact, formatDecimal, formatMoney, formatPct, quintileBins, quintileRanges, territoryValue,
-  toggleCompare, type Cell, type CompanyDetail, type CompanyQuery, type HeatBin, type IndicatorMeta,
+  COL, EMPTY_QUERY, INFO_CATEGORY_LABEL, LINK_LABEL, MAX_COMPARE, ORG_TYPE_LABEL, ORG_TYPES, REG_STATUS_LABEL,
+  SOURCE_STATE_LABEL, SRI_STATUS_LABEL, STUDY_INDICATORS, detailName, detailRuc, evidenceOf, fold, formatCompact,
+  formatDecimal, formatMoney, formatPct, informationStates, quintileBins, quintileRanges, sourceStates, sourcesLabel,
+  territoryValue, toggleCompare, type Cell, type CompanyDetail, type CompanyQuery, type HeatBin, type IndicatorMeta,
   type TerritoryDoc, type TerritoryValue,
 } from "./model";
 import ob from "./observatory.module.css";
@@ -77,10 +78,13 @@ const STATUS_LABEL: Readonly<Record<string, string>> = {
 const EXPOSURE_LABEL: Readonly<Record<string, string>> = {
   local: "Visible en este prototipo local", custody: "Solo en custodia: no se muestra",
 };
-const RECORD_LABEL: Readonly<Record<string, string>> = { companies: "compañías", statements: "estados financieros" };
+const RECORD_LABEL: Readonly<Record<string, string>> = {
+  companies: "compañías", statements: "estados financieros", organizations: "organizaciones", acts: "actos administrativos",
+};
 const LICENSE_LABEL: Readonly<Record<string, string>> = {
   verified: "Licencia abierta verificada", open: "Licencia abierta declarada", reuse_declared: "Reutilización declarada, sin licencia formal",
   pending: "Licencia pendiente de verificación",
+  public_export: "Exportación pública oficial, sin licencia declarada",
 };
 
 export function Observatory() {
@@ -161,7 +165,7 @@ export function Observatory() {
         <SheetView id={sheet} nameOf={nameOf} validation={validation} sectors={data.sectors} periods={periods}
           inCompare={sheet !== null && compareOrgs.includes(sheet)} compareFull={compareOrgs.length >= MAX_COMPARE}
           onCompare={() => sheet && setCompareOrgs(toggleCompare(compareOrgs, sheet))}
-          onSearch={() => setView("companies")} />
+          onSearch={() => setView("companies")} onOpen={openSheet} />
       )}
       {view === "compare" && (
         <CompareView orgs={compareOrgs} terr={compareTerr} data={data} nameOf={nameOf}
@@ -358,6 +362,8 @@ function PanoramaView({ data }: { data: Loaded }) {
         </Section>
       </div>
 
+      {p.social_orgs && <SocialPanorama o={p.social_orgs} />}
+
       {data.sectors?.sections && (
         <Section title="Sectores económicos" aside={<span className={rk.note}>CIIU 4.1 · REESS {data.sectors.reess_period} · SCVS {data.sectors.scvs_year}</span>}>
           <div className={rk.tableWrap}>
@@ -377,6 +383,57 @@ function PanoramaView({ data }: { data: Loaded }) {
         </Section>
       )}
     </div>
+  );
+}
+
+// 039-A: organizaciones sociales sin fines de lucro (SUIOS y complementos).
+function Bars({ entries, total, label }: { entries: [string, number][]; total: number; label: (k: string) => string }) {
+  return (
+    <ul className={ob.bars}>
+      {entries.map(([k, v]) => (
+        <li key={k}><span>{label(k)}</span><span className={ob.bar} style={{ "--w": total ? v / total : 0 } as CSSProperties} /><strong>{formatDecimal(v)}</strong></li>
+      ))}
+    </ul>
+  );
+}
+
+function SocialPanorama({ o }: { o: Json }) {
+  const byType = Object.entries((o.by_type ?? {}) as Record<string, number>).sort((a, b) => b[1] - a[1]);
+  const byStatus = Object.entries((o.by_status ?? {}) as Record<string, number>).sort((a, b) => b[1] - a[1]);
+  const byInst = Object.entries((o.by_institution ?? {}) as Record<string, number>).slice(0, 8);
+  const total = Number(o.organizations ?? 0);
+  const link = o.linking ?? {};
+  const linked = Number(link.linked_ruc_suios ?? 0) + Number(link.linked_ruc_sdh2022 ?? 0);
+  return (
+    <Section title="Organizaciones sociales" aside={<span className={rk.note}>SUIOS · exportación del {o.version}</span>}>
+      <div className={rk.stats}>
+        <StatCard value={formatCompact(total)} label="Organizaciones sociales en el SUIOS (todos los estados)" glyph="list" hint={formatDecimal(total)} />
+        <StatCard value={formatCompact(o.by_status?.registered ?? null)} label="En estado «Registrada»" hint={formatDecimal(o.by_status?.registered ?? null)} />
+        <StatCard value={formatCompact(o.with_ruc ?? null)} label="Con RUC institucional en el SUIOS" hint={total ? `${formatPct((Number(o.with_ruc) / total) * 100)} (derivado por THEMIS)` : undefined} />
+        <StatCard value={formatCompact(linked)} label="Enlazadas con el SRI por RUC exacto" hint={formatDecimal(linked)} />
+      </div>
+      <div className={rk.twoCols}>
+        <div className={ob.chartBox}>
+          <h3 className={ob.chartTitle}>Tipo de organización <small>clasificación oficial del SUIOS</small></h3>
+          <Bars entries={byType} total={total} label={(k) => ORG_TYPE_LABEL[k] ?? k} />
+        </div>
+        <div className={ob.chartBox}>
+          <h3 className={ob.chartTitle}>Estado registral <small>no equivale al estado tributario</small></h3>
+          <Bars entries={byStatus} total={total} label={(k) => REG_STATUS_LABEL[k] ?? k} />
+        </div>
+      </div>
+      <div className={ob.chartBox}>
+        <h3 className={ob.chartTitle}>Institución que otorgó la personalidad jurídica <small>las ocho con más registros</small></h3>
+        <Bars entries={byInst} total={total} label={(k) => titleCase(k)} />
+      </div>
+      <Source>Fuente: Ministerio de Gobierno, SUIOS, exportación oficial del directorio público, una por institución
+        ({formatDecimal(Object.keys(o.by_institution ?? {}).length)} con organizaciones y {formatDecimal(o.institutions_without_records?.length ?? null)} sin registros).
+        Recuento oficial sin filtros: {formatDecimal(o.directory_total ?? null)}; filas exportadas: {formatDecimal(o.exported_rows ?? null)}
+        {o.gap ? ` (diferencia de ${formatDecimal(o.gap)} sin explicar por la fuente; no se completa)` : ""}. {formatDecimal(o.unlocated ?? null)} organizaciones
+        sin provincia asignada («NO DEFINIDO»). Complementos: registro histórico SDH (agosto de 2022, {formatDecimal(o.sdh?.organizations ?? null)} organizaciones) y
+        {" "}{formatDecimal(o.sgdpn?.acts ?? null)} actos de la SGDPN ({o.sgdpn?.first} a {o.sgdpn?.last}). Un registro ausente no se cuenta como cero
+        ni indica irregularidad.</Source>
+    </Section>
   );
 }
 
@@ -454,7 +511,7 @@ function TerritoryView({ data, nameOf, compare, onCompare, onCompanies }: {
           <label className={rk.control}>
             <span>Indicador</span>
             <select value={ind.id} onChange={(e) => { setIndId(e.target.value); setYear(undefined); setCanton(undefined); }}>
-              {(["ENEMDU-A", "REESS", "SCVS", "SRI"] as const).map((src) => (
+              {(["ENEMDU-A", "REESS", "SCVS", "SRI", "SUIOS"] as const).filter((src) => indicators.some((x) => x.source === src)).map((src) => (
                 <optgroup key={src} label={SOURCE_GROUP[src]}>
                   {indicators.filter((x) => x.source === src).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
                 </optgroup>
@@ -540,7 +597,7 @@ function TerritoryView({ data, nameOf, compare, onCompare, onCompanies }: {
                 {focusValue?.note && <span className={rk.note}>{focusValue.note}</span>}
                 {focus.length === 4 && ind.level !== "canton" && <span className={rk.note}>Este indicador no se publica por cantón.</span>}
               </div>
-              <TerritoryFacts unit={focus.length === 2 ? t.provinces[focus] : t.cantons[focus]} />
+              <TerritoryFacts unit={focus.length === 2 ? t.provinces[focus] : t.cantons[focus]} suios={Boolean(t.national?.suios)} />
               <div className={rk.actions}>
                 {!showCantons && map?.provinces[focus] && (
                   <button type="button" className={rk.primary} onClick={() => setLevel("province")}><Glyph name="map" /> Ver cantones</button>
@@ -602,16 +659,19 @@ function TerritoryView({ data, nameOf, compare, onCompare, onCompanies }: {
       </details>
       <Source>ENEMDU anual: estimaciones de encuesta con intervalo y coeficiente de variación publicados por el INEC, con
         representatividad provincial. REESS: registros administrativos por provincia del empleador. SCVS: provincia del domicilio.
-        SRI: provincia y cantón del establecimiento matriz. 2020 no tiene ENEMDU anual comparable.</Source>
+        SRI: provincia y cantón del establecimiento matriz. SUIOS: provincia y cantón registrados de la organización social; un
+        territorio sin registros se muestra «Sin dato» (no cero) y las organizaciones sin provincia («NO DEFINIDO») no se reparten.
+        2020 no tiene ENEMDU anual comparable.</Source>
     </div>
   );
 }
 
 const SOURCE_GROUP: Readonly<Record<string, string>> = {
   "ENEMDU-A": "INEC · ENEMDU anual (estimaciones)", REESS: "INEC · REESS (registros)", SCVS: "SCVS · compañías", SRI: "SRI · RUC",
+  SUIOS: "SUIOS · organizaciones sociales",
 };
 
-function TerritoryFacts({ unit }: { unit: TerritoryDoc["provinces"][string] | undefined }) {
+function TerritoryFacts({ unit, suios }: { unit: TerritoryDoc["provinces"][string] | undefined; suios: boolean }) {
   if (!unit) return null;
   const rows: [string, string][] = [];
   if (unit.reess) {
@@ -623,11 +683,30 @@ function TerritoryFacts({ unit }: { unit: TerritoryDoc["provinces"][string] | un
     rows.push(["Sociedades activas (SRI)", formatDecimal(unit.sri.active ?? null)]);
     if (unit.sri.open_establishments !== undefined) rows.push(["Establecimientos abiertos de sociedades (SRI)", formatDecimal(unit.sri.open_establishments ?? null)]);
   }
+  const o = unit.suios;
+  if (o) {
+    rows.push(["Organizaciones sociales (SUIOS, todos los estados)", formatDecimal(o.all ?? null)]);
+    rows.push(["En estado «Registrada» (SUIOS)", formatDecimal(o.registered ?? null)]);
+    if (o.linked !== undefined) rows.push(["Enlazadas por RUC exacto con el SRI o la SCVS", formatDecimal(o.linked)]);
+  } else if (suios) {
+    rows.push(["Organizaciones sociales (SUIOS)", "Sin dato (sin registros en la fuente)"]);
+  }
   if (rows.length === 0) return null;
+  const types = Object.entries(o?.by_type ?? {}).sort((a, b) => b[1] - a[1]);
+  const insts = Object.entries(o?.by_institution ?? {}).slice(0, 5);
   return (
-    <ul className={rk.allIndicators}>
-      {rows.map(([k, v]) => <li key={k}><span>{k}</span><strong>{v}</strong></li>)}
-    </ul>
+    <>
+      <ul className={rk.allIndicators}>
+        {rows.map(([k, v]) => <li key={k}><span>{k}</span><strong>{v}</strong></li>)}
+      </ul>
+      {types.length > 0 && (
+        <details className={rk.details}>
+          <summary>Organizaciones sociales por tipo e institución de registro</summary>
+          <Bars entries={types} total={o?.all ?? 0} label={(k) => ORG_TYPE_LABEL[k] ?? k} />
+          <Bars entries={insts} total={o?.all ?? 0} label={(k) => titleCase(k)} />
+        </details>
+      )}
+    </>
   );
 }
 
@@ -641,6 +720,7 @@ interface SearchResult {
   readonly rows: readonly Cell[][];
   readonly meta: {
     scvs_year: number | null; sri_version: string | null; employees_warning: number | null; segments: Record<string, string>;
+    suios_version: string | null; institutions: string[];
   };
 }
 
@@ -657,11 +737,16 @@ function CompaniesView({ query, onQuery, nameOf, territory, sectors, compare, on
 }) {
   const [text, setText] = useState(query.q);
   const [result, setResult] = useState<SearchResult | null | undefined>(undefined);
+  const [institutions, setInstitutions] = useState<string[]>([]);
   const qs = queryString(query);
   useEffect(() => {
     let alive = true;
     setResult(undefined);
-    void getJson(`/observatory/companies?${qs}`).then((r) => { if (alive) setResult(r); });
+    void getJson(`/observatory/companies?${qs}`).then((r) => {
+      if (!alive) return;
+      setResult(r);
+      if (r?.meta?.institutions?.length) setInstitutions(r.meta.institutions);
+    });
     return () => { alive = false; };
   }, [qs]);
   const set = (patch: Partial<CompanyQuery>) => onQuery({ ...query, page: 1, ...patch });
@@ -682,7 +767,7 @@ function CompaniesView({ query, onQuery, nameOf, territory, sectors, compare, on
             {provinces.map((c) => <option key={c} value={c}>{nameOf(c)}</option>)}
           </select>
         </label>
-        <label className={rk.control}><span>Cantón (SRI)</span>
+        <label className={rk.control}><span>Cantón</span>
           <select value={query.canton} disabled={!query.province} onChange={(e) => set({ canton: e.target.value })}>
             <option value="">Todos</option>
             {cantons.map((c) => <option key={c} value={c}>{nameOf(c)}</option>)}
@@ -700,6 +785,12 @@ function CompaniesView({ query, onQuery, nameOf, territory, sectors, compare, on
             {["1", "2", "3", "4"].map((k) => <option key={k} value={k}>{SEGMENT[k]}</option>)}
           </select>
         </label>
+        <label className={rk.control}><span>Tipo de organización</span>
+          <select value={query.kind} onChange={(e) => set({ kind: e.target.value })}>
+            <option value="">Todos</option>
+            {ORG_TYPES.map((k) => <option key={k} value={k}>{ORG_TYPE_LABEL[k]}</option>)}
+          </select>
+        </label>
         <label className={rk.control}><span>Fuente</span>
           <select value={query.source} onChange={(e) => set({ source: e.target.value as CompanyQuery["source"] })}>
             <option value="">Todas</option>
@@ -707,6 +798,28 @@ function CompaniesView({ query, onQuery, nameOf, territory, sectors, compare, on
             <option value="scvs">En la SCVS</option>
             <option value="sri">En el SRI</option>
             <option value="sri_only">Solo en el SRI</option>
+            <option value="suios">En el SUIOS</option>
+            <option value="suios_only">Solo en el SUIOS</option>
+          </select>
+        </label>
+        <label className={rk.control}><span>Cobertura de datos</span>
+          <select value={query.coverage} onChange={(e) => set({ coverage: e.target.value as CompanyQuery["coverage"] })}>
+            <option value="">Toda</option>
+            <option value="single">Una sola fuente</option>
+            <option value="multi">Varias fuentes (RUC exacto)</option>
+            <option value="candidate">Coincidencia pendiente de confirmación</option>
+          </select>
+        </label>
+        <label className={rk.control}><span>Estado registral (SUIOS)</span>
+          <select value={query.reg} onChange={(e) => set({ reg: e.target.value })}>
+            <option value="">Todos</option>
+            {Object.entries(REG_STATUS_LABEL).filter(([k]) => k !== "other").map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+        <label className={rk.control}><span>Institución de registro (SUIOS)</span>
+          <select value={query.inst} onChange={(e) => set({ inst: e.target.value })}>
+            <option value="">Todas</option>
+            {institutions.map((name, i) => <option key={name} value={String(i)}>{titleCase(name).slice(0, 48)}</option>)}
           </select>
         </label>
         <label className={rk.control}><span>Estado en el RUC</span>
@@ -745,7 +858,10 @@ function CompaniesView({ query, onQuery, nameOf, territory, sectors, compare, on
                     </span>
                   </button>
                   <span className={ob.resultFacts}>
-                    <span>{SOURCES_LABEL[String(r[COL.sources])]}</span>
+                    <span>{sourcesLabel(r[COL.sources])}</span>
+                    {r[COL.kind] && r[COL.kind] !== "no_determinado" && <span>{ORG_TYPE_LABEL[String(r[COL.kind])]}</span>}
+                    {r[COL.regStatus] && <span>SUIOS: {(REG_STATUS_LABEL[String(r[COL.regStatus])] ?? "").toLowerCase()}</span>}
+                    {r[COL.link] === "candidate" && <span className={ob.candidateTag}>Coincidencia pendiente de confirmación</span>}
                     {r[COL.sriStatus] && <span>RUC {SRI_STATUS_LABEL[String(r[COL.sriStatus])].toLowerCase()}</span>}
                     {r[COL.segment] && <span>{SEGMENT[String(r[COL.segment])]}</span>}
                     {r[COL.year] && <span>Ventas {r[COL.year]}: {formatMoney(r[COL.revenue] as string | null)}</span>}
@@ -770,8 +886,10 @@ function CompaniesView({ query, onQuery, nameOf, territory, sectors, compare, on
             <button type="button" className={rk.ghost} disabled={result.page >= result.pages} onClick={() => onQuery({ ...query, page: result.page + 1 })}>Siguiente <Glyph name="plus" /></button>
           </div>
           <Source>SCVS: compañías y último estado financiero publicado ({result.meta.scvs_year}). SRI: sociedades del RUC,
-            versión {result.meta.sri_version}. Enlace solo por RUC exacto y único. El cantón procede del establecimiento matriz del SRI.
-            Las cifras son declaradas por las compañías; no se infiere ningún incumplimiento.</Source>
+            versión {result.meta.sri_version}. SUIOS: organizaciones sociales, exportación del {result.meta.suios_version ?? "—"}.
+            Enlace solo por RUC exacto y único; una organización del SUIOS sin RUC queda como registro separado y las coincidencias por
+            denominación idéntica solo se señalan como pendientes, nunca se fusionan. El cantón procede del establecimiento matriz del
+            SRI o, si solo está en el SUIOS, del registro del SUIOS. Las cifras son declaradas; no se infiere ningún incumplimiento.</Source>
         </>
       )}
     </div>
@@ -793,10 +911,10 @@ function useDetail(id: string | null): CompanyDetail | null | undefined {
   return detail?.id === id ? detail.d : undefined;
 }
 
-function SheetView({ id, nameOf, validation, sectors, periods, inCompare, compareFull, onCompare, onSearch }: {
+function SheetView({ id, nameOf, validation, sectors, periods, inCompare, compareFull, onCompare, onSearch, onOpen }: {
   id: string | null; nameOf: NameOf; validation: Record<string, string | null>; sectors: Json;
   periods: Record<string, string | null>;
-  inCompare: boolean; compareFull: boolean; onCompare: () => void; onSearch: () => void;
+  inCompare: boolean; compareFull: boolean; onCompare: () => void; onSearch: () => void; onOpen: (id: string) => void;
 }) {
   const d = useDetail(id);
   if (!id) {
@@ -812,18 +930,23 @@ function SheetView({ id, nameOf, validation, sectors, periods, inCompare, compar
   if (d === null) return <p className={rk.problem}>No se encontró la ficha.</p>;
   const s = d.scvs;
   const r = d.sri;
+  const o = d.suios;
   const evidence = evidenceOf(d, {
-    scvsYear: periods.SCVS ? Number(periods.SCVS) : null, sriVersion: periods.SRI ?? null, employeesWarning: 100_000, validation,
+    scvsYear: periods.SCVS ? Number(periods.SCVS) : null, sriVersion: periods.SRI ?? null,
+    suiosVersion: periods.SUIOS ?? null, employeesWarning: 100_000, validation,
   });
   const section = s?.section ?? (r?.ciiu && /^[A-U]/.test(r.ciiu) ? r.ciiu[0] : null);
+  const ruc = detailRuc(d);
+  const kicker = [s ? "SCVS" : null, r ? "SRI" : null, o ? "SUIOS" : null].filter(Boolean).join(" · ");
   return (
     <div className={rk.view}>
       <section className={rk.section} aria-label="Ficha">
         <div className={rk.sheetHead}>
           <div>
-            <p className={rk.kicker}>{s && r ? "SCVS y SRI" : s ? "SCVS" : "SRI"} · datos oficiales</p>
-            <h2 className={rk.sheetTitle}>{s?.name ?? r?.name}</h2>
-            <p className={rk.muted}>{(s?.ruc ?? r?.ruc) ? `RUC ${s?.ruc ?? r?.ruc}` : "RUC no disponible"}{s ? ` · Expediente ${s.exp} · ${titleCase(s.type)}` : ""}</p>
+            <p className={rk.kicker}>{kicker} · datos oficiales</p>
+            <h2 className={rk.sheetTitle}>{detailName(d)}</h2>
+            <p className={rk.muted}>{ruc ? `RUC ${ruc}` : "RUC no disponible"}{s ? ` · Expediente ${s.exp} · ${titleCase(s.type)}` : ""}
+              {o ? ` · Código SUIOS ${o.code}` : ""}</p>
           </div>
           <button type="button" className={rk.ghost} aria-pressed={inCompare} disabled={!inCompare && compareFull} onClick={onCompare}>
             <Glyph name="compare" /> {inCompare ? "Quitar del comparador" : "Comparar"}
@@ -839,6 +962,8 @@ function SheetView({ id, nameOf, validation, sectors, periods, inCompare, compar
           <div><dt>Segmento (SCVS)</dt><dd>{s?.segment ? SEGMENT[s.segment] : "Sin dato"}</dd></div>
         </dl>
       </section>
+
+      <LegalSection d={d} nameOf={nameOf} suiosVersion={periods.SUIOS ?? null} onOpen={onOpen} />
 
       {s && (
         <Section title="Estados financieros" aside={<span className={rk.note}>Declarados a la SCVS · no auditados por THEMIS</span>}>
@@ -881,9 +1006,123 @@ function SheetView({ id, nameOf, validation, sectors, periods, inCompare, compar
             grado de verdad, indeterminación o falsedad ni una puntuación global.</Source>
         </Section>
       </div>
+
+      <Section title="Estado de la información">
+        <ul className={ob.evidence}>
+          {informationStates(d).map((x) => (
+            <li key={x.field} data-state={INFO_STATE[x.category]}><strong>{x.field} · {INFO_CATEGORY_LABEL[x.category]}</strong><span>{x.detail}</span></li>
+          ))}
+        </ul>
+        <Source>Clasificación descriptiva por campo (confirmada, ausente, contradictoria, no comparable o pendiente de validación),
+          preparada para investigaciones futuras sobre integración de fuentes e incertidumbre. No es una fórmula neutrosófica, no
+          produce puntuaciones de cumplimiento laboral y la ausencia de un registro no prueba ninguna irregularidad.</Source>
+      </Section>
     </div>
   );
 }
+
+const INFO_STATE: Readonly<Record<string, string>> = {
+  confirmed: "ok", absent: "missing", contradictory: "warning", not_comparable: "info", pending: "pending",
+};
+
+// 039-A: información jurídica y registral (SUIOS y complementos), con el estado de cada fuente.
+function LegalSection({ d, nameOf, suiosVersion, onOpen }: {
+  d: CompanyDetail; nameOf: NameOf; suiosVersion: string | null; onOpen: (id: string) => void;
+}) {
+  const o = d.suios;
+  const h = d.suios_2022;
+  const states = sourceStates(d);
+  const candidates = d.entity_candidates ?? d.suios_candidates ?? [];
+  const total = d.entity_candidates_total ?? candidates.length;
+  return (
+    <Section title="Información jurídica y registral" aside={<span className={rk.note}>SRI · SCVS · SUIOS · otras instituciones oficiales</span>}>
+      <ul className={ob.sourceStates} aria-label="Estado de cada fuente">
+        {states.map((x) => (
+          <li key={x.source} data-state={x.state}>
+            <strong>{x.source}</strong>
+            <span className={ob.stateTag} data-state={x.state}>{SOURCE_STATE_LABEL[x.state]}</span>
+            <span className={ob.stateDetail}>{x.detail}</span>
+          </li>
+        ))}
+      </ul>
+      {o ? (
+        <dl className={ob.facts}>
+          <div><dt>Denominación registrada (SUIOS)</dt><dd>{o.name}</dd></div>
+          <div><dt>Código SUIOS</dt><dd>{o.code}</dd></div>
+          <div><dt>RUC institucional (SUIOS)</dt><dd>{o.ruc ?? RUC_NOTE[o.ruc_note] ?? "Sin dato"}</dd></div>
+          <div><dt>Tipo de organización</dt><dd>{o.classification ?? "Tipo no determinado (la fuente no lo publica)"}</dd></div>
+          <div><dt>Estado registral</dt><dd>{o.status_label ?? "Sin dato"} <small>(no equivale al estado tributario)</small></dd></div>
+          <div><dt>Institución que otorgó la personalidad jurídica</dt><dd>{titleCase(o.institution)}</dd></div>
+          <div><dt>Número de acuerdo o registro</dt><dd>{o.agreement ?? "Sin dato"}</dd></div>
+          <div><dt>Fecha del acuerdo o de constitución</dt><dd>{o.date ?? (o.date_raw ? `Fecha publicada no válida («${o.date_raw}»)` : "Sin dato")}</dd></div>
+          <div><dt>Provincia y cantón (SUIOS)</dt><dd>{o.province ? `${nameOf(o.province)}${o.canton ? ` · ${nameOf(o.canton)}` : " · cantón sin código DPA"}` : `Sin provincia asignada${o.location_note ? ` («${o.location_note}»)` : ""}`}</dd></div>
+          <div><dt>Ámbito de acción</dt><dd>{o.scope ?? "Sin dato"}</dd></div>
+          <div><dt>Objeto social o fines</dt><dd>{h?.purpose ? <>{h.purpose} <small>(registro SDH, agosto de 2022)</small></> : "No disponible en la exportación vigente"}</dd></div>
+          <div><dt>Vinculación con el SRI y la SCVS</dt><dd>{d.suios_link ? LINK_LABEL[d.suios_link.basis] : "Sin vinculación por RUC: registro separado"}</dd></div>
+          <div><dt>Fuente y actualización</dt><dd>Ministerio de Gobierno, SUIOS · exportación del {suiosVersion ?? "—"}
+            {h?.updated ? ` · última actualización registrada en 2022: ${h.updated}` : ""}</dd></div>
+        </dl>
+      ) : (
+        <p className={rk.muted}>{d.scvs ? "Sin registro en el SUIOS: el SUIOS registra organizaciones sociales sin fines de lucro, no compañías mercantiles."
+          : "Sin registro del SUIOS con este RUC. La ausencia no indica ninguna irregularidad: muchas organizaciones del SUIOS no informan su RUC."}</p>
+      )}
+      {o && h && (
+        <details className={rk.details}>
+          <summary>Registro histórico SDH (agosto de 2022), mismo código SUIOS</summary>
+          <dl className={ob.facts}>
+            <div><dt>Estado en 2022</dt><dd>{h.status_label ?? "Sin dato"}</dd></div>
+            <div><dt>Institución en 2022</dt><dd>{h.institution ? titleCase(h.institution) : "Sin dato"}</dd></div>
+            <div><dt>Clasificación en 2022</dt><dd>{h.classification ?? "Sin dato"}</dd></div>
+            <div><dt>RUC en 2022</dt><dd>{h.ruc ?? RUC_NOTE[h.ruc_note] ?? "Sin dato"}</dd></div>
+          </dl>
+          <p className={rk.footnote}>Fuente: Secretaría de Derechos Humanos, datos abiertos (CC BY). Corte de 2022: no describe la situación vigente;
+            el representante legal y la dirección publicados no se leen ni se guardan.</p>
+        </details>
+      )}
+      {d.sgdpn_acts && d.sgdpn_acts.length > 0 && (
+        <details className={rk.details}>
+          <summary>Actos de la SGDPN con denominación idéntica ({formatDecimal(d.sgdpn_acts_total ?? d.sgdpn_acts.length)}) · pendientes de confirmación</summary>
+          <ul className={ob.pending}>
+            {d.sgdpn_acts.map((a) => (
+              <li key={`${a.number}-${a.date}`}>{a.kind === "personeria" ? "Personería jurídica" : "Certificación de existencia legal"} · {a.number ?? "sin número"} · {a.date ?? "fecha no válida"}</li>
+            ))}
+          </ul>
+          <p className={rk.footnote}>Secretaría de Gestión y Desarrollo de Pueblos y Nacionalidades (CC BY). Los actos no tienen RUC ni código: la
+            coincidencia es solo por denominación normalizada y no se confirma. El asunto de cada acto no se guarda.</p>
+        </details>
+      )}
+      {candidates.length > 0 && (
+        <div className={ob.candidates}>
+          <p><strong>Coincidencias pendientes de confirmación</strong> · misma denominación normalizada, sin identificador común
+            {total > candidates.length ? ` (se muestran ${candidates.length} de ${formatDecimal(total)})` : ""}. No se fusionan: pueden ser entidades jurídicas distintas.</p>
+          <ul className={ob.pending}>
+            {candidates.map((c) => (
+              <li key={c.id}>
+                <button type="button" className={rk.link} onClick={() => onOpen(c.id)}>{c.name}</button>
+                <small> · {c.ruc ? `RUC ${c.ruc}` : c.code ? `SUIOS ${c.code}` : "sin RUC"} · {nameOf(c.province)}{c.sources ? ` · ${sourcesLabel(c.sources)}` : ""}
+                  {c.same_province === false ? " · otra provincia" : ""}</small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(d.homonyms_in_suios ?? 0) > 0 && (
+        <p className={rk.footnote}>Hay {formatDecimal(d.homonyms_in_suios ?? 0)} organizaciones más en el SUIOS con la misma denominación normalizada y otro código:
+          se mantienen como organizaciones distintas.</p>
+      )}
+      <Source>La información jurídica se muestra tal como la registran las instituciones. Estado tributario (SRI), situación
+        societaria (SCVS) y estado registral (SUIOS) son registros distintos y no se combinan. La ausencia de estados financieros,
+        registros o afiliaciones no prueba irregularidades.</Source>
+    </Section>
+  );
+}
+
+const RUC_NOTE: Readonly<Record<string, string>> = {
+  absent: "No registrado en la fuente",
+  natural_form: "No utilizable (número con forma de RUC de persona natural; no se guarda)",
+  malformed: "No utilizable (número publicado sin forma de RUC)",
+  scientific: "No utilizable (publicado en notación científica)",
+};
 
 // ---------------------------------------------------------------------------------------------
 // Comparador
@@ -905,8 +1144,12 @@ function CompareView({ orgs, terr, data, nameOf, onOrgs, onTerr, onOpen }: {
   }, [orgs, details]);
   const t = data.territory;
   const rowsOrg: [string, (d: CompanyDetail) => string][] = [
-    ["RUC", (d) => d.scvs?.ruc ?? d.sri?.ruc ?? "Sin dato"],
-    ["Provincia (SCVS / SRI)", (d) => `${d.scvs ? nameOf(d.scvs.province) : "—"} / ${d.sri ? nameOf(d.sri.province) : "—"}`],
+    ["RUC", (d) => detailRuc(d) ?? "Sin dato"],
+    ["Fuentes", (d) => [d.scvs ? "SCVS" : null, d.sri ? "SRI" : null, d.suios ? "SUIOS" : null].filter(Boolean).join(", ")],
+    ["Tipo de organización", (d) => d.suios?.classification ?? (d.scvs ? `Sociedad mercantil (${titleCase(d.scvs.type)})` : "Tipo no determinado")],
+    ["Estado registral (SUIOS)", (d) => d.suios?.status_label ?? "Sin registro en el SUIOS"],
+    ["Institución de registro (SUIOS)", (d) => d.suios ? titleCase(d.suios.institution) : "—"],
+    ["Provincia (SCVS / SRI / SUIOS)", (d) => `${d.scvs ? nameOf(d.scvs.province) : "—"} / ${d.sri ? nameOf(d.sri.province) : "—"} / ${d.suios ? nameOf(d.suios.province) : "—"}`],
     ["Cantón (SRI)", (d) => d.sri ? nameOf(d.sri.canton) : "—"],
     ["CIIU", (d) => d.scvs?.ciiu ?? d.sri?.ciiu ?? "Sin dato"],
     ["Estado en el RUC", (d) => d.sri ? SRI_STATUS_LABEL[d.sri.status] : "Sin registro"],
@@ -928,7 +1171,7 @@ function CompareView({ orgs, terr, data, nameOf, onOrgs, onTerr, onOpen }: {
                 const d = details[id];
                 return (
                   <th key={id} scope="col">
-                    <button type="button" className={rk.link} onClick={() => onOpen(id)}>{d ? (d.scvs?.name ?? d.sri?.name) : id}</button>
+                    <button type="button" className={rk.link} onClick={() => onOpen(id)}>{d ? detailName(d) : id}</button>
                     {" "}<button type="button" className={rk.iconButton} aria-label="Quitar" onClick={() => onOrgs(orgs.filter((x) => x !== id))}><Glyph name="close" /></button>
                   </th>
                 );
@@ -974,7 +1217,7 @@ function SourcesView({ sources }: { sources: Json }) {
   const list: Json[] = sources?.sources ?? [];
   return (
     <div className={rk.view}>
-      <Section title="Fuentes oficiales" aside={<span className={rk.note}>Descarga autorizada en el PROMPT 039 · solo portales oficiales</span>}>
+      <Section title="Fuentes oficiales" aside={<span className={rk.note}>Descarga autorizada en los PROMPT 039 y 039-A · solo portales oficiales</span>}>
         <ul className={ob.sourceList}>
           {list.map((s) => (
             <li key={s.code} className={ob.sourceCard} data-exposure={s.exposure}>

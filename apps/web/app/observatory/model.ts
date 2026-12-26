@@ -23,6 +23,9 @@ export interface IndexDoc {
   readonly rows: readonly Cell[][];
   readonly scvs_year: number | null;
   readonly sri_version: string | null;
+  readonly suios_version?: string | null;
+  readonly sdh_cut?: string | null;
+  readonly institutions?: readonly string[];
   readonly employees_warning: number | null;
   readonly segments: Readonly<Record<string, string>>;
   readonly ciiu: Readonly<Record<string, string>>;
@@ -31,8 +34,33 @@ export interface IndexDoc {
 /** Columnas del índice, en el orden de research/observatory (assemble.INDEX_COLUMNS). */
 export const COL = {
   id: 0, name: 1, ruc: 2, province: 3, canton: 4, section: 5, segment: 6, year: 7, revenue: 8,
-  employees: 9, sources: 10, sriStatus: 11,
+  employees: 9, sources: 10, sriStatus: 11, kind: 12, regStatus: 13, inst: 14, link: 15,
 } as const;
+
+// 039-A: tipos de organización respaldados por las fuentes. «mercantil» = compañía bajo control de
+// la SCVS; las demás proceden de la clasificación oficial del SUIOS. No se deduce del nombre.
+export const ORG_TYPE_LABEL: Readonly<Record<string, string>> = {
+  mercantil: "Sociedad mercantil (SCVS)",
+  fundacion: "Fundación",
+  corporacion_1: "Corporación de primer grado",
+  corporacion_2: "Corporación de segundo grado",
+  corporacion_3: "Corporación de tercer grado",
+  otras_os: "Otras formas de organización social",
+  no_determinado: "Tipo no determinado",
+};
+export const ORG_TYPES = Object.keys(ORG_TYPE_LABEL);
+
+/** Estado registral del SUIOS (no equivale al estado tributario ni al societario). */
+export const REG_STATUS_LABEL: Readonly<Record<string, string>> = {
+  registered: "Registrada", in_process: "En proceso de registro", dissolved: "Disuelta",
+  liquidated: "Liquidada", agreement_ended: "Convenio finalizado", other: "Otro estado",
+};
+
+export const LINK_LABEL: Readonly<Record<string, string>> = {
+  ruc_suios: "RUC exacto (SUIOS = SRI)",
+  ruc_sdh2022: "RUC exacto del registro SDH 2022 para el mismo código SUIOS",
+  candidate: "Coincidencia pendiente de confirmación (denominación idéntica)",
+};
 
 export function fold(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
@@ -110,7 +138,10 @@ export function formatCompact(v: string | number | null | undefined): string {
 // Explorador empresarial (se ejecuta en el servidor sobre el índice completo)
 
 export type SortKey = "name" | "revenue" | "employees";
-export type SourceFilter = "" | "scvs" | "sri" | "both" | "sri_only";
+export type SourceFilter = "" | "scvs" | "sri" | "both" | "sri_only" | "suios" | "suios_only";
+const SOURCE_FILTERS: readonly SourceFilter[] = ["scvs", "sri", "both", "sri_only", "suios", "suios_only"];
+/** Cobertura de datos: una sola fuente, varias fuentes enlazadas por RUC o coincidencia pendiente. */
+export type CoverageFilter = "" | "single" | "multi" | "candidate";
 
 export interface CompanyQuery {
   readonly q: string;
@@ -120,12 +151,17 @@ export interface CompanyQuery {
   readonly segment: string;
   readonly source: SourceFilter;
   readonly status: string;
+  readonly kind: string;
+  readonly reg: string;
+  readonly inst: string;
+  readonly coverage: CoverageFilter;
   readonly sort: SortKey;
   readonly page: number;
 }
 
 export const EMPTY_QUERY: CompanyQuery = {
-  q: "", province: "", canton: "", section: "", segment: "", source: "", status: "", sort: "name", page: 1,
+  q: "", province: "", canton: "", section: "", segment: "", source: "", status: "", kind: "", reg: "",
+  inst: "", coverage: "", sort: "name", page: 1,
 };
 
 const PARAM = /^[A-Za-z0-9_]{0,24}$/;
@@ -146,11 +182,29 @@ export function parseQuery(params: URLSearchParams): CompanyQuery {
     canton: pick("canton", /^([0-9]{4})?$/),
     section: pick("section", /^[A-U]?$/),
     segment: pick("segment", /^[0-4]?$/),
-    source: (["scvs", "sri", "both", "sri_only"].includes(source) ? source : "") as SourceFilter,
+    source: ((SOURCE_FILTERS as readonly string[]).includes(source) ? source : "") as SourceFilter,
     status: pick("status", /^(active|inactive|suspended)?$/),
+    kind: ORG_TYPES.includes(pick("kind")) ? pick("kind") : "",
+    reg: Object.hasOwn(REG_STATUS_LABEL, pick("reg")) ? pick("reg") : "",
+    inst: pick("inst", /^([0-9]{1,3})?$/),
+    coverage: (["single", "multi", "candidate"].includes(pick("coverage")) ? pick("coverage") : "") as CoverageFilter,
     sort: (["revenue", "employees"].includes(sort) ? sort : "name") as SortKey,
     page: Number.isFinite(page) && page >= 1 && page <= 100_000 ? page : 1,
   };
+}
+
+/** Fuentes en las que figura una fila del índice: S (SCVS), R (SRI), O (SUIOS). */
+export function sourcesOf(code: Cell): { scvs: boolean; sri: boolean; suios: boolean; count: number } {
+  const s = String(code ?? "");
+  const scvs = s.includes("S");
+  const sri = s.includes("R");
+  const suios = s.includes("O");
+  return { scvs, sri, suios, count: Number(scvs) + Number(sri) + Number(suios) };
+}
+
+export function sourcesLabel(code: Cell): string {
+  const s = sourcesOf(code);
+  return [s.scvs ? "SCVS" : null, s.sri ? "SRI" : null, s.suios ? "SUIOS" : null].filter(Boolean).join(" y ") || "Sin fuente";
 }
 
 export function searchCompanies(rows: readonly Cell[][], folded: readonly string[], query: CompanyQuery,
@@ -167,12 +221,20 @@ export function searchCompanies(rows: readonly Cell[][], folded: readonly string
     if (query.canton && r[COL.canton] !== query.canton) continue;
     if (query.section && r[COL.section] !== query.section) continue;
     if (query.segment && r[COL.segment] !== query.segment) continue;
-    const src = r[COL.sources];
-    if (query.source === "scvs" && src === "R") continue;
-    if (query.source === "sri" && src === "S") continue;
-    if (query.source === "both" && src !== "SR") continue;
-    if (query.source === "sri_only" && src !== "R") continue;
+    const src = sourcesOf(r[COL.sources]);
+    if (query.source === "scvs" && !src.scvs) continue;
+    if (query.source === "sri" && !src.sri) continue;
+    if (query.source === "both" && !(src.scvs && src.sri)) continue;
+    if (query.source === "sri_only" && !(src.sri && src.count === 1)) continue;
+    if (query.source === "suios" && !src.suios) continue;
+    if (query.source === "suios_only" && !(src.suios && src.count === 1)) continue;
     if (query.status && r[COL.sriStatus] !== query.status) continue;
+    if (query.kind && (r[COL.kind] ?? "no_determinado") !== query.kind) continue;
+    if (query.reg && r[COL.regStatus] !== query.reg) continue;
+    if (query.inst && String(r[COL.inst] ?? "") !== query.inst) continue;
+    if (query.coverage === "single" && src.count !== 1) continue;
+    if (query.coverage === "multi" && src.count < 2) continue;
+    if (query.coverage === "candidate" && r[COL.link] !== "candidate") continue;
     hits.push(i);
   }
   if (query.sort === "revenue") {
@@ -228,6 +290,11 @@ export interface TerritoryUnit {
   readonly reess?: { readonly latest?: string | null; readonly year_ago?: string | null; readonly jobs_latest?: string | null };
   readonly scvs?: Readonly<Record<string, number>>;
   readonly sri?: { readonly active?: number | null; readonly open_establishments?: number | null };
+  /** 039-A: organizaciones sociales del SUIOS con provincia o cantón asignados. */
+  readonly suios?: {
+    readonly all?: number; readonly registered?: number; readonly with_ruc?: number; readonly linked?: number;
+    readonly by_type?: Readonly<Record<string, number>>; readonly by_institution?: Readonly<Record<string, number>>;
+  };
 }
 
 export interface TerritoryDoc {
@@ -275,6 +342,26 @@ export function territoryValue(unit: TerritoryUnit | undefined, ind: IndicatorMe
   }
   if (src === "scvs") return countValue(unit.scvs?.[key] ?? null);
   if (src === "sri") return countValue(unit.sri?.[key as "active"] ?? null);
+  if (src === "suios") return suiosValue(unit.suios, key);
+  return NO_VALUE;
+}
+
+/** 039-A: un territorio sin registros en el SUIOS no tiene la clave `suios`: «Sin dato», nunca cero. */
+function suiosValue(u: TerritoryUnit["suios"], key: string): TerritoryValue {
+  if (!u) return NO_VALUE;
+  if (key === "all" || key === "registered") return countValue(u[key] ?? null);
+  if (key === "fundacion") return countValue(u.by_type?.fundacion ?? null);
+  if (key === "corporacion") {
+    const t = u.by_type ?? {};
+    const parts = ["corporacion_1", "corporacion_2", "corporacion_3"].filter((k) => t[k] !== undefined);
+    return parts.length ? countValue(parts.reduce((a, k) => a + (t[k] ?? 0), 0)) : NO_VALUE;
+  }
+  if (key === "linked_pct") {
+    if (!u.all || u.linked === undefined) return NO_VALUE;
+    const pct = (u.linked / u.all) * 100;
+    return { value: pct, display: formatPct(pct), estimate: null, lowPrecision: false,
+      note: `Derivado por THEMIS: ${formatDecimal(u.linked)} de ${formatDecimal(u.all)} organizaciones del SUIOS con RUC exacto encontrado en el SRI o la SCVS. Es cobertura del enlace entre fuentes, no un indicador de cumplimiento.` };
+  }
   return NO_VALUE;
 }
 
@@ -354,11 +441,217 @@ export interface ScvsRecord extends Omit<ScvsYear, "year"> {
   readonly dup_ruc: boolean;
 }
 
+/** 039-A: registro normalizado del SUIOS (HERMES-OBS-OS v1). Sin domicilio ni personas. */
+export interface SuiosRecord {
+  readonly code: string;
+  readonly name: string;
+  readonly ruc: string | null;
+  readonly ruc_note: "absent" | "juridical" | "natural_form" | "malformed" | "scientific";
+  readonly type: string;
+  readonly classification: string | null;
+  readonly status: string | null;
+  readonly status_label: string | null;
+  readonly agreement: string | null;
+  readonly date: string | null;
+  readonly date_raw?: string | null;
+  readonly institution: string;
+  readonly province: string | null;
+  readonly canton: string | null;
+  readonly location_note: string | null;
+  readonly scope: string | null;
+  readonly shared_ruc?: boolean;
+  readonly conflict?: boolean;
+}
+
+export interface Suios2022 {
+  readonly ruc: string | null;
+  readonly ruc_note: string;
+  readonly institution: string | null;
+  readonly classification: string | null;
+  readonly scope: string | null;
+  readonly purpose: string | null;
+  readonly updated: string | null;
+  readonly status: string | null;
+  readonly status_label: string | null;
+  readonly province: string | null;
+  readonly canton: string | null;
+}
+
+export interface SgdpnAct {
+  readonly kind: "personeria" | "certificacion";
+  readonly number: string | null;
+  readonly date: string | null;
+  readonly service: string | null;
+  readonly province: string | null;
+}
+
+export interface CandidateRef {
+  readonly id: string;
+  readonly name: string;
+  readonly ruc?: string | null;
+  readonly code?: string;
+  readonly province: string | null;
+  readonly sources?: string;
+  readonly status?: string | null;
+  readonly same_province?: boolean;
+}
+
 export interface CompanyDetail {
   readonly scvs?: ScvsRecord;
   readonly history?: readonly ScvsYear[];
   readonly sri?: SriRecord | null;
   readonly ambiguous_scvs_link?: boolean;
+  readonly suios?: SuiosRecord;
+  readonly suios_link?: { readonly basis: "ruc_suios" | "ruc_sdh2022"; readonly ruc: string | null };
+  readonly suios_2022?: Suios2022;
+  readonly sgdpn_acts?: readonly SgdpnAct[];
+  readonly sgdpn_acts_total?: number;
+  readonly entity_candidates?: readonly CandidateRef[];
+  readonly entity_candidates_total?: number;
+  readonly suios_candidates?: readonly CandidateRef[];
+  readonly homonyms_in_suios?: number;
+  readonly suios_ruc_status?: "shared_in_suios" | "not_found_in_sri_scvs";
+}
+
+/** Nombre mostrado de una ficha, con la prioridad SCVS → SRI → SUIOS. */
+export function detailName(d: CompanyDetail): string {
+  return d.scvs?.name ?? d.sri?.name ?? d.suios?.name ?? "Sin denominación";
+}
+
+export function detailRuc(d: CompanyDetail): string | null {
+  return d.scvs?.ruc ?? d.sri?.ruc ?? d.suios?.ruc ?? null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 039-A: estado de cada fuente para una organización (sin inferencias de irregularidad)
+
+export type SourceState = "registered" | "not_found" | "no_coverage" | "unavailable" | "candidate";
+
+export const SOURCE_STATE_LABEL: Readonly<Record<SourceState, string>> = {
+  registered: "Registrado en la fuente",
+  not_found: "No encontrado en la fuente",
+  no_coverage: "Fuente sin cobertura para esta organización",
+  unavailable: "Información no disponible",
+  candidate: "Coincidencia pendiente de confirmación",
+};
+
+export interface SourceStatus {
+  readonly source: "SRI" | "SCVS" | "SUIOS";
+  readonly state: SourceState;
+  readonly detail: string;
+}
+
+export function sourceStates(d: CompanyDetail): SourceStatus[] {
+  const ruc = detailRuc(d);
+  const sriCandidates = (d.entity_candidates ?? []).filter((c) => (c.sources ?? "").includes("R"));
+  const scvsCandidates = (d.entity_candidates ?? []).filter((c) => (c.sources ?? "").includes("S"));
+  const sri: SourceStatus = d.sri
+    ? { source: "SRI", state: "registered", detail: `Sociedad en el catastro del RUC (${SRI_STATUS_LABEL[d.sri.status] ?? d.sri.status}).` }
+    : ruc
+      ? { source: "SRI", state: "not_found", detail: "Ninguna sociedad del catastro del RUC tiene este RUC." }
+      : sriCandidates.length
+        ? { source: "SRI", state: "candidate", detail: "Sin RUC registrado; hay sociedades del RUC con la misma denominación normalizada, sin confirmar." }
+        : { source: "SRI", state: "unavailable", detail: "Sin RUC registrado en las fuentes: no se puede buscar en el catastro del RUC." };
+  const scvs: SourceStatus = d.scvs
+    ? { source: "SCVS", state: "registered", detail: `Compañía bajo control de la SCVS (expediente ${d.scvs.exp}).` }
+    : scvsCandidates.length
+      ? { source: "SCVS", state: "candidate", detail: "Hay compañías de la SCVS con la misma denominación normalizada, sin confirmar." }
+      : d.suios
+        ? { source: "SCVS", state: "no_coverage", detail: "La SCVS no registra fundaciones, corporaciones ni otras organizaciones sociales sin fines de lucro." }
+        : { source: "SCVS", state: "not_found", detail: "No figura en la SCVS con este RUC (puede no estar bajo su control)." };
+  const suios: SourceStatus = d.suios
+    ? { source: "SUIOS", state: "registered", detail: `Organización social registrada en el SUIOS (código ${d.suios.code}).` }
+    : d.suios_candidates?.length
+      ? { source: "SUIOS", state: "candidate", detail: "Hay organizaciones del SUIOS con la misma denominación normalizada y sin RUC, sin confirmar." }
+      : d.scvs
+        ? { source: "SUIOS", state: "no_coverage", detail: "El SUIOS registra organizaciones sociales sin fines de lucro, no compañías mercantiles." }
+        : { source: "SUIOS", state: "not_found", detail: "Ningún registro del SUIOS tiene este RUC (muchas organizaciones del SUIOS no informan su RUC)." };
+  return [sri, scvs, suios];
+}
+
+// ---------------------------------------------------------------------------------------------
+// 039-A: estado de la información por campo (preparación metodológica; sin fórmula neutrosófica)
+
+export type InfoCategory = "confirmed" | "absent" | "contradictory" | "not_comparable" | "pending";
+
+export const INFO_CATEGORY_LABEL: Readonly<Record<InfoCategory, string>> = {
+  confirmed: "Información confirmada",
+  absent: "Información ausente",
+  contradictory: "Información contradictoria",
+  not_comparable: "Información no comparable",
+  pending: "Información pendiente de validación",
+};
+
+export interface InfoState {
+  readonly field: string;
+  readonly category: InfoCategory;
+  readonly detail: string;
+}
+
+const compact = (s: string) => fold(s).replace(/[^a-z0-9]/g, "");
+
+export function informationStates(d: CompanyDetail): InfoState[] {
+  const out: InfoState[] = [];
+  const candidate = Boolean(d.entity_candidates?.length || d.suios_candidates?.length);
+  const values = (pairs: [string, string | null | undefined][]) =>
+    pairs.filter((p): p is [string, string] => typeof p[1] === "string" && p[1] !== "");
+  const describe = (vs: [string, string][]) => vs.map(([s, v]) => `${s}: ${v}`).join(" · ");
+
+  const rucs = values([["SCVS", d.scvs?.ruc], ["SRI", d.sri?.ruc], ["SUIOS", d.suios?.ruc], ["SDH 2022", d.suios_2022?.ruc]]);
+  const distinct = new Set(rucs.map(([, v]) => v));
+  out.push(rucs.length === 0
+    ? { field: "RUC", category: candidate ? "pending" : "absent", detail: candidate
+      ? "Sin RUC en las fuentes; solo hay coincidencias candidatas por denominación." : "Ninguna fuente informa un RUC institucional." }
+    : distinct.size > 1
+      ? { field: "RUC", category: "contradictory", detail: `RUC distintos entre fuentes: ${describe(rucs)}.` }
+      : { field: "RUC", category: "confirmed", detail: `${[...distinct][0]} (${rucs.map(([s]) => s).join(", ")}).` });
+
+  const names = values([["SCVS", d.scvs?.name], ["SRI", d.sri?.name], ["SUIOS", d.suios?.name]]);
+  const nameSet = new Set(names.map(([, v]) => compact(v)));
+  out.push(nameSet.size > 1
+    ? { field: "Denominación", category: "contradictory", detail: `Denominaciones distintas: ${describe(names)}.` }
+    : { field: "Denominación", category: "confirmed", detail: names.length > 1 ? "Coincide en todas las fuentes enlazadas." : `Una sola fuente (${names[0]?.[0] ?? "—"}).` });
+
+  const provs = values([["SCVS (domicilio)", d.scvs?.province], ["SRI (matriz)", d.sri?.province], ["SUIOS (sede)", d.suios?.province]]);
+  const provSet = new Set(provs.map(([, v]) => v));
+  out.push(provs.length === 0
+    ? { field: "Provincia", category: "absent", detail: "Ninguna fuente asigna una provincia del catálogo DPA." }
+    : provSet.size > 1
+      ? { field: "Provincia", category: "not_comparable", detail: "Domicilio (SCVS), establecimiento matriz (SRI) y sede registrada (SUIOS) no son el mismo concepto: difieren y se muestran por separado." }
+      : { field: "Provincia", category: "confirmed", detail: provs.length > 1 ? "Coincide en las fuentes enlazadas." : `Una sola fuente (${provs[0][0]}).` });
+
+  const states = values([["estado tributario (SRI)", d.sri ? SRI_STATUS_LABEL[d.sri.status] : null], ["estado registral (SUIOS)", d.suios?.status_label]]);
+  out.push(states.length === 0
+    ? { field: "Estado", category: "absent", detail: "Sin estado en las fuentes consultadas (la SCVS no lo publica en estos archivos)." }
+    : states.length > 1
+      ? { field: "Estado", category: "not_comparable", detail: `${describe(states)}. Son registros con significados distintos y no se combinan.` }
+      : { field: "Estado", category: "confirmed", detail: `${states[0][0]}: ${states[0][1]} (una sola fuente).` });
+
+  const kind = d.suios?.classification ?? (d.scvs ? d.scvs.type : null);
+  out.push(kind
+    ? { field: "Tipo de organización", category: "confirmed", detail: `${kind} (${d.suios?.classification ? "SUIOS" : "SCVS"}).` }
+    : { field: "Tipo de organización", category: "absent", detail: d.suios ? "El SUIOS no publica la clasificación de esta organización." : "El catastro del RUC no publica el tipo de sociedad." });
+
+  if (d.suios?.date_raw) {
+    out.push({ field: "Fecha de constitución o acuerdo", category: "pending", detail: `Fecha publicada no válida («${d.suios.date_raw}»): no se corrige.` });
+  } else {
+    const dates = values([["acuerdo o constitución (SUIOS)", d.suios?.date], ["inicio de actividades (SRI)", d.sri?.since]]);
+    out.push(dates.length === 0
+      ? { field: "Fecha de constitución o acuerdo", category: "absent", detail: "Sin fecha en las fuentes consultadas." }
+      : dates.length > 1
+        ? { field: "Fecha de constitución o acuerdo", category: "not_comparable", detail: `${describe(dates)}. Fechas de actos distintos.` }
+        : { field: "Fecha de constitución o acuerdo", category: "confirmed", detail: `${dates[0][0]}: ${dates[0][1]}.` });
+  }
+
+  const linkedSources = [d.scvs, d.sri, d.suios].filter(Boolean).length;
+  out.push(d.suios_link
+    ? { field: "Vinculación entre fuentes", category: "confirmed", detail: LINK_LABEL[d.suios_link.basis] }
+    : candidate
+      ? { field: "Vinculación entre fuentes", category: "pending", detail: LINK_LABEL.candidate }
+      : linkedSources > 1
+        ? { field: "Vinculación entre fuentes", category: "confirmed", detail: "RUC exacto y único (SCVS = SRI)." }
+        : { field: "Vinculación entre fuentes", category: "absent", detail: "Una sola fuente: no hay vinculación." });
+  return out;
 }
 
 export type EvidenceState = "ok" | "warning" | "missing" | "info";
@@ -382,9 +675,13 @@ export const EVIDENCE_LABEL: Readonly<Record<EvidenceComponent["id"], string>> =
 export interface EvidenceContext {
   readonly scvsYear: number | null;
   readonly sriVersion: string | null;
+  readonly suiosVersion?: string | null;
   readonly employeesWarning: number | null;
   readonly validation: Readonly<Record<string, string | null | undefined>>;
 }
+
+/** Texto obligatorio cuando solo hay una fuente: nunca «sin discrepancias». */
+export const SINGLE_SOURCE = "Comparación no disponible: una sola fuente consultada.";
 
 /**
  * Componentes de evidencia de una ficha, descritos por separado. No se combinan en un valor
@@ -393,11 +690,12 @@ export interface EvidenceContext {
 export function evidenceOf(d: CompanyDetail, ctx: EvidenceContext): EvidenceComponent[] {
   const s = d.scvs;
   const r = d.sri ?? null;
+  const o = d.suios;
   const out: EvidenceComponent[] = [];
   const add = (id: EvidenceComponent["id"], state: EvidenceState, detail: string) =>
     out.push({ id, label: EVIDENCE_LABEL[id], state, detail });
 
-  const used = [s ? "SCVS" : null, r ? "SRI" : null].filter(Boolean) as string[];
+  const used = [s ? "SCVS" : null, r ? "SRI" : null, o ? "SUIOS" : null].filter(Boolean) as string[];
   const bad = used.filter((c) => ctx.validation[c] && ctx.validation[c] !== "ok");
   add("quality", bad.length ? "warning" : "ok", bad.length
     ? `Validación con observaciones en ${bad.join(" y ")}; véase «Fuentes y actualizaciones».`
@@ -414,30 +712,59 @@ export function evidenceOf(d: CompanyDetail, ctx: EvidenceContext): EvidenceComp
     }
   }
   if (r && !r.canton) missing.push("cantón del establecimiento matriz en el SRI");
+  if (o) {
+    if (!o.ruc) missing.push(o.ruc_note === "absent" ? "RUC en el SUIOS" : "RUC utilizable en el SUIOS (el publicado no tiene forma de RUC institucional)");
+    if (!o.date) missing.push(o.date_raw ? `fecha válida en el SUIOS (publicada: «${o.date_raw}»)` : "fecha del acuerdo o de constitución en el SUIOS");
+    if (!o.province) missing.push("provincia en el SUIOS");
+    else if (!o.canton) missing.push("cantón en el SUIOS");
+    if (!o.classification) missing.push("clasificación en el SUIOS");
+  }
   add("absence", missing.length ? "missing" : "ok", missing.length
-    ? `Sin dato (no es cero): ${missing.join("; ")}.` : "Sin campos ausentes en las fuentes consultadas.");
+    ? `Sin dato (no es cero ni indica irregularidad): ${missing.join("; ")}.` : "Sin campos ausentes en las fuentes consultadas.");
 
   const disc: string[] = [];
   if (s && r && s.province && r.province && s.province !== r.province) {
     disc.push("la provincia del domicilio (SCVS) difiere de la del establecimiento matriz (SRI)");
   }
+  if (o && r && o.province && r.province && o.province !== r.province) {
+    disc.push("la provincia registrada en el SUIOS difiere de la del establecimiento matriz (SRI)");
+  }
+  if (o && r && o.status && ["dissolved", "liquidated"].includes(o.status) && r.status === "active") {
+    disc.push(`estado registral «${o.status_label}» (SUIOS) y estado tributario «Activo» (SRI): registros con significados distintos; se muestran sin concluir nada`);
+  }
+  if (o && d.suios_2022?.ruc && o.ruc && d.suios_2022.ruc !== o.ruc) {
+    disc.push("el RUC del registro SDH 2022 difiere del RUC vigente en el SUIOS para el mismo código");
+  }
+  if (o?.conflict) disc.push("el código SUIOS aparece en dos exportaciones con datos distintos; se conserva el primero");
   if (s?.dup_ruc) disc.push("el RUC aparece en varios expedientes de la SCVS: no se enlaza con el SRI");
   if (d.ambiguous_scvs_link) disc.push("varios expedientes SCVS comparten este RUC: enlace no establecido");
+  if (d.suios_ruc_status === "shared_in_suios") disc.push("varias organizaciones del SUIOS comparten este RUC: enlace no establecido");
   if (s && ctx.employeesWarning !== null && s.employees !== null && s.employees > ctx.employeesWarning) {
     disc.push(`empleados declarados por encima de ${formatDecimal(ctx.employeesWarning)} (posible error de captura en la fuente; no se corrige)`);
   }
-  add("discrepancy", disc.length ? "warning" : "ok", disc.length
-    ? `${disc.join("; ")}.` : "Sin discrepancias detectadas entre los campos comparables.");
+  if (used.length < 2 && disc.length === 0) {
+    add("discrepancy", "info", SINGLE_SOURCE);
+  } else {
+    add("discrepancy", disc.length ? "warning" : "ok", disc.length
+      ? `${disc.join("; ")}.` : `Sin discrepancias detectadas entre los campos comparables de ${used.join(", ")}.`);
+  }
 
-  add("coverage", s && r ? "ok" : "info", s && r
-    ? "Presente en la SCVS y en el RUC del SRI, enlazada por RUC exacto."
-    : s ? "Solo en la SCVS: sin registro en el RUC del SRI con el mismo RUC, o RUC omitido o ambiguo."
-      : "Solo en el RUC del SRI: no figura en la SCVS (puede no estar bajo su control).");
+  const states = sourceStates(d);
+  add("coverage", used.length > 1 ? "ok" : "info", states
+    .map((x) => `${x.source}: ${SOURCE_STATE_LABEL[x.state].toLowerCase()}`).join(" · ") + ".");
 
   add("uncertainty", "info", "Registros administrativos declarados, no muestras: sin error de muestreo. "
-    + "Las cifras financieras son las declaradas por la compañía; THEMIS no las audita.");
+    + (s ? "Las cifras financieras son las declaradas por la compañía; THEMIS no las audita. " : "")
+    + (o ? "El contenido del SUIOS es el registrado por las instituciones; THEMIS solo verifica la integridad del archivo. " : "")
+    + (d.entity_candidates?.length || d.suios_candidates?.length ? "Hay coincidencias por denominación sin confirmar: no se usan como vínculo." : ""));
 
-  if (s && r) {
+  if (o && !s && !r) {
+    add("temporal", "info", `Exportación del directorio SUIOS del ${ctx.suiosVersion ?? "—"}`
+      + `${d.suios_2022 ? "; el complemento SDH es de agosto de 2022 y se muestra aparte" : ""}.`);
+  } else if (o && r) {
+    add("temporal", "info", `Directorio SUIOS exportado el ${ctx.suiosVersion ?? "—"}; catastro del SRI versión ${ctx.sriVersion ?? "—"}`
+      + `${s ? `; estado financiero ${s.year ?? "sin estado"}` : ""}. Se describen por separado.`);
+  } else if (s && r) {
     const sriYear = ctx.sriVersion ? Number(ctx.sriVersion.slice(0, 4)) : null;
     const gap = s.year !== undefined && sriYear !== null ? sriYear - s.year : null;
     add("temporal", gap !== null && gap > 1 ? "warning" : "info",
@@ -466,5 +793,5 @@ export const SRI_STATUS_LABEL: Readonly<Record<string, string>> = {
 };
 
 export const SOURCES_LABEL: Readonly<Record<string, string>> = {
-  S: "SCVS", R: "SRI", SR: "SCVS y SRI",
+  S: "SCVS", R: "SRI", SR: "SCVS y SRI", O: "SUIOS", RO: "SRI y SUIOS", SO: "SCVS y SUIOS", SRO: "SCVS, SRI y SUIOS",
 };

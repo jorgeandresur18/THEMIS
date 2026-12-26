@@ -11,7 +11,8 @@ import { repositoryRoot } from "../../lib/h11-snapshot";
 import { fold, type IndexDoc } from "./model";
 
 const MANIFEST_FORMAT = "HERMES-OBS-BUILD v1";
-const MAX_BYTES = 96 * 1024 * 1024;
+// 039-A: el índice con las organizaciones del SUIOS ocupa unos 95 MB (621 080 filas).
+const MAX_BYTES = 160 * 1024 * 1024;
 const BUILD_RE = /^[0-9]{8}T[0-9]{6}Z$/;
 
 interface Build {
@@ -107,7 +108,8 @@ export async function companyIndex(): Promise<{ doc: IndexDoc; folded: string[] 
 
 /** Ficha de una organización, leída de su fragmento. */
 export async function companyDetail(id: string): Promise<unknown> {
-  if (!/^(E[0-9]{1,12}|R[0-9]{13})$/.test(id)) return null;
+  // E: expediente SCVS; R: RUC de sociedad del SRI; O: código SUIOS (039-A).
+  if (!/^(E[0-9]{1,12}|R[0-9]{13}|O[0-9]{10})$/.test(id)) return null;
   // Mismo reparto que research/observatory (assemble.shard_of): dos primeros hex del SHA-256.
   const shard = createHash("sha256").update(id).digest("hex").slice(0, 2);
   const bytes = await exposedFile(`companies/detail/${shard}.json`);

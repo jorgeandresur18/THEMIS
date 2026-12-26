@@ -22,13 +22,13 @@ export default function ObservatoryPage() {
       <ThemisHeader context="Observatorio laboral · experimental" />
       <div className={ob.notice} role="note">
         <strong>Prototipo local — Datos oficiales abiertos</strong>
-        <span>INEC, IESS, SCVS y SRI. Describe lo publicado; no comprueba incumplimientos ni clasifica organizaciones.</span>
+        <span>INEC, IESS, SCVS, SRI y SUIOS. Describe lo publicado; no comprueba incumplimientos ni clasifica organizaciones.</span>
       </div>
       <main id="contenido" tabIndex={-1} className={rk.main}>
         <Observatory />
       </main>
       <footer className={rk.footer}>
-        <span>HERMES · PROMPT 039 · sin puntuación global · indicadores THEMIS pendientes de datos del estudio</span>
+        <span>HERMES · PROMPT 039 y 039-A · sin puntuación global · indicadores THEMIS pendientes de datos del estudio</span>
         <Link href="/ranking-prototype" prefetch={false}>Demostración sintética aislada (038)</Link>
       </footer>
     </div>

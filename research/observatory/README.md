@@ -10,6 +10,7 @@ Decisión: [ADR-0033](../../docs/adr/0033-observatorio-datos-abiertos.md) (Propu
 | `catalog` | Fuentes, URL oficiales permitidas, licencias y exposición (`local` o `custody`) |
 | `acquire`, `validate`, `manifest` | Descarga manual, validación por formato, SHA-256 y manifiestos |
 | `enemdu`, `reess`, `iess`, `mdt`, `scvs`, `sri` | Normalización y comprobaciones por fuente |
+| `suios` (039-A) | Organizaciones sociales: SUIOS, SDH 2022 y SGDPN; instantáneas y registro de cambios en `SUIOS\processed` ([detalle](../../docs/HERMES-OPEN-DATA-SUIOS.md)) |
 | `build`, `assemble` | Importación incremental, última versión válida y agregados para la web |
 | `parse`, `xlsx`, `dpa`, `common` | Utilidades: números locales, XLSX, catálogo DPA (huella anclada) |
 

@@ -14,6 +14,7 @@ export async function GET(request: Request) {
     build: index.doc.build, columns: index.doc.columns, ...result,
     meta: {
       scvs_year: index.doc.scvs_year, sri_version: index.doc.sri_version,
+      suios_version: index.doc.suios_version ?? null, institutions: index.doc.institutions ?? [],
       employees_warning: index.doc.employees_warning, segments: index.doc.segments,
     },
   }, { headers: JSON_HEADERS });

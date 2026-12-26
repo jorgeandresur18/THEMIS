@@ -29,7 +29,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import enemdu, iess, mdt, reess, scvs, sri
+from . import enemdu, iess, mdt, reess, scvs, sri, suios
 from .catalog import AUTHORIZATION, SOURCES
 from .common import Context, Partial, dump, inputs
 from .manifest import load_manifest, now_utc, write_manifest
@@ -44,7 +44,13 @@ BUILDERS: dict[str, Callable[[Context], Partial]] = {
     "MDT": mdt.build,
     "SRI": sri.build,
     "SCVS": scvs.build,
+    # 039-A: organizaciones sociales sin fines de lucro.
+    "SUIOS": suios.build_suios,
+    "SDH-OS": suios.build_sdh,
+    "SGDPN": suios.build_sgdpn,
 }
+# Versión propia de los constructores añadidos en 039-A: cambiarla no reprocesa las fuentes de 039.
+BUILDER_VERSIONS = {"SUIOS": "039A.1", "SDH-OS": "039A.1", "SGDPN": "039A.1"}
 EXPOSURE = {s.code: s.exposure for s in SOURCES}
 
 
@@ -58,7 +64,7 @@ def sha256_file(path: Path) -> str:
 
 def fingerprint(ctx: Context, code: str) -> str:
     parts = sorted(f"{f['path']}:{f.get('sha256')}" for f in inputs(ctx, code))
-    extra = [BUILDER_VERSION, str(ctx.dpa_path.name)]
+    extra = [BUILDER_VERSIONS.get(code, BUILDER_VERSION), str(ctx.dpa_path.name)]
     if code == "SRI" and ctx.release_dir is not None:
         mf = ctx.release_dir / "manifest.json"
         extra.append(sha256_file(mf) if mf.exists() else "-")
@@ -156,6 +162,10 @@ def run(custody: Path, dpa_path: Path, release: Path | None, force: set[str]) ->
                            **entry.get("processing", {}), "error": entry.get("error")}
         write_manifest(custody, code, m)
     _prune(out_root, keep={build_id, str(previous)})
+    # 039-A: versión normalizada de las organizaciones sociales en SUIOS/processed y registro de cambios.
+    snapshot = suios.publish(custody, build_dir, status)
+    if snapshot is not None:
+        manifest["suios_snapshot"] = {"build": build_id, "changes": snapshot.get("changes_suios")}
     return manifest
 
 

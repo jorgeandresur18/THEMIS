@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  COL, CV_THRESHOLD, EMPTY_QUERY, MAX_COMPARE, compareDecimal, evidenceOf, formatDecimal, formatMoney,
-  formatPct, parseQuery, quintileBins, searchCompanies, territoryValue, toggleCompare,
+  COL, CV_THRESHOLD, EMPTY_QUERY, MAX_COMPARE, SINGLE_SOURCE, compareDecimal, evidenceOf, formatDecimal, formatMoney,
+  formatPct, informationStates, parseQuery, quintileBins, searchCompanies, sourceStates, territoryValue, toggleCompare,
 } from "../app/observatory/model.ts";
 import { isInternalPath } from "../lib/public-profile.ts";
 
@@ -141,7 +141,101 @@ test("evidencia: discrepancias, ausencias y fuentes con observaciones", () => {
   assert.match(by.discrepancy.detail, /provincia/);
   assert.match(by.discrepancy.detail, /posible error de captura/);
   const onlySri = evidenceOf({ sri: SRI }, CTX);
-  assert.match(onlySri.find((e) => e.id === "coverage").detail, /Solo en el RUC/);
+  assert.match(onlySri.find((e) => e.id === "coverage").detail, /SRI: registrado en la fuente/);
+});
+
+// ---------------------------------------------------------------------------------------------
+// 039-A: organizaciones sociales (SUIOS). Datos SYN «SINTÉTICA» construidos aquí.
+
+const SUIOS = {
+  code: "0000000001", name: "SYN FUNDACIÓN SINTÉTICA", ruc: null, ruc_note: "absent", type: "fundacion",
+  classification: "Fundaciones", status: "registered", status_label: "Registrada", agreement: "SYN-1", date: "2001-02-03",
+  institution: "SYN MINISTERIO SINTÉTICO", province: "09", canton: "0901", location_note: null, scope: null,
+};
+
+test("una sola fuente: «Comparación no disponible», nunca «sin discrepancias»", () => {
+  for (const d of [{ sri: SRI }, { suios: SUIOS }, { scvs: SCVS }]) {
+    const disc = evidenceOf(d, CTX).find((e) => e.id === "discrepancy");
+    assert.equal(disc.detail, SINGLE_SOURCE);
+    assert.doesNotMatch(disc.detail, /sin discrepancias/i);
+  }
+  const both = evidenceOf({ scvs: SCVS, sri: SRI }, CTX).find((e) => e.id === "discrepancy");
+  assert.match(both.detail, /Sin discrepancias detectadas/);
+});
+
+test("estado de cada fuente: registrado, no encontrado, sin cobertura, no disponible y pendiente", () => {
+  const st = (d) => Object.fromEntries(sourceStates(d).map((x) => [x.source, x.state]));
+  assert.deepEqual(st({ suios: SUIOS }), { SRI: "unavailable", SCVS: "no_coverage", SUIOS: "registered" });
+  assert.deepEqual(st({ suios: { ...SUIOS, ruc: "0990000009001" } }), { SRI: "not_found", SCVS: "no_coverage", SUIOS: "registered" });
+  assert.deepEqual(st({ scvs: SCVS, sri: SRI }), { SRI: "registered", SCVS: "registered", SUIOS: "no_coverage" });
+  assert.deepEqual(st({ sri: SRI }), { SRI: "registered", SCVS: "not_found", SUIOS: "not_found" });
+  const cand = st({ suios: SUIOS, entity_candidates: [{ id: "R0990000004001", name: "SYN FUNDACIÓN SINTÉTICA", ruc: "0990000004001", province: "09", sources: "R" }] });
+  assert.equal(cand.SRI, "candidate");
+  assert.equal(st({ sri: SRI, suios_candidates: [{ id: "O0000000001", name: "x", province: "09" }] }).SUIOS, "candidate");
+});
+
+test("estado de la información: confirmada, ausente, contradictoria, no comparable y pendiente", () => {
+  const by = (d) => Object.fromEntries(informationStates(d).map((x) => [x.field, x.category]));
+  const linked = by({ sri: SRI, suios: { ...SUIOS, ruc: SRI.ruc }, suios_link: { basis: "ruc_suios", ruc: SRI.ruc } });
+  assert.equal(linked.RUC, "confirmed");
+  assert.equal(linked.Estado, "not_comparable"); // tributario y registral no se combinan
+  assert.equal(linked["Vinculación entre fuentes"], "confirmed");
+  assert.equal(by({ suios: SUIOS }).RUC, "absent");
+  assert.equal(by({ suios: SUIOS, entity_candidates: [{ id: "R1", name: "x", province: "09", sources: "R" }] }).RUC, "pending");
+  assert.equal(by({ suios: { ...SUIOS, ruc: "0990000009001" }, suios_2022: { ruc: "0990000008001", ruc_note: "juridical" } }).RUC, "contradictory");
+  assert.equal(by({ suios: { ...SUIOS, date: null, date_raw: "04-12-0031" } })["Fecha de constitución o acuerdo"], "pending");
+  for (const x of informationStates({ suios: SUIOS })) assert.doesNotMatch(x.detail, /puntuaci|incumpl|infractor/i);
+});
+
+test("evidencia SUIOS: estados registral y tributario distintos se muestran sin concluir", () => {
+  const ev = evidenceOf({ sri: SRI, suios: { ...SUIOS, ruc: SRI.ruc, status: "dissolved", status_label: "Disuelta" } }, CTX);
+  const disc = ev.find((e) => e.id === "discrepancy");
+  assert.equal(disc.state, "warning");
+  assert.match(disc.detail, /significados distintos/);
+  const abs = evidenceOf({ suios: { ...SUIOS, date: null, date_raw: "04-12-0031" } }, CTX).find((e) => e.id === "absence");
+  assert.match(abs.detail, /no es cero ni indica irregularidad/);
+  assert.match(abs.detail, /04-12-0031/);
+});
+
+const SROWS = [
+  [...row("O0000000001", "SYN FUNDACIÓN SINTÉTICA", null, "09", "0901", null, null, null, null, null, "O", null), "fundacion", "registered", 0, "candidate"],
+  [...row("R0990000004001", "SYN FUNDACIÓN SINTÉTICA", "0990000004001", "09", "0901", "Q", null, null, null, null, "RO", "active"), "corporacion_1", "dissolved", 1, "ruc_suios"],
+  [...row("E9", "SYN COMPAÑÍA SINTÉTICA SA", "0990000009001", "09", "0901", "Q", "2", 2025, "10", 1, "SR", "active"), "mercantil", null, null, null],
+  [...row("R0990000005001", "SYN SOCIEDAD SINTÉTICA", "0990000005001", "17", "1701", "G", null, null, null, null, "R", "active"), "no_determinado", null, null, null],
+];
+const SFOLDED = SROWS.map((r) => r[COL.name].normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase());
+
+test("filtros 039-A: tipo, estado registral, institución, fuente SUIOS y cobertura", () => {
+  const ids = (p) => searchCompanies(SROWS, SFOLDED, q(p)).rows.map((r) => r[0]);
+  assert.deepEqual(ids({ kind: "fundacion" }), ["O0000000001"]);
+  assert.deepEqual(ids({ kind: "mercantil" }), ["E9"]);
+  assert.deepEqual(ids({ kind: "no_determinado" }), ["R0990000005001"]);
+  assert.deepEqual(ids({ reg: "dissolved" }), ["R0990000004001"]);
+  assert.deepEqual(ids({ inst: "0" }), ["O0000000001"]);
+  assert.deepEqual(ids({ source: "suios" }), ["O0000000001", "R0990000004001"]);
+  assert.deepEqual(ids({ source: "suios_only" }), ["O0000000001"]);
+  assert.deepEqual(ids({ source: "sri_only" }), ["R0990000005001"]);
+  assert.deepEqual(ids({ coverage: "single" }), ["O0000000001", "R0990000005001"]);
+  assert.deepEqual(ids({ coverage: "multi" }), ["R0990000004001", "E9"]);
+  assert.deepEqual(ids({ coverage: "candidate" }), ["O0000000001"]);
+  const p = parseQuery(new URLSearchParams("kind=evil&reg=registered&inst=12&coverage=x"));
+  assert.equal(p.kind, "");
+  assert.equal(p.reg, "registered");
+  assert.equal(p.inst, "12");
+  assert.equal(p.coverage, "");
+});
+
+test("mapa SUIOS: territorio sin registros es «Sin dato», no cero; porcentaje derivado", () => {
+  const ind = (id, kind = "count") => ({ id, label: "x", unit: "u", source: "SUIOS", period: "2026-12-26", level: "province", kind });
+  assert.equal(territoryValue({ name: "SYN" }, ind("suios.all")).value, null);
+  assert.equal(territoryValue({ name: "SYN" }, ind("suios.all")).display, "Sin dato");
+  const u = { suios: { all: 40, registered: 30, linked: 10, by_type: { fundacion: 5, corporacion_1: 20, corporacion_3: 2 } } };
+  assert.equal(territoryValue(u, ind("suios.registered")).value, 30);
+  assert.equal(territoryValue(u, ind("suios.corporacion")).value, 22);
+  assert.equal(territoryValue({ suios: { all: 3, by_type: { otras_os: 3 } } }, ind("suios.fundacion")).value, null);
+  const pct = territoryValue(u, ind("suios.linked_pct", "rate"));
+  assert.equal(pct.value, 25);
+  assert.match(pct.note, /Derivado por THEMIS/);
 });
 
 test("el observatorio es una ruta interna y no usa el conjunto sintético", () => {

@@ -68,6 +68,22 @@
 .evidence li[data-state="warning"] { border-left-color: #f2f2f2; border-left-style: double; border-left-width: 6px; }
 .evidence li[data-state="missing"] { border-left-style: dashed; border-left-color: var(--control); }
 
+.evidence li[data-state="pending"] { border-left-style: dotted; border-left-color: var(--accent); border-left-width: 6px; }
+
+/* 039-A: estado de cada fuente en la ficha (registrado, no encontrado, sin cobertura, no disponible, pendiente) */
+.sourceStates { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); background: var(--line); border: 1px solid var(--line); }
+.sourceStates li { display: grid; gap: 4px; align-content: start; padding: var(--u) calc(var(--u) * 1.5); background: var(--surface); }
+.stateTag { justify-self: start; padding: 2px 8px; font-size: .72rem; border: 2px solid var(--control); color: var(--muted); }
+.stateTag[data-state="registered"] { border-color: var(--accent); color: var(--accent); }
+.stateTag[data-state="not_found"] { border-style: double; border-width: 3px; color: var(--text); }
+.stateTag[data-state="no_coverage"] { border-style: dashed; }
+.stateTag[data-state="unavailable"] { border-style: dotted; }
+.stateTag[data-state="candidate"] { border-style: dashed; border-color: var(--accent); color: var(--text); background: var(--canvas); }
+.stateDetail { color: var(--muted); font-size: .8rem; }
+.candidates { display: grid; gap: var(--u); padding: calc(var(--u) * 1.5); background: var(--canvas); border: 2px dashed var(--accent); font-size: .85rem; }
+.candidates p { margin: 0; }
+.candidateTag { border-style: dashed !important; border-color: var(--accent) !important; color: var(--text); }
+
 /* Fuentes */
 .sourceList { display: grid; gap: calc(var(--u) * 2); margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); }
 .sourceCard { display: grid; gap: var(--u); align-content: start; padding: calc(var(--u) * 2); background: var(--canvas); border: 1px solid var(--line); border-top: 4px solid var(--accent); min-width: 0; }

@@ -14,6 +14,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 AUTHORIZATION = "PROMPT-039"
+# 039-A: amplía la excepción solo a los datos oficiales del SUIOS y a los conjuntos relacionados de
+# instituciones gubernamentales ecuatorianas (registro en docs/HERMES-OPEN-DATA-SUIOS.md).
+AUTHORIZATION_SUIOS = "PROMPT-039-A"
 
 ALLOWED_HOSTS = frozenset(
     {
@@ -23,6 +26,7 @@ ALLOWED_HOSTS = frozenset(
         "datosabiertos.gob.ec",
         "descargas.sri.gob.ec",
         "www.sri.gob.ec",
+        "sociedadcivil.gob.ec",  # 039-A: SUIOS (Ministerio de Gobierno)
     }
 )
 
@@ -35,6 +39,8 @@ class FileSpec:
     role: str  # datos | tabulados | diccionario | metodologia | documentacion | condiciones
     large: bool = False  # solo con --include-large
     fallback: tuple[str, ...] = ()
+    name: str | None = None  # nombre local si la URL no lo da (exportaciones generadas)
+    head: bool = True  # False: no se envía HEAD (evita generar dos veces una exportación)
 
 
 @dataclass(frozen=True)
@@ -47,6 +53,9 @@ class CkanSpec:
     months: int | None = None  # solo para series mensuales: últimos N meses
     subdir: str = ""
     large: bool = False
+    # 039-A: series mensuales acumuladas del año (sin año en el nombre): solo el recurso de datos
+    # más reciente del paquete (por fecha de modificación declarada en CKAN).
+    latest_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -63,6 +72,12 @@ class Source:
     limitations: tuple[str, ...]
     files: tuple[FileSpec, ...] = ()
     ckan: tuple[CkanSpec, ...] = field(default=())
+    authorization: str = AUTHORIZATION
+    # 039-A: exportación oficial del directorio SUIOS, una por institución que otorga la
+    # personalidad jurídica (botón «Descargar» del directorio público, sin autenticación).
+    suios_directory: bool = False
+    # Copia del manifiesto dentro de la carpeta de la fuente (custodia organizada por fuente).
+    mirror: str | None = None
 
 
 INEC = "https://www.ecuadorencifras.gob.ec/documentos/web-inec/"
@@ -71,6 +86,8 @@ ANUAL = INEC + "EMPLEO/2025/anual/"
 REESS = INEC + "Estadisticas_Economicas/Estadistica_empleo_seguridad_social/2026/"
 SCVS = "https://appscvsmovil.supercias.gob.ec/ranking/"
 INEC_CC = "CC BY 4.0 (pie de página de ecuadorencifras.gob.ec, observado el 2026-12-26)"
+SUIOS_PORTAL = "https://sociedadcivil.gob.ec/"
+DATOS = "https://www.datosabiertos.gob.ec/dataset/"
 
 SOURCES: tuple[Source, ...] = (
     Source(
@@ -275,7 +292,102 @@ SOURCES: tuple[Source, ...] = (
                        name_prefix="registro-unico-de-contribuyentes-ruc", subdir="SRI/{lm}",
                        large=True),),
     ),
+    # ---------------------------------------------------------------------------------------------
+    # 039-A: organizaciones sociales sin fines de lucro. Custodia en SUIOS/{original,processed,manifests}.
+    Source(
+        code="SUIOS",
+        institution="Ministerio de Gobierno (Sistema Unificado de Información de las Organizaciones Sociales)",
+        title="Directorio de organizaciones sociales: exportación oficial por institución competente",
+        portal=SUIOS_PORTAL + "directorio",
+        license=(
+            "No declarada en el portal (sin licencia ni términos de uso publicados, observado el "
+            "2026-12-26). El directorio es de consulta pública y ofrece, sin autenticación, un botón "
+            "oficial «Descargar» por institución; robots.txt solo excluye /img/, /js/, /css/ y /ajax/."
+        ),
+        license_status="public_export",
+        exposure="local",
+        restrictions=(
+            "Exportación pública oficial sin licencia declarada: solo prototipo local con atribución "
+            "al Ministerio de Gobierno; publicación no autorizada. Se descartan la dirección y la "
+            "referencia del domicilio; la exportación no contiene datos de personas."
+        ),
+        coverage=("Nacional; organizaciones sociales con personalidad jurídica otorgada por "
+                  "cualquier institución del Estado registradas en el SUIOS, por provincia y cantón."),
+        limitations=(
+            "Registro administrativo declarado; THEMIS no valida su contenido sustantivo.",
+            "La exportación no incluye el objeto social ni la fecha de actualización de cada registro.",
+            "La columna de fecha combina «fecha del acuerdo» y «fecha de constitución».",
+            "Muchas organizaciones no tienen RUC registrado en el SUIOS.",
+            "El estado registral (SUIOS) no equivale al estado tributario (SRI) ni al societario (SCVS).",
+        ),
+        files=(FileSpec(SUIOS_PORTAL + "directorio", "SUIOS/original/directorio", "html",
+                        "condiciones", name="directorio.html"),),
+        authorization=AUTHORIZATION_SUIOS,
+        suios_directory=True,
+        mirror="SUIOS/manifests",
+    ),
+    Source(
+        code="SDH-OS",
+        institution="Secretaría de Derechos Humanos",
+        title="Registros de organizaciones sociales (extracto del SUIOS de agosto de 2022)",
+        portal=DATOS + "registros-de-organizaciones-sociales",
+        license="Creative Commons Attribution (license_id cc-by en la API CKAN del portal)",
+        license_status="verified",
+        exposure="local",
+        restrictions=(
+            "Atribución a la Secretaría de Derechos Humanos. Registro histórico de 2022: la columna "
+            "«Representante Legal» (nombres de personas) y la dirección nunca se leen ni se guardan."
+        ),
+        coverage="Nacional; organizaciones sociales registradas hasta agosto de 2022.",
+        limitations=(
+            "Corte de agosto de 2022: no describe la situación vigente.",
+            "Parte de los RUC están publicados en notación científica (p. ej. 1,79E+12) y no son utilizables.",
+            "Se usa solo como complemento histórico por código SUIOS exacto (objeto o fines, fecha de "
+            "actualización y estado de 2022).",
+        ),
+        ckan=(CkanSpec(package="registros-de-organizaciones-sociales", subdir="SUIOS/original/SDH-2022"),),
+        authorization=AUTHORIZATION_SUIOS,
+        mirror="SUIOS/manifests",
+    ),
+    Source(
+        code="SGDPN",
+        institution="Secretaría de Gestión y Desarrollo de Pueblos y Nacionalidades",
+        title=("Personería jurídica de organizaciones sin fines de lucro y certificaciones de "
+               "existencia legal (2025 y 2026)"),
+        portal=DATOS + "pepersonalidad-juridica-de-las-organizaciones-sin-fines-de-lucro-de-los-pueblos-y-nacionalidades",
+        license="Creative Commons Attribution (license_id cc-by en la API CKAN del portal)",
+        license_status="verified",
+        exposure="local",
+        restrictions=(
+            "Atribución a la SGDPN. La columna «Asunto» (puede mencionar a personas socias) nunca se "
+            "guarda: solo número y fecha del acto, organización, tipo de servicio y territorio."
+        ),
+        coverage=("Parcial: solo actos de la SGDPN (organizaciones de pueblos y nacionalidades); "
+                  "2025 completo y 2026 hasta el último mes publicado."),
+        limitations=(
+            "Son actos administrativos (resoluciones u oficios), no un catastro: un acto puede ser una "
+            "subsanación o una respuesta, no necesariamente un otorgamiento.",
+            "Sin RUC ni código SUIOS: solo se proponen coincidencias candidatas por denominación "
+            "normalizada idéntica, nunca se fusionan.",
+            "La fecha de corte declarada en 2026 («31-02-2026») no es una fecha válida.",
+        ),
+        ckan=(
+            CkanSpec(package="pepersonalidad-juridica-de-las-organizaciones-sin-fines-de-lucro-de-los-pueblos-y-nacionalidades",
+                     subdir="SUIOS/original/SGDPN/personeria-2026", latest_only=True),
+            CkanSpec(package="personeria-juridica-de-las-organizaciones-sin-fines-de-lucro-de-los-pueblos-y-nacionalidades",
+                     subdir="SUIOS/original/SGDPN/personeria-2025", latest_only=True),
+            CkanSpec(package="emision-de-certificacion-de-existencia-legal-de-organizaciones-sociales",
+                     subdir="SUIOS/original/SGDPN/certificacion-2026", latest_only=True),
+            CkanSpec(package="emision-de-certificacion-de-existencia-legal-de-las-organizaciones-sociales",
+                     subdir="SUIOS/original/SGDPN/certificacion-2025", latest_only=True),
+        ),
+        authorization=AUTHORIZATION_SUIOS,
+        mirror="SUIOS/manifests",
+    ),
 )
+
+# Fuentes de organizaciones sociales (039-A): su custodia está en SUIOS/.
+SUIOS_FAMILY = ("SUIOS", "SDH-OS", "SGDPN")
 
 
 def source(code: str) -> Source:

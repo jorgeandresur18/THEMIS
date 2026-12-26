@@ -64,6 +64,10 @@ def validate(path: Path, kind: str, expected_size: int | None = None) -> tuple[b
         if b"%%EOF" not in tail:
             return False, "PDF sin %%EOF final (truncado)"
         return True, "PDF completo"
+    if kind == "xls":  # 039-A: libro de Excel 97-2003 (contenedor OLE2); solo se custodia
+        if not head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+            return False, "no es un libro XLS (OLE2)"
+        return True, "XLS con firma OLE2"
     if kind in ("zip", "xlsx", "ods"):
         if not head.startswith(b"PK\x03\x04"):
             return False, "no es un contenedor ZIP"
