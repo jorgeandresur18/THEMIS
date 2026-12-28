@@ -42,6 +42,8 @@
   padding-inline: var(--gutter);
 }
 .main { padding-block: calc(var(--u) * 4) calc(var(--u) * 6); }
+/* 049: long source URLs (/fuentes) wrap instead of widening the page on narrow phones. */
+.main a { overflow-wrap: anywhere; }
 .intro { margin-bottom: calc(var(--u) * 3); }
 .title {
   max-width: 24ch;
