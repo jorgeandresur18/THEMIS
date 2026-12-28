@@ -13,7 +13,7 @@
 4. [Guía CP-10](#4-guía-cp-10)
 5. [Despliegue en Azure](#5-despliegue-en-azure)
 6. [Condiciones restantes para autorizar R1](#6-condiciones-restantes-para-autorizar-r1)
-7. [Consolidación de 046: tres clases de bloqueo y una sola aprobación final](#7-consolidación-de-046-tres-clases-de-bloqueo-y-una-sola-aprobación-final), que prevalece sobre §6 como lista de trabajo
+7. [Consolidación de 046: tres clases de bloqueo y una sola aprobación final](#7-consolidación-de-046-tres-clases-de-bloqueo-y-una-sola-aprobación-final), que prevalece sobre §6 como lista de trabajo. **048:** la clasificación y las decisiones vigentes están en [R1-DOSSIER-048](R1-DOSSIER-048.md) §6 y §7, que prevalecen sobre §7
 
 ## 1. Decisiones registradas
 

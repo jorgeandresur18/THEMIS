@@ -16,7 +16,7 @@ Pasos de [`cloud-init.yaml`](../deploy/pilot-s1/azure/cloud-init.yaml) aplicados
 | Paso | Resultado |
 |---|---|
 | Paquetes y actualizaciones de seguridad | Al día; `unattended-upgrades` activo; reinicio aplicado |
-| `daemon.json` y `journald-themis-30d.conf` | Instalados antes de crear contenedores. Controlador `journald`, `MaxRetentionSec=30day`, `MaxFileSec=1day` |
+| `daemon.json` y `journald-themis-30d.conf` | Instalados antes de crear contenedores. Controlador `journald`, `MaxRetentionSec=30day`, `MaxFileSec=1day`. **048:** `ForwardToSyslog=no`, para que no quede una copia en `/var/log/syslog` más allá de 30 días ([R1-DOSSIER-048 §1.2](R1-DOSSIER-048.md)) |
 | Docker Engine, Compose y buildx | Repositorio oficial de Docker (huella de la clave `9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88`). Docker 29.10.2, Compose v5.8.1 (se exige 2.24 o posterior), buildx 0.39.1. `docker` y `containerd` habilitados; comprobado tras reiniciar |
 | UFW | Entrada denegada por omisión; **solo 22/TCP**. El 80 y el 443 no se abren hasta la autorización de publicación (§4) |
 | Custodia | `/srv/h11` vacía (0755, de `root`) y `~/themis-custody-staging` (0700) para recibir los archivos antes de instalarlos |

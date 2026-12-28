@@ -300,6 +300,31 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 048 — Preparación de R1 con vinculación empresarial (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (sin datos reales; R1 cerrado):** [expediente único R1-DOSSIER-048](R1-DOSSIER-048.md), con:
+- la auditoría de identificación;
+- el estado de RC1 y R1;
+- las solicitudes ética y jurídica listas para enviar;
+- la hoja v1.0 propuesta, sin aplicar;
+- los criterios de publicación del observatorio;
+- los pendientes clasificados, las decisiones y el cronograma.
+
+Verificado en el servidor (bucle local y respuestas ficticias):
+- R-E2-5 cerrada (volcado sin RUC, K02, códigos ni claves);
+- ninguna IP en los registros.
+
+Dos hallazgos corregidos:
+- `--log-driver none` en los contenedores de `backup.sh` que llevan datos (`5db999d`);
+- `ForwardToSyslog=no`, comprobado por `up.sh` (`d046d17`).
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PB-09 | Decisiones D-1 a D-9 de [R1-DOSSIER-048 §7](R1-DOSSIER-048.md) | P0 antes de R1 |
+| PB-10 | Aplicar la hoja v1.0 (§4) en el incremento de congelamiento (R-6) | P0 antes de R1 |
+
+Sin cambios de esquema, migraciones, contrato, dependencias, preguntas ni textos versionados.
+
 ### PROMPT 043 a 045 — Servidor del piloto en Azure y dominio propio (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (sin datos reales; R1 cerrado; piloto sin desplegar):** servidor existente preparado por SSH, con los pasos de `cloud-init.yaml` (Docker, journald a 30 días, UFW solo con el 22, custodia vacía y swap). Código transferido sin `push` e imágenes construidas. Dominio `themis.jorgeandres.dev` configurado y Caddy validado. Discrepancia `H11-028`/`H11-030` resuelta en 046 con `H11-CAMP-045` ([registro](AZURE-PILOT-SERVER-043-045.md)).

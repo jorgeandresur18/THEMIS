@@ -1,5 +1,7 @@
 # THEMIS 042: paquete de validaciones externas de R1
 
+**048:** como paquete de envío lo sustituye el [expediente único R1-DOSSIER-048](R1-DOSSIER-048.md). Este documento se conserva como fundamento (clasificación de §2 y preguntas completas).
+
 **Estado:** borrador para el responsable (26-12-2026). **Nada se ha enviado, solicitado ni obtenido.** Ninguna obligación legal se da por establecida: las referencias normativas están **pendientes de verificación**, y por eso se pregunta a quien puede responder. Los datos entre ‹› los completa el responsable.
 
 Lo usa el responsable para pedir cinco validaciones (V-01 a V-05). Cada una lleva su pregunta concreta y, cuando hay un tercero, el borrador de la solicitud.
