@@ -23,7 +23,7 @@ import {
   BENEFIT_STEP, BENEFITS_NOTE, BENEFITS_TITLE, CANTON_MAP_HINT, CHANGE_PROVINCE, DERIVED_V06A_NOTES, DERIVED_V06A_REVIEW, MAP_HINT, REFERENCE_INSTRUMENTS,
   EMPLOYER_PROMPTS, TENSE_NOTE, TENSE_OPTIONS, TENSE_PROMPT, inTense, type Tense,
   S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION, RC1_INSTRUMENTS, EMPLOYER_NOTE,
-  REAL_CHECK_INSTRUMENT_VERSION, baseVersion, consentFor,
+  REAL_CHECK_INSTRUMENT_VERSION, REAL_TWINS, baseVersion, consentFor,
   C1_OPTIONS, C1_PROMPT, CONSENT_SECTIONS, CONSENT_SUMMARY, CONSENT_TITLE, EMPLOYER_HELP, EMPLOYER_HELP_REFERENCE, EMPLOYER_MORE_HELP_REFERENCE,
   H11_ATTRIBUTION, LIST_SOURCE, LIST_SOURCE_MARKER,
   F1_OPTIONS, F1_PROMPT, F2_HELP,
@@ -32,6 +32,7 @@ import {
   type Item, type ItemId, type Option,
 } from "./instrument";
 import { createMockService, newSubmissionKey, type Scenario } from "./mock-service";
+import { PILOT_ESSENTIALS, PILOT_MESSAGES, PILOT_SECTIONS, PILOT_TITLE } from "./pilot-sheet";
 import {
   claimKey, clearPending, loadPending, openingPhase, releaseOnEnding, revalidate, tabStore, untilExpiry,
 } from "./pending-submission";
@@ -151,10 +152,15 @@ function Progress({ stage, question }: {
  * `territorial` (029, ADR-0031): unidades del catálogo DPA 2026 que la página leyó de la carpeta de
  * custodia y comprobó por su huella; sin ellas, una campaña de S1 v0.2 no se presenta.
  */
-export function PrototypeForm({ live = false, demoSelector, territorial }: {
+/**
+ * `pilot` (050): public test pilot. A synthetic campaign is presented with the pilot texts
+ * (pilot-sheet.ts) instead of the R1 draft sheet P-v0.8; a real-profile twin keeps P-v0.8.
+ */
+export function PrototypeForm({ live = false, demoSelector, territorial, pilot = false }: {
   live?: boolean;
   demoSelector?: Pin;
   territorial?: readonly Unit[];
+  pilot?: boolean;
 }) {
   const service = useMemo(() => createMockService(), []);
   const research = useMemo(() => (live ? createResearchService() : null), [live]);
@@ -176,6 +182,8 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   const [rc1, setRc1] = useState(false);
   // 035: S1 v0.4 (Q5 con servicios prestados sin factura acordada).
   const [v04, setV04] = useState(false);
+  // 050: la campaña sirve un gemelo del perfil real (THM-*): conserva la hoja P-v0.8.
+  const [realTwin, setRealTwin] = useState(false);
   const [map, setMap] = useState<PixelMap | null>(null);
   // 031: tiempo verbal elegido en la guía. Solo cambia la redacción; no se envía ni se guarda.
   const [chosenTense, setTense] = useState<Tense | null>(null);
@@ -200,12 +208,19 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   const s1 = flow.variant === "S1";
   const listSource = pin ? (isH11(pin) ? LIST_SOURCE.h11 : LIST_SOURCE.synthetic) : undefined;
   const shownPart = (p: ConsentPart) => (s1 || !p.s1) && (reference || !p.reference) && (flow.rc1 || !p.rc1);
+  const pilotSheet = pilot && !realTwin;
+  const M = pilotSheet ? PILOT_MESSAGES : MESSAGES;
 
-  // 026: la descarga de la lista de organizaciones empieza al superar los requisitos (guía), no
-  // al llegar a la última pregunta, para que en el teléfono ya esté lista. Sigue siendo igual para
-  // todas las personas que llegan a la guía, busquen o no (AC28-19), y queda en la misma caché.
+  // 050: la descarga de la lista de organizaciones empieza en los beneficios, unas pantallas antes
+  // de la pregunta de la organización (Q16), y no al superar los requisitos (026): quien deja el
+  // cuestionario antes no gasta unos 29 MB. Sigue siendo igual para todas las personas que llegan a
+  // ese punto, busquen o no (AC28-19), y queda en la misma caché que usa el ítem.
+  const nearEmployer = flow.step === EMPLOYER || flow.step.startsWith("Q15.");
   useEffect(() => {
-    if (pin && flow.step === "guide") prefetchSnapshot(pin);
+    if (pin && nearEmployer) prefetchSnapshot(pin);
+  }, [pin, nearEmployer]);
+
+  useEffect(() => {
     // 030: el mapa y la lista de ocupaciones también se piden en la guía, a todas por igual.
     if (flow.rc1 && flow.step === "guide") {
       void loadPixelMap().then(setMap);
@@ -246,6 +261,7 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
         setV04(isV04);
         setFlow(start(selector, isRc1, isV04));
         sentVersion.current = instrument ?? S1_INSTRUMENT_VERSION;
+        setRealTwin(instrument !== undefined && instrument in REAL_TWINS);
         setReference(withReference && isH11(selector));
       }
       // Un envío anterior sin confirmar en esta pestaña se comprueba antes de responder de nuevo,
@@ -498,9 +514,9 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   if (phase === "pending" || phase === "check_uncertain") {
     const key = pendingKey;
     return frame("Envío anterior sin confirmar", <>
-      <p className={styles.lead}>{phase === "pending" ? MESSAGES.pendingCheck : MESSAGES.pendingUncertain}</p>
-      {!canAnswer && <p>{MESSAGES.pendingClosed}</p>}
-      <p><Rich text={MESSAGES.pendingSharedDevice} /></p>
+      <p className={styles.lead}>{phase === "pending" ? M.pendingCheck : M.pendingUncertain}</p>
+      {!canAnswer && <p>{M.pendingClosed}</p>}
+      <p><Rich text={M.pendingSharedDevice} /></p>
       <div className={styles.actions}>
         <button type="button" className={styles.btnPrimary} disabled={!research || !key}
           onClick={() => { if (research && key) void checkPrevious(research, key); }}>
@@ -518,8 +534,8 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   if (phase === "not_stored") {
     const key = pendingKey;
     return frame("Envío anterior no encontrado", <>
-      <p className={styles.lead}>{MESSAGES.pendingNotStored}</p>
-      {!canAnswer && <p>{MESSAGES.pendingClosed}</p>}
+      <p className={styles.lead}>{M.pendingNotStored}</p>
+      {!canAnswer && <p>{M.pendingClosed}</p>}
       <div className={styles.actions}>
         <button type="button" className={canAnswer ? styles.btnSecondary : styles.btnPrimary} disabled={!research || !key}
           onClick={() => { if (research && key) void checkPrevious(research, key); }}>
@@ -534,7 +550,7 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
 
   if (phase === "expired") {
     return frame("Comprobación caducada", <>
-      <p className={styles.lead}>{MESSAGES.pendingExpired}</p>
+      <p className={styles.lead}>{M.pendingExpired}</p>
       {canAnswer && <div className={styles.actions}>
         <button type="button" className={styles.btnSecondary} onClick={reset}>Empezar de nuevo</button>
       </div>}
@@ -542,9 +558,9 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   }
 
   // ---- terminaciones y resultados ----
-  if (flow.ending === "declined") return frame("Gracias", <p className={styles.lead}>{MESSAGES.declined}</p>, undefined, true);
-  if (flow.ending === "filtered") return frame("Gracias", <p className={styles.lead}>{MESSAGES.filtered}</p>, undefined, true);
-  if (flow.ending === "exited") return frame("Salida sin envío", <p className={styles.lead}>{MESSAGES.exited}</p>, undefined, true);
+  if (flow.ending === "declined") return frame("Gracias", <p className={styles.lead}>{M.declined}</p>, undefined, true);
+  if (flow.ending === "filtered") return frame("Gracias", <p className={styles.lead}>{M.filtered}</p>, undefined, true);
+  if (flow.ending === "exited") return frame("Salida sin envío", <p className={styles.lead}>{M.exited}</p>, undefined, true);
   if (phase === "sending") {
     return frame("Enviando…", <p className={styles.lead}>
       <span className={styles.loader} aria-hidden="true"><span /><span /><span /></span>Enviando sus respuestas.
@@ -552,25 +568,25 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   }
   if (phase === "admitted") {
     return frame("Envío recibido", <>
-      <p className={styles.lead}><Rich text={MESSAGES.admitted} /></p>
+      <p className={styles.lead}><Rich text={M.admitted} /></p>
       {withdrawalCode && <div className={styles.callout}>
         <p>Su código de retiro es:</p>
         <p><code className={styles.withdrawalCode} translate="no">{withdrawalCode}</code></p>
-        <p><Rich text={MESSAGES.withdrawalCode} /></p>
+        <p><Rich text={M.withdrawalCode} /></p>
         <p>Esta pantalla no se puede recuperar: anote el código antes de cerrarla. Puede usarlo en <a href="/research/retiro">la página de retiro</a>.</p>
       </div>}
       {duplicate && <p className={styles.callout}>{live
-        ? `Su envío ya estaba guardado y no se duplicó.${withdrawalCode ? "" : ` ${MESSAGES.withdrawalCodeShownBefore}`}`
+        ? `Su envío ya estaba guardado y no se duplicó.${withdrawalCode ? "" : ` ${M.withdrawalCodeShownBefore}`}`
         : "Demostración: el reintento usó la misma clave de envío y el servicio simulado lo reconoció como el mismo envío, sin duplicarlo."}</p>}
       {!live && !duplicate && <p className={styles.callout}>Demostración: el servicio simulado no emite códigos de retiro.</p>}
     </>, undefined, true);
   }
   if (phase === "rejected") {
-    return frame("Envío no guardado", <p className={styles.lead}><Rich text={MESSAGES.rejected} /></p>, undefined, true);
+    return frame("Envío no guardado", <p className={styles.lead}><Rich text={M.rejected} /></p>, undefined, true);
   }
   if (phase === "uncertain") {
     return frame("Resultado sin confirmar", <>
-      <p className={styles.lead}>{MESSAGES.uncertain}</p>
+      <p className={styles.lead}>{M.uncertain}</p>
       <div className={styles.actions}>
         <button type="button" className={styles.btnPrimary} onClick={() => { const fixed = gate.current(); if (fixed && keyIsLive()) send(fixed); }}>
           Reintentar el mismo envío
@@ -581,7 +597,7 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
 
   if (askExit) {
     return frame("Salir sin enviar", <>
-      <p className={styles.lead}>{MESSAGES.exitQuestion}</p>
+      <p className={styles.lead}>{M.exitQuestion}</p>
       <div className={styles.actions}>
         <button type="button" className={styles.btnPrimary} onClick={() => { setAskExit(false); apply(exit(flow)); }}>
           Salir sin enviar
@@ -610,6 +626,39 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
   }
 
   // ---- entrada y filtros ----
+  if (flow.step === "consent" && pilotSheet) {
+    // 050: presentación del piloto público (pilot-sheet.ts). Condiciones esenciales visibles antes
+    // de aceptar y el detalle en secciones desplegables; sin marcadores ni identificadores internos.
+    return frame(PILOT_TITLE, <form onSubmit={(e) => filterSubmit(e, "consent")} noValidate>
+      <div className={styles.consent} ref={consentRef}>
+        <dl className={styles.essentials}>
+          {PILOT_ESSENTIALS.filter((p) => s1 || !p.title.startsWith("Organización")).map((p) => (
+            <div key={p.title}><dt>{p.title}</dt><dd>{p.text}</dd></div>
+          ))}
+        </dl>
+        <p className={styles.help}>
+          Más información{" "}
+          <button type="button" className={styles.btnLink} onClick={() => consentRef.current
+            ?.querySelectorAll("details").forEach((d) => { d.open = true; })}>(abrir todo)</button>
+        </p>
+        {PILOT_SECTIONS.map((section) => (
+          <details key={section.heading} className={styles.more}>
+            <summary>{section.heading}</summary>
+            {section.parts.map((p, i) => <p key={i}>{p}</p>)}
+          </details>
+        ))}
+      </div>
+      <fieldset className={styles.question}>
+        <legend className={styles.prompt}>{C1_PROMPT}</legend>
+        {radios("c1", C1_OPTIONS)}
+      </fieldset>
+      {errorBox}
+      <div className={styles.actions}>
+        <button type="submit" className={styles.btnPrimary}>Probar cuestionario</button>
+        {exitButton}
+      </div>
+    </form>);
+  }
   if (flow.step === "consent") {
     return frame(CONSENT_TITLE, <form onSubmit={(e) => filterSubmit(e, "consent")} noValidate>
       <p className={styles.pendingLegend}>
@@ -694,7 +743,7 @@ export function PrototypeForm({ live = false, demoSelector, territorial }: {
 
   if (flow.step === "confirm") {
     return frame("Confirmar el envío", <>
-      <p className={styles.lead}>{MESSAGES.confirmQuestion}</p>
+      <p className={styles.lead}>{M.confirmQuestion}</p>
       <div className={styles.actions}>
         <button type="button" className={styles.btnPrimary} onClick={confirmSubmit}>Enviar respuestas</button>
         <button type="button" className={styles.btnSecondary} onClick={() => apply(back(flow))}>Volver</button>

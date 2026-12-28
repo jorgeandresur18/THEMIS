@@ -120,7 +120,7 @@ export function EmployerSelector({ pin, labelledBy, answer, onAnswer, reference 
           </ul>
           {/* 025-E (H-2): el catálogo H11 no es sintético. */}
           <p>{reference ? "El nombre no se envía, y THEMIS no guarda el RUC." : "El nombre y el identificador no se envían."} {isH11(pin)
-            ? "Son datos del catálogo de prueba H11 (catastro del RUC del SRI), no una comprobación."
+            ? "Son datos del Catastro RUC del SRI, no una comprobación."
             : "Son datos del listado sintético, no una comprobación."} Mientras no confirme, no se
             registra ninguna organización.</p>
           <div className={styles.actions}>

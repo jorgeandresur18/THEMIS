@@ -13,6 +13,7 @@ import {
   CONSENT_VERSION, DPA_CATALOG_SHA256, DPA_CATALOG_VERSION, S1_V04_INSTRUMENT_VERSION, TEXT_VERSION,
 } from "../research-prototype/instrument";
 import styles from "../research-prototype/prototype.module.css";
+import { PILOT_NOTICE } from "../research-prototype/pilot-sheet";
 
 export const metadata: Metadata = {
   title: "THEMIS — Cuestionario sobre condiciones de trabajo",
@@ -47,18 +48,34 @@ export default function ResearchPage() {
     <div className={`${theme.surface} ${styles.page}`}>
       <a href="#contenido" className={styles.skip}>Saltar al cuestionario</a>
       <ThemisHeader context="Cuestionario" />
-      <div className={styles.demoStrip} role="note" aria-label="Entorno de pruebas sintéticas">
-        <div className={styles.demoStripInner}>
-          <strong>{pilot ? "Piloto en pruebas" : "Entorno local de pruebas"}. Respuestas sintéticas de prueba.</strong>
-          <span>El estudio todavía no recoge respuestas reales: <strong>no responda con su experiencia laboral real, use datos inventados.</strong> Los catálogos de organizaciones (SRI), territorio, actividades y ocupaciones (INEC) son oficiales.</span>
+      {pilot ? (
+        // 050: un único aviso breve del piloto; el detalle está en la hoja del piloto (pilot-sheet.ts).
+        <div className={styles.demoStrip} role="note" aria-label={PILOT_NOTICE.title}>
+          <div className={styles.demoStripInner}>
+            <strong>{PILOT_NOTICE.title}.</strong>
+            <span>{PILOT_NOTICE.text}</span>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className={styles.demoStrip} role="note" aria-label="Entorno de pruebas sintéticas">
+          <div className={styles.demoStripInner}>
+            <strong>Entorno local de pruebas. Respuestas sintéticas de prueba.</strong>
+            <span>El estudio todavía no recoge respuestas reales: <strong>no responda con su experiencia laboral real, use datos inventados.</strong></span>
+          </div>
+        </div>
+      )}
       <main id="contenido" tabIndex={-1} className={styles.main}>
         <div className={styles.intro}>
           <h1 className={styles.title}>Cuestionario sobre condiciones de trabajo</h1>
         </div>
-        <PrototypeForm live territorial={territorialUnits()} />
-        <details className={styles.about}>
+        <PrototypeForm live territorial={territorialUnits()} pilot={pilot} />
+        {pilot ? (
+          <p className={styles.aboutLine}>
+            Listas oficiales: organizaciones del Catastro RUC del SRI; territorio, actividades y ocupaciones
+            del INEC. <Link href="/fuentes" prefetch={false}>Ver las fuentes</Link> ·{" "}
+            <Link href="/research/retiro" prefetch={false}>Retirar mis respuestas</Link>
+          </p>
+        ) : <details className={styles.about}>
           <summary>Acerca de este entorno</summary>
           <p>Cuestionario S1 del estudio, en una campaña de prueba con respuestas sintéticas. Todavía
             no recoge respuestas reales: la fase R1 no está autorizada. La hoja de información no tiene
@@ -74,7 +91,7 @@ export default function ResearchPage() {
             ESTADÍSTICA Y CENSOS (INEC), «División Político-Administrativa 2026». Actividades: CIIU 4.1 del
             INEC. Ocupaciones: CIUO 08 del INEC. Las respuestas guardadas en esta fase son sintéticas.
           </p>
-        </details>
+        </details>}
       </main>
       <footer className={styles.footer}>
         <p>THEMIS es un proyecto independiente de investigación laboral del Ing. Jorge Andrés

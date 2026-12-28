@@ -22,7 +22,9 @@ import {
 } from "../app/research-prototype/presentation.ts";
 import { ACTIVITY_SEARCH_TERMS, filterOptions, normalize } from "../app/research-prototype/search.ts";
 import { CONSENT_SECTIONS, CONSENT_SUMMARY, ITEM_ORDER } from "../app/research-prototype/instrument.ts";
-import { TEXT_FINGERPRINT, TEXT_VERSION, textPayload } from "../app/research-prototype/text-version.ts";
+import { PILOT_TEXT_FINGERPRINT, TEXT_FINGERPRINT, TEXT_VERSION, textPayload } from "../app/research-prototype/text-version.ts";
+import { MESSAGES as P08_MESSAGES } from "../app/research-prototype/instrument.ts";
+import { PILOT_ESSENTIALS, PILOT_MESSAGES, PILOT_NOTICE, PILOT_SECTIONS, PILOT_TEXT_VERSION, PILOT_TITLE, pilotPayload } from "../app/research-prototype/pilot-sheet.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..", "..", "..");
@@ -429,4 +431,20 @@ test("el texto visible coincide con la huella registrada de su versión", () => 
   const digest = createHash("sha256").update(textPayload(), "utf8").digest("hex");
   assert.equal(digest, TEXT_FINGERPRINT, "texto cambiado: registre una versión nueva y su huella");
   assert.ok(!/SYN-K02-|SYN-RET-/.test(textPayload()));
+});
+
+// 050: la presentación del piloto tiene versión y huella propias, sin marcadores ni identificadores
+// internos, y no altera la hoja de R1 (P-v0.8).
+test("la presentación del piloto coincide con su huella y no muestra marcadores ni códigos internos", () => {
+  assert.equal(PILOT_TEXT_VERSION, "PILOTO-1");
+  assert.equal(createHash("sha256").update(pilotPayload(), "utf8").digest("hex"), PILOT_TEXT_FINGERPRINT);
+  const visible = [PILOT_TITLE, ...Object.values(PILOT_NOTICE), ...PILOT_ESSENTIALS.flatMap((p) => [p.title, p.text]),
+    ...PILOT_SECTIONS.flatMap((s) => [s.heading, ...s.parts]), ...Object.values(PILOT_MESSAGES)].join("\n");
+  assert.doesNotMatch(visible, /\[[^\]]*\]|CP-\d|H11|P-v0|SYN|R1|R0|S0|sintétic/);
+  for (const topic of ["Participación", "Sus datos", "Organización (opcional)", "Riesgo", "Retiro"]) {
+    assert.ok(PILOT_ESSENTIALS.some((p) => p.title === topic), topic);
+  }
+  // Los mensajes sin marcadores del piloto no cambian los de P-v0.8.
+  assert.match(P08_MESSAGES.rejected, /\[/);
+  assert.equal(PILOT_MESSAGES.admitted, P08_MESSAGES.admitted);
 });

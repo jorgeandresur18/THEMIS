@@ -374,3 +374,11 @@
   .segments span[data-state] { background: Highlight; }
   .listOption[data-active] { outline-color: Highlight; }
 }
+/* 050: condiciones esenciales del piloto, visibles antes de aceptar (dos columnas desde 48rem). */
+.essentials { display: grid; margin: 0 0 calc(var(--u) * 2); max-width: 66ch; }
+.essentials > div { padding-block: calc(var(--u) * 1.25); border-top: 1px solid var(--line); }
+.essentials > div:last-child { border-bottom: 1px solid var(--line); }
+@media (min-width: 48rem) { .essentials > div { display: grid; grid-template-columns: 11rem 1fr; gap: calc(var(--u) * 2); } }
+.essentials dt { margin-bottom: calc(var(--u) / 4); color: var(--accent); font-weight: 700; }
+.essentials dd { margin: 0; line-height: 1.5; }
+.aboutLine { margin-top: calc(var(--u) * 3); color: var(--muted); font-size: .875rem; }

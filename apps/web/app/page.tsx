@@ -18,27 +18,25 @@ const INTERNAL: readonly { href: string; title: string; text: string; icon: Pixe
   { href: "/api/v1/health", title: "Estado de la API", text: "Comprobación local del servicio.", icon: "pulse" },
 ];
 
-// 037: portada simplificada. Tres puntos esenciales a la vista; los fines y las fuentes, plegados.
+// 050: portada pública. Una presentación breve, una acción principal y tres puntos esenciales; los
+// fines y las fuentes, plegados. Sin terminología interna de desarrollo.
 const ESSENTIALS: readonly { title: string; text: string }[] = [
-  { title: "Qué es", text: "Un proyecto independiente de investigación laboral del Ing. Jorge Andrés Urgilés. No es un trámite, una inspección ni una denuncia, ni un sistema oficial del IESS o de otra institución." },
-  { title: "Qué se pregunta", text: "Sobre un trabajo de los últimos 12 meses: lugar, contrato, horario, afiliación al IESS, pagos y beneficios. Todo es opcional y se responde con categorías, no con montos exactos." },
-  { title: "Su privacidad", text: "No pedimos su nombre, cédula ni datos de contacto. Al enviar recibe un código para borrar sus respuestas. Al combinar respuestas, alguien que conozca su situación podría reconocerla: no podemos garantizar el anonimato." },
+  { title: "Qué es", text: "Una iniciativa independiente de investigación, inteligencia y transparencia laboral del Ing. Jorge Andrés Urgilés. No es un sistema oficial del IESS ni de otra institución, ni un trámite, una inspección o una denuncia." },
+  { title: "Qué se pregunta", text: "Sobre un trabajo de los últimos 12 meses: contrato, horario, afiliación al IESS, pagos y beneficios. Todo es opcional y se responde con categorías, no con montos exactos." },
+  { title: "Su privacidad", text: "No pedimos su nombre, cédula ni datos de contacto, y las búsquedas se hacen en su dispositivo. Al enviar recibe un código para borrar sus respuestas." },
 ];
 
 const MORE: readonly string[] = [
-  "Para qué: describir en conjunto lo que cuentan las personas y, más adelante, elaborar indicadores sobre las condiciones de trabajo en las organizaciones. No se evalúan casos individuales, y nada se publicará por organización sin una validación metodológica, ética, jurídica y de privacidad.",
-  "Las búsquedas de lugares, ocupaciones y organizaciones se hacen en su dispositivo: lo que escribe no se envía.",
-  "Organizaciones: catastro RUC del Servicio de Rentas Internas (SRI), datos abiertos con licencia CC BY 4.0. Es un listado real y público.",
-  "Provincias y cantones: División Político-Administrativa 2026 del INEC. Actividades y ocupaciones: CIIU 4.1 y CIUO 08 del INEC.",
-  "Respuestas: durante las pruebas solo se guardan respuestas sintéticas, inventadas para probar el sistema. Ninguna describe a una persona real.",
-  "Antes de empezar verá la información completa del estudio y podrá decidir si participa.",
+  "Para qué: describir en conjunto lo que cuentan las personas sobre su trabajo y, más adelante, elaborar indicadores sobre las condiciones de trabajo en las organizaciones. No se evalúan casos individuales, y nada se publicará por organización sin una validación metodológica, ética, jurídica y de privacidad.",
+  "Listas oficiales: organizaciones del Catastro RUC del Servicio de Rentas Internas (SRI), datos abiertos con licencia CC BY 4.0; provincias y cantones, actividades (CIIU 4.1) y ocupaciones (CIUO 08) del INEC.",
+  "Antes de empezar verá las condiciones de participación y podrá decidir si participa.",
 ];
 export default function Home() {
   const pilot = isPublicPilot(process.env);
   return (
     <div className={`${theme.surface} ${styles.page}`}>
       <a href="#contenido" className={styles.skip}>Saltar al contenido</a>
-      <ThemisHeader context={pilot ? "Piloto en pruebas" : "Entorno local de pruebas"} brand={false} />
+      <ThemisHeader context={pilot ? "Piloto de prueba" : "Entorno local de pruebas"} brand={false} />
       <main id="contenido" tabIndex={-1} className={styles.main}>
         <section className={styles.hero} aria-labelledby="home-title">
           <div className={styles.heroInner}>
@@ -47,25 +45,25 @@ export default function Home() {
               <span className={styles.subtitle}>Labor Intelligence System para Ecuador</span>
             </h1>
             <p className={styles.lead}>
-              Un estudio sobre las condiciones de trabajo en Ecuador. Si en los últimos 12 meses trabajó para otra
-              persona, empresa o institución, puede responder en unos minutos y sin dar su nombre.
+              Investigación independiente sobre las condiciones de trabajo en Ecuador, a partir de lo que cuentan
+              las propias personas trabajadoras.
             </p>
+            {pilot && (
+              <p className={styles.status} role="note">
+                <strong>Piloto de prueba.</strong> Responda con datos inventados: por ahora, las respuestas solo
+                sirven para probar el cuestionario.
+              </p>
+            )}
             <div className={styles.actions}>
               <Link href="/research" prefetch={false} className={styles.cta}>
-                <PixelIcon name="form" className={styles.ctaIcon} />Participar en el estudio
+                <PixelIcon name="form" className={styles.ctaIcon} />{pilot ? "Probar cuestionario" : "Participar en el estudio"}
               </Link>
               <Link href="/research/retiro" prefetch={false} className={styles.secondary}>
                 Retirar mis respuestas
               </Link>
             </div>
-            <p className={styles.status} role="note">
-              <strong>Piloto en pruebas.</strong> Las listas son oficiales (organizaciones: catastro RUC del SRI; territorio, actividades y ocupaciones: INEC);
-              las respuestas, por ahora, son de prueba: el estudio todavía no recoge respuestas reales.
-              <strong> No responda con su experiencia laboral real: use datos inventados.</strong>
-            </p>
           </div>
         </section>
-
         <div className={styles.sections}>
           <section aria-labelledby="essentials-title" className={styles.block}>
             <h2 id="essentials-title" className={styles.blockTitle}><PixelText text="Lo esencial" /></h2>
@@ -75,7 +73,7 @@ export default function Home() {
               ))}
             </dl>
             <details className={styles.more}>
-              <summary>Más información: fines y fuentes de datos</summary>
+              <summary>Para qué sirve y de dónde salen los datos</summary>
               <ul className={styles.list}>
                 {MORE.map((m) => <li key={m}>{m}</li>)}
               </ul>
@@ -100,8 +98,7 @@ export default function Home() {
         </div>
       </main>
       <footer className={styles.footer}>
-        THEMIS es un proyecto independiente de investigación laboral del Ing. Jorge Andrés Urgilés.
-        No es un sistema oficial del IESS ni de ninguna institución.{" "}
+        THEMIS · Ing. Jorge Andrés Urgilés · Ecuador ·{" "}
         <Link href="/fuentes" prefetch={false}>Fuentes de datos</Link>
       </footer>
     </div>

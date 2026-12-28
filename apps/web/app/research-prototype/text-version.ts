@@ -46,3 +46,10 @@ export function textPayload(): string {
     tense: { prompt: TENSE_PROMPT, options: TENSE_OPTIONS, note: TENSE_NOTE, texts: TENSE_TEXTS, employer: EMPLOYER_PROMPTS },
   });
 }
+
+/**
+ * 050: huella de la presentación del piloto público (`PILOTO-1`, pilot-sheet.ts), registrada aparte
+ * de P-v0.8: la hoja de R1 conserva su versión y su huella. Cambiar un texto del piloto exige una
+ * versión nueva y su huella.
+ */
+export const PILOT_TEXT_FINGERPRINT = "a51a8f33784f1dabae0579ed211871442aec04195d7ea22a2e054ba879dc2c2d";

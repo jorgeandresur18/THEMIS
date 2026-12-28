@@ -5,16 +5,19 @@
 
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { MESSAGES } from "./instrument";
+import { PILOT_MESSAGES } from "./pilot-sheet";
 import { createResearchService, type WithdrawalOutcome } from "./research-service";
 import styles from "./prototype.module.css";
 
-const TEXT: Record<WithdrawalOutcome, string> = {
-  received: MESSAGES.withdrawalReceived,
-  malformed: MESSAGES.withdrawalMalformed,
-  uncertain: MESSAGES.withdrawalUncertain,
-};
+const texts = (m: Readonly<Record<"withdrawalReceived" | "withdrawalMalformed" | "withdrawalUncertain", string>>): Record<WithdrawalOutcome, string> => ({
+  received: m.withdrawalReceived,
+  malformed: m.withdrawalMalformed,
+  uncertain: m.withdrawalUncertain,
+});
 
-export function WithdrawalForm() {
+/** `pilot` (050): textos del piloto público, sin términos internos. */
+export function WithdrawalForm({ pilot = false }: { pilot?: boolean }) {
+  const TEXT = texts(pilot ? PILOT_MESSAGES : MESSAGES);
   const service = useMemo(() => createResearchService(), []);
   const [code, setCode] = useState("");
   const [sending, setSending] = useState(false);
