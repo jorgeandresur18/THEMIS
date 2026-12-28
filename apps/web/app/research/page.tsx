@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { dpaCatalogFile, repositoryRoot } from "../../lib/h11-snapshot";
+import { dpaCatalogFile, h11Published, repositoryRoot } from "../../lib/h11-snapshot";
 import { isPublicPilot } from "../../lib/public-profile";
 import { parseDpaUnits, type Unit } from "../research-prototype/catalog";
 import { ThemisHeader } from "../themis-header";
@@ -68,7 +68,7 @@ export default function ResearchPage() {
         <div className={styles.intro}>
           <h1 className={styles.title}>Cuestionario sobre condiciones de trabajo</h1>
         </div>
-        <PrototypeForm live territorial={territorialUnits()} pilot={pilot} />
+        <PrototypeForm live territorial={territorialUnits()} pilot={pilot} h11Published={h11Published(process.env)} />
         {pilot ? (
           <p className={styles.aboutLine}>
             Listas oficiales: organizaciones del Catastro RUC del SRI; territorio, actividades y ocupaciones

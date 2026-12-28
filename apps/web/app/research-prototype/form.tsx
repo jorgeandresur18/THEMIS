@@ -156,8 +156,10 @@ function Progress({ stage, question }: {
  * `pilot` (050): public test pilot. A synthetic campaign is presented with the pilot texts
  * (pilot-sheet.ts) instead of the R1 draft sheet P-v0.8; a real-profile twin keeps P-v0.8.
  */
-export function PrototypeForm({ live = false, demoSelector, territorial, pilot = false }: {
+export function PrototypeForm({ live = false, demoSelector, territorial, pilot = false, h11Published = false }: {
   live?: boolean;
+  /** 050: acta de publicación del catálogo H11 presente en el servidor (ver loadSnapshot). */
+  h11Published?: boolean;
   demoSelector?: Pin;
   territorial?: readonly Unit[];
   pilot?: boolean;
@@ -217,8 +219,8 @@ export function PrototypeForm({ live = false, demoSelector, territorial, pilot =
   // ese punto, busquen o no (AC28-19), y queda en la misma caché que usa el ítem.
   const nearEmployer = flow.step === EMPLOYER || flow.step.startsWith("Q15.");
   useEffect(() => {
-    if (pin && nearEmployer) prefetchSnapshot(pin);
-  }, [pin, nearEmployer]);
+    if (pin && nearEmployer) prefetchSnapshot(pin, h11Published);
+  }, [pin, nearEmployer, h11Published]);
 
   useEffect(() => {
     // 030: el mapa y la lista de ocupaciones también se piden en la guía, a todas por igual.
@@ -769,7 +771,7 @@ export function PrototypeForm({ live = false, demoSelector, territorial, pilot =
         {reference && <MoreHelp text={EMPLOYER_MORE_HELP_REFERENCE} />}
         {pin && isH11(pin) && <p className={styles.help}>{H11_ATTRIBUTION}</p>}
         {/* S1 solo se activa con una instantánea fijada (withVariant). */}
-        {pin && <EmployerSelector pin={pin} labelledBy="legend-Q16" answer={flow.employer} reference={reference}
+        {pin && <EmployerSelector pin={pin} published={h11Published} labelledBy="legend-Q16" answer={flow.employer} reference={reference}
           onAnswer={(answer) => setFlow(answerEmployer(flow, answer))} />}
       </fieldset>
       <p className={styles.current} aria-live="polite">

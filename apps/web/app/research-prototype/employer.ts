@@ -290,10 +290,13 @@ export async function loadSnapshot(
   pin: Pin,
   fetcher: typeof fetch = globalThis.fetch.bind(globalThis),
   hostname: string | undefined = globalThis.location?.hostname,
+  published = false,
 ): Promise<Snapshot | null> {
   const h11 = isH11(pin);
-  // H11 solo en la interfaz de bucle local; el resto, solo instantáneas sintéticas.
-  if (h11 ? !LOOPBACK.has(hostname ?? "") : !SNAPSHOT_CODE.test(pin.code)) return null;
+  // H11 solo en la interfaz de bucle local o, con el acta de publicación (050: `published`, que la
+  // página deriva de THEMIS_H11_PUBLICATION_ACT), desde el dominio público; el servidor exige
+  // además el acta a toda petición marcada como pública. El resto, solo instantáneas sintéticas.
+  if (h11 ? !(published || LOOPBACK.has(hostname ?? "")) : !SNAPSHOT_CODE.test(pin.code)) return null;
   if (!FINGERPRINT.test(pin.fingerprint)) return null;
   try {
     const response = await fetcher(`${h11 ? H11_SNAPSHOT_PATH : SNAPSHOT_PATH}${pin.code}.json`, {

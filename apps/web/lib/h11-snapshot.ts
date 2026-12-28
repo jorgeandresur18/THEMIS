@@ -47,6 +47,15 @@ export function h11SnapshotFile(
   return join(folder, `${code}.json`);
 }
 
+/**
+ * 050: la página indica al navegador que el catálogo H11 puede descargarse desde el dominio público
+ * solo si el servidor tiene el acta de publicación. Es una indicación, no un permiso: la ruta del
+ * catálogo vuelve a exigir el acta a cada petición pública (h11SnapshotFile).
+ */
+export function h11Published(env: H11Environment): boolean {
+  return ACT.test(env.THEMIS_H11_ACT ?? "") && ACT.test(env.THEMIS_H11_PUBLICATION_ACT ?? "");
+}
+
 /** Pin H11 de la página: «CÓDIGO:HUELLA» en THEMIS_H11_SELECTOR_PIN, solo con el acta. */
 export function h11Pin(env: H11Environment): { code: string; fingerprint: string } | null {
   if (!env.THEMIS_H11_ACT || !ACT.test(env.THEMIS_H11_ACT)) return null;

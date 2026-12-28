@@ -23,15 +23,15 @@ const DECLARED_OPTIONS = [
 
 // Una descarga por página y por instantánea; solo en memoria (sin service worker ni almacenamiento).
 const loads = new Map<string, Promise<Snapshot | null>>();
-function cachedLoad(pin: Pin): Promise<Snapshot | null> {
-  const key = `${pin.code}|${pin.fingerprint}`;
-  if (!loads.has(key)) loads.set(key, loadSnapshot(pin));
+function cachedLoad(pin: Pin, published = false): Promise<Snapshot | null> {
+  const key = `${pin.code}|${pin.fingerprint}|${published}`;
+  if (!loads.has(key)) loads.set(key, loadSnapshot(pin, undefined, undefined, published));
   return loads.get(key)!;
 }
 
 /** 026: descarga anticipada en la misma caché; el ítem Q16 la reutiliza sin volver a pedirla. */
-export function prefetchSnapshot(pin: Pin): void {
-  void cachedLoad(pin);
+export function prefetchSnapshot(pin: Pin, published = false): void {
+  void cachedLoad(pin, published);
 }
 
 /**
@@ -40,8 +40,10 @@ export function prefetchSnapshot(pin: Pin): void {
  * al confirmar o al salir del ítem se descartan, y hacia el formulario solo pasan los cuatro
  * códigos (AC28-21). Ante cualquier fallo de la instantánea quedan todas las demás rutas (AC28-25).
  */
-export function EmployerSelector({ pin, labelledBy, answer, onAnswer, reference = false }: {
+export function EmployerSelector({ pin, labelledBy, answer, onAnswer, reference = false, published = false }: {
   pin: Pin;
+  /** 050: la página declara el acta de publicación del catálogo H11 (THEMIS_H11_PUBLICATION_ACT). */
+  published?: boolean;
   /** 029 (ADR-0031): la selección confirmada lleva el RUC para la referencia interna. */
   reference?: boolean;
   labelledBy: string;
@@ -67,9 +69,9 @@ export function EmployerSelector({ pin, labelledBy, answer, onAnswer, reference 
 
   useEffect(() => {
     let current = true;
-    void cachedLoad(pin).then((loaded) => { if (current) setSnapshot(loaded ?? "failed"); });
+    void cachedLoad(pin, published).then((loaded) => { if (current) setSnapshot(loaded ?? "failed"); });
     return () => { current = false; };
-  }, [pin]);
+  }, [pin, published]);
 
   const search = useCallback((query: string) => {
     if (typeof snapshot !== "object") return { options: [], more: false };

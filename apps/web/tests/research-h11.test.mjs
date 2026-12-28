@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import {
   H11_SNAPSHOT_PATH, isH11, loadSnapshot, normalizeName, parseSnapshot, searchEntries, syntheticSearchHint,
 } from "../app/research-prototype/employer.ts";
-import { h11Pin, h11SnapshotFile, repositoryRoot } from "../lib/h11-snapshot.ts";
+import { h11Pin, h11Published, h11SnapshotFile, repositoryRoot } from "../lib/h11-snapshot.ts";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const outside = join(tmpdir(), "h11-snapshots");
@@ -70,6 +70,21 @@ test("el pin H11 solo existe con el acta", () => {
   }
 });
 
+// 050: con el acta de publicación, la página lo indica y el navegador descarga desde el dominio
+// público; sin ella, el dominio público sigue rechazado antes de cualquier petición.
+test("la instantánea H11 se carga desde el dominio público solo con el acta de publicación", async () => {
+  const unpublished = fetcherFor(H11_TEXT);
+  assert.equal(await loadSnapshot(H11_PIN, unpublished.fetcher, "themis.example", false), null);
+  assert.deepEqual(unpublished.calls, []);
+  const published = fetcherFor(H11_TEXT);
+  const loaded = await loadSnapshot(H11_PIN, published.fetcher, "themis.example", true);
+  assert.deepEqual(published.calls, [`${H11_SNAPSHOT_PATH}${CODE}.json`]);
+  assert.equal(loaded?.entries.length, 1);
+  assert.equal(h11Published({ THEMIS_H11_ACT: "H11-TEST" }), false);
+  assert.equal(h11Published({ THEMIS_H11_ACT: "H11-TEST", THEMIS_H11_PUBLICATION_ACT: "pub lica" }), false);
+  assert.equal(h11Published({ THEMIS_H11_PUBLICATION_ACT: "H11-PUB-042" }), false);
+  assert.equal(h11Published({ THEMIS_H11_ACT: "H11-TEST", THEMIS_H11_PUBLICATION_ACT: "H11-PUB-042" }), true);
+});
 test("la instantánea H11 solo se carga desde la interfaz de bucle local", async () => {
   const remote = fetcherFor(H11_TEXT);
   assert.equal(await loadSnapshot(H11_PIN, remote.fetcher, "themis.example"), null);
