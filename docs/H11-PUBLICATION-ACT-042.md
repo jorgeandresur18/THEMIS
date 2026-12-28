@@ -166,7 +166,7 @@ Con cada instantánea nueva se actualizan las fechas y el enlace (runbook §4).
 | Alcance | Piloto con respuestas sintéticas. R1, solo tras V-02 |
 | Aviso de fuentes aprobado (§5) | **Sí, con las precisiones del responsable en 046 (P-3)**. Implementado en `/fuentes` (P-4) |
 | Acta de uso de H11 en la campaña (`THEMIS_H11_ACT`, ADR-0030) | Es distinta de esta acta: `H11-CAMP-045` (046, P-5) |
-| Fecha y firma del responsable | ‹pendiente: el responsable escribe aquí «Firmada» y la fecha, o lo ordena expresamente› |
+| Fecha y firma del responsable | **Firmada** por el responsable el 28-12-2026 (PROMPT 049: «Firmo el acta H11-PUB-042 con fecha 28/12/2026 y autorizo el despliegue público del piloto RC1»). Registrada por el agente a su orden expresa |
 
 Una vez firmada:
 1. `THEMIS_H11_PUBLICATION_ACT=H11-PUB-042` en el archivo de variables del servidor (`~/themis-pilot.env`), antes de `up.sh up`.

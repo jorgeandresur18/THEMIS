@@ -61,6 +61,7 @@ export default function Home() {
             <p className={styles.status} role="note">
               <strong>Piloto en pruebas.</strong> Las listas son oficiales (organizaciones: catastro RUC del SRI; territorio, actividades y ocupaciones: INEC);
               las respuestas, por ahora, son de prueba: el estudio todavía no recoge respuestas reales.
+              <strong> No responda con su experiencia laboral real: use datos inventados.</strong>
             </p>
           </div>
         </section>

@@ -50,7 +50,7 @@ export default function ResearchPage() {
       <div className={styles.demoStrip} role="note" aria-label="Entorno de pruebas sintéticas">
         <div className={styles.demoStripInner}>
           <strong>{pilot ? "Piloto en pruebas" : "Entorno local de pruebas"}. Respuestas sintéticas de prueba.</strong>
-          <span>El estudio todavía no recoge respuestas reales. Los catálogos de organizaciones (SRI), territorio, actividades y ocupaciones (INEC) son oficiales.</span>
+          <span>El estudio todavía no recoge respuestas reales: <strong>no responda con su experiencia laboral real, use datos inventados.</strong> Los catálogos de organizaciones (SRI), territorio, actividades y ocupaciones (INEC) son oficiales.</span>
         </div>
       </div>
       <main id="contenido" tabIndex={-1} className={styles.main}>
