@@ -33,9 +33,15 @@ need_key() {
   [ -s "$1" ] || { echo "Falta la frase de cifrado de los respaldos: $1" >&2; exit 1; }
   command -v gpg >/dev/null 2>&1 || { echo "Falta gpg en el servidor" >&2; exit 1; }
 }
+# 048: every throwaway container whose stdout carries data runs with `--log-driver none`. With the
+# journald driver of the server (P10-10), Docker also copies the stdout of `docker run` to the
+# journal, even when it is read through a pipe, so the journal, the profile row or the withdrawn
+# digests would stay in clear for 30 days beside their encrypted copy. `docker exec` (pg_dump,
+# pg_restore, psql) is not copied by the logging driver. The pipe still carries the output.
+NOLOG="--log-driver none"
 # 042-A: the withdrawal journal, read-only, in a throwaway container with no network.
 read_journal() {
-  docker run --rm --network none -v "$1:/var/lib/research-lifecycle:ro" --entrypoint cat "$2" \
+  docker run --rm $NOLOG --network none -v "$1:/var/lib/research-lifecycle:ro" --entrypoint cat "$2" \
     /var/lib/research-lifecycle/journal.jsonl
 }
 # 040: --no-symkey-cache keeps the passphrase out of gpg-agent: otherwise the agent remembers it
@@ -52,7 +58,7 @@ verify() {
 # that one row is extracted (pg_restore --data-only), in a throwaway container with no network.
 dump_profile() {
   $GPG --passphrase-file "$2" --decrypt "$1" |
-    docker run --rm -i --network none --entrypoint sh "$3" -c \
+    docker run --rm -i $NOLOG --network none --entrypoint sh "$3" -c \
       "pg_restore --data-only --schema=ops --table=dataset_profile -f - 2>/dev/null || true" |
     awk -F '\t' '/^COPY ops.dataset_profile /{d=1; next} d && /^\\\./{d=0} d {print $4}'
 }
@@ -129,7 +135,7 @@ restore)
   # prints the sha256(K01) of every withdrawn response (never shown to the operator).
   # The code is the repository's (mounted read-only, as every scientific one-shot service does).
   SRCDIR="$(pwd -W 2>/dev/null || pwd)/apps/api/src"
-  docker run --rm -i --network none -v "$SRCDIR:/research/src:ro" -e PYTHONPATH=/research/src \
+  docker run --rm -i $NOLOG --network none -v "$SRCDIR:/research/src:ro" -e PYTHONPATH=/research/src \
     --entrypoint python "$API" -B -c \
     'import sys
 from themis.research.lifecycle.journal import verify_journal
