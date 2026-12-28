@@ -32,7 +32,9 @@ def _catalogs(settings: FormSettings) -> Mapping[str, Catalog]:
     if settings.profile == REAL_CHECK:
         # The custody file names its own code; the twin registers the same units under its own.
         dpa = catalog_from_dpa(payload, DPA_CATALOG_VERSION)
-        return {REAL_CHECK_CATALOG_VERSION: replace(dpa, catalog_version=REAL_CHECK_CATALOG_VERSION)}
+        return {
+            REAL_CHECK_CATALOG_VERSION: replace(dpa, catalog_version=REAL_CHECK_CATALOG_VERSION)
+        }
     if settings.profile.real:
         # Production: the code of the frozen catalogue arrives with the frozen versions (B-6).
         return {}
