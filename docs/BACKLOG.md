@@ -302,14 +302,22 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 
 ### PROMPT 043 a 045 — Servidor del piloto en Azure y dominio propio (rama `work/her-11-sri`, sin integrar en `main`)
 
-**Hecho (sin datos reales; R1 cerrado; piloto sin desplegar):** servidor existente preparado por SSH, con los pasos de `cloud-init.yaml` (Docker, journald a 30 días, UFW solo con el 22, custodia vacía y swap). Código transferido sin `push` e imágenes construidas. Dominio `themis.jorgeandres.dev` configurado y Caddy validado. Discrepancia `H11-028`/`H11-030` registrada, sin elegir ninguno: `THEMIS_H11_ACT` queda vacío en el ejemplo y en el servidor ([registro](AZURE-PILOT-SERVER-043-045.md)).
+**Hecho (sin datos reales; R1 cerrado; piloto sin desplegar):** servidor existente preparado por SSH, con los pasos de `cloud-init.yaml` (Docker, journald a 30 días, UFW solo con el 22, custodia vacía y swap). Código transferido sin `push` e imágenes construidas. Dominio `themis.jorgeandres.dev` configurado y Caddy validado. Discrepancia `H11-028`/`H11-030` resuelta en 046 con `H11-CAMP-045` ([registro](AZURE-PILOT-SERVER-043-045.md)).
 
 | ID | Ítem | Prior. |
 |---|---|---|
-| PB-07 | Decisiones P-1 a P-6 del [registro §5](AZURE-PILOT-SERVER-043-045.md) (acta H11, aviso de fuentes, código de campaña y autorización de despliegue) | P0 antes de publicar el piloto |
-| PB-08 | Escapar los puntos del dominio en la reescritura de `Origin` del `Caddyfile` ([registro §2](AZURE-PILOT-SERVER-043-045.md)) | P2 |
+| PB-07 | Decisiones P-1 a P-6 del [registro §5](AZURE-PILOT-SERVER-043-045.md). **046:** P-1 a P-6 decididas; solo falta la firma del acta H11-PUB-042 (F-1 de [R1-RESOLUTION-042 §7.4](R1-RESOLUTION-042.md)) | P0 antes de publicar el piloto |
+| PB-08 | ~~Escapar los puntos del dominio en la reescritura de `Origin` del `Caddyfile`~~ **Hecho en 046:** comparador exacto `@same_origin`, probado en el servidor | P2 |
 
-Sin cambios de código, esquema, migraciones, contrato, dependencias, preguntas ni textos versionados.
+**046:**
+- C-03 (PB-04) implementado en `/fuentes`, con el texto aprobado en P-3;
+- `H11-CAMP-045` fijado;
+- acta H11 en su versión final, pendiente de firma;
+- custodia instalada en el servidor;
+- ensayo completo en el servidor, bucle local y respuestas ficticias ([registro §6](AZURE-PILOT-SERVER-043-045.md));
+- bloqueos reclasificados en A, B y C, con una sola lista de decisiones ([R1-RESOLUTION-042 §7](R1-RESOLUTION-042.md)).
+
+043 a 045, sin cambios de código. 046 cambia solo la web (una página estática y tres enlaces), el `Caddyfile` y `up.sh check`. En ningún caso cambian el esquema, las migraciones, el contrato, las dependencias, las preguntas ni los textos versionados.
 
 ### PROMPT 042 — Resolución consolidada de las decisiones de R1 (rama `work/her-11-sri`, sin integrar en `main`)
 
@@ -328,7 +336,7 @@ Sin cambios de código, esquema, contrato, preguntas ni textos.
 
 | ID | Ítem | Prior. |
 |---|---|---|
-| PB-04 | Aviso de fuentes estático en la web (acta H11 §5), tras la firma | P0 antes de publicar el piloto con el texto completo |
+| PB-04 | ~~Aviso de fuentes estático en la web (acta H11 §5)~~ **Hecho en 046** (`/fuentes`, autorizado en P-4) | P0 antes de publicar el piloto con el texto completo |
 | PB-05 | Cuentas nominales: regla de `sudo` y ensayo de la contraseña propia del aprobador (C-07) | P1 antes de R1 |
 | PB-06 | ~~Comprobar que el respaldo y la recuperación del piloto conservan y reaplican el diario de retiro (C-08)~~ **Hecho en 042-A**: C-08 confirmado y corregido ([R1-RESOLUTION-042 §1.5](R1-RESOLUTION-042.md)). Falta el ensayo en el servidor, dentro de C-04 | P0 antes de R1 |
 

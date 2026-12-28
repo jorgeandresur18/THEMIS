@@ -1,6 +1,9 @@
 # THEMIS 043 a 045: preparación del servidor del piloto en Azure y dominio propio
 
-**Estado (28-12-2026):** servidor preparado, imágenes construidas y configuración lista. **El piloto no está desplegado:** no hay contenedores en marcha, secretos, campaña, custodia en el servidor ni puertos 80 y 443 abiertos. Lo impiden las autorizaciones pendientes de §5. R1 sigue cerrado y no se recopila ningún dato real.
+**Estado (28-12-2026, 046):**
+- servidor preparado, custodia instalada y pila completa ensayada en el propio servidor, en el bucle local (§6);
+- **el piloto no está desplegado:** no hay contenedores en marcha, secretos, campaña ni puertos 80 y 443 abiertos;
+- solo falta la firma del acta H11-PUB-042 y la apertura de los puertos ([R1-RESOLUTION-042 §7.1](R1-RESOLUTION-042.md)). R1 sigue cerrado y no se recopila ningún dato real.
 
 Complementa el [procedimiento de Azure](AZURE-DEPLOYMENT-042.md), que no cambia: la máquina se creó sin `cloud-init` personalizado, y sus pasos se aplicaron por SSH (§1).
 
@@ -82,3 +85,31 @@ Decisiones del responsable (ninguna la toma el agente):
 Custodia: los cuatro archivos de `deploy/pilot-s1/README.md` §1. El 28-12-2026, sus huellas en el equipo del responsable coinciden con las ancladas en `up.sh`. Solo se copian por SCP. No incluyen datos del SUIOS ni de ninguna otra fuente de uso solo local.
 
 Pruebas C-04, después de `up` ([AZURE-DEPLOYMENT-042 §7](AZURE-DEPLOYMENT-042.md)): `check`, el recorrido en un teléfono, `backup`, `restore-check`, el retiro después del respaldo, la recuperación completa y el consumo de recursos.
+
+**046:** P-1 a P-5 están decididos y P-6 autorizado. Solo queda pendiente la firma del acta H11-PUB-042 (véase [R1-RESOLUTION-042 §7](R1-RESOLUTION-042.md)). La custodia está en `/srv/h11` (0555; archivos 0444, de `root`), con las cuatro huellas comprobadas en el servidor. `THEMIS_H11_ACT=H11-CAMP-045` está en `~/themis-pilot.env`; `THEMIS_H11_PUBLICATION_ACT` sigue vacía.
+
+## 6. Ensayo en el servidor (046, 28-12-2026)
+
+Se ensayó el mismo `up.sh` en el servidor, sobre `d62ee14`, en modo `THEMIS_PILOT_REHEARSAL=local`:
+- Caddy escuchaba solo en 127.0.0.1, con certificado interno para `localhost`, y no se publicó nada en Internet;
+- el acta de publicación tenía el valor de ensayo `ENSAYO-SIN-ACTA`, que no es un código de acta y solo vale en el bucle local (precedente de 040);
+- solo se usaron respuestas ficticias `SYN`;
+- se usó la custodia real ya instalada.
+
+| Comprobación | Resultado |
+|---|---|
+| `up` (construcción con caché, migraciones, campaña `SYN-INSTR-S1-v0.4` con `H11-UED-SEL-1.0.0`) | Correcto, 83 s; todos los servicios sanos |
+| `check` | 7 rutas con 200 (incluida `/fuentes`), 11 con 404, redirección 308. 0 líneas de acceso en Caddy, 0 líneas con IP, ruta o cabeceras, 0 variables `RESEARCH_*`/`DB_*` en la web, 0 secretos en los archivos del navegador. journald, 0 contenedores fuera de él, `MaxRetentionSec=30day` |
+| Envío a través de Caddy (`https://localhost`, con la regla nueva de PB-08) | Apertura `open`. Dos respuestas ficticias admitidas, cada una con su código `SYN-RET` y recuperables con su clave. Origen ajeno y origen parecido (`https://localhost.evil.example`): 403 |
+| `backup` y `restore-check` | Volcado y diario cifrados, con su SHA-256. Restauración desechable: `themis_research_test`, 13 tablas, 2 respuestas |
+| Retiro después del respaldo | Solicitud recibida (pendiente 1); `withdraw`: aplicados 1, diario con 2 entradas |
+| Recuperación completa | Volumen científico borrado. `restore` sin diario: se niega. `restore` con el volcado **anterior** al retiro y el diario posterior: reaplicados 1, quedan 1 respuesta y ninguna marca. `update` (34 s): la misma campaña, abierta. **La respuesta retirada no reaparece** |
+| Catálogo H11 | 145,7 MB sin comprimir; 29,1 MB con gzip y 29,9 MB con zstd; `no-store`, `noindex, nofollow` y HSTS |
+| Consumo con la pila en marcha | Unos 1,5 GB de RAM de 3,8 (web 0,5 a 0,64 GB; API 63 MB; cada base, 23 a 34 MB; Caddy y reenviador, unos 20 MB cada uno); swap sin usar; disco al 28 % |
+| Limpieza | Contenedores, volúmenes (también los anónimos de las bases desechables), redes, secretos, respaldos y etiquetas `rehearsal` eliminados. Se conservan las imágenes `pilot` y la custodia. Solo escucha el 22 |
+
+**Pendiente tras la firma (no se puede ensayar en el bucle local):**
+- el certificado público;
+- `check` por `themis.jorgeandres.dev`;
+- el teléfono físico;
+- la copia fuera del servidor de los `.gpg` del piloto real.

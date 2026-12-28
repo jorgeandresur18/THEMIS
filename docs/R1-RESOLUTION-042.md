@@ -13,6 +13,7 @@
 4. [Guía CP-10](#4-guía-cp-10)
 5. [Despliegue en Azure](#5-despliegue-en-azure)
 6. [Condiciones restantes para autorizar R1](#6-condiciones-restantes-para-autorizar-r1)
+7. [Consolidación de 046: tres clases de bloqueo y una sola aprobación final](#7-consolidación-de-046-tres-clases-de-bloqueo-y-una-sola-aprobación-final), que prevalece sobre §6 como lista de trabajo
 
 ## 1. Decisiones registradas
 
@@ -260,3 +261,61 @@ Conviene, por tanto, encender la máquina solo para las comprobaciones y reserva
 7. D-7: acta R1 → pasos 3 a 5 de [R1-PUERTA-B-041 §4](R1-PUERTA-B-041.md) (perfil real en Azure y apertura por dos personas).
 
 Nada de esto lo da por cumplido el agente. Cada paso deja constancia en un registro con huellas.
+
+## 7. Consolidación de 046: tres clases de bloqueo y una sola aprobación final
+
+Directriz del responsable (046): empezar la investigación empírica con protección proporcional. Las categorías de datos se tratan de forma distinta:
+- **datos abiertos de organizaciones** (catálogo H11): exigen licencia y atribución;
+- **datos sintéticos**: sin requisitos de protección;
+- **respuestas reales**: son las que necesitan las protecciones de los participantes;
+- **secretos y claves**: se custodian sin conexión.
+
+Esta sección no elimina ninguna salvaguarda vigente. Reclasifica las condiciones según el riesgo que evitan y el momento en que ese riesgo aparece. Los cambios respecto de §6 se señalan con **(reclasificada)**. El responsable los acepta o los rechaza con la decisión F-2 (§7.4).
+
+### 7.1 A. Imprescindibles para desplegar RC1 (piloto sintético en `themis.jorgeandres.dev`)
+
+Ensayado en el servidor el 28-12-2026 (registro [AZURE-PILOT-SERVER-043-045](AZURE-PILOT-SERVER-043-045.md) §6). Solo queda:
+
+| # | Riesgo que evita | Evidencia de que sigue pendiente | Acción mínima | Quién |
+|---|---|---|---|---|
+| A-1 | Publicar a cualquiera 576 201 sociedades, algunas con nombres de personas en la razón social (L-3), sin una decisión documentada ni la atribución CC BY | [Acta H11-PUB-042](H11-PUBLICATION-ACT-042.md) §7: firma pendiente. `up.sh` se detiene sin `THEMIS_H11_PUBLICATION_ACT` | Firmar el acta | Responsable |
+| A-2 | Ninguno: es la condición técnica del certificado HTTPS | El NSG solo admite el 22 | Dos reglas de entrada (80 y 443), [registro §4](AZURE-PILOT-SERVER-043-045.md) | Responsable, en el portal (sin Azure CLI) |
+| A-3 | Que funcione en el servidor algo que solo se probó en el bucle local | Certificado público, rutas por el dominio y teléfono físico (C-04, PIL-17) | `up.sh up` y `check` por el dominio, y recorrido en un teléfono con respuestas ficticias | Agente; el teléfono, el responsable |
+
+Antes de publicar H11 en el piloto sintético **no hace falta** ninguna respuesta jurídica: el acta limita su alcance a ese piloto, y V-02 la confirma solo para R1 (acta §6.5).
+
+### 7.2 B. Imprescindibles para recopilar respuestas reales (R1)
+
+| # | Riesgo que evita | Evidencia | Acción mínima | Quién |
+|---|---|---|---|---|
+| B-1 | Investigar con personas que relatan irregularidades laborales sin la revisión ética que pueda exigir la norma | V-01 no se ha obtenido (§3) | Enviar la solicitud ya redactada ([paquete](R1-EXTERNAL-VALIDATIONS-042.md)) y, si procede la revisión, obtenerla | Responsable |
+| B-2 | Un tratamiento ilícito de datos personales | V-02 no se ha obtenido | Consulta jurídica **limitada a cuatro preguntas**: (a) base de licitud, responsable y canal de derechos; (b) transferencia internacional a un servidor en EE. UU.; (c) plazos de retiro, conservación y respaldos; (d) RUC en tránsito y referencia seudónima ligada a relatos de irregularidades. El uso futuro en indicadores (grupo F) y la lectura de la licencia SRI pasan a C | Responsable, con un profesional |
+| B-3 | Preguntas mal entendidas: datos inválidos y no reproducibles | CP-10 no se ha ejecutado | CP-10 según su [guía](CP-10-GUIDE-042.md), con escenarios ficticios. **(reclasificada)** V-04 se une a CP-10: una sola revisión metodológica externa del informe de CP-10 y del resumen de `ciiu_check.py` (D-4) | Responsable; el agente prepara el entorno sintético |
+| B-4 | Recopilar con un texto que nadie fijó o con marcadores | No hay versiones `THM-*` congeladas (B-6; `HERMES-RESEARCH-ANCHORS-REAL.json` vacío) | **Un solo incremento:** C-01, C-02, C-06 y C-05 (PA-16-F y PP-14 sobre la versión congelada), con los datos de B-1 a B-3, el correo del estudio (D-3) y el plazo de retiro | Agente, con la autorización de F-3 |
+| B-5 | Que una sola persona abra la campaña real (D33-07) | No hay segunda persona ni cuentas nominales (D-2, C-07) | Designar a la segunda persona y crear las dos cuentas con la regla de `sudo` | Responsable; el agente, C-07. Véase F-4 |
+| B-6 | Envíos automatizados que contaminen el corpus | CP-17 y PA-24 se comprobaron solo con datos sintéticos | Comprobarlos en el canal real con el perfil `real_check`, dentro de B-4 | Agente |
+| B-7 | Que un volcado contenga K02 o códigos de retiro en claro | R-E2-5: comprobado sobre las filas, no sobre un volcado | Recorrer un volcado de `pg_dump` dentro de B-4 | Agente |
+| B-8 | Registros técnicos conservados más de lo declarado | C-09: la purga de las líneas agregadas depende de D-24 | Fijar el plazo con B-2 (c) y verificar la purga, dentro de B-4. journald ya está a 30 días en el servidor | Agente |
+| B-9 | Perder la clave de la referencia o los secretos de retiro | PIL-14 y R-14: la custodia sin conexión no se ha hecho | Guardar sin conexión `RESEARCH_FORM_ORG_KEY`, `RESEARCH_FORM_CODE_SECRET` y `backup.pass` tras `up` | Responsable |
+| B-10 | Hipótesis ajustadas después de ver los datos | El prerregistro no está depositado (D-6) | Depositarlo con la huella de la versión congelada (registro gratuito) | Responsable |
+
+### 7.3 C. Mejoras y pendientes que no bloquean el lanzamiento ni la recopilación
+
+| Elemento | Por qué no bloquea | Cuándo |
+|---|---|---|
+| **(reclasificada)** V-03, licencias del INEC | No protege a participantes: afecta a la forma de atribuir clasificaciones públicas. El aviso `/fuentes` ya la declara pendiente | En paralelo; antes de publicar resultados |
+| **(reclasificada)** PIL-13, PA-23 y LIM-M10-5 (divulgación por organización e independencia del verificador) | Protegen la **publicación**; recopilar no publica nada, y el análisis de MNE-09/10 ya falla cerrado | Antes de la primera publicación de resultados |
+| **(reclasificada)** V-10, V-11, V-12, V-13 y V-14 | Afectan al almacén UED del dominio A (HER-09). El canal de R1 no lo usa: el selector es un archivo de custodia comprobado por su huella | Auditoría de calidad o antes de usar el UED con datos reales |
+| **(reclasificada)** R-E2-3 (K02 por campaña) | La campaña R1 usa su propio espacio de nombres `THM` y una K02 nueva por envío | Documentarlo en B-4 sin cambiar el código |
+| F29-M01, M04 y M05; PIL-01 a PIL-06, PIL-10 y PIL-15 | Mejoras de rendimiento, interfaz o actualización | Durante o después del piloto |
+| Grupo F (indicadores y clasificaciones) | No se implementa ni se publica (R-17) | Fase propia |
+
+### 7.4 Única lista de decisiones del responsable
+
+| # | Decisión | Desbloquea |
+|---|---|---|
+| F-1 | Firmar el [acta H11-PUB-042](H11-PUBLICATION-ACT-042.md) y abrir el 80 y el 443 | RC1 público (A) |
+| F-2 | Aceptar o rechazar las reclasificaciones de §7.3 y la unión de V-04 con CP-10 | Reduce B a lo indispensable |
+| F-3 | Enviar las solicitudes V-01 y V-02 (cuatro preguntas) y, con sus respuestas y CP-10, autorizar el incremento de congelamiento B-4 | B-1 a B-4, B-6 a B-8 |
+| F-4 | Designar a la segunda persona, o decidir sustituir la apertura por dos personas de ADR-0033 D33-07. Sustituirla exige un ADR nuevo y reduce una protección, así que no se recomienda | B-5 |
+| F-5 | **Acta R1 única** (CP-09). Reúne en un solo documento: versión congelada, prerregistro depositado (B-10), región aceptada por V-02, plazos, aprobador, canal (CP-05) y custodia de secretos (B-9). Sustituye a las aprobaciones sueltas de D-5 a D-7 | Primera respuesta real |
