@@ -14,7 +14,7 @@ param([ValidateSet('Up', 'Finish', 'Down')][string]$Phase = 'Up', [int]$Port = 1
       [ValidateSet('S0', 'S1', 'H11')][string]$Variant = 'S0', [ValidatePattern('^test[a-z0-9]+$')][string]$Tag = 'testher06',
       # ADR-0030 (028): -Variant H11 pins the H11 snapshot of real organisations (custody folder
       # outside the repository, read-only) in the S1 campaign. Responses stay synthetic.
-      [string]$H11Dir = 'D:\H11-CUSTODIA\servir', [ValidatePattern('^[A-Z0-9][A-Z0-9.-]{1,31}$')][string]$H11Act = 'H11-028')
+      [string]$H11Dir = 'D:\H11-CUSTODIA\servir', [ValidatePattern('^[A-Z0-9][A-Z0-9.-]{1,31}$')][string]$H11Act = 'H11-CAMP-045')
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $state = Join-Path $root '.verify/her06-state.json'

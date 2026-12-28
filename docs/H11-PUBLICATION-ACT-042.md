@@ -1,6 +1,6 @@
 # THEMIS: acta de publicación del catálogo H11 y aviso de fuentes (L-1)
 
-**Estado: PREPARADA PARA LA FIRMA DEL RESPONSABLE. NO FIRMADA Y SIN EFECTO.** Preparada en 042 (26-12-2026). Sustituye al [borrador de 041](H11-PUBLICATION-ACT-DRAFT.md), que se conserva como registro. Corrige su descripción del flujo de información (§2) y su condición de que el catálogo solo se servía a participantes (§6).
+**Estado: VERSIÓN FINAL PARA LA FIRMA DEL RESPONSABLE (046, 28-12-2026). NO FIRMADA Y SIN EFECTO.** Incorpora las decisiones P-1 a P-4 del responsable en 046 (§5 y §7). Solo falta la firma. Preparada en 042 (26-12-2026). Sustituye al [borrador de 041](H11-PUBLICATION-ACT-DRAFT.md), que se conserva como registro. Corrige su descripción del flujo de información (§2) y su condición de que el catálogo solo se servía a participantes (§6).
 
 Mientras el responsable no la firme y no asigne un código:
 - `THEMIS_H11_PUBLICATION_ACT` no se declara;
@@ -129,21 +129,23 @@ En la pregunta de la organización, la interfaz sigue mostrando el texto corto, 
 
 > Fuente del listado: Servicio de Rentas Internas (SRI), Catastro RUC, datos abiertos, licencia CC BY 4.0.
 
-Hoy el aviso de fuentes **no existe** en la web. Añadirlo es un cambio pequeño y estático (una página y un enlace, sin datos), que se hará al firmar esta acta. F-2, F-3 y F-6 están completadas desde el 26-12-2026. Requiere la autorización del responsable.
+**046:** el aviso está implementado en la página estática `/fuentes` (C-03, autorizado en P-4). Se enlaza desde el pie de la portada, del cuestionario y del retiro, y Caddy lo sirve. El enlace no se colocó dentro de la pregunta de la organización, para no tocar el componente del cuestionario. La página no tiene efecto mientras el piloto no esté desplegado.
 
-**Texto propuesto:**
+**Texto aprobado por el responsable en 046 (P-3), con sus precisiones** (el de 042 se conserva en el historial de Git):
 
 > **Fuentes de datos**
 >
-> **Listado de organizaciones.** Elaborado a partir del «Catastro del Registro Único de Contribuyentes (RUC)» del Servicio de Rentas Internas (SRI) del Ecuador, publicado como datos abiertos en el Portal de Datos Abiertos del Ecuador, en 24 fichas provinciales (https://www.datosabiertos.gob.ec/dataset/registro-unico-de-contribuyentes-ruc-azuay y las demás provincias, con el mismo prefijo). Fechas de actualización en la fuente: 4 de agosto de 2025 (Guayas y Pichincha) y 7 de agosto de 2026 (demás provincias); descargado el 25 de diciembre de 2026. Licencia: Creative Commons Atribución 4.0 Internacional (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/deed.es.
+> **Listado de organizaciones.** Elaborado por THEMIS a partir del «Catastro del Registro Único de Contribuyentes (RUC)» del Servicio de Rentas Internas (SRI) del Ecuador, publicado como datos abiertos en el Portal de Datos Abiertos del Ecuador en 24 fichas, una por provincia (por ejemplo, https://www.datosabiertos.gob.ec/dataset/registro-unico-de-contribuyentes-ruc-azuay; las demás tienen el mismo prefijo seguido del nombre de la provincia). Fechas de actualización en la fuente: 4 de agosto de 2025 (Guayas y Pichincha) y 7 de agosto de 2026 (demás provincias). Descargado el 25 de diciembre de 2026.
 >
-> **Cambios hechos por THEMIS.** Se conservaron solo los contribuyentes registrados como sociedades: no se incluye ninguna persona natural. Se reunió una entrada por RUC, con su razón social, su nombre comercial, su provincia y su estado. Los estados se agruparon en cuatro categorías. A partir de los datos registrados, THEMIS derivó un tipo de organización y un grupo de actividad, y añadió formas del nombre que facilitan la búsqueda. Esas categorías son de THEMIS y no del SRI.
+> **Licencia.** Según el metadato oficial del conjunto (PM-08-2022-V01), Creative Commons Atribución 4.0 Internacional (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/deed.es. Las fichas del portal indican «Creative Commons Attribution», sin precisar la versión.
 >
-> **Sin respaldo institucional.** El SRI no participa en THEMIS y no respalda este estudio, sus métodos ni sus resultados. El listado se ofrece tal como está, sin garantía de que esté completo o actualizado, y puede contener errores de la fuente o de su transformación.
+> **Cambios hechos por THEMIS.** Se conservaron solo los contribuyentes registrados como sociedades y se descartaron todos los registrados como personas naturales. Aun así, la razón social o el nombre comercial de una sociedad puede contener el nombre de una persona. Se reunió una entrada por RUC, con su razón social, su nombre comercial, sus nombres anteriores, su provincia y su estado, y los estados se agruparon en cuatro categorías. Si un RUC tenía actividades distintas, su actividad figura como «no determinada»; si tenía nombres comerciales distintos, no se muestra ninguno. A partir de los datos registrados, THEMIS derivó un tipo de organización y un grupo de actividad, y añadió formas del nombre que facilitan la búsqueda. Esas categorías son de THEMIS y no del SRI.
 >
-> **Catálogos territorial y de ocupaciones.** ‹Texto del INEC para la DPA 2026, la CIUO 08 y la cartografía, cuando se confirmen sus condiciones de reutilización (V-03, PIL-18). Hasta entonces, no se publica ninguna atribución del INEC como definitiva.›
+> **Territorio, actividades y ocupaciones.** Las provincias y los cantones, las actividades económicas y las ocupaciones proceden de clasificaciones publicadas por el Instituto Nacional de Estadística y Censos (INEC): la División Político-Administrativa 2026, la CIIU 4.1 y la CIUO 08. Su atribución definitiva y sus condiciones de reutilización están pendientes de confirmación con el INEC.
 >
-> THEMIS es una iniciativa independiente de investigación del Ing. Jorge Andrés Urgilés.
+> **Sin respaldo institucional.** El SRI y el INEC no participan en THEMIS y no respaldan este estudio, sus métodos ni sus resultados. Los listados se ofrecen tal como están, sin garantía de que estén completos o actualizados, y pueden contener errores de la fuente o de su transformación.
+>
+> THEMIS es una iniciativa independiente de investigación del Ing. Jorge Andrés Urgilés. No es un sistema oficial del IESS ni de ninguna institución.
 
 Con cada instantánea nueva se actualizan las fechas y el enlace (runbook §4).
 
@@ -159,12 +161,13 @@ Con cada instantánea nueva se actualizan las fechas y el enlace (runbook §4).
 
 | Campo | Valor |
 |---|---|
-| Comprobaciones F-2, F-3, F-4, F-6 y F-7 completadas | Sí, por el agente el 26-12-2026 (042-A, §4), con las reservas de §4.2. ‹El responsable confirma o pide repetirlas› |
-| Código del acta (formato `^[A-Z0-9][A-Z0-9.-]{1,31}$`) | ‹por asignar; propuesta: `H11-PUB-042`› |
+| Comprobaciones F-2, F-3, F-4, F-6 y F-7 completadas | Sí, por el agente el 26-12-2026 (042-A, §4). **Aceptadas por el responsable en 046 (P-1)**, con las reservas de §4.2 y sin repetirlas salvo que haya evidencia de cambios |
+| Código del acta (formato `^[A-Z0-9][A-Z0-9.-]{1,31}$`) | `H11-PUB-042`, asignado por el responsable en 046 (P-2). Es único en el repositorio |
 | Alcance | Piloto con respuestas sintéticas. R1, solo tras V-02 |
-| Aviso de fuentes aprobado (§5) | ‹sí, con cambios o no› |
-| Fecha y firma del responsable | ‹pendiente› |
+| Aviso de fuentes aprobado (§5) | **Sí, con las precisiones del responsable en 046 (P-3)**. Implementado en `/fuentes` (P-4) |
+| Acta de uso de H11 en la campaña (`THEMIS_H11_ACT`, ADR-0030) | Es distinta de esta acta: `H11-CAMP-045` (046, P-5) |
+| Fecha y firma del responsable | ‹pendiente: el responsable escribe aquí «Firmada» y la fecha, o lo ordena expresamente› |
 
 Una vez firmada:
-1. `THEMIS_H11_PUBLICATION_ACT=<código>` en el archivo de variables del servidor (`pilot.env.example`), antes de `up.sh up`.
+1. `THEMIS_H11_PUBLICATION_ACT=H11-PUB-042` en el archivo de variables del servidor (`~/themis-pilot.env`), antes de `up.sh up`.
 2. Registrar un evento en la memoria con la huella del acta firmada.

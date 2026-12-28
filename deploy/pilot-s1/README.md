@@ -38,8 +38,8 @@ git clone --branch work/her-11-sri https://github.com/jorgeandresur18/THEMIS.git
 export THEMIS_PILOT_ENABLE=yes
 export THEMIS_DEMO_DOMAIN=piloto.ejemplo.ec
 export THEMIS_H11_SERVE_DIR=/srv/h11
-export THEMIS_H11_ACT=<código del acta de uso de H11 en la campaña>   # lo fija el responsable (docs/AZURE-PILOT-SERVER-043-045.md §3)
-export THEMIS_H11_PUBLICATION_ACT=<acta de publicación>   # sin ella, up.sh se detiene
+export THEMIS_H11_ACT=H11-CAMP-045                 # uso de H11 en la campaña (ADR-0030), fijado en 046
+export THEMIS_H11_PUBLICATION_ACT=<H11-PUB-042, solo tras la firma>   # sin ella, up.sh se detiene
 sh deploy/pilot-s1/up.sh up
 ```
 

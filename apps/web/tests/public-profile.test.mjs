@@ -48,3 +48,20 @@ test("el despliegue del piloto activa el perfil y Caddy sirve la portada exacta"
   assert.doesNotMatch(caddy, /redir \//);
   assert.doesNotMatch(caddy, /\/access|\/directory|\/workspace|\/research-prototype/);
 });
+
+test("046: el aviso de fuentes es público y enlazado, y Caddy reescribe solo el origen exacto", () => {
+  assert.equal(isInternalPath("/fuentes"), false);
+  const caddy = read("..", "..", "deploy", "pilot-s1", "Caddyfile").split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
+  assert.match(caddy, /^\s*path \/fuentes$/m);
+  // PB-08: an exact header matcher, never a regular expression built from the domain.
+  assert.match(caddy, /@same_origin header Origin https:\/\/\{\$THEMIS_DEMO_DOMAIN\}\n/);
+  assert.match(caddy, /request_header @same_origin Origin http:\/\/127\.0\.0\.1:\{\$THEMIS_WEB_PORT\}/);
+  assert.doesNotMatch(caddy, /header_up Origin/);
+  for (const page of [["app", "page.tsx"], ["app", "research", "page.tsx"], ["app", "research", "retiro", "page.tsx"]]) {
+    assert.match(read(...page), /href="\/fuentes"/, page.join("/"));
+  }
+  const sources = read("app", "fuentes", "page.tsx");
+  for (const text of ["Servicio de Rentas Internas", "PM-08-2022-V01", "CC BY 4.0", "puede contener el nombre", "pendientes de confirmación con el INEC", "no respaldan", "Ing. Jorge Andrés Urgilés", "Descargado el 25 de diciembre de 2026"]) {
+    assert.ok(sources.includes(text), text);
+  }
+});

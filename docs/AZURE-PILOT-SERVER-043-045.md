@@ -34,9 +34,16 @@ Pasos de [`cloud-init.yaml`](../deploy/pilot-s1/azure/cloud-init.yaml) aplicados
 - **Único cambio de configuración:** `THEMIS_DEMO_DOMAIN=themis.jorgeandres.dev` en `~/themis-pilot.env`. Caddy (dirección del sitio y reescritura de `Origin`), `up.sh` (comprobaciones) y la web (por la reescritura de `Host` y `Origin`) toman el dominio solo de esa variable, así que no cambia el código. Como aún no existen los secretos del piloto, no hay que regenerar nada.
 - **Validación:** `caddy validate` con la imagen fijada, sin red: «Valid configuration», sitio `themis.jorgeandres.dev`.
 - **Certificado:** automático. Caddy lo pide a la autoridad ACME en el primer `up.sh up` (desafío HTTP-01 por el 80 o TLS-ALPN-01 por el 443), sin cuenta ni pago. Por eso el 80 y el 443 deben estar abiertos **antes** de `up` (§4). `.dev` exige HTTPS en los navegadores (HSTS precargado), lo que encaja con el `Caddyfile`: redirección 308 y `Strict-Transport-Security`.
-- **Observación, sin cambios:** la regla `header_up Origin "^https://{$THEMIS_DEMO_DOMAIN}$"` del `Caddyfile` es una expresión regular y no escapa los puntos del dominio. Un origen como `https://themisXjorgeandres.dev` también se reescribiría. El impacto es bajo, porque el formulario ya es público y anónimo, pero conviene escaparlos en un incremento autorizado.
+- **Corregido en 046 (PB-08):** ahora se reescribe solo el origen exacto, mediante un comparador de cabecera (`@same_origin`) en lugar de una expresión regular. La regla anterior, `header_up Origin "^https://{$THEMIS_DEMO_DOMAIN}$"`, no escapaba los puntos del dominio: también reescribía orígenes ajenos como `https://themis-jorgeandres.dev`. `deploy/pilot-demo/Caddyfile` conserva la regla antigua; no forma parte del piloto.
 
-## 3. Discrepancia `H11-028` / `H11-030` (registro, sin resolverla)
+## 3. Discrepancia `H11-028` / `H11-030`
+
+**Resuelta en 046 (P-5):** el responsable fijó **`H11-CAMP-045`** como código de `THEMIS_H11_ACT`. Comprobaciones:
+- es único en el repositorio;
+- cumple el formato de la campaña y de la web (`^[A-Z0-9][A-Z0-9.-]{1,31}$`);
+- `up.sh` solo exige que no esté vacío.
+
+Sustituye a `H11-028` y `H11-030` en el README §2, en `pilot.env.example` y como valor por omisión de `check_form.ps1` y `check_real_profile.ps1`. El código de publicación sigue siendo otro: `H11-PUB-042`, aún sin firmar. Lo que sigue es el registro de 045.
 
 Hay dos variables y dos actas distintas:
 

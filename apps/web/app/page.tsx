@@ -100,7 +100,8 @@ export default function Home() {
       </main>
       <footer className={styles.footer}>
         THEMIS es un proyecto independiente de investigación laboral del Ing. Jorge Andrés Urgilés.
-        No es un sistema oficial del IESS ni de ninguna institución.
+        No es un sistema oficial del IESS ni de ninguna institución.{" "}
+        <Link href="/fuentes" prefetch={false}>Fuentes de datos</Link>
       </footer>
     </div>
   );

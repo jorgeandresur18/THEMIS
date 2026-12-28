@@ -32,7 +32,7 @@ export default function WithdrawalPage() {
         <WithdrawalForm />
       </main>
       <footer className={styles.footer}>
-        <p><Link href="/research" prefetch={false}>Volver al cuestionario</Link> · <Link href="/" prefetch={false}>Inicio de THEMIS</Link></p>
+        <p><Link href="/research" prefetch={false}>Volver al cuestionario</Link> · <Link href="/" prefetch={false}>Inicio de THEMIS</Link> · <Link href="/fuentes" prefetch={false}>Fuentes de datos</Link></p>
       </footer>
     </div>
   );

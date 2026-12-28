@@ -153,7 +153,7 @@ check)
   $R ps --format '{{.Service}} {{.State}} {{.Health}}'
   $A ps --format '{{.Service}} {{.State}} {{.Health}}'
   D="https://$THEMIS_DEMO_DOMAIN"
-  for path in / /research /research/retiro /research-catalog/SYN-CAT-CIUO08.json /research-catalog/SYN-MAP-DPA2026.json \
+  for path in / /fuentes /research /research/retiro /research-catalog/SYN-CAT-CIUO08.json /research-catalog/SYN-MAP-DPA2026.json \
       "/research-selector-h11/$SELECTOR.json" /workspace /workspace/cases /access /directory /directory/SYN-ORG-0001 \
       /research-prototype /api/v1/health /api/v1/auth/login /docs /openapi.json /research-catalog/x.json; do
     echo "$path $($CURL -so /dev/null -w '%{http_code}' "$D$path")"

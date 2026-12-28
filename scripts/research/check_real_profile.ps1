@@ -29,7 +29,7 @@ $hex = (Secret).Substring(0, 8)
 $research = "themis-research-r041-$hex"; $domainA = "themis-r041-a-$hex"
 $restoreTest = "themis-research-r041t-$hex"; $restoreReal = "themis-research-r041r-$hex"
 $campaign = "THM-CHECK-CAMP-r041-$hex"
-$instrument = 'THM-CHECK-INSTR-S1-v0.4'; $selector = 'H11-UED-SEL-1.0.0'; $act = 'H11-028'
+$instrument = 'THM-CHECK-INSTR-S1-v0.4'; $selector = 'H11-UED-SEL-1.0.0'; $act = 'H11-CAMP-045'
 $anchors = (Resolve-Path 'docs/HERMES-RESEARCH-ANCHORS-REAL-CHECK.json').Path
 $emptyAnchors = (Resolve-Path 'docs/HERMES-RESEARCH-ANCHORS-REAL.json').Path
 foreach ($p in $research, $domainA, $restoreTest, $restoreReal) {
