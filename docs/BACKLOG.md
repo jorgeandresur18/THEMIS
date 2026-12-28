@@ -320,7 +320,7 @@ Dos hallazgos corregidos:
 
 | ID | Ítem | Prior. |
 |---|---|---|
-| PB-09 | Decisiones D-1 a D-9 de [R1-DOSSIER-048 §7](R1-DOSSIER-048.md) | P0 antes de R1 |
+| PB-09 | Decisiones D-1 a D-9 de [R1-DOSSIER-048 §7](R1-DOSSIER-048.md). **28-12-2026:**<br>• D-8 aceptada.<br>• D-4 mantenida provisionalmente, sujeta a la revisión jurídica.<br>• Solicitudes ética y jurídica definitivas, con la lista exacta de adjuntos (§3), generados fuera del repositorio y sin enviar.<br>• D-1 y D-9 siguen pendientes. | P0 antes de R1 |
 | PB-10 | Aplicar la hoja v1.0 (§4) en el incremento de congelamiento (R-6) | P0 antes de R1 |
 
 Sin cambios de esquema, migraciones, contrato, dependencias, preguntas ni textos versionados.

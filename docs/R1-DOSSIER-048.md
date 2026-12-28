@@ -56,7 +56,7 @@ Lectura del código vigente (`d62ee14` y siguientes) y **comprobación en el ser
 - organización (`ORG-`, solo si la persona la confirma), su tipo (V18) y su actividad (V20);
 - provincia (V02) y cantón (V16) del lugar de trabajo, ambos opcionales;
 - grupo de ocupación CIUO de dos dígitos (V21, 43 grupos, opcional);
-- actividad (V03), tipo de acuerdo (V04), rango de pago (V07), horas (V08) y tipo de lugar (V17).
+- actividad (V03), tipo de acuerdo (V04), duración (V07), horas (V08), rango de pago (V09) y tipo de lugar (V17).
 
 **No hay variables demográficas** (edad, sexo, etnia, nivel educativo): eso reduce el riesgo, y no se recomienda añadirlas sin una necesidad metodológica.
 
@@ -87,21 +87,36 @@ Lectura del código vigente (`d62ee14` y siguientes) y **comprobación en el ser
 | Retiro | Disponible: `/research/retiro` y `up.sh withdraw`; probado en el servidor |
 | Repositorio | Rama `work/her-11-sri`, local; **sin push** |
 
-## 3. Expediente para la evaluación ética y la consulta jurídica
+## 3. Solicitudes externas definitivas
 
-### 3.1 Contenido (todo existe; se adjunta en PDF o como texto)
+**Versión definitiva para el envío (28-12-2026).** Incorpora las decisiones del responsable:
+- criterios de inclusión vigentes (D-8, aceptada);
+- plazos de retiro y conservación provisionales, sujetos a la revisión jurídica (D-4).
 
-| # | Documento | Fuente |
-|---|---|---|
-| 1 | Resumen de la investigación | §3.2 de este expediente |
-| 2 | Protocolo metodológico | [MNEMOSYNE-RESEARCH-PROTOCOL-v0.1](MNEMOSYNE-RESEARCH-PROTOCOL-v0.1.md) y [complemento del prerregistro S1-R1](MNEMOSYNE-PREREGISTRATION-S1-R1-ADDENDUM-DRAFT.md) |
-| 3 | Cuestionario | S1 v0.4 en `https://themis.jorgeandres.dev/research` (después de la firma), o capturas del ensayo, y el [diccionario de datos](MNEMOSYNE-DATA-DICTIONARY-v0.1.md) |
-| 4 | Consentimiento informado | Hoja P-v0.8 con la propuesta v1.0 de §4 |
-| 5 | Arquitectura de protección de datos | §1 de este expediente |
-| 6 | Riesgos y mitigación | §1.4 y [guía CP-10](CP-10-GUIDE-042.md) |
-| 7 | Política de publicación agregada | §5 de este expediente |
+**Sin enviar.** Las envía el responsable desde el correo del estudio (D-2). Las cartas (§3.3 y §3.4) van en el cuerpo del mensaje y, además, como PDF firmado (`E0` y `J0`). Solo quedan por completar el destinatario y el correo, entre ‹›.
 
-### 3.2 Resumen de la investigación (para adjuntar)
+### 3.1 Adjuntos de cada solicitud
+
+Se generan desde el repositorio, sin redactar textos nuevos (§3.5). Los nombres son exactos.
+
+| Archivo | Contenido | Fuente | Ética | Jurídica |
+|---|---|---|---|---|
+| `E0-solicitud-etica.pdf` | Carta de §3.3 | Este expediente | **Sí** | — |
+| `J0-consulta-juridica.pdf` | Carta de §3.4 | Este expediente | — | **Sí** |
+| `A1-resumen-del-estudio.pdf` | Resumen de §3.2 | Este expediente | **Sí** | **Sí** |
+| `A2-cuestionario-S1-v0.4.pdf` | Texto exacto que ve la persona: requisitos, guía, preguntas, opciones, ayudas, saltos, ítem de organización y mensajes | `instrument.ts` y `employer.ts`, con la huella P-v0.8 comprobada | **Sí** | **Sí** |
+| `A3-hoja-de-informacion-propuesta-v1.0.pdf` | Hoja P-v0.8 con los textos propuestos de §4 resaltados | `instrument.ts` y §4 | **Sí** | **Sí** |
+| `A4-proteccion-de-datos-y-riesgos.pdf` | Qué se recoge y qué no, calificación de los datos y riesgo de reidentificación | §1.1, §1.3 y §1.4 | **Sí** | **Sí** |
+| `A5-politica-de-publicacion.pdf` | Criterios de publicación agregada | §5 | **Sí** | **Sí** (pregunta 6) |
+| `A6-catalogo-SRI-acta-de-publicacion.pdf` | Origen, licencia, cambios y flujo del catálogo de organizaciones. **Versión final, pendiente de firma** | [H11-PUBLICATION-ACT-042](H11-PUBLICATION-ACT-042.md) | — | **Sí** (pregunta 4) |
+| `A7-protocolo-metodologico.pdf` | Protocolo v0.1 y complemento S1-R1 (borrador) | [Protocolo](MNEMOSYNE-RESEARCH-PROTOCOL-v0.1.md) y [complemento](MNEMOSYNE-PREREGISTRATION-S1-R1-ADDENDUM-DRAFT.md) | **Sí** | — |
+| `A8-guia-prueba-de-comprension.pdf` | Diseño de la prueba previa CP-10 | [Guía CP-10](CP-10-GUIDE-042.md) | **Sí** (pregunta 3) | — |
+
+**En total:** la solicitud ética lleva `E0`, `A1` a `A5`, `A7` y `A8` (8 archivos), y la jurídica, `J0` y `A1` a `A6` (7 archivos).
+
+El diccionario de datos no se adjunta: es un documento interno de S0, y `A2` ya contiene todos los códigos que se guardan. Si el comité pide el protocolo en su propio formulario, `A1` y `A7` son la fuente.
+
+### 3.2 Resumen de la investigación (adjunto `A1`)
 
 > **THEMIS: estudio sobre condiciones de trabajo en Ecuador.** Iniciativa independiente de investigación del Ing. Jorge Andrés Urgilés, sin financiación ni afiliación institucional. No es un sistema oficial del Gobierno, del IESS ni de ninguna universidad.
 >
@@ -109,7 +124,7 @@ Lectura del código vigente (`d62ee14` y siguientes) y **comprobación en el ser
 > 1. Describir lo que declaran las personas que trabajaron en Ecuador para otra parte en los últimos 12 meses sobre un solo trabajo: forma de contratación, horario, tiempo, afiliación al IESS, pagos, vacaciones, décimos y utilidades. Es un estudio descriptivo y exploratorio con muestra voluntaria (meta de 400 respuestas válidas, máximo 500); no estima prevalencias de la población.
 > 2. A futuro, y solo con una validación metodológica, ética, jurídica y de privacidad, publicar indicadores agregados por organización en un observatorio público, junto con información oficial de las organizaciones. Ninguno se publica en esta fase.
 >
-> **Participación.** Cuestionario web sin identificadores directos, de unos ‹5 a 7› minutos, para personas de 18 años o más:
+> **Participación.** Cuestionario web sin identificadores directos, para personas de 18 años o más que en los últimos 12 meses trabajaron en Ecuador para otra persona, empresa, institución u organización a cambio de un pago acordado. Dura unos 5 a 7 minutos (estimación provisional; se medirá en la prueba previa de comprensión). Características:
 > - sin nombre, cédula, correo, teléfono ni cuenta;
 > - respuestas en categorías, sin montos exactos y sin texto libre;
 > - sin cookies ni rastreadores;
@@ -117,21 +132,36 @@ Lectura del código vigente (`d62ee14` y siguientes) y **comprobación en el ser
 >
 > **Organización empleadora (opcional).** La persona puede buscarla en una lista pública de sociedades del SRI que se descarga en su dispositivo. Si confirma una, se envía su RUC, y el servidor lo transforma de inmediato en un código seudónimo de la organización con una clave secreta, sin guardar el RUC. Puede responder sin identificar a su empleador.
 >
-> **Retiro.** Al enviar recibe un código aleatorio para pedir el borrado hasta ‹plazo›, sin dar su identidad.
+> **Retiro y conservación (propuesta sujeta a la revisión jurídica).** Al enviar, la persona recibe un código aleatorio para pedir el borrado sin dar su identidad, hasta 30 días después del cierre de la recopilación. Las respuestas se conservan hasta 5 años después de la primera publicación de resultados, para su verificación científica, y después se eliminan.
+>
+> **Prueba previa de comprensión.** Antes de abrir, de 8 a 12 personas adultas revisan el cuestionario con casos ficticios, sin aportar ni guardar experiencias reales.
 >
 > **Alojamiento.** Servidor de Microsoft Azure en Estados Unidos (región North Central US), administrado solo por el responsable. Base científica separada; respaldos cifrados; registros técnicos sin IP, conservados 30 días.
 >
 > **Riesgos.** Una persona que conozca la situación de quien responde podría reconocerla al combinar datos, y eso podría causar temor a represalias. La hoja lo advierte y no garantiza el anonimato. No se publica ningún resultado individual ni con grupos pequeños.
 
-### 3.3 Solicitud de determinación ética (lista para enviar)
+### 3.3 Solicitud de determinación ética (definitiva)
 
-**Destinatario:** ‹un comité de ética de investigación en seres humanos que acepte protocolos de investigadores externos›. La pertenencia a una institución no es un requisito que se presuponga: se pregunta. La normativa de los CEISH y su alcance para estudios sociales no clínicos están **pendientes de verificación**.
+**Destinatario:** ‹un comité de ética de investigación en seres humanos que acepte protocolos de investigadores externos›.
+- No se presupone que haga falta pertenecer a una institución: se pregunta en el punto 2.
+- La normativa de los CEISH y su alcance para estudios sociales no clínicos están **pendientes de verificación**.
+
+**Adjuntos:** `E0`, `A1`, `A2`, `A3`, `A4`, `A5`, `A7` y `A8` (§3.1).
 
 > **Asunto:** Solicitud de determinación ética (exención o revisión expedita) de un estudio social por cuestionario web
 >
 > Estimados miembros del Comité:
 >
-> Soy el Ing. Jorge Andrés Urgilés, investigador independiente. Les presento un estudio descriptivo sobre condiciones de trabajo en Ecuador, mediante un cuestionario web voluntario para personas adultas. Adjunto el resumen, el protocolo, el cuestionario, la hoja de información, la descripción de la protección de datos y la política de publicación.
+> Soy el Ing. Jorge Andrés Urgilés, investigador independiente. Les presento un estudio descriptivo sobre condiciones de trabajo en Ecuador, mediante un cuestionario web voluntario para personas adultas. Es una iniciativa personal, sin financiación ni afiliación institucional, y no es un sistema oficial del Gobierno, del IESS ni de ninguna universidad.
+>
+> Adjunto:
+> - A1, el resumen del estudio;
+> - A2, el cuestionario completo, con el texto exacto que ve la persona;
+> - A3, la hoja de información propuesta, con los textos pendientes de su revisión y de la revisión jurídica resaltados;
+> - A4, la protección de datos y los riesgos de reidentificación;
+> - A5, la política de publicación agregada;
+> - A7, el protocolo metodológico;
+> - A8, la guía de la prueba previa de comprensión.
 >
 > El estudio no es clínico, no tiene intervención y no recoge datos de salud ni identificadores directos. Trata sobre la relación laboral de quienes participan, que podrían temer represalias. Por eso:
 > - no se recoge ningún identificador directo, aunque no se garantiza el anonimato;
@@ -142,42 +172,77 @@ Lectura del código vigente (`d62ee14` y siguientes) y **comprobación en el ser
 > Les solicito que determinen:
 > 1. si el estudio está exento de revisión o puede tramitarse por revisión expedita, y en ese caso que emitan la constancia;
 > 2. si requiere revisión completa: si su Comité puede hacerla para un investigador sin afiliación institucional, con qué documentos, plazos y costos;
-> 3. si la prueba previa de comprensión del cuestionario (de 8 a 12 personas adultas, con casos ficticios y sin guardar experiencias reales) requiere una aprobación propia.
+> 3. si la prueba previa de comprensión del cuestionario (de 8 a 12 personas adultas, con casos ficticios y sin guardar experiencias reales) requiere una aprobación propia;
+> 4. qué cambios piden, si alguno, en la hoja de información (A3) o en el cuestionario (A2).
 >
-> No iniciaré la recopilación hasta conocer su determinación.
+> No iniciaré la recopilación ni la prueba previa hasta conocer su determinación.
 >
 > Atentamente,
 > Jorge Andrés Urgilés
 > ‹correo del estudio›
 
-### 3.4 Consulta jurídica breve (lista para enviar)
+### 3.4 Consulta jurídica breve (definitiva)
 
-**Destinatario:** ‹profesional o consultorio jurídico con experiencia en protección de datos en Ecuador›. Si el presupuesto es USD 0, pueden consultarse servicios jurídicos gratuitos. Su existencia y su alcance están **pendientes de verificación**, y la consulta no exige ninguna afiliación.
+**Destinatario:** ‹profesional o consultorio jurídico con experiencia en protección de datos en Ecuador›.
+- Con un presupuesto de USD 0, pueden consultarse servicios jurídicos gratuitos. Su existencia y su alcance están **pendientes de verificación**.
+- La consulta no exige ninguna afiliación.
+
+**Adjuntos:** `J0` y `A1` a `A6` (§3.1).
 
 > **Asunto:** Consulta breve sobre protección de datos en un estudio por cuestionario web
 >
 > Estimado/a ‹nombre›:
 >
-> Le solicito una respuesta escrita a seis preguntas sobre un estudio independiente de investigación laboral. Adjunto el resumen, el flujo de datos y la hoja de información, con los apartados pendientes marcados. Le agradeceré que me indique antes sus honorarios, si los hay.
+> Le solicito una respuesta escrita a seis preguntas sobre un estudio independiente de investigación laboral. Es una iniciativa personal, sin financiación ni afiliación institucional, y no es un sistema oficial del Gobierno, del IESS ni de ninguna universidad. Le agradeceré que me indique antes sus honorarios, si los hay.
+>
+> Adjunto:
+> - A1, el resumen del estudio;
+> - A2, el cuestionario completo;
+> - A3, la hoja de información propuesta, con los textos que dependen de su respuesta resaltados;
+> - A4, el flujo y la protección de los datos;
+> - A5, los criterios de publicación agregada;
+> - A6, el origen, la licencia y los cambios del catálogo de organizaciones.
 >
 > 1. **Respuestas sin identificadores directos.** Las respuestas en categorías, sin nombre, contacto ni IP, ¿son datos personales según la Ley Orgánica de Protección de Datos Personales? ¿Basta el consentimiento informado de la hoja como base de licitud? ¿Debe constar algo más en la hoja, o hay que hacer algún registro o notificación?
 > 2. **Identificación indirecta por la organización.** Se guarda un código seudónimo de la organización (HMAC del RUC con una clave secreta), separado de las respuestas. ¿Qué obligaciones añade? ¿Cómo debe custodiarse la clave ante una eventual solicitud de terceros?
 > 3. **Alojamiento en Azure, en Estados Unidos.** ¿Qué exige esa transferencia internacional? ¿Es suficiente el contrato estándar de Microsoft como encargado? ¿Qué debe informarse?
-> 4. **Catálogo H11.** ¿Es lícito entregar a cada navegador el catálogo de sociedades del SRI publicado como datos abiertos (CC BY 4.0), con la atribución y los cambios descritos, aunque alguna razón social contenga el nombre de una persona?
-> 5. **Conservación y retiro.** Propuesta:
->    - retiro hasta ‹30› días después del cierre de la recopilación;
->    - respuestas conservadas hasta ‹5› años después de la primera publicación, para su verificación científica;
+> 4. **Catálogo de organizaciones.** ¿Es lícito entregar a cada navegador el catálogo de sociedades del SRI publicado como datos abiertos (CC BY 4.0), con la atribución y los cambios descritos en A6, aunque alguna razón social contenga el nombre de una persona?
+> 5. **Conservación y retiro.** Propuesta provisional:
+>    - retiro hasta 30 días después del cierre de la recopilación;
+>    - respuestas conservadas hasta 5 años después de la primera publicación de resultados, para su verificación científica, y después eliminadas;
 >    - respaldos cifrados, hasta 30 días después de borrar los datos;
 >    - registros técnicos sin IP, 30 días.
 >
 >    ¿Son adecuados? ¿Qué debe decir la hoja sobre los respaldos posteriores a un retiro? (El sistema vuelve a borrar la respuesta si se restaura una copia anterior.)
-> 6. **Publicación agregada.** ¿Qué límites jurídicos tiene publicar indicadores agregados por organización (empresas o entidades públicas) a partir de declaraciones voluntarias, presentados como declaraciones y no como infracciones comprobadas, con los criterios adjuntos?
+> 6. **Publicación agregada.** ¿Qué límites jurídicos tiene publicar indicadores agregados por organización (empresas o entidades públicas) a partir de declaraciones voluntarias, presentados como declaraciones y no como infracciones comprobadas, con los criterios de A5?
 >
 > El responsable del tratamiento sería yo, a título personal, con un correo exclusivo del estudio como canal de derechos. No abriré la recopilación hasta tener su respuesta a las preguntas 1, 2, 3 y 5. La 4 condiciona la publicación del catálogo con datos reales, y la 6, solo la publicación futura.
 >
 > Atentamente,
 > Jorge Andrés Urgilés
 > ‹correo del estudio›
+
+### 3.5 Generación de los adjuntos
+
+**Dónde están.** Los generó el agente el 28-12-2026 en `C:\Users\Jorge\AppData\Local\Temp\opencode\themis-048-adjuntos\`, fuera del repositorio, sin texto redactado aparte:
+- **`E0`, `J0`, `A1`, `A4` y `A5`:** apartados de este expediente.
+- **`A6`, `A7` y `A8`:** los documentos citados en §3.1, sin cambios.
+- **`A2` y `A3`:** leídos de `instrument.ts` y `employer.ts`. El generador se detiene si la huella del texto visible no es la registrada para P-v0.8 (`e04c9577…a406`). En `A3`, el generador falla si queda algún marcador sin propuesta.
+
+**Si el expediente cambia,** hay que regenerar los adjuntos antes de enviarlos. Las huellas de los PDF cambian en cada generación, porque llevan la fecha de creación. Las de la tabla identifican lo que se envíe.
+
+| Archivo | SHA-256 |
+|---|---|
+| `E0-solicitud-etica.pdf` | `93ba9db9e9ac0a600f348e84c4f67c3605011a467bb985c7b3ce3137c88a8aef` |
+| `J0-consulta-juridica.pdf` | `d3d844f1e541427a7bcc7fce0eb586c78dff71b453ececc040983422c67d57c6` |
+| `A1-resumen-del-estudio.pdf` | `5e473b49e89d76e330ca5151b3c685c0da4924f5966bb9318e38402aa62898b8` |
+| `A2-cuestionario-S1-v0.4.pdf` | `02d3aa35d9ef67bcdd177d0fafc820603daf535c9baa7fffaecdef46bde2428d` |
+| `A3-hoja-de-informacion-propuesta-v1.0.pdf` | `0144427ebabe4d42fd0ed40e81355e73260b3c3eb60fa23f1873e64b8d312ffd` |
+| `A4-proteccion-de-datos-y-riesgos.pdf` | `eba8e710a12469c97ab8e3b4345b841a1cae122f3bf28871cd66094b44c13640` |
+| `A5-politica-de-publicacion.pdf` | `0e8fda3d90fd982cc1d5d1b60257e61b7edb98a8d2187f94cb4153a568999ae1` |
+| `A6-catalogo-SRI-acta-de-publicacion.pdf` | `f6dbdb7ec5be0c8fb162bbd24e4059117f137940d757b0ff1fc35fc89e1d93b2` |
+| `A7-protocolo-metodologico.pdf` | `47c2ecd43df1b45488e26ecc91ce465aca084c9aa2706b2ae725b37a516da0c8` |
+| `A8-guia-prueba-de-comprension.pdf` | `e9f766618327e4a2af38923fa63df4cad572b00fa6c34a7ba88c7346300db9e4` |
 
 ## 4. Consentimiento: propuesta v1.0 para revisión
 
@@ -200,23 +265,31 @@ Son propuestas del agente. Las decide el responsable, y las de las filas 3 a 6 l
 | # | Marcador actual | Texto propuesto |
 |---|---|---|
 | 1 | `[tiempo medido en CP-10; objetivo provisional: de 5 a 7]` | La mediana medida en CP-10, redondeada |
-| 2 | `[persona o función autorizada, D-26]` | «el investigador responsable, Ing. Jorge Andrés Urgilés» |
+| 2 | `[persona o función autorizada, D-26]` | «el investigador responsable (Ing. Jorge Andrés Urgilés)» |
 | 3 | `[responsable del tratamiento, medio de contacto y canal de ejercicio de derechos — D-26]` | «El Ing. Jorge Andrés Urgilés, investigador independiente, a título personal. Contacto y ejercicio de derechos: ‹correo del estudio›.» |
-| 4 | `[base de licitud, lugar y modalidad de almacenamiento, destinatarios o encargados, transferencias si aplican y derechos — revisión jurídica]` | «Con su consentimiento. Los datos se guardan cifrados en tránsito, en un servidor de Microsoft Azure en Estados Unidos que administra solo el responsable; Microsoft presta la infraestructura y no accede a las respuestas. No se ceden a terceros. Puede ejercer sus derechos en ‹correo del estudio›; como las respuestas no llevan su nombre, para borrarlas se usa el código de retiro.» |
-| 5 | `[plazo o criterio para respuestas y respaldos, eliminación, y plazo de registros técnicos si corresponden — D-24/CP-08/CP-17]` | «Las respuestas, hasta ‹5› años después de la primera publicación de resultados, y después se eliminan. Las copias de seguridad cifradas, hasta 30 días más. Los registros técnicos del servidor no contienen su dirección IP ni sus respuestas y se borran a los 30 días.» |
-| 6 | `[fecha o criterio de congelamiento]`, `[fecha o criterio preciso de congelamiento del conjunto y forma de consultarlo]` y `[límite anunciado]` | «hasta ‹30› días después del cierre de la recopilación, el ‹fecha›, que se indica en la página de retiro» |
-| 7 | `[canal aprobado]` | «la página https://themis.jorgeandres.dev/research/retiro» (y, para dudas, ‹correo del estudio›) |
+| 4 | `[base de licitud, lugar y modalidad de almacenamiento, destinatarios o encargados, transferencias si aplican y derechos — revisión jurídica]` | «Con su consentimiento. Los datos viajan cifrados y se guardan en un servidor de Microsoft Azure en Estados Unidos que administra solo el responsable; Microsoft solo presta la infraestructura. Las copias de seguridad se guardan cifradas. No se ceden a terceros. Puede ejercer sus derechos en ‹correo del estudio›; como las respuestas no llevan su nombre, para borrarlas se usa el código de retiro.» |
+| 5 | `[plazo o criterio para respuestas y respaldos, eliminación, y plazo de registros técnicos si corresponden — D-24/CP-08/CP-17]` | «Las respuestas, hasta 5 años después de la primera publicación de resultados, y después se eliminan. Las copias de seguridad cifradas, hasta 30 días más. Los registros técnicos del servidor no contienen su dirección IP ni sus respuestas y se borran a los 30 días.» |
+| 6 | `[fecha o criterio de congelamiento]`, `[fecha o criterio preciso de congelamiento del conjunto y forma de consultarlo]` y `[límite anunciado]` | «hasta 30 días después del cierre de la recopilación, el ‹fecha›, que se indica en la página de retiro» |
+| 7 | `[canal aprobado]` | Para el retiro: «la página https://themis.jorgeandres.dev/research/retiro». En «Si tiene preguntas sobre sus derechos, consulte [canal aprobado]»: «escriba a ‹correo del estudio›» |
 | 8 | `[tratamiento aprobado para respaldos]` | «si alguna vez hubiera que restaurar una copia de seguridad anterior, su respuesta se vuelve a borrar antes de reabrir el servicio» (ya implementado y probado: C-08) |
-| 9 | `[límite y vía de atención aprobados]` | «ya no se puede retirar del conjunto congelado; puede escribir a ‹correo del estudio›» |
+| 9 | `se aplica [límite y vía de atención aprobados]` | «ya no es posible retirarla del conjunto congelado (puede escribir a ‹correo del estudio›)» |
 | 10 | `[contacto aprobado]` | «‹correo del estudio›» |
 | 11 | `[Motivo general aprobado, sin copiar respuestas ni datos técnicos]` | «Puede deberse a un problema temporal o a que el estudio ya no recibe respuestas. Puede intentarlo más tarde.» |
-| 12 | `[fuente del listado aprobada]` | Ya se sustituye automáticamente con H11 («el Catastro RUC del Servicio de Rentas Internas (SRI), publicado como datos abiertos») |
+| 12 | `[fuente del listado aprobada]` | Ya se sustituye automáticamente con H11, pero hoy produce «Son datos de el Catastro RUC…». Corrección propuesta: «Son datos del Catastro RUC del Servicio de Rentas Internas (SRI), publicado como datos abiertos» |
+| 13 | `[advertencia aprobada sobre dispositivos compartidos]` | «cierre esta pestaña al terminar: mientras siga abierta, otra persona que use el dispositivo podría comprobar si su envío quedó guardado» |
 
-### 4.2 Dos precisiones que faltan
+Los plazos de las filas 5 y 6 son los que el responsable mantiene provisionalmente, sujetos a la revisión jurídica (D-4).
 
-Sin redundancias nuevas:
-1. **Carácter no oficial**, en «Qué es.»: «No es un sistema oficial del Gobierno, del IESS ni de ninguna universidad.» Hoy solo lo dicen la portada y el pie.
-2. **Publicación agregada**, en «Uso futuro.» (ya existe): «indicadores agregados por organización», en lugar de «indicadores y clasificaciones de organizaciones». Las clasificaciones (ranking) no están autorizadas (AGENTS.md §4.8). La finalidad anunciada se mantiene sin anticipar una clasificación.
+### 4.2 Una precisión que falta
+
+**Carácter no oficial**, en «Qué es.»: «No es un sistema oficial del Gobierno, del IESS ni de ninguna universidad.» Hoy solo lo dicen la portada y el pie.
+
+**Corrección de la propuesta inicial de 048.** Se retira la sustitución de «indicadores y clasificaciones de organizaciones» por «indicadores agregados por organización»:
+- informar a las personas de ese uso futuro es una decisión del responsable (033, texto P-v0.6), y AGENTS.md §4.8 la recoge;
+- quitarlo ocultaría a quien participa una finalidad prevista;
+- lo que no está autorizado es implementar o publicar una clasificación, no anunciarla en la hoja.
+
+El texto vigente se conserva.
 
 **Redundancias:** se repiten tres veces la explicación de la organización (resumen, detalle y «Más ayuda») y dos veces el riesgo de reconocimiento. Es el diseño por capas aprobado (026): cada capa se lee sola. **No se recomienda quitar nada.** Esas repeticiones son las que protegen la comprensión.
 
@@ -226,7 +299,7 @@ Son los vigentes:
 - **F1:** 18 años o más;
 - **F2:** en los últimos 12 meses trabajó en Ecuador para otra persona, empresa, institución u organización a cambio de un pago acordado.
 
-Incluyen el sector público, el trabajo en hogares, las pasantías pagadas y el trabajo por cuenta propia con una parte principal. «Personas que trabajen o hayan trabajado en Ecuador», sin límite temporal, **cambiaría el instrumento** y la comparabilidad del período de referencia. Se propone conservar F1 y F2 (decisión D-8).
+Incluyen el sector público, el trabajo en hogares, las pasantías pagadas y el trabajo por cuenta propia con una parte principal. «Personas que trabajen o hayan trabajado en Ecuador», sin límite temporal, **cambiaría el instrumento** y la comparabilidad del período de referencia. **El responsable acepta conservar F1 y F2 (D-8, 28-12-2026).**
 
 ## 5. Criterios de publicación del observatorio (propuesta; solo bloquea la publicación)
 
@@ -290,15 +363,15 @@ Las clasificaciones (ranking), los modelos neutrosóficos y el diseño del obser
 
 | # | Decisión | Cuándo |
 |---|---|---|
-| D-1 | Firmar el acta H11-PUB-042 (escriba: «Firmo el acta H11-PUB-042», con la fecha) y abrir el 80 y el 443 en el NSG | Ya |
+| D-1 | Firmar el acta H11-PUB-042 (escriba: «Firmo el acta H11-PUB-042», con la fecha) y abrir el 80 y el 443 en el NSG. **Pendiente**: no hay firma expresa | Ya |
 | D-2 | Crear el correo del estudio y comunicar la dirección | Ya |
-| D-3 | Elegir el comité de ética y el profesional o servicio jurídico, y enviar §3.3 y §3.4 | Ya |
-| D-4 | Fijar las propuestas de la hoja: retiro ‹30› días tras el cierre; conservación ‹5› años tras la primera publicación; las dos precisiones de §4.2 | Ya (las confirma V-02) |
+| D-3 | Elegir el comité de ética y el profesional o servicio jurídico, y enviar §3.3 y §3.4 con sus adjuntos (§3.1). **Preparación autorizada el 28-12-2026; el envío lo hace el responsable** | Ya |
+| D-4 | Plazos de la hoja: retiro hasta 30 días tras el cierre; conservación hasta 5 años tras la primera publicación; la precisión de §4.2. **Mantenidos provisionalmente el 28-12-2026, sujetos a la revisión jurídica** | Los confirma V-02 |
 | D-5 | Designar a la segunda persona aprobadora, o decidir expresamente sustituir esa protección con un ADR nuevo (no recomendado) | Antes de R-7 |
 | D-6 | Autorizar CP-10 en cuanto lo permita la determinación ética | Tras V-01 |
 | D-7 | Autorizar el incremento de congelamiento (R-6) | Tras CP-10 y V-02 |
-| D-8 | Confirmar los criterios de inclusión F1 y F2 vigentes (§4.3) | Antes de R-6 |
-| D-9 | Firmar el acta R1 única y ordenar la apertura | Al final |
+| D-8 | Criterios de inclusión F1 y F2 vigentes (§4.3). **Aceptada el 28-12-2026** | — |
+| D-9 | Firmar el acta R1 única y ordenar la apertura. **Pendiente** | Al final |
 
 ## 8. Procedimiento para abrir la campaña real
 
