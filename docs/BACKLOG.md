@@ -300,6 +300,17 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 043 a 045 — Servidor del piloto en Azure y dominio propio (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (sin datos reales; R1 cerrado; piloto sin desplegar):** servidor existente preparado por SSH, con los pasos de `cloud-init.yaml` (Docker, journald a 30 días, UFW solo con el 22, custodia vacía y swap). Código transferido sin `push` e imágenes construidas. Dominio `themis.jorgeandres.dev` configurado y Caddy validado. Discrepancia `H11-028`/`H11-030` registrada, sin elegir ninguno: `THEMIS_H11_ACT` queda vacío en el ejemplo y en el servidor ([registro](AZURE-PILOT-SERVER-043-045.md)).
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PB-07 | Decisiones P-1 a P-6 del [registro §5](AZURE-PILOT-SERVER-043-045.md) (acta H11, aviso de fuentes, código de campaña y autorización de despliegue) | P0 antes de publicar el piloto |
+| PB-08 | Escapar los puntos del dominio en la reescritura de `Origin` del `Caddyfile` ([registro §2](AZURE-PILOT-SERVER-043-045.md)) | P2 |
+
+Sin cambios de código, esquema, migraciones, contrato, dependencias, preguntas ni textos versionados.
+
 ### PROMPT 042 — Resolución consolidada de las decisiones de R1 (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (solo documentación; sin datos reales; R1 cerrado):**

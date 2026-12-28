@@ -5,6 +5,8 @@
 - Despliega solo el **piloto sintético**. La recopilación real sigue cerrada.
 - Usa los archivos preparados en 041, que no cambian: [`cloud-init.yaml`](../deploy/pilot-s1/azure/cloud-init.yaml) y [`pilot.env.example`](../deploy/pilot-s1/azure/pilot.env.example).
 
+**Ejecución (043 a 045):** la máquina se creó sin `cloud-init` personalizado; su preparación por SSH, el dominio propio `themis.jorgeandres.dev` y lo que falta para desplegar están en [AZURE-PILOT-SERVER-043-045](AZURE-PILOT-SERVER-043-045.md).
+
 **Situación declarada por el responsable (042):** suscripción Azure for Students activa a su nombre, USD 100 de crédito, consumo actual de USD 0 y crédito que caduca el 26-12-2027.
 
 ## 0. Hechos verificados que condicionan el plan
