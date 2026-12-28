@@ -32,6 +32,7 @@ write_files:
       [Journal]
       MaxRetentionSec=30day
       MaxFileSec=1day
+      ForwardToSyslog=no
 
 runcmd:
   - systemctl restart systemd-journald

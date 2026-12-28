@@ -174,6 +174,7 @@ check)
   echo "log driver: $(docker info --format '{{.LoggingDriver}}')"
   echo "containers not on journald: $(docker ps -q | xargs -r docker inspect -f '{{.HostConfig.LogConfig.Type}}' | grep -vc '^journald$' || true)"
   echo "journald retention: $(grep -hs '^MaxRetentionSec=' $JOURNALD_CONF || echo missing)"
+  echo "journald to syslog: $(grep -hs '^ForwardToSyslog=' $JOURNALD_CONF || echo missing)"
   exit 0;;
 status)
   # 040 (Â§14): private status for the owner, only through SSH on the server (no web route). Reads
@@ -273,6 +274,8 @@ esac
 if [ -z "$REHEARSAL" ]; then
   [ "$(docker info --format '{{.LoggingDriver}}')" = journald ] || { echo "Registros: el demonio Docker debe usar journald (README Â§8, paso 5)" >&2; exit 1; }
   grep -qs '^MaxRetentionSec=30day$' "$JOURNALD_CONF" || { echo "Registros: falta la retenciÃ³n de 30 dÃ­as en $JOURNALD_CONF (README Â§8, paso 5)" >&2; exit 1; }
+  # 048: without this, rsyslog keeps a second copy of the container logs beyond 30 days.
+  grep -qs '^ForwardToSyslog=no$' "$JOURNALD_CONF" || { echo "Registros: falta ForwardToSyslog=no en $JOURNALD_CONF (README Â§8, paso 5)" >&2; exit 1; }
 else
   echo "Ensayo local: sin el requisito de journald (solo se comprueba en el servidor)" >&2
 fi
