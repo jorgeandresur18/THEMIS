@@ -47,7 +47,7 @@ export default function ResearchPage() {
   return (
     <div className={`${theme.surface} ${styles.page}`}>
       <a href="#contenido" className={styles.skip}>Saltar al cuestionario</a>
-      <ThemisHeader context="Cuestionario" />
+      <ThemisHeader context="Cuestionario" section="investigacion" />
       {pilot ? (
         // 050: un único aviso breve del piloto; el detalle está en la hoja del piloto (pilot-sheet.ts).
         <div className={styles.demoStrip} role="note" aria-label={PILOT_NOTICE.title}>

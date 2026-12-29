@@ -238,9 +238,10 @@ test("mapa SUIOS: territorio sin registros es «Sin dato», no cero; porcentaje 
   assert.match(pct.note, /Derivado por THEMIS/);
 });
 
-test("el observatorio es una ruta interna y no usa el conjunto sintético", () => {
+test("la página interna del observatorio sigue oculta y no usa el conjunto sintético", () => {
   assert.equal(isInternalPath("/observatory"), true);
-  assert.equal(isInternalPath("/observatory/companies"), true);
+  // 051: los datos de la construcción pública alimentan /observatorio y /directorio.
+  assert.equal(isInternalPath("/observatory/companies"), false);
   assert.equal(isInternalPath("/observatoryx"), false);
   const src = ["observatory.tsx", "model.ts", "store.ts"].map((f) => readFileSync(new URL(`../app/observatory/${f}`, import.meta.url), "utf8")).join("\n");
   assert.doesNotMatch(src, /SYN-RANK|ranking-prototype\/data|research\/ranking/);

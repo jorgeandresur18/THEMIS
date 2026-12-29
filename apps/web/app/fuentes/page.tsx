@@ -19,7 +19,7 @@ export default function SourcesPage() {
   return (
     <div className={`${theme.surface} ${styles.page}`}>
       <a href="#contenido" className={styles.skip}>Saltar al contenido</a>
-      <ThemisHeader context="Fuentes de datos" />
+      <ThemisHeader context="Fuentes de datos" section={null} />
       <main id="contenido" tabIndex={-1} className={styles.main}>
         <div className={styles.intro}>
           <h1 className={styles.title}>Fuentes de datos</h1>

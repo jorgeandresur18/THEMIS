@@ -141,6 +141,20 @@ custody() {
   done
 }
 
+# 051: public observatory build, outside the repository. Without it the observatory and the
+# directory answer "no disponible"; a build that is not public stops the deployment.
+export THEMIS_OBSERVATORY_DIR="${THEMIS_OBSERVATORY_DIR:-/srv/observatory}"
+observatory() {
+  case "$THEMIS_OBSERVATORY_DIR" in "$(pwd)"*) echo "Los datos del observatorio no pueden estar en el repositorio" >&2; exit 1;; esac
+  current="$THEMIS_OBSERVATORY_DIR/current.json"
+  [ -f "$current" ] || { echo "Aviso: no hay construccion publica del observatorio en $THEMIS_OBSERVATORY_DIR" >&2; return 0; }
+  build=$(grep -o '"build": *"[0-9TZ]*"' "$current" | grep -o '[0-9]\{8\}T[0-9]\{6\}Z')
+  manifest="$THEMIS_OBSERVATORY_DIR/$build/build-manifest.json"
+  grep -q '"profile": *"public"' "$manifest" 2>/dev/null || { echo "La construccion del observatorio no es publica: no se despliega" >&2; exit 1; }
+  expected=$(grep -o '"manifest_sha256": *"[0-9a-f]*"' "$current" | grep -o '[0-9a-f]\{64\}')
+  [ "$(sha256sum "$manifest" | cut -d' ' -f1)" = "$expected" ] || { echo "Huella distinta: manifiesto del observatorio" >&2; exit 1; }
+}
+
 case "${1:-}" in
 down)
   $A down --remove-orphans
@@ -155,7 +169,9 @@ check)
   D="https://$THEMIS_DEMO_DOMAIN"
   for path in / /fuentes /research /research/retiro /research-catalog/SYN-CAT-CIUO08.json /research-catalog/SYN-MAP-DPA2026.json \
       "/research-selector-h11/$SELECTOR.json" /workspace /workspace/cases /access /directory /directory/SYN-ORG-0001 \
-      /research-prototype /api/v1/health /api/v1/auth/login /docs /openapi.json /research-catalog/x.json; do
+      /research-prototype /api/v1/health /api/v1/auth/login /docs /openapi.json /research-catalog/x.json \
+      /observatorio /directorio /observatory/data/panorama.json "/observatory/companies?q=banco" /observatory/territory/SYN-MAP-DPA2026.json \
+      /observatory /ranking-prototype /observatory/data/x.json; do
     echo "$path $($CURL -so /dev/null -w '%{http_code}' "$D$path")"
   done
   echo "http redirect: $($CURL -so /dev/null -w '%{http_code}' "http://$THEMIS_DEMO_DOMAIN/")"
@@ -284,6 +300,7 @@ if [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$OTHER_A")" ]
   echo "El otro perfil ($OTHER_A) esta en ejecucion: detengalo antes (up.sh down con su perfil)" >&2; exit 1
 fi
 custody
+observatory
 journal_volume
 secret() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
 if [ ! -d "$SECRETS" ]; then

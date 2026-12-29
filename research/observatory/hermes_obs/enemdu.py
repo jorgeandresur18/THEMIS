@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import zipfile
 from decimal import Decimal
-from typing import Any
 
 from . import dpa as dpa_mod
 from .common import Context, Partial, SourceError, dec, input_path

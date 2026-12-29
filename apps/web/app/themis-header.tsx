@@ -14,14 +14,35 @@ export function ThemisLogo({ className, priority }: { className?: string; priori
   );
 }
 
-export function ThemisHeader({ context, brand = true }: { context: string; brand?: boolean }) {
+/** 051: navegación pública común a las cuatro secciones del sitio. */
+export type Section = "inicio" | "investigacion" | "directorio" | "observatorio";
+export const SECTIONS: readonly { id: Section; href: string; label: string }[] = [
+  { id: "inicio", href: "/", label: "Inicio" },
+  { id: "investigacion", href: "/research", label: "Investigación" },
+  { id: "directorio", href: "/directorio", label: "Directorio" },
+  { id: "observatorio", href: "/observatorio", label: "Observatorio" },
+];
+
+/**
+ * Cabecera común. Con `section`, muestra la navegación pública y marca la sección actual (`null`:
+ * ninguna, como en /fuentes); sin ella
+ * (módulos internos locales), solo el logotipo y el contexto.
+ */
+export function ThemisHeader({ context, brand = true, section }: { context: string; brand?: boolean; section?: Section | null }) {
   return (
     <header className={styles.header}>
       <div className={styles.headerInner}>
         {brand
           ? <Link href="/" prefetch={false} className={styles.brand}><ThemisLogo className={styles.logo} /></Link>
           : <span />}
-        <span className={styles.context}>{context}</span>
+        {section !== undefined ? (
+          <nav aria-label="Secciones de THEMIS" className={styles.siteNav}>
+            {SECTIONS.map((s) => (
+              <Link key={s.id} href={s.href} prefetch={false} className={styles.siteLink}
+                aria-current={s.id === section ? "page" : undefined}>{s.label}</Link>
+            ))}
+          </nav>
+        ) : <span className={styles.context}>{context}</span>}
       </div>
     </header>
   );

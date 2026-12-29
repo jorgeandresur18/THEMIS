@@ -15,6 +15,14 @@ export function isResearchPage(pathname: string): boolean {
   return pathname === "/research" || pathname.startsWith("/research/") || pathname === "/research-prototype";
 }
 
+/**
+ * 051: la misma política se aplica a las demás páginas públicas dinámicas: la portada, el
+ * observatorio y el directorio. /fuentes es estática (sin nonce) y no la necesita.
+ */
+export function usesNonceCsp(pathname: string): boolean {
+  return isResearchPage(pathname) || pathname === "/" || pathname === "/observatorio" || pathname === "/directorio";
+}
+
 /** Nonce de 128 bits en base64, nuevo en cada petición. */
 export function newNonce(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));

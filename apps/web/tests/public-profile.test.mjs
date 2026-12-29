@@ -25,7 +25,7 @@ test("los módulos internos quedan fuera; la portada, el cuestionario, el retiro
 
 test("la web aplica el perfil antes de la CSP, y la portada solo enlaza módulos internos fuera de él", () => {
   const proxy = read("proxy.ts");
-  assert.ok(proxy.indexOf("isPublicPilot(process.env) && isInternalPath") < proxy.indexOf("isResearchPage(request"));
+  assert.ok(proxy.indexOf("isPublicPilot(process.env) && isInternalPath") < proxy.indexOf("usesNonceCsp(request"));
   const home = read("app", "page.tsx");
   assert.match(home, /export const dynamic = "force-dynamic"/);
   assert.match(home, /\{!pilot && \(/);

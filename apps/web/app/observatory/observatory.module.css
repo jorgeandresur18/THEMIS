@@ -157,3 +157,6 @@
   .tabs > button { flex: 1 1 45%; }
 }
 .wrapTable th[scope="row"] { white-space: normal; min-width: 14rem; }
+
+/* 051: título visible de las páginas públicas del observatorio y del directorio. */
+.pageTitle { margin: 0 0 calc(var(--u) * 2); font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.2; }

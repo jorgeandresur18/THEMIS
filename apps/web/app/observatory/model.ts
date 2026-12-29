@@ -541,7 +541,8 @@ export interface SourceStatus {
   readonly detail: string;
 }
 
-export function sourceStates(d: CompanyDetail): SourceStatus[] {
+/** 051: `available` limita el resultado a las fuentes de la construcción (la pública solo trae el SRI). */
+export function sourceStates(d: CompanyDetail, available?: ReadonlySet<string>): SourceStatus[] {
   const ruc = detailRuc(d);
   const sriCandidates = (d.entity_candidates ?? []).filter((c) => (c.sources ?? "").includes("R"));
   const scvsCandidates = (d.entity_candidates ?? []).filter((c) => (c.sources ?? "").includes("S"));
@@ -566,7 +567,7 @@ export function sourceStates(d: CompanyDetail): SourceStatus[] {
       : d.scvs
         ? { source: "SUIOS", state: "no_coverage", detail: "El SUIOS registra organizaciones sociales sin fines de lucro, no compañías mercantiles." }
         : { source: "SUIOS", state: "not_found", detail: "Ningún registro del SUIOS tiene este RUC (muchas organizaciones del SUIOS no informan su RUC)." };
-  return [sri, scvs, suios];
+  return [sri, scvs, suios].filter((x) => !available || available.has(x.source));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -793,6 +794,8 @@ export interface EvidenceContext {
   readonly suiosVersion?: string | null;
   readonly employeesWarning: number | null;
   readonly validation: Readonly<Record<string, string | null | undefined>>;
+  /** 051: fuentes presentes en la construcción; sin él, las tres registrales. */
+  readonly available?: ReadonlySet<string>;
 }
 
 /** Texto obligatorio cuando solo hay una fuente: nunca «sin discrepancias». */
@@ -864,7 +867,7 @@ export function evidenceOf(d: CompanyDetail, ctx: EvidenceContext): EvidenceComp
       ? `${disc.join("; ")}.` : `Sin discrepancias detectadas entre los campos comparables de ${used.join(", ")}.`);
   }
 
-  const states = sourceStates(d);
+  const states = sourceStates(d, ctx.available);
   add("coverage", used.length > 1 ? "ok" : "info", states
     .map((x) => `${x.source}: ${SOURCE_STATE_LABEL[x.state].toLowerCase()}`).join(" · ") + ".");
 

@@ -11,7 +11,6 @@ relación es ambigua y no se establece.
 from __future__ import annotations
 
 import hashlib
-import json
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -51,7 +50,9 @@ def _since(series: dict[str, Any], start: str) -> list[list[Any]]:
     return [[p, v] for p, v in sorted(series.items()) if p >= start]
 
 
-def assemble(build_dir: Path, status: dict[str, dict[str, Any]], ctx: Context) -> tuple[list[str], list[str]]:
+def assemble(build_dir: Path, status: dict[str, dict[str, Any]], ctx: Context,
+             listed: frozenset[str] | None = None) -> tuple[list[str], list[str]]:
+    """``listed`` (051): fuentes descritas en sources.json; por omisión, todas las del catálogo."""
     web = build_dir / "web"
     dpa = dpa_mod.load(ctx.dpa_path)
     exposed: list[str] = []
@@ -224,7 +225,8 @@ def assemble(build_dir: Path, status: dict[str, dict[str, Any]], ctx: Context) -
         _organizations(build_dir, web, s, q, exposed, sri_rows, companies, links, part)
 
     # Fuentes y actualizaciones (metadatos de todas, incluidas las que solo están en custodia).
-    put("sources.json", {"sources": [_source_summary(src.code, ctx, status) for src in SOURCES]})
+    put("sources.json", {"sources": [_source_summary(src.code, ctx, status) for src in SOURCES
+                                     if listed is None or src.code in listed]})
     return exposed, custody_only
 
 

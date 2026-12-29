@@ -19,6 +19,12 @@ const INTERNAL: readonly { href: string; title: string; text: string; icon: Pixe
   { href: "/api/v1/health", title: "Estado de la API", text: "Comprobación local del servicio.", icon: "pulse" },
 ];
 
+// 051: datos abiertos publicados (INEC, IESS y catastro RUC del SRI), también en el perfil público.
+const EXPLORE: readonly { href: string; title: string; text: string; icon: PixelIconName }[] = [
+  { href: "/directorio", title: "Directorio de organizaciones", text: "Sociedades del catastro RUC del SRI, con su ficha registral.", icon: "building" },
+  { href: "/observatorio", title: "Observatorio laboral", text: "Empleo, salarios y afiliación por territorio, con fuentes oficiales.", icon: "pulse" },
+];
+
 // 050: portada pública. Una presentación breve, una acción principal y tres puntos esenciales; los
 // fines y las fuentes, plegados. Sin terminología interna de desarrollo.
 const ESSENTIALS: readonly { title: string; text: string }[] = [
@@ -37,7 +43,7 @@ export default function Home() {
   return (
     <div className={`${theme.surface} ${styles.page}`}>
       <a href="#contenido" className={styles.skip}>Saltar al contenido</a>
-      <ThemisHeader context={pilot ? "Piloto de prueba" : "Entorno local de pruebas"} brand={false} />
+      <ThemisHeader context={pilot ? "Piloto de prueba" : "Entorno local de pruebas"} brand={false} section="inicio" />
       <main id="contenido" tabIndex={-1} className={styles.main}>
         <section className={styles.hero} aria-labelledby="home-title">
           <div className={styles.heroInner}>
@@ -80,6 +86,20 @@ export default function Home() {
               </ul>
             </details>
           </section>
+          <nav aria-labelledby="explore-title" className={styles.block}>
+            <h2 id="explore-title" className={styles.blockTitle}><PixelText text="Datos abiertos" /></h2>
+            <p className={styles.lede}>Información pública de fuentes oficiales. No evalúa a ninguna organización.</p>
+            <ul className={styles.internal}>
+              {EXPLORE.map((m, i) => (
+                <li key={m.href} style={{ "--i": i } as CSSProperties}>
+                  <Link href={m.href} prefetch={false} className={styles.internalLink}>
+                    <PixelIcon name={m.icon} className={styles.internalIcon} />
+                    <span><span className={styles.internalTitle}>{m.title}</span>{m.text}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
           {!pilot && (
             <nav aria-labelledby="internal-title" className={styles.block}>
               <h2 id="internal-title" className={styles.blockTitle}><PixelText text="Módulos internos" /></h2>
@@ -100,7 +120,8 @@ export default function Home() {
       </main>
       <footer className={styles.footer}>
         THEMIS · Ing. Jorge Andrés Urgilés · Ecuador ·{" "}
-        <Link href="/fuentes" prefetch={false}>Fuentes de datos</Link>
+        <Link href="/fuentes" prefetch={false}>Fuentes de datos</Link> ·{" "}
+        <a href="mailto:themis@jorgeandres.dev">themis@jorgeandres.dev</a>
       </footer>
     </div>
   );

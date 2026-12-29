@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isInternalPath, isPublicPilot } from "./lib/public-profile";
-import { isResearchPage, newNonce, researchCsp } from "./lib/research-csp";
+import { newNonce, researchCsp, usesNonceCsp } from "./lib/research-csp";
 
 export function proxy(request: NextRequest) {
   const port = process.env.THEMIS_WEB_PORT;
@@ -25,7 +25,7 @@ export function proxy(request: NextRequest) {
       { status: 404, headers: { "Content-Type": "application/problem+json", "Cache-Control": "no-store" } },
     );
   }
-  if (isResearchPage(request.nextUrl.pathname)) {
+  if (usesNonceCsp(request.nextUrl.pathname)) {
     // 024-F.1 E0.3: CSP con nonce por petición. Next.js lee el nonce de la cabecera de la
     // petición y lo aplica a sus scripts; las páginas científicas ya son dinámicas.
     const csp = researchCsp(newNonce(), process.env.NODE_ENV === "development");

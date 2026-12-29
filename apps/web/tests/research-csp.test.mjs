@@ -56,11 +56,11 @@ test("development adds only eval and the local reload socket", () => {
 
 test("the proxy sends the policy on the request (for the nonce) and on the response", () => {
   const proxy = read("proxy.ts");
-  assert.match(proxy, /isResearchPage\(request\.nextUrl\.pathname\)/);
+  assert.match(proxy, /usesNonceCsp\(request\.nextUrl\.pathname\)/);
   assert.match(proxy, /headers\.set\("Content-Security-Policy", csp\)/);
   assert.match(proxy, /response\.headers\.set\("Content-Security-Policy", csp\)/);
   // The origin check still runs first.
-  assert.ok(proxy.indexOf("Origen no autorizado") < proxy.indexOf("isResearchPage(request"));
+  assert.ok(proxy.indexOf("Origen no autorizado") < proxy.indexOf("usesNonceCsp(request"));
   for (const page of [["app", "research", "page.tsx"], ["app", "research", "retiro", "page.tsx"]]) {
     assert.match(read(...page), /export const dynamic = "force-dynamic"/, page.join("/"));
   }

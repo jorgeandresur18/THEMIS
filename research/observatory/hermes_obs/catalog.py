@@ -18,6 +18,13 @@ AUTHORIZATION = "PROMPT-039"
 # instituciones gubernamentales ecuatorianas (registro en docs/HERMES-OPEN-DATA-SUIOS.md).
 AUTHORIZATION_SUIOS = "PROMPT-039-A"
 
+# 051: fuentes que el responsable autorizó publicar en el sitio público, todas con licencia CC BY
+# verificada. No se publican la SCVS ni el MDT (sin licencia formal), el SUIOS (excluido por el
+# responsable) ni la SDH 2022 y la SGDPN, que dependen del SUIOS y contienen direcciones y
+# representantes legales. La construcción pública (publish.py) solo lee estas fuentes.
+AUTHORIZATION_PUBLICATION = "PROMPT-051"
+PUBLISHED = frozenset({"ENEMDU-M", "ENEMDU-A", "REESS", "IESS", "SRI"})
+
 ALLOWED_HOSTS = frozenset(
     {
         "appscvsmovil.supercias.gob.ec",

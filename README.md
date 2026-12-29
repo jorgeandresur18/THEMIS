@@ -21,7 +21,14 @@ Es un sistema de **apoyo a decisiones**, no una autoridad: no emite dictámenes 
 
 **https://themis.jorgeandres.dev**
 
-El cuestionario está abierto como **piloto de prueba**: se responde con datos inventados y sirve para probar el funcionamiento, la claridad y la seguridad antes de la recopilación real, que sigue cerrada.
+El sitio tiene cuatro secciones:
+
+| Sección | Contenido |
+|---|---|
+| [Inicio](https://themis.jorgeandres.dev) | Presentación del proyecto |
+| [Investigación](https://themis.jorgeandres.dev/research) | Cuestionario abierto como **piloto de prueba**: se responde con datos inventados y sirve para probar el funcionamiento, la claridad y la seguridad antes de la recopilación real, que sigue cerrada. Incluye el retiro de respuestas con código |
+| [Directorio](https://themis.jorgeandres.dev/directorio) | Sociedades del catastro RUC del SRI, con búsqueda, filtros por territorio y actividad, ficha registral y comparador. Es información registral: no evalúa a las organizaciones |
+| [Observatorio](https://themis.jorgeandres.dev/observatorio) | Mercado laboral, empleo y salario registrados, afiliación al IESS y tejido empresarial, por provincia y cantón, con las fuentes y sus versiones |
 
 <p align="center">
   <img src="docs/assets/readme/portada.png" alt="Portada del piloto de THEMIS" width="560">
@@ -53,6 +60,7 @@ flowchart LR
   A --> DA[(PostgreSQL A<br/>dominio funcional)]
   A --> DB[(PostgreSQL B<br/>dominio científico)]
   W -. lectura .-> S[/Catálogos fijados por huella<br/>SRI · INEC/]
+  W -. lectura .-> O[/Construcción pública del observatorio<br/>INEC · IESS · SRI/]
 ```
 
 | Capa | Tecnología |
@@ -86,8 +94,14 @@ sequenceDiagram
 | Provincias y cantones | División Político-Administrativa 2026, INEC | Atribución pendiente de confirmación con el INEC |
 | Actividades económicas | CIIU 4.1, INEC | Atribución pendiente de confirmación con el INEC |
 | Ocupaciones | CIUO 08, INEC | Atribución pendiente de confirmación con el INEC |
+| Observatorio: mercado laboral | ENEMDU mensual y anual, INEC | CC BY 4.0, según el pie de página de ecuadorencifras.gob.ec |
+| Observatorio: empleo y salario registrados | Registro Estadístico de Empleo en la Seguridad Social (REESS), INEC | CC BY 4.0, según el pie de página de ecuadorencifras.gob.ec |
+| Observatorio: afiliación | Afiliados activos del IESS, Portal de Datos Abiertos del Ecuador | CC BY, según el metadato oficial del conjunto |
+| Directorio y observatorio: organizaciones | Catastro del RUC del SRI (el mismo conjunto de arriba) | CC BY 4.0 |
 
-El SRI y el INEC no participan en THEMIS ni respaldan sus métodos o resultados. El detalle de las transformaciones está en la página [Fuentes de datos](https://themis.jorgeandres.dev/fuentes) del piloto. THEMIS no hace *scraping* ni consultas automatizadas a portales públicos.
+El observatorio y el directorio públicos se sirven desde una **construcción pública** separada, que solo contiene las fuentes con difusión autorizada y verificada. Las fuentes sin licencia formal o con datos de personas (como representantes legales o direcciones) se quedan fuera, y la web rechaza cualquier construcción que no esté marcada como pública.
+
+El SRI, el INEC y el IESS no participan en THEMIS ni respaldan sus métodos o resultados. El detalle de las transformaciones está en la página [Fuentes de datos](https://themis.jorgeandres.dev/fuentes) del piloto. THEMIS no hace *scraping* ni consultas automatizadas a portales públicos.
 
 ## Módulos
 
@@ -95,7 +109,7 @@ El SRI y el INEC no participan en THEMIS ni respaldan sus métodos o resultados.
 |---|---|---|
 | **ATLAS** | Infraestructura: perfiles DEV, DEMO y de prueba, compuerta de esquema, ciclo de vida y respaldos | Verificado en local |
 | **DIKE** | Núcleo funcional: identidad y roles, directorio de organizaciones, expedientes con periodos, obligaciones y comparación de cobertura a una fecha de corte, reglas versionadas | Operativo con datos sintéticos |
-| **HERMES** | Ingeniería de datos: importaciones con procedencia, almacenamiento científico independiente, admisión del cuestionario, directorio UED y buscador de organizaciones | Operativo; piloto público |
+| **HERMES** | Ingeniería de datos: importaciones con procedencia, almacenamiento científico independiente, admisión del cuestionario, directorio UED, buscador de organizaciones y observatorio de datos abiertos | Operativo; piloto público |
 | **MNEMOSYNE** | Investigación: instrumento S1, análisis de instantáneas congeladas con supresión de celdas pequeñas, control de divulgación entre publicaciones y retiro con código | Verificado con datos sintéticos |
 | **APOLLO** | Computación neutrosófica experimental | Sin autorizar |
 | **ARTEMIS**, **DIONYSUS**, **ZEUS** | Inteligencia documental, explicaciones e integración | Versiones posteriores |
@@ -116,6 +130,7 @@ El SRI y el INEC no participan en THEMIS ni respaldan sus métodos o resultados.
 |---|---|
 | **Operativo (local)** | ATLAS, DIKE, HERMES y MNEMOSYNE con datos exclusivamente sintéticos |
 | **Piloto de prueba (público)** | Cuestionario S1 con vinculación opcional a organizaciones del catastro del SRI, retiro con código y respaldos cifrados, en https://themis.jorgeandres.dev. Las respuestas son ficticias y no se usan en la investigación |
+| **Datos abiertos (público)** | Directorio de organizaciones y observatorio laboral con fuentes del INEC, el IESS y el SRI. No incluyen respuestas del estudio ni indicadores por organización |
 | **Recopilación real (pendiente)** | Cerrada. Requiere la revisión ética y la jurídica, la versión definitiva de la hoja de información, el congelamiento del instrumento y un acta de apertura |
 
 Los requisitos están en la [ERS v0.8](docs/THEMIS-ERS-v0.8.md), las decisiones de arquitectura en [`docs/adr/`](docs/adr/) y el avance detallado en el [backlog](docs/BACKLOG.md).

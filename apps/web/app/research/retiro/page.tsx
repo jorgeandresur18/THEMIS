@@ -22,7 +22,7 @@ export default function WithdrawalPage() {
   return (
     <div className={`${theme.surface} ${styles.page}`}>
       <a href="#contenido" className={styles.skip}>Saltar al formulario</a>
-      <ThemisHeader context="Retirar mis respuestas" />
+      <ThemisHeader context="Retirar mis respuestas" section="investigacion" />
       {pilot ? (
         <div className={styles.demoStrip} role="note" aria-label={PILOT_NOTICE.title}>
           <div className={styles.demoStripInner}>

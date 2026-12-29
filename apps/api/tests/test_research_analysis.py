@@ -40,6 +40,7 @@ from themis.research.domain.instrument import (
     INSTRUMENT_VERSION,
     ITEM_BY_VAR,
     Item,
+    instrument_from_payload,
 )
 from themis.research.domain.inventory import scientific_inventory
 from themis.research.domain.rules import (
@@ -83,6 +84,27 @@ def synthetic_answers(seed: int, n: int) -> list[dict[str, object]]:
 
 
 def versions() -> tuple[VersionRef, ...]:
+    """Versions a frozen snapshot carries: only the campaign's instruments plus their dictionary
+    and catalogue (r0004 ``snapshot.freeze``), never the whole inventory. The H11 variants
+    (S1 v0.2 and later, ``SYN-CAT-DPA2026``) belong to other campaigns; analysis rejects them
+    (``_catalog_for``), which ``test_unsupported_catalogue_is_rejected`` checks."""
+    inventory = scientific_inventory()
+    parsed = {
+        a.code: instrument_from_payload(a.payload, algorithm=a.algorithm)
+        for a in inventory
+        if a.kind == "instrument"
+    }
+    kept = {code for code, p in parsed.items() if p.catalog == CATALOG.catalog_version}
+    needed = {d for code in kept for d in (parsed[code].catalog, parsed[code].dictionary) if d}
+    foreign = {d for p in parsed.values() for d in (p.catalog, p.dictionary) if d} - needed
+    return tuple(
+        VersionRef(a.code, a.kind, a.algorithm, a.digest, a.payload)
+        for a in inventory
+        if (a.kind != "instrument" or a.code in kept) and a.code not in foreign
+    )
+
+
+def inventory_versions() -> tuple[VersionRef, ...]:
     return tuple(
         VersionRef(a.code, a.kind, a.algorithm, a.digest, a.payload) for a in scientific_inventory()
     )
@@ -705,6 +727,12 @@ class ReportTest(unittest.TestCase):
                 node = node[step]
             if node == 0:
                 self.assertIn(key, trace.result.constants, path)
+
+    def test_unsupported_catalogue_is_rejected(self) -> None:
+        # A snapshot carrying an instrument on another territorial catalogue (SYN-CAT-DPA2026,
+        # S1 v0.2 and later) is not analysed with SYN-CAT-v1: nothing is published (fail-closed).
+        with self.assertRaisesRegex(AnalysisError, "catálogo territorial no soportado"):
+            run(snapshot(synthetic_answers(7, 30), versions=inventory_versions()))
 
     def test_empty_snapshot_publishes_nothing(self) -> None:
         # N_val = 0 cannot be declared safely (RB-17): nothing is published (MNE-10).

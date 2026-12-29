@@ -31,6 +31,12 @@ services:
       THEMIS_H11_PUBLICATION_ACT: ${THEMIS_H11_PUBLICATION_ACT:-}
       # 032: public profile; internal modules answer 404 in the web itself as well.
       THEMIS_PUBLIC_PROFILE: pilot
+      # 051: public observatory build (hermes_obs.publish), read-only; the web refuses any build
+      # whose manifest is not "profile": "public". The territory files are the H11 custody ones.
+      THEMIS_OBSERVATORY_DATA_DIR: /observatory
+      THEMIS_OBSERVATORY_TERRITORY_DIR: /h11
+    volumes:
+      - ${THEMIS_OBSERVATORY_DIR:-/srv/observatory}:/observatory:ro
     # 033: the public profile answers 404 to /api/v1/health, so the web health check reads the
     # home page instead (the api service keeps its own health check and the web waits for it).
     healthcheck:

@@ -8,6 +8,7 @@ import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { repositoryRoot } from "../../lib/h11-snapshot";
+import { acceptsObservatoryBuild } from "../../lib/public-profile";
 import { fold, type IndexDoc } from "./model";
 
 const MANIFEST_FORMAT = "HERMES-OBS-BUILD v1";
@@ -39,6 +40,7 @@ function sha256(bytes: Buffer): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
+
 /** Construcción vigente según current.json, comprobada contra la huella del manifiesto. */
 export async function currentBuild(): Promise<Build | null> {
   if (cachedBuild && Date.now() - cachedBuild.at < 30_000) return cachedBuild.build;
@@ -49,8 +51,9 @@ export async function currentBuild(): Promise<Build | null> {
       const pointer = JSON.parse(await readFile(join(dir, "current.json"), "utf8")) as { build?: string; manifest_sha256?: string };
       if (typeof pointer.build === "string" && BUILD_RE.test(pointer.build)) {
         const raw = await readFile(join(dir, pointer.build, "build-manifest.json"));
-        const manifest = JSON.parse(raw.toString("utf8")) as { format?: string; exposed?: Record<string, string> };
-        if (sha256(raw) === pointer.manifest_sha256 && manifest.format === MANIFEST_FORMAT && manifest.exposed) {
+        const manifest = JSON.parse(raw.toString("utf8")) as { format?: string; profile?: string; exposed?: Record<string, string> };
+        if (sha256(raw) === pointer.manifest_sha256 && manifest.format === MANIFEST_FORMAT && manifest.exposed &&
+          acceptsObservatoryBuild(manifest.profile, process.env)) {
           build = { id: pointer.build, web: join(dir, pointer.build, "web"), exposed: manifest.exposed };
         }
       }
