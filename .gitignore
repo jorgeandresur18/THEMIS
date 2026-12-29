@@ -32,6 +32,12 @@ dist/
 build/
 *.dump
 *.sql.gz
+# 038: synthetic dataset and local server state of the ranking explorer prototype
+research/ranking/out/
+
+# 039: local server state of the open-data observatory (data live in custody, never here)
+research/observatory/out/
+
 # MNE-09: local analysis outputs of the disposable scientific profile
 scripts/research/analysis-out/
 
