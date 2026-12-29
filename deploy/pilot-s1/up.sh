@@ -361,6 +361,12 @@ if [ "${FIRST:-0}" = 1 ]; then
   $A run --rm --no-deps migrate python -m themis.dike.lifecycle.operator initialize
 fi
 $A up -d --no-build --wait --wait-timeout 300
+# 051: the Caddyfile is a single-file bind mount; after a git pull Caddy keeps the old inode, so
+# restart it whenever the configuration it sees differs from the repository's.
+caddy_id=$($A ps -q caddy)
+if [ -n "$caddy_id" ] && [ "$(docker exec "$caddy_id" cat /etc/caddy/Caddyfile | sha256sum)" != "$(sha256sum < deploy/pilot-s1/Caddyfile)" ]; then
+  docker restart "$caddy_id" >/dev/null && echo "Caddy reiniciado con la configuracion nueva"
+fi
 if [ "$PROFILE" = real_r1 ]; then
   echo "Perfil real en marcha SIN campana abierta. Apertura: docs/R1-PUERTA-B-041.md seccion 4"
 else
