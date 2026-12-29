@@ -134,7 +134,7 @@
 
 | Nombre | Valores | Origen |
 |---|---|---|
-| `role` | `worker`, `data_admin`, `legal_reviewer`, `rules_admin`, `auditor`, `researcher` (reservado) | ERS §1.1 |
+| `role` | `worker`, `data_admin`, `legal_reviewer`, `rules_admin`, `auditor`, `research_admin` (053, `0013_research_admin`: solo el panel privado `themis.admin`; no concede nada en la API), `researcher` (reservado) | ERS §1.1; ADR-0035 |
 | `license_status` | `unverified`, `permitted`, `synthetic`, `revoked` | ADR-0010 |
 | `tax_id_kind` | `ruc`, `synthetic` | RB-14 |
 | `taxpayer_type` | `company` (sociedad), `natural_person`, `unknown` | D-07 (solo `company` se admite) |
@@ -465,6 +465,8 @@ El registro mínimo de restauración es independiente del conjunto respaldado (A
 - **Privilegios:** retirados a `PUBLIC`. `themis_app` no tiene ninguno. El login dedicado `themis_ued_importer` (`infra/postgres/ued-role-grants.sql`) puede leer, insertar y revocar.
 - **Contenido:** no se guardan personas naturales ni archivos originales.
 - Detalle en el [registro de HER-09](HERMES-HER-09-RECORD.md#3-esquema-0012_ued_directory).
+
+`0013_research_admin` (053, ADR-0035, propuesto; después de `0012_ued_directory`) amplía el catálogo de identidad con el rol `research_admin` y sus cuentas `research_admin-NNN@example.test`. También añade a `atlas.audit_events` las acciones `research.panel_read` y `research.export`, con el objetivo `research`, que nunca es una respuesta. Solo cambia restricciones `CHECK`. La reversión se niega mientras existan el rol o sus eventos. Se aplica en el dominio A del servidor del piloto con `up.sh update`; **no se aplica en DEV ni en DEMO**.
 - **Instantánea del selector (HER-10a):** es un archivo estático en formato `UED-SEL v1`, generado desde una versión escrita y verificada del catálogo. No es una tabla ni cambia el esquema. Su formato está en el [registro de HER-10a §2](HERMES-HER-10A-RECORD.md#2-formato-ued-sel-v1-du-10).
 
 ## 5. Diagrama entidad-relación

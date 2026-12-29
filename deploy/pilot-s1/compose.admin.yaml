@@ -1,0 +1,56 @@
+# 053 (ADR-0035, Proposed): private research panel of the pilot (python -m themis.admin). Overlay
+# for the domain A project, after compose.caddy.yaml; up.sh adds it and declares the variables.
+# - Its port is published only on 127.0.0.1 of the server: reached through an SSH tunnel
+#   (ssh -L 13270:127.0.0.1:13270 <server>), never through Caddy, which answers 404 to /admin.
+# - Domain A with the application role (accounts, sessions, audit); the scientific cluster with
+#   the read-only role research_backup (aggregates only).
+# - Runs as the owner of the backups folder (THEMIS_ADMIN_USER), so it can list the encrypted
+#   backups without reading them; their content is never opened. Its state (daily totals and the
+#   list of exports) is a folder outside Git next to the secrets.
+services:
+  admin:
+    image: themis-api:${THEMIS_IMAGE_TAG:?Declare THEMIS_IMAGE_TAG for this environment}
+    command: ["python", "-m", "themis.admin"]
+    restart: unless-stopped
+    user: ${THEMIS_ADMIN_USER:?Declare the owner of the backups folder (uid:gid)}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      THEMIS_MODE: ${THEMIS_MODE}
+      DB_HOST: db
+      DB_PASSWORD: ${DB_APP_PASSWORD}
+      RESEARCH_ADMIN_MODE: ${RESEARCH_ADMIN_MODE:?Declare the dataset profile of the panel}
+      RESEARCH_DB_BACKUP_PASSWORD: ${RESEARCH_DB_BACKUP_PASSWORD:?Declare the read-only role secret}
+      THEMIS_ADMIN_PORT: "13270"
+      THEMIS_ADMIN_NAMES: /h11/SYN-CAT-DPA2026.json
+    ports:
+      - "127.0.0.1:13270:13270"
+    volumes:
+      - ${THEMIS_ADMIN_BACKUPS_DIR:?Declare the backups folder}:/backups:ro
+      - ${THEMIS_ADMIN_STATE_DIR:?Declare the state folder of the panel}:/state
+      - ${THEMIS_H11_SERVE_DIR:?Declare the custody folder}/SYN-CAT-DPA2026.json:/h11/SYN-CAT-DPA2026.json:ro
+      - research-journal:/journal:ro
+    # backend and research-backend are internal; admin-edge only carries the published port.
+    networks: [backend, research-backend, admin-edge]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "from urllib.request import urlopen; urlopen('http://127.0.0.1:13270/admin/acceso', timeout=3).close()"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+networks:
+  admin-edge: {}
+
+volumes:
+  research-journal:
+    external: true
+    name: ${RESEARCH_LIFECYCLE_VOLUME:?Declare the withdrawal journal volume}

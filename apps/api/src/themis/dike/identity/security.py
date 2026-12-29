@@ -6,8 +6,10 @@ from typing import Literal
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import InvalidHashError, VerificationError
 
-ROLES = ("worker", "data_admin", "legal_reviewer", "rules_admin", "auditor")
-Role = Literal["worker", "data_admin", "legal_reviewer", "rules_admin", "auditor"]
+# 053 (ADR-0035, Proposed): research_admin signs in only to the private panel (themis.admin); no
+# route of the shared API grants it anything.
+ROLES = ("worker", "data_admin", "legal_reviewer", "rules_admin", "auditor", "research_admin")
+Role = Literal["worker", "data_admin", "legal_reviewer", "rules_admin", "auditor", "research_admin"]
 CATALOG = re.compile(rf"(?:{'|'.join(ROLES)})-(?!000)[0-9]{{3}}@example[.]test", re.ASCII)
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}", re.ASCII)
 PASSWORDS = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1, type=Type.ID)

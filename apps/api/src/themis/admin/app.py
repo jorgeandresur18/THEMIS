@@ -1,0 +1,399 @@
+"""Private research panel (053, ADR-0035, Proposed): composition root of its own process.
+
+- Authentication and roles reuse domain A identity (DIKE): argon2id accounts, server-side
+  sessions with idle and absolute expiry, the per-account lockout and the append-only audit.
+  Only accounts with ``research_admin`` enter; any other account is signed out at once.
+- Reads only aggregates of the scientific cluster (``themis.research.monitor``) with the
+  read-only role; never a response or an identifier. No route of the public site reaches it.
+- Forms only (no JavaScript): same-origin checked by ``Origin``, ``SameSite=Strict`` cookies
+  scoped to ``/admin`` and a CSRF token bound to the session for every POST.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
+from pathlib import Path
+from secrets import compare_digest
+from typing import Any
+from urllib.parse import parse_qs
+from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.exceptions import HTTPException
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from themis.dike.audit import record
+from themis.dike.identity import service
+from themis.dike.identity.routes import touch
+from themis.dike.identity.security import catalog_email, token_digest
+from themis.dike.identity.service import LIFETIME, Session
+from themis.research.domain.catalog import catalog_from_dpa
+from themis.research.monitor.aggregates import DailyTotals, digest, export_csv, progress
+from themis.research.monitor.postgres import MonitorReader, MonitorUnavailable
+
+from . import pages, system
+from .settings import ROLE, AdminSettings
+
+BUSINESS_ZONE = ZoneInfo("America/Guayaquil")
+SESSION, CSRF = "themis_admin_session", "themis_admin_csrf"
+SAMPLE_SECONDS = 600
+MAX_FORM = 4096
+SECURITY_HEADERS = {
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": (
+        "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; "
+        "base-uri 'none'"
+    ),
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+}
+
+logger = logging.getLogger(__name__)
+
+
+def province_names(path: Path | None) -> dict[str, str]:
+    """Province names from the DPA 2026 custody file, if mounted; codes otherwise."""
+    if path is None:
+        return {}
+    try:
+        catalog = catalog_from_dpa(path.read_bytes(), "SYN-CAT-DPA2026")
+    except (OSError, ValueError):
+        return {}
+    return {u.unit_code: u.official_name for u in catalog.units if u.level == "province"}
+
+
+class ExportLog:
+    """Local list of exports of the panel (time, account, SHA-256); the audit is in domain A."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    def append(self, when: datetime, account: str, digest: str) -> None:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        line = json.dumps({"at": when.isoformat(), "account": account, "sha256": digest})
+        with self._path.open("a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+
+    def latest(self, limit: int = 5) -> list[tuple[str, str, str]]:
+        try:
+            lines = self._path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return []
+        rows = []
+        for line in reversed(lines[-limit:]):
+            try:
+                row = json.loads(line)
+                rows.append((str(row["at"])[:16].replace("T", " "), row["account"], row["sha256"]))
+            except (ValueError, KeyError, TypeError):
+                continue
+        return rows
+
+
+def create_app(
+    settings: AdminSettings | None = None, reader: MonitorReader | None = None
+) -> FastAPI:
+    config = settings or AdminSettings.load()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.engine = create_engine(
+            config.domain_a.database_url,
+            connect_args={"connect_timeout": 2},
+            hide_parameters=True,
+            pool_pre_ping=True,
+        )
+        app.state.reader = reader or MonitorReader.connect(config.research_password, config.profile)
+        sampler = asyncio.create_task(_sample(app))
+        try:
+            yield
+        finally:
+            sampler.cancel()
+            with suppress(asyncio.CancelledError):
+                await sampler
+            app.state.reader.close()
+            app.state.engine.dispose()
+
+    app = FastAPI(
+        title="THEMIS admin", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
+    )
+    app.state.config = config
+    app.state.daily = DailyTotals(config.state / "daily.json")
+    app.state.exports = ExportLog(config.state / "exports.jsonl")
+    app.state.names = province_names(config.names)
+
+    @app.middleware("http")
+    async def headers(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        request.state.request_id = uuid4()
+        response = await call_next(request)
+        for name, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        return response
+
+    @app.exception_handler(HTTPException)
+    async def not_found(_request: Request, exc: HTTPException) -> Response:
+        return HTMLResponse("No encontrado", status_code=404 if exc.status_code == 404 else 400)
+
+    @app.exception_handler(SQLAlchemyError)
+    def database_error(_request: Request, _exc: SQLAlchemyError) -> Response:
+        return HTMLResponse(pages.unavailable(), status_code=503)
+
+    @app.get("/admin/estilo.css")
+    def stylesheet() -> Response:
+        return Response(pages.CSS, media_type="text/css")
+
+    @app.get("/admin/acceso")
+    def login_page() -> Response:
+        return HTMLResponse(pages.login())
+
+    @app.post("/admin/acceso")
+    async def login(request: Request) -> Response:
+        form = await _form(request)
+        engine: Engine = request.app.state.engine
+        request_id: UUID = request.state.request_id
+        if form is None or not _same_origin(request):
+            with engine.begin() as db:
+                record(db, request_id, "auth.login", "denied")
+            return HTMLResponse(pages.login("Solicitud no válida."), status_code=403)
+        email = catalog_email(form.get("email", ""))
+        now = datetime.now(UTC)
+        if not service.reserve_attempt(engine, email, now, request_id):
+            return HTMLResponse(
+                pages.login("Demasiados intentos. Espere 15 minutos."), status_code=429
+            )
+        with engine.begin() as db:
+            issued = service.login(
+                db,
+                email,
+                form.get("password", ""),
+                token_digest(request.cookies.get(SESSION)),
+                request_id,
+            )
+            if issued is None:
+                return HTMLResponse(pages.login("Credenciales no válidas."), status_code=401)
+            session = service.session_for(db, token_digest(issued[0]), now)
+            if session is None or ROLE not in session.user.roles:
+                # Signed in but not authorised: the session is closed at once.
+                db.execute(
+                    text("UPDATE atlas.identity_sessions SET revoked_at=:now WHERE token_hash=:t"),
+                    {"now": now, "t": token_digest(issued[0])},
+                )
+                record(
+                    db,
+                    request_id,
+                    "research.panel_read",
+                    "denied",
+                    actor=session.user.id if session else None,
+                    target_type="research",
+                )
+                return HTMLResponse(pages.forbidden(), status_code=403)
+        response = RedirectResponse("/admin", status_code=303)
+        age = int(LIFETIME.total_seconds())
+        for name, value, http_only in ((SESSION, issued[0], True), (CSRF, issued[1], True)):
+            response.set_cookie(
+                name, value, max_age=age, httponly=http_only, samesite="strict", path="/admin"
+            )
+        return response
+
+    @app.get("/admin")
+    def dashboard(request: Request) -> Response:
+        now = datetime.now(UTC)
+        engine: Engine = request.app.state.engine
+        with engine.begin() as db:
+            session = _session(db, request, now)
+            if isinstance(session, Response):
+                return session
+            touch(db, session, now)
+            record(
+                db,
+                request.state.request_id,
+                "research.panel_read",
+                "success",
+                actor=session.user.id,
+                role=ROLE,
+                target_type="research",
+            )
+        reader: MonitorReader = request.app.state.reader
+        try:
+            snapshot = reader.snapshot()
+        except MonitorUnavailable:
+            return HTMLResponse(pages.unavailable(), status_code=503)
+        request.app.state.daily.record(now.astimezone(BUSINESS_ZONE).date(), progress(snapshot))
+        found = system.backups(config.backups)
+        html = pages.dashboard(
+            user=session.user.email,
+            csrf=request.cookies.get(CSRF, ""),
+            snapshot=snapshot,
+            names=request.app.state.names,
+            daily=request.app.state.daily.daily(),
+            backups=found,
+            backups_stale=system.stale(found, now),
+            journal=system.journal(config.journal),
+            host=system.host(config.backups),
+            health={
+                "API del sitio": system.api_healthy(config.api_health),
+                "Base científica": reader.available(),
+                "Base del dominio A (cuentas)": True,
+            },
+            exports=request.app.state.exports.latest(),
+            now=now,
+        )
+        return HTMLResponse(html)
+
+    @app.post("/admin/exportar")
+    async def export(request: Request) -> Response:
+        now = datetime.now(UTC)
+        form = await _form(request)
+        engine: Engine = request.app.state.engine
+        with engine.begin() as db:
+            session = _session(db, request, now)
+            if isinstance(session, Response):
+                return session
+            if form is None or not _csrf_ok(request, session, form):
+                record(
+                    db,
+                    request.state.request_id,
+                    "research.export",
+                    "denied",
+                    actor=session.user.id,
+                    role=ROLE,
+                    target_type="research",
+                )
+                return HTMLResponse("Solicitud no válida", status_code=403)
+            try:
+                snapshot = request.app.state.reader.snapshot()
+            except MonitorUnavailable:
+                record(
+                    db,
+                    request.state.request_id,
+                    "research.export",
+                    "failure",
+                    actor=session.user.id,
+                    role=ROLE,
+                    target_type="research",
+                )
+                return HTMLResponse(pages.unavailable(), status_code=503)
+            day = now.astimezone(BUSINESS_ZONE).date()
+            payload = export_csv(snapshot, request.app.state.names, day)
+            sha = digest(payload)
+            touch(db, session, now)
+            record(
+                db,
+                request.state.request_id,
+                "research.export",
+                "success",
+                actor=session.user.id,
+                role=ROLE,
+                target_type="research",
+            )
+        request.app.state.exports.append(now, session.user.email, sha)
+        name = f"themis-agregados-{day:%Y%m%d}.csv"
+        return Response(
+            payload,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{name}"', "X-SHA256": sha},
+        )
+
+    @app.post("/admin/salir")
+    async def logout(request: Request) -> Response:
+        now = datetime.now(UTC)
+        form = await _form(request)
+        engine: Engine = request.app.state.engine
+        with engine.begin() as db:
+            session = service.session_for(db, token_digest(request.cookies.get(SESSION)), now)
+            if session is not None and form is not None and _csrf_ok(request, session, form):
+                db.execute(
+                    text("UPDATE atlas.identity_sessions SET revoked_at=:now WHERE id=:id"),
+                    {"now": now, "id": session.id},
+                )
+                record(
+                    db,
+                    request.state.request_id,
+                    "auth.logout",
+                    "success",
+                    actor=session.user.id,
+                    target_type="session",
+                    target=session.id,
+                )
+        response = RedirectResponse("/admin/acceso", status_code=303)
+        for name in (SESSION, CSRF):
+            response.delete_cookie(name, path="/admin", httponly=True, samesite="strict")
+        return response
+
+    @app.get("/")
+    def root() -> Response:
+        return RedirectResponse("/admin", status_code=303)
+
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    return app
+
+
+def _same_origin(request: Request) -> bool:
+    config: AdminSettings = request.app.state.config
+    return request.headers.get("origin") in config.origins
+
+
+def _csrf_ok(request: Request, session: Session, form: dict[str, str]) -> bool:
+    given = token_digest(form.get("csrf"))
+    cookie = token_digest(request.cookies.get(CSRF))
+    return (
+        _same_origin(request)
+        and given is not None
+        and cookie is not None
+        and compare_digest(given, cookie)
+        and compare_digest(session.csrf_hash, given)
+    )
+
+
+def _session(db: Any, request: Request, now: datetime) -> Session | Response:
+    session = service.session_for(db, token_digest(request.cookies.get(SESSION)), now)
+    if session is None:
+        return RedirectResponse("/admin/acceso", status_code=303)
+    if ROLE not in session.user.roles:
+        record(
+            db,
+            request.state.request_id,
+            "research.panel_read",
+            "denied",
+            actor=session.user.id,
+            target_type="research",
+        )
+        return HTMLResponse(pages.forbidden(), status_code=403)
+    return session
+
+
+async def _form(request: Request) -> dict[str, str] | None:
+    """URL-encoded form of at most MAX_FORM bytes; ``None`` otherwise (standard library only)."""
+    kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if kind != "application/x-www-form-urlencoded":
+        return None
+    body = await request.body()
+    if len(body) > MAX_FORM:
+        return None
+    try:
+        fields = parse_qs(body.decode("utf-8"), keep_blank_values=True, max_num_fields=8)
+    except (UnicodeDecodeError, ValueError):
+        return None
+    return {key: values[0] for key, values in fields.items() if values}
+
+
+async def _sample(app: FastAPI) -> None:
+    """Every SAMPLE_SECONDS, the cumulative totals of the business day (DailyTotals)."""
+    while True:
+        with suppress(MonitorUnavailable, OSError):
+            snapshot = app.state.reader.snapshot()
+            day = datetime.now(UTC).astimezone(BUSINESS_ZONE).date()
+            app.state.daily.record(day, progress(snapshot))
+        await asyncio.sleep(SAMPLE_SECONDS)

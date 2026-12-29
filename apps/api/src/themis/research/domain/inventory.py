@@ -180,27 +180,45 @@ def retired_scientific_codes() -> tuple[tuple[str, str, str], ...]:
     )
 
 
-# --- Puerta B (ADR-0033, Proposed): inventories of the real profiles -------------------------
-# The visible text P-v0.8 (036) that the consent of the verification twin names. Its fingerprint
-# is the SHA-256 of textPayload() in apps/web/app/research-prototype/text-version.ts.
-TEXT_VERSION = "P-v0.8"
-TEXT_FINGERPRINT = "e04c95771956beed25f7e89e92ae5afba776733e31e95fc1e430e0ce39d6a406"
+# --- Puerta B (ADR-0033): inventories of the real profiles ----------------------------------
+# 053 (B-6): the visible text P-v1.0 that both real consents name (information sheet without
+# pending markers). Its fingerprint is the SHA-256 of textPayload() in
+# apps/web/app/research-prototype/text-version.ts; test_research_dataset_profile checks both agree.
+TEXT_VERSION = "P-v1.0"
+TEXT_FINGERPRINT = "c4b8a26cba3952fcc1c7e0aee00f62d0b10131234f71290bfdf878ce6efe0fe4"
 
-# Verification twin of S1 v0.4 for the real_check profile: the same items, codes and catalogue
-# file as SYN-INSTR-S1-v0.4, under THM-CHECK- codes, so the real profile can be checked end to end
-# with fabricated answers. It is not the frozen instrument of R1 (B-6) and the production cluster
-# refuses every THM-CHECK- code.
-REAL_CHECK_INSTRUMENT_VERSION = "THM-CHECK-INSTR-S1-v0.4"
-REAL_CHECK_DICTIONARY_VERSION = "THM-CHECK-DICT-S1-v0.4"
-REAL_CHECK_CONSENT_VERSION = "THM-CHECK-CONSENT-S1-v0.4"
+# Production (real_r1), frozen in 053 (B-6): the items, options and codes of S1 v0.4 and the DPA
+# 2026 custody file, under THM- codes, with the consent of the information sheet P-v1.0. A change
+# of any visible text or item needs a new version (v1.1) and its anchors.
+R1_INSTRUMENT_VERSION = "THM-INSTR-S1-v1.0"
+R1_DICTIONARY_VERSION = "THM-DICT-S1-v1.0"
+R1_CONSENT_VERSION = "THM-CONSENT-S1-v1.0"
+R1_CATALOG_VERSION = "THM-CAT-DPA2026"
+
+# Verification twin (real_check): an exact copy of the production versions under THM-CHECK- codes,
+# so the real profile and the opening procedure are checked end to end with fabricated answers in a
+# disposable cluster. The production cluster refuses every THM-CHECK- code, and the verification
+# cluster refuses every production THM- code.
+REAL_CHECK_INSTRUMENT_VERSION = "THM-CHECK-INSTR-S1-v1.0"
+REAL_CHECK_DICTIONARY_VERSION = "THM-CHECK-DICT-S1-v1.0"
+REAL_CHECK_CONSENT_VERSION = "THM-CHECK-CONSENT-S1-v1.0"
 REAL_CHECK_CATALOG_VERSION = "THM-CHECK-CAT-DPA2026"
+
 # Each served real version and the synthetic version whose items it reproduces exactly.
 REAL_CHECK_TWINS: dict[str, str] = {REAL_CHECK_INSTRUMENT_VERSION: S1_V04_INSTRUMENT_VERSION}
-REAL_CHECK_CONSENTS: dict[str, str] = {REAL_CHECK_INSTRUMENT_VERSION: REAL_CHECK_CONSENT_VERSION}
+R1_TWINS: dict[str, str] = {R1_INSTRUMENT_VERSION: S1_V04_INSTRUMENT_VERSION}
+REAL_TWINS: dict[str, str] = {**REAL_CHECK_TWINS, **R1_TWINS}
+REAL_CONSENTS: dict[str, str] = {
+    REAL_CHECK_INSTRUMENT_VERSION: REAL_CHECK_CONSENT_VERSION,
+    R1_INSTRUMENT_VERSION: R1_CONSENT_VERSION,
+}
+# The catalogue code each real profile registers for the DPA 2026 custody file.
+REAL_CATALOGS: dict[str, str] = {
+    "real_check": REAL_CHECK_CATALOG_VERSION,
+    "real_r1": R1_CATALOG_VERSION,
+}
 
-# Production (real_r1): empty until the owner freezes the non-SYN versions after CP-10 (B-6).
-# With an empty inventory the startup gate refuses to open, so no real campaign can be served.
-REAL_PRODUCTION_INSTRUMENTS: tuple[str, ...] = ()
+REAL_PRODUCTION_INSTRUMENTS: tuple[str, ...] = (R1_INSTRUMENT_VERSION,)
 
 
 def _fp_v2() -> Artifact:
@@ -208,17 +226,19 @@ def _fp_v2() -> Artifact:
     return Artifact(FP_V2, "algorithm", FP_V2, _canonical({"fields": fields, "hash": "SHA-256"}))
 
 
-def real_check_inventory() -> tuple[Artifact, ...]:
+def _real_inventory(
+    instrument: str, dictionary: str, consent: str, catalog: str, scope: str, affirmation: str
+) -> tuple[Artifact, ...]:
     return (
         _fp_v2(),
-        _dictionary(REAL_CHECK_DICTIONARY_VERSION, S1_V04_ITEMS),
+        _dictionary(dictionary, S1_V04_ITEMS),
         Artifact(
-            REAL_CHECK_CATALOG_VERSION,
+            catalog,
             "catalog",
             FP_V2,
             _canonical(
                 {
-                    "version": REAL_CHECK_CATALOG_VERSION,
+                    "version": catalog,
                     "file": DPA_CATALOG_FILE,
                     "sha256": DPA_CATALOG_SHA256,
                     "source": {"file": "cdpa2026.xlsx", "sha256": DPA_SOURCE_SHA256},
@@ -226,33 +246,55 @@ def real_check_inventory() -> tuple[Artifact, ...]:
             ),
         ),
         Artifact(
-            REAL_CHECK_CONSENT_VERSION,
+            consent,
             "consent",
             FP_V2,
             _canonical(
                 {
-                    "version": REAL_CHECK_CONSENT_VERSION,
-                    "scope": "real_verification",
+                    "version": consent,
+                    "scope": scope,
                     "text": {"version": TEXT_VERSION, "sha256": TEXT_FINGERPRINT},
-                    "affirmation": "Consentimiento de PRUEBA del perfil real: nadie responde.",
+                    "affirmation": affirmation,
                 }
             ),
         ),
         Artifact(
-            REAL_CHECK_INSTRUMENT_VERSION,
+            instrument,
             "instrument",
             FP_V2,
             canonical_instrument_payload(
                 S1_V04_ITEMS,
-                version=REAL_CHECK_INSTRUMENT_VERSION,
-                catalog=REAL_CHECK_CATALOG_VERSION,
-                dictionary=REAL_CHECK_DICTIONARY_VERSION,
+                version=instrument,
+                catalog=catalog,
+                dictionary=dictionary,
                 algorithm=FP_V2,
             ),
-            REAL_CHECK_DICTIONARY_VERSION,
-            REAL_CHECK_CATALOG_VERSION,
-            (REAL_CHECK_CONSENT_VERSION,),
+            dictionary,
+            catalog,
+            (consent,),
         ),
+    )
+
+
+def real_check_inventory() -> tuple[Artifact, ...]:
+    return _real_inventory(
+        REAL_CHECK_INSTRUMENT_VERSION,
+        REAL_CHECK_DICTIONARY_VERSION,
+        REAL_CHECK_CONSENT_VERSION,
+        REAL_CHECK_CATALOG_VERSION,
+        "real_verification",
+        "Consentimiento de PRUEBA del perfil real: nadie responde.",
+    )
+
+
+def real_production_inventory() -> tuple[Artifact, ...]:
+    return _real_inventory(
+        R1_INSTRUMENT_VERSION,
+        R1_DICTIONARY_VERSION,
+        R1_CONSENT_VERSION,
+        R1_CATALOG_VERSION,
+        "real_production",
+        "Consentimiento informado afirmado por la persona participante con la hoja P-v1.0.",
     )
 
 
@@ -260,7 +302,7 @@ def inventory_for(profile: DatasetProfile) -> tuple[Artifact, ...]:
     if profile == REAL_CHECK:
         return real_check_inventory()
     if profile == REAL:
-        return ()
+        return real_production_inventory()
     return scientific_inventory()
 
 

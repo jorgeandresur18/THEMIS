@@ -121,7 +121,7 @@ El SRI, el INEC y el IESS no participan en THEMIS ni respaldan sus métodos o re
 | **ATLAS** | Infraestructura: perfiles DEV, DEMO y de prueba, compuerta de esquema, ciclo de vida y respaldos | Verificado en local |
 | **DIKE** | Núcleo funcional: identidad y roles, directorio de organizaciones, expedientes con periodos, obligaciones y comparación de cobertura a una fecha de corte, reglas versionadas | Operativo con datos sintéticos |
 | **HERMES** | Ingeniería de datos: importaciones con procedencia, almacenamiento científico independiente, admisión del cuestionario, directorio UED, buscador de organizaciones y observatorio de datos abiertos | Operativo; piloto público |
-| **MNEMOSYNE** | Investigación: instrumento S1, análisis de instantáneas congeladas con supresión de celdas pequeñas, control de divulgación entre publicaciones y retiro con código | Verificado con datos sintéticos |
+| **MNEMOSYNE** | Investigación: instrumento S1, análisis de instantáneas congeladas con supresión de celdas pequeñas, control de divulgación entre publicaciones, retiro con código y panel privado con agregados | Verificado con datos sintéticos y fabricados |
 | **APOLLO** | Computación neutrosófica experimental | Sin autorizar |
 | **ARTEMIS**, **DIONYSUS**, **ZEUS** | Inteligencia documental, explicaciones e integración | Versiones posteriores |
 
@@ -142,8 +142,8 @@ El SRI, el INEC y el IESS no participan en THEMIS ni respaldan sus métodos o re
 | **Operativo (local)** | ATLAS, DIKE, HERMES y MNEMOSYNE con datos exclusivamente sintéticos |
 | **Datos abiertos (público)** | Directorio de organizaciones y observatorio laboral con fuentes del INEC, el IESS y el SRI. No incluyen respuestas del estudio ni indicadores por organización |
 | **Cuestionario en fase de prueba (público)** | Cuestionario S1 con vinculación opcional a organizaciones del catastro del SRI, retiro con código y respaldos cifrados, en https://themis.jorgeandres.dev. Las respuestas son ficticias y no se usan en la investigación |
-| **Recopilación real (pendiente)** | Cerrada. El perfil real está preparado técnicamente y verificado con respuestas fabricadas; su apertura requiere la determinación ética, la revisión jurídica, la prueba cognitiva, el congelamiento del instrumento y de la hoja de información, el prerregistro y un acta de apertura |
-| **Pruebas** | 428 pruebas de la API (más 7 del almacén UED en su perfil propio), 161 de la web, 20 de la canalización del observatorio y 108 comprobaciones del perfil real, sin fallos |
+| **Recopilación real (lista, cerrada)** | Instrumento y hoja de información P-v1.0 congelados, avisos ligados al estado real de la campaña y panel privado de investigación por túnel SSH, verificados con respuestas fabricadas. La abre el responsable con su acta ([procedimiento](docs/R1-OPENING.md)) |
+| **Pruebas** | 441 pruebas de la API (más 7 del almacén UED en su perfil propio), 161 de la web, 20 de la canalización del observatorio y el ensayo desechable del perfil real con el panel privado, sin fallos |
 
 Los requisitos están en la [ERS v0.8](docs/THEMIS-ERS-v0.8.md), las decisiones de arquitectura en [`docs/adr/`](docs/adr/) y el avance detallado en el [backlog](docs/BACKLOG.md).
 
@@ -185,7 +185,7 @@ flowchart LR
   D --> E[0.5 Observatorio<br/>laboral]
 ```
 
-1. **Recopilación real (R1):** abrir el cuestionario tras las revisiones ética y jurídica, con la hoja de información definitiva.
+1. **Recopilación real (R1):** abrir el cuestionario con la hoja de información P-v1.0, tras el acta del responsable y las consultas que decida ([R1-OPENING](docs/R1-OPENING.md)).
 2. **0.2 Evidencia:** análisis de documentos aportados por las personas, después de la revisión jurídica y de privacidad.
 3. **0.3 Investigación:** estudios con prerregistro y revisión ética.
 4. **0.4 Comunidad:** participación con moderación y protección contra la identificación.

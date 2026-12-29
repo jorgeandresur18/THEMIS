@@ -24,7 +24,7 @@ from ..domain.instrument import (
     REFERENCE_INSTRUMENTS,
     S1_INSTRUMENTS,
 )
-from ..domain.inventory import REAL_CHECK_CONSENTS, REAL_CHECK_TWINS
+from ..domain.inventory import REAL_CONSENTS, REAL_TWINS
 from ..domain.profile import SYNTHETIC, DatasetProfile
 from ..domain.withdrawal_codes import CODE_KEY_BYTES, canonical_code, code_digest, derived_code
 from ..storage.postgres import ResearchStorageError
@@ -142,8 +142,8 @@ class FormService:
         # ADR-0033: codes, withdrawal namespace and served consent follow the dataset profile.
         # A real twin is validated exactly as the synthetic version whose items it reproduces.
         self._profile = profile
-        self._base = REAL_CHECK_TWINS.get(instrument, instrument)
-        self._consent = REAL_CHECK_CONSENTS.get(instrument, CONSENT_VERSION)
+        self._base = REAL_TWINS.get(instrument, instrument)
+        self._consent = REAL_CONSENTS.get(instrument, CONSENT_VERSION)
         self._limiter = limiter or GlobalLimiter()
         # ADR-0027 D27-03: the configured secret of the scientific profile (wiring). It is
         # mandatory and never replaced by a key of this process (024-F.24 RV-07): without it

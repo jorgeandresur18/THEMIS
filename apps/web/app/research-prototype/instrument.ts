@@ -51,10 +51,24 @@ export const RC1_INSTRUMENTS: readonly string[] = [S1_V03_INSTRUMENT_VERSION, S1
  * y el consentimiento que sirvió la apertura. Hoy solo existe el gemelo de verificación (nadie
  * responde); las versiones reales de R1 se añaden al congelarlas (B-6), sin cambiar textos.
  */
-export const REAL_CHECK_INSTRUMENT_VERSION = "THM-CHECK-INSTR-S1-v0.4";
-export const REAL_CHECK_CONSENT_VERSION = "THM-CHECK-CONSENT-S1-v0.4";
-export const REAL_TWINS: Readonly<Record<string, string>> = { [REAL_CHECK_INSTRUMENT_VERSION]: S1_V04_INSTRUMENT_VERSION };
-const SERVED_CONSENTS: Readonly<Record<string, string>> = { [REAL_CHECK_INSTRUMENT_VERSION]: REAL_CHECK_CONSENT_VERSION };
+export const REAL_CHECK_INSTRUMENT_VERSION = "THM-CHECK-INSTR-S1-v1.0";
+export const REAL_CHECK_CONSENT_VERSION = "THM-CHECK-CONSENT-S1-v1.0";
+/**
+ * 053 (B-6): versiones congeladas de R1. Reproducen las preguntas, opciones y códigos de S1 v0.4;
+ * el consentimiento nombra la hoja P-v1.0 por su huella (text-version.ts). El gemelo de
+ * verificación (THM-CHECK-) es su copia exacta para comprobar el perfil real con respuestas
+ * fabricadas; el clúster de producción rechaza los códigos THM-CHECK-.
+ */
+export const R1_INSTRUMENT_VERSION = "THM-INSTR-S1-v1.0";
+export const R1_CONSENT_VERSION = "THM-CONSENT-S1-v1.0";
+export const REAL_TWINS: Readonly<Record<string, string>> = {
+  [REAL_CHECK_INSTRUMENT_VERSION]: S1_V04_INSTRUMENT_VERSION,
+  [R1_INSTRUMENT_VERSION]: S1_V04_INSTRUMENT_VERSION,
+};
+const SERVED_CONSENTS: Readonly<Record<string, string>> = {
+  [REAL_CHECK_INSTRUMENT_VERSION]: REAL_CHECK_CONSENT_VERSION,
+  [R1_INSTRUMENT_VERSION]: R1_CONSENT_VERSION,
+};
 /** La versión sintética cuyas preguntas reproduce una versión servida (ella misma si no es un gemelo). */
 export function baseVersion(version: string): string {
   return REAL_TWINS[version] ?? version;
@@ -482,7 +496,7 @@ export const PERIOD_REMINDERS: Readonly<Record<Period, string>> = {
  * Huella en
  * `text-version.ts`.
  */
-export const TEXT_VERSION = "P-v0.8";
+export const TEXT_VERSION = "P-v1.0";
 
 /** Introducción a las preguntas, una sola vez (P-v0.1 §3; sustituye a la ayuda repetida). */
 export const INTRO =
@@ -548,13 +562,13 @@ export const EMPLOYER_MORE_HELP_REFERENCE = [
 export const EMPLOYER_TYPE_PROMPT = "¿Qué tipo de organización es? (Opcional)";
 
 // ADR-0030 (028): fuente del listado en la hoja S1, según la instantánea que fija la campaña. Se
-// sustituye en el marcador «[fuente del listado aprobada]»; la atribución definitiva (L-1) sigue
-// pendiente del responsable.
+// sustituye en la casilla «{fuente del listado}» (053: sin marcadores pendientes; la frase
+// completa evita «de el»).
 export const LIST_SOURCE = {
-  h11: "el Catastro RUC del Servicio de Rentas Internas (SRI), publicado como datos abiertos",
-  synthetic: "un listado sintético de prueba",
+  h11: "del Catastro RUC del Servicio de Rentas Internas (SRI), publicado como datos abiertos",
+  synthetic: "de un listado sintético de prueba",
 } as const;
-export const LIST_SOURCE_MARKER = "[fuente del listado aprobada]";
+export const LIST_SOURCE_MARKER = "{fuente del listado}";
 export const H11_ATTRIBUTION =
   "Fuente del listado: Servicio de Rentas Internas (SRI), Catastro RUC, datos abiertos, licencia CC BY 4.0.";
 
@@ -595,9 +609,10 @@ export const GUIDE_HELP = [
   "Si una empresa le envió a trabajar a otro lugar: para el lugar y la actividad, piense en ese lugar. Para el contrato, el horario, el pago y la afiliación, piense en el acuerdo con quien le contrató. En el horario importa si lo fijó esa parte, aunque se lo comunicara otra. Por ejemplo, si una empresa de limpieza le contrató para trabajar en un hospital, la actividad es salud; las facturas, el horario, el pago y la afiliación son los del acuerdo con la empresa de limpieza.",
 ].join("\n");
 
-// Hoja de información por capas (MNEMOSYNE-CONSENT-S1-v0.1-PROPOSAL, 026). Los marcadores entre
-// corchetes siguen sin resolver (D-19, D-24, D-26, revisión jurídica) y se muestran tal cual: el
-// texto no está aprobado. Las entradas con `s1` solo se muestran con el ítem de organización.
+// Hoja de información por capas (026). 053: versión P-v1.0, la de THM-CONSENT-S1-v1.0, sin
+// marcadores pendientes (docs/R1-OPENING.md §3). Los plazos de retiro y conservación son los que
+// mantiene el responsable (D-4), sujetos a la consulta jurídica: si cambian, versión nueva.
+// Las entradas con `s1` solo se muestran con el ítem de organización.
 export const CONSENT_TITLE = "Estudio sobre condiciones de trabajo en Ecuador";
 
 export interface ConsentPart {
@@ -615,18 +630,18 @@ export interface ConsentPart {
 }
 
 export const CONSENT_SUMMARY: readonly ConsentPart[] = [
-  { title: "Qué es.", text: "Un estudio de investigación personal del Ing. Jorge Andrés Urgilés sobre condiciones de trabajo. No es un trámite, una inspección ni una denuncia, y no revisa su caso." },
+  { title: "Qué es.", text: "Un estudio de investigación independiente del Ing. Jorge Andrés Urgilés sobre condiciones de trabajo en Ecuador. No es un sistema oficial del Gobierno, del IESS ni de ninguna universidad. No es un trámite, una inspección ni una denuncia, y no revisa su caso." },
   { title: "Qué le preguntamos.", text: "Sobre un solo trabajo de los últimos 12 meses: contrato, horario, tiempo, afiliación al IESS, pagos y vacaciones pagadas. Las respuestas son categorías, como un rango de pago, no montos exactos.",
     withRc1: "Sobre un solo trabajo de los últimos 12 meses: lugar, ocupación, contrato, horario, tiempo, afiliación al IESS, pagos, vacaciones, décimos y utilidades. Las respuestas son categorías, como un rango de pago, no montos exactos." },
-  { title: "Cuánto tarda.", text: "Unos [tiempo medido en CP-10; objetivo provisional: de 5 a 7] minutos." },
+  { title: "Cuánto tarda.", text: "Entre 5 y 10 minutos, según sus respuestas." },
   { title: "Es voluntario.", text: "Puede saltar cualquier pregunta o salir. Solo se guarda si usted confirma el envío." },
   { title: "La organización.", s1: true, text: "Si quiere, puede buscarla en una lista. La búsqueda se hace en su teléfono o computadora: lo que escribe y el nombre que elige no se envían. Solo se envían dos datos de la lista: el tipo de organización (por ejemplo, empresa privada o entidad pública) y su actividad registrada (por ejemplo, comercio o salud).",
     withReference: "Si quiere, puede buscarla en una lista. La búsqueda se hace en su teléfono o computadora: lo que escribe no se envía. Si confirma una organización, THEMIS guarda su tipo, su actividad registrada y un código interno protegido de esa organización, calculado a partir del RUC con una clave secreta; nunca guarda su nombre ni su RUC. El código permite estudiar juntas las respuestas sobre una misma organización." },
   // 033 (P-v0.6): uso futuro en indicadores y clasificaciones de organizaciones (decisión del responsable).
   { title: "Uso futuro.", s1: true, reference: true, text: "Más adelante, las respuestas podrán usarse para elaborar indicadores y clasificaciones de organizaciones basados en lo que cuenten muchas personas. Nada de eso se publicará sin una validación metodológica, ética, jurídica y de privacidad, ni de forma que permita reconocer a quienes participan." },
-  { title: "Datos móviles.", s1: true, text: "La lista de organizaciones se descarga completa en su dispositivo al empezar, aunque no la use. Con el listado nacional son unos 29 MB: si su plan de datos es limitado, conviene usar wifi." },
+  { title: "Datos móviles.", s1: true, text: "La lista de organizaciones ocupa unos 29 MB y se descarga completa en su dispositivo cuando el cuestionario se acerca a esa pregunta, aunque no la use. Si su plan de datos es limitado, conviene usar wifi." },
   { title: "Riesgo.", text: "Al combinar sus respuestas, alguien que conozca su situación podría reconocerla. No podemos garantizar el anonimato." },
-  { title: "Retiro.", text: "Al enviar recibirá un código para pedir que se borre su respuesta hasta [fecha o criterio de congelamiento]." },
+  { title: "Retiro.", text: "Al enviar recibirá un código para pedir que se borre su respuesta, hasta 30 días después del cierre de la recopilación." },
 ];
 
 export const CONSENT_SECTIONS: readonly { readonly heading: string; readonly parts: readonly ConsentPart[] }[] = [
@@ -641,8 +656,8 @@ export const CONSENT_SECTIONS: readonly { readonly heading: string; readonly par
   { heading: "Qué datos se envían y cuáles no", parts: [
     { title: "Se envían:", text: "sus respuestas, en categorías. La provincia y el cantón son opcionales." },
     { title: "Sobre su ocupación (opcional):", rc1: true, text: "la busca en la clasificación oficial CIUO 08 del INEC, que se descarga en su dispositivo. Solo se envía el grupo amplio del título que elige (por ejemplo, «Profesionales de la salud»); no se envían el título ni lo que escribe al buscar. El mapa de provincias y cantones también funciona en su dispositivo y no usa su ubicación." },
-    { title: "Sobre la organización para la que trabaja (opcional):", s1: true, text: "puede buscarla por su nombre o su identificador en una lista que se descarga completa y es igual para todas las personas. La búsqueda se hace en su dispositivo. Lo que escribe, los resultados y el nombre o el identificador que elige no se envían a THEMIS. Si confirma una organización de la lista, se envían solo su tipo y su actividad registrada, tal como figuran en la lista. Son datos de [fuente del listado aprobada], no una comprobación sobre usted. En lugar de buscarla, puede decir que trabaja para una persona particular, que no la encuentra, que no sabe quién es, que prefiere no decir cuál es o que prefiere no responder. Si no la identifica, puede indicar el tipo de organización si quiere.",
-      withReference: "puede buscarla por su nombre o su RUC en una lista que se descarga completa y es igual para todas las personas. La búsqueda se hace en su dispositivo: lo que escribe y los resultados no se envían a THEMIS. Si confirma una organización de la lista, se envían su tipo, su actividad registrada y su RUC. THEMIS comprueba que el RUC pertenece a la lista y calcula de inmediato con él y con una clave secreta un código interno (HMAC). Es un cálculo de un solo sentido, no un cifrado que se pueda descifrar: con el código no se obtiene el RUC. THEMIS no guarda ni el RUC ni el nombre. La misma organización tiene siempre el mismo código, de modo que se puedan estudiar juntas las respuestas sobre ella. Son datos de [fuente del listado aprobada], no una comprobación sobre usted. En lugar de buscarla, puede decir que trabaja para una persona particular, que no la encuentra, que no sabe quién es, que prefiere no decir cuál es o que prefiere no responder: en esos casos no se guarda ningún código. Si no la identifica, puede indicar el tipo de organización si quiere." },
+    { title: "Sobre la organización para la que trabaja (opcional):", s1: true, text: "puede buscarla por su nombre o su identificador en una lista que se descarga completa y es igual para todas las personas. La búsqueda se hace en su dispositivo. Lo que escribe, los resultados y el nombre o el identificador que elige no se envían a THEMIS. Si confirma una organización de la lista, se envían solo su tipo y su actividad registrada, tal como figuran en la lista. Son datos {fuente del listado}, no una comprobación sobre usted. En lugar de buscarla, puede decir que trabaja para una persona particular, que no la encuentra, que no sabe quién es, que prefiere no decir cuál es o que prefiere no responder. Si no la identifica, puede indicar el tipo de organización si quiere.",
+      withReference: "puede buscarla por su nombre o su RUC en una lista que se descarga completa y es igual para todas las personas. La búsqueda se hace en su dispositivo: lo que escribe y los resultados no se envían a THEMIS. Si confirma una organización de la lista, se envían su tipo, su actividad registrada y su RUC. THEMIS comprueba que el RUC pertenece a la lista y calcula de inmediato con él y con una clave secreta un código interno (HMAC). Es un cálculo de un solo sentido, no un cifrado que se pueda descifrar: con el código no se obtiene el RUC. THEMIS no guarda ni el RUC ni el nombre. La misma organización tiene siempre el mismo código, de modo que se puedan estudiar juntas las respuestas sobre ella. Son datos {fuente del listado}, no una comprobación sobre usted. En lugar de buscarla, puede decir que trabaja para una persona particular, que no la encuentra, que no sabe quién es, que prefiere no decir cuál es o que prefiere no responder: en esos casos no se guarda ningún código. Si no la identifica, puede indicar el tipo de organización si quiere." },
     { title: "No le pedimos", text: "su nombre ni el de otras personas, ni cédula, dirección, teléfono, correo o documentos. Tampoco le pedimos que escriba el nombre de un lugar de trabajo para enviarlo." },
   ] },
   { heading: "Riesgos", parts: [
@@ -653,18 +668,18 @@ export const CONSENT_SECTIONS: readonly { readonly heading: string; readonly par
     { title: "", text: "Si trabaja a distancia, la provincia donde trabaja podría coincidir con la de su vivienda. Para reducir el riesgo, puede dejar en blanco cualquiera de esas preguntas. No podemos garantizar el anonimato." },
   ] },
   { heading: "Uso y acceso", parts: [
-    { title: "", text: "El uso previsto es la investigación científica. Solo [persona o función autorizada, D-26] puede ver las respuestas individuales. Los resultados se analizan en conjunto. Publicar datos agrupados necesitará una autorización específica y controles para proteger a los grupos pequeños." },
-    { title: "", s1: true, reference: true, text: "El código interno de la organización se guarda aparte de sus respuestas y ninguna cuenta de análisis puede leerlo. Saber a qué organización corresponde exige la clave secreta, que custodia [persona o función autorizada, D-26]. Los indicadores y las clasificaciones de organizaciones son un objetivo futuro del estudio: no se publicará ninguno sin una validación metodológica, ética, jurídica y de privacidad aprobada, ni con grupos tan pequeños que permitan reconocer a alguien." },
+    { title: "", text: "El uso previsto es la investigación científica. Solo el investigador responsable (Ing. Jorge Andrés Urgilés) puede ver las respuestas individuales. Los resultados se analizan en conjunto. Publicar datos agrupados necesitará una autorización específica y controles para proteger a los grupos pequeños." },
+    { title: "", s1: true, reference: true, text: "El código interno de la organización se guarda aparte de sus respuestas y ninguna cuenta de análisis puede leerlo. Saber a qué organización corresponde exige la clave secreta, que custodia solo el investigador responsable. Los indicadores y las clasificaciones de organizaciones son un objetivo futuro del estudio: no se publicará ninguno sin una validación metodológica, ética, jurídica y de privacidad aprobada, ni con grupos tan pequeños que permitan reconocer a alguien." },
   ] },
   { heading: "Quién trata los datos, cómo y por cuánto tiempo", parts: [
-    { title: "Quién trata los datos y cómo contactarle:", text: "[responsable del tratamiento, medio de contacto y canal de ejercicio de derechos — D-26]." },
-    { title: "Cómo se tratarán:", text: "[base de licitud, lugar y modalidad de almacenamiento, destinatarios o encargados, transferencias si aplican y derechos — revisión jurídica]." },
-    { title: "Cuánto tiempo se conservarán:", text: "[plazo o criterio para respuestas y respaldos, eliminación, y plazo de registros técnicos si corresponden — D-24/CP-08/CP-17]." },
+    { title: "Quién es responsable y cómo contactarle:", text: "El responsable del tratamiento de los datos es el Ing. Jorge Andrés Urgilés, investigador independiente, a título personal. Para preguntas o para ejercer sus derechos sobre sus datos, escriba a themis@jorgeandres.dev." },
+    { title: "Cómo se tratan:", text: "Sus respuestas se tratan con su consentimiento y solo para esta investigación. Viajan por una conexión protegida (HTTPS) y se guardan en un servidor de Microsoft Azure en Estados Unidos que administra solo el responsable; Microsoft presta la infraestructura y no usa las respuestas. Las copias de seguridad se guardan con cifrado. Las respuestas no se venden ni se ceden a terceros. Como no llevan su nombre, para borrarlas se usa el código de retiro." },
+    { title: "Cuánto tiempo se conservan:", text: "Las respuestas, hasta 5 años después de la primera publicación de resultados, para que puedan verificarse; después se eliminan. Las copias de seguridad, hasta 30 días más. Los registros técnicos del servidor no contienen su dirección IP ni sus respuestas y se borran a los 30 días." },
   ] },
   { heading: "Cómo retirar su respuesta", parts: [
     { title: "", text: "Si envía su respuesta y el envío se acepta, recibirá un código aleatorio para que lo guarde usted. Ese código permite encontrar su respuesta: si otra persona lo consigue, podría interferir con su retiro, así que guárdelo en privado." },
-    { title: "", text: "Para pedir el retiro, use [canal aprobado] con ese código hasta [fecha o criterio preciso de congelamiento del conjunto y forma de consultarlo]. Antes de ese límite, si el código es válido, se eliminarán su respuesta y los datos no agrupados que salieron de ella; [tratamiento aprobado para respaldos]." },
-    { title: "", text: "Si pierde el código, no hay forma de recuperarlo por su nombre. Después del congelamiento se aplica [límite y vía de atención aprobados], y los resultados agrupados ya publicados no se vuelven a calcular. Si tiene preguntas sobre sus derechos, consulte [canal aprobado]." },
+    { title: "", text: "Para pedir el retiro, escriba ese código en la página «Retirar mis respuestas» (themis.jorgeandres.dev/research/retiro) hasta 30 días después del cierre de la recopilación; la fecha exacta se publicará en esa página al cerrar. Antes de ese límite, si el código es válido, se eliminarán su respuesta y los datos no agrupados que salieron de ella. Si alguna vez hubiera que restaurar una copia de seguridad anterior, su respuesta se vuelve a borrar antes de reabrir el servicio." },
+    { title: "", text: "Si pierde el código, no hay forma de recuperarlo por su nombre. Después de ese límite, la respuesta forma parte del conjunto congelado para el análisis y ya no es posible retirarla, y los resultados agrupados ya publicados no se vuelven a calcular. Si tiene preguntas sobre sus derechos, escriba a themis@jorgeandres.dev." },
   ] },
 ];
 // MNE-11 (024-E.8): D-19 aceptada solo para el entorno sintético con código de retiro, variante A.
@@ -684,13 +699,13 @@ export const MESSAGES = {
   exited: "Salió sin enviar. No se guardó ninguna respuesta.",
   confirmQuestion:
     "Si se acepta el envío, quedará guardado aunque haya dejado algunas o todas las preguntas sobre el trabajo sin responder. ¿Quiere enviar ahora?",
-  rejected: "Su envío no se guardó. [Motivo general aprobado, sin copiar respuestas ni datos técnicos]",
+  rejected: "Su envío no se guardó. Puede deberse a un problema temporal o a que el estudio ya no recibe respuestas. Puede intentarlo más tarde.",
   uncertain: "No pudimos confirmar si su envío quedó guardado.",
   // Variante A (consentimiento §2): el código se muestra una sola vez, solo si este envío
   // guardó la respuesta.
   admitted: "Gracias por participar. Recibimos sus respuestas.",
   withdrawalCode:
-    "Guárdelo en privado. Puede usarlo en [canal aprobado] hasta [límite anunciado]. Si tiene dudas, consulte [contacto aprobado].",
+    "Guárdelo en privado. Puede usarlo en la página «Retirar mis respuestas» hasta 30 días después del cierre de la recopilación. Si tiene dudas, escriba a themis@jorgeandres.dev.",
   // ADR-0027 D27-03 (propuesto): el reintento recupera el código mientras siga registrado.
   // Textos propios del prototipo, sin revisión jurídica ni ética (consentimiento §2 pendiente).
   withdrawalCodeShownBefore: "Su respuesta ya estaba registrada. El código de retiro ya no está disponible.",
@@ -698,7 +713,7 @@ export const MESSAGES = {
   pendingCheck:
     "En esta pestaña hay un envío anterior cuyo resultado no se pudo confirmar. Antes de responder de nuevo, compruebe si quedó guardado.",
   pendingSharedDevice:
-    "Si usa un dispositivo compartido, [advertencia aprobada sobre dispositivos compartidos].",
+    "Si usa un dispositivo compartido, cierre esta pestaña al terminar: mientras siga abierta, otra persona que use el dispositivo podría comprobar si su envío quedó guardado.",
   pendingStored: "Su envío anterior quedó guardado. No hace falta responder de nuevo.",
   // 024-F.24 RV-02: «no encontrado» no prueba que un envío en curso no vaya a guardarse.
   pendingNotStored:

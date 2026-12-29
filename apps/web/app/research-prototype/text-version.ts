@@ -22,10 +22,10 @@ import {
 export { TEXT_VERSION };
 
 /**
- * Huella registrada de P-v0.8 (036; P-v0.7 en 035: 4c9b8ba1…39e9fb; P-v0.6 en 033: 46effe5d…1fad; P-v0.5 en 031: a42af4df…191a; P-v0.4 en 030: ccb9eace…68ac; P-v0.3 en 029: 1648881e…a2ac;
+ * Huella registrada de P-v1.0 (053: hoja de THM-CONSENT-S1-v1.0, sin marcadores; P-v0.8 en 036: e04c9577…a406; P-v0.7 en 035: 4c9b8ba1…39e9fb; P-v0.6 en 033: 46effe5d…1fad; P-v0.5 en 031: a42af4df…191a; P-v0.4 en 030: ccb9eace…68ac; P-v0.3 en 029: 1648881e…a2ac;
  * P-v0.2 en 028: 47c8f21c…ad1d; P-v0.1 en 027: 02c3210b…09c5).
  */
-export const TEXT_FINGERPRINT = "e04c95771956beed25f7e89e92ae5afba776733e31e95fc1e430e0ce39d6a406";
+export const TEXT_FINGERPRINT = "c4b8a26cba3952fcc1c7e0aee00f62d0b10131234f71290bfdf878ce6efe0fe4";
 
 export function textPayload(): string {
   return JSON.stringify({

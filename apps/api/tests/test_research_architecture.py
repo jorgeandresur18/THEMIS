@@ -39,11 +39,21 @@ class ResearchArchitectureTest(unittest.TestCase):
             # ADR-0027 D27-01 (Proposed): the aggregated counts replace the request log.
             "themis.research.admission.telemetry.Telemetry",
         }
+        # 053 (ADR-0035, Proposed): the private panel is a composition root of its own process;
+        # it reads only the aggregates of the monitor, the dataset profile and the DPA catalogue.
+        panel = THEMIS / "admin"
+        panel_allowed = (
+            "themis.research.monitor.",
+            "themis.research.domain.profile.",
+            "themis.research.domain.catalog.",
+        )
         for path in THEMIS.rglob("*.py"):
             if path.is_relative_to(RESEARCH):
                 continue
             for imported in imports(path):
                 if path == root and imported in allowed:
+                    continue
+                if path.is_relative_to(panel) and imported.startswith(panel_allowed):
                     continue
                 self.assertFalse(
                     imported == "themis.research" or imported.startswith("themis.research."),
@@ -131,3 +141,34 @@ class ResearchArchitectureTest(unittest.TestCase):
                     or imported.startswith("themis.research."),
                     f"{path.relative_to(SRC)}: {imported}",
                 )
+
+    def test_research_monitor_reads_only_aggregates_with_the_standard_library(self) -> None:
+        # 053 (ADR-0035): pure aggregation; only the read adapter reaches the database driver.
+        # No admission, storage, withdrawal or analysis module, and no application domain.
+        for path in (RESEARCH / "monitor").rglob("*.py"):
+            for imported in imports(path):
+                self.assertTrue(
+                    imported.partition(".")[0] in sys.stdlib_module_names
+                    or (path.name == "postgres.py" and imported.startswith("sqlalchemy"))
+                    or imported.startswith(
+                        (
+                            "themis.research.domain.profile.",
+                            "themis.research.domain.instrument.",
+                            "themis.research.monitor.",
+                        )
+                    ),
+                    f"{path.relative_to(SRC)}: {imported}",
+                )
+
+    def test_research_never_imports_the_panel(self) -> None:
+        for path in RESEARCH.rglob("*.py"):
+            for imported in imports(path):
+                self.assertFalse(imported.startswith("themis.admin"), str(path.relative_to(SRC)))
+
+    def test_shared_api_never_imports_the_panel(self) -> None:
+        # The panel never runs in the shared API process (core/main.py) or its domains.
+        for path in THEMIS.rglob("*.py"):
+            if path.is_relative_to(THEMIS / "admin"):
+                continue
+            for imported in imports(path):
+                self.assertFalse(imported.startswith("themis.admin"), str(path.relative_to(SRC)))

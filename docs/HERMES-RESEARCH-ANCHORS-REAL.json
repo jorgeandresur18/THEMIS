@@ -1,1 +1,22 @@
-{}
+{
+  "THM-CAT-DPA2026": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "adac93cef678bc4578f7c74ef1b1388115c40254e1870f02436a0cdf98008ab6"
+  },
+  "THM-CONSENT-S1-v1.0": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "95f26560a2a4a7d3808b7627d304a4ddb3b657d80addd138e78820a24c43177a"
+  },
+  "THM-DICT-S1-v1.0": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "ed4692dfe5d642e501fa91ef4255f54aedf03f33a172d7111f9be73961c75059"
+  },
+  "THM-INSTR-S1-v1.0": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "0e435dad3f3a695df87a94c0e15beebd516d03754f0ced346939ae6acfb21d9e"
+  },
+  "algorithm:SYN-FP-2": {
+    "algorithm": "SYN-FP-2",
+    "sha256": "04da2e236b14ce3c63fab90404218e60515c2ef35b172b185b880c6f68dca15f"
+  }
+}

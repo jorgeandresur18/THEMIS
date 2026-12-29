@@ -8,8 +8,8 @@ of channel A; nothing else from the research domain (AC-17, negative test 9): an
 credential in its environment disables the form.
 
 Each profile serves only its own versions: the synthetic ones, the THM-CHECK- twin of S1 v0.4,
-or the frozen real versions. There are none of the latter until B-6, so ``real_r1`` cannot be
-configured and the form stays closed by construction.
+or the frozen real versions (053, B-6: THM-INSTR-S1-v1.0). A real campaign still opens only with
+the R1 act recorded in the database (ADR-0033 D33-07).
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from ..domain.instrument import (
     REFERENCE_INSTRUMENTS,
     S1_INSTRUMENTS,
 )
-from ..domain.inventory import REAL_CHECK_TWINS, REAL_PRODUCTION_INSTRUMENTS
+from ..domain.inventory import REAL_CHECK_TWINS, REAL_PRODUCTION_INSTRUMENTS, REAL_TWINS
 from ..domain.profile import REAL, REAL_CHECK, SYNTHETIC, DatasetProfile, profile_for_mode
 
 APP_CREDENTIAL = "RESEARCH_DB_APP_PASSWORD"
@@ -55,7 +55,7 @@ def credential_violations(environ: Mapping[str, str]) -> list[str]:
 
 def base_version(instrument: str) -> str:
     """The synthetic version whose items a served real version reproduces (itself otherwise)."""
-    return REAL_CHECK_TWINS.get(instrument, instrument)
+    return REAL_TWINS.get(instrument, instrument)
 
 
 @dataclass(frozen=True)

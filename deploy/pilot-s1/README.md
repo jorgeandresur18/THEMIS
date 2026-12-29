@@ -186,19 +186,34 @@ Las condiciones de los proveedores se consultaron el 26-12-2026 y **están pendi
 
 Los pasos para Azure están en [R1-PUERTA-B-041 §6](../../docs/R1-PUERTA-B-041.md).
 
-## 9. Perfil de datos reales (041, ADR-0033 propuesto; R1 cerrado)
+## 9. Perfil de datos reales (041 y 053; R1 cerrado hasta el acta)
 
 `THEMIS_PILOT_PROFILE=real_r1` despliega el perfil real con sus propios recursos:
 - proyectos `themis-research-r1` y `themis-r1-a`;
 - clúster `themis_research_real`;
 - secretos en `.secrets-r1/` y respaldos en `backups-r1/`, ambos fuera de Git.
 
-**Hoy se niega a arrancar**, porque no hay versiones reales congeladas (B-6) y `docs/HERMES-RESEARCH-ANCHORS-REAL.json` está vacío. También se niega:
+Las versiones reales están congeladas (053: `THM-INSTR-S1-v1.0` y la hoja P-v1.0). Aun así, el perfil se niega a arrancar:
 - sin `THEMIS_R1_ACT` ni `THEMIS_R1_INSTRUMENT`;
 - con una versión `THM-CHECK-` o `SYN-`;
 - en el ensayo local;
 - con el piloto sintético en marcha.
 
-Nunca abre una campaña: la apertura la hacen dos personas con sus roles y el acta R1 ([R1-PUERTA-B-041 §4](../../docs/R1-PUERTA-B-041.md)). `backup` respalda la base del perfil, y `restore` se niega si el volcado pertenece a otro perfil.
+`up` nunca abre la campaña. La abre el responsable con `up.sh open-r1`, que pide escribir «ABRIR R1», y la base exige el acta R1 ([R1-OPENING §3](../../docs/R1-OPENING.md), ADR-0035 propuesto). Al cerrar la campaña, `up.sh close-r1` publica el plazo de retiro. `backup` respalda la base del perfil, y `restore` se niega si el volcado pertenece a otro perfil.
 
 El perfil real se verifica sin datos reales y fuera del servidor con `scripts/research/check_real_profile.ps1` (perfil `real_check`).
+
+## 10. Panel privado de investigación (053, ADR-0035 propuesto)
+
+`up` y `update` arrancan también el contenedor `admin` (`compose.admin.yaml`), publicado solo en `127.0.0.1:13270` del servidor. Caddy no lo enruta.
+
+```sh
+sh deploy/pilot-s1/up.sh admin-account 1     # una vez: imprime la cuenta y su contraseña
+ssh -L 13270:127.0.0.1:13270 <servidor>      # desde su computadora
+# y abra http://127.0.0.1:13270/admin
+```
+
+- **Muestra:** agregados de la campaña del perfil en marcha, retiros, respaldos y salud del servidor.
+- **Exportación:** CSV de agregados con celdas suprimidas, auditado.
+- **Estado del panel:** en `<secretos>/admin-state/`.
+- **Primera actualización tras 053:** `update` migra el dominio A del servidor a `0013_research_admin` (solo cuentas del panel y su auditoría).

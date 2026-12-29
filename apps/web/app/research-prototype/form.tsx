@@ -23,7 +23,7 @@ import {
   BENEFIT_STEP, BENEFITS_NOTE, BENEFITS_TITLE, CANTON_MAP_HINT, CHANGE_PROVINCE, DERIVED_V06A_NOTES, DERIVED_V06A_REVIEW, MAP_HINT, REFERENCE_INSTRUMENTS,
   EMPLOYER_PROMPTS, TENSE_NOTE, TENSE_OPTIONS, TENSE_PROMPT, inTense, type Tense,
   S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION, RC1_INSTRUMENTS, EMPLOYER_NOTE,
-  REAL_CHECK_INSTRUMENT_VERSION, REAL_TWINS, baseVersion, consentFor,
+  REAL_CHECK_INSTRUMENT_VERSION, R1_INSTRUMENT_VERSION, REAL_TWINS, baseVersion, consentFor,
   C1_OPTIONS, C1_PROMPT, CONSENT_SECTIONS, CONSENT_SUMMARY, CONSENT_TITLE, EMPLOYER_HELP, EMPLOYER_HELP_REFERENCE, EMPLOYER_MORE_HELP_REFERENCE,
   H11_ATTRIBUTION, LIST_SOURCE, LIST_SOURCE_MARKER,
   F1_OPTIONS, F1_PROMPT, F2_HELP,
@@ -43,6 +43,7 @@ import {
 } from "./research-service";
 import { STAGES, blockOf, blocksFor, markPending, splitOptions, stageOf } from "./presentation";
 import styles from "./prototype.module.css";
+import type { OpeningOutcome } from "./campaign-notice";
 
 type Phase =
   | "opening" | "unavailable" | "answering" | "sending" | "admitted" | "rejected" | "uncertain"
@@ -61,7 +62,8 @@ const SCENARIOS: readonly { code: Scenario; label: string }[] = [
 
 // SC-03 (024-F.28): versiones cuya clave pendiente se puede comprobar al abrir la página.
 // 041 (ADR-0033): también el gemelo de verificación del perfil real (mismo recorrido que S1 v0.4).
-const KNOWN_VERSIONS = [INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION, REAL_CHECK_INSTRUMENT_VERSION] as const;
+// 053: y la versión congelada de R1.
+const KNOWN_VERSIONS = [INSTRUMENT_VERSION, S1_INSTRUMENT_VERSION, S1_V02_INSTRUMENT_VERSION, S1_V03_INSTRUMENT_VERSION, S1_V04_INSTRUMENT_VERSION, REAL_CHECK_INSTRUMENT_VERSION, R1_INSTRUMENT_VERSION] as const;
 
 /** `rc1`: la campaña sirve S1 v0.3 (030). */
 function start(selector: Pin | null, rc1 = false, v04 = false): FlowState {
@@ -156,8 +158,10 @@ function Progress({ stage, question }: {
  * `pilot` (050): public test pilot. A synthetic campaign is presented with the pilot texts
  * (pilot-sheet.ts) instead of the R1 draft sheet P-v0.8; a real-profile twin keeps P-v0.8.
  */
-export function PrototypeForm({ live = false, demoSelector, territorial, pilot = false, h11Published = false }: {
+export function PrototypeForm({ live = false, demoSelector, territorial, pilot = false, h11Published = false, onOpening }: {
   live?: boolean;
+  /** 053: resultado de la apertura (estado real de la campaña), para el aviso de la página. */
+  onOpening?: (outcome: OpeningOutcome) => void;
   /** 050: acta de publicación del catálogo H11 presente en el servidor (ver loadSnapshot). */
   h11Published?: boolean;
   demoSelector?: Pin;
@@ -271,11 +275,13 @@ export function PrototypeForm({ live = false, demoSelector, territorial, pilot =
       // la campaña no abierta la apertura no dice la variante: se acepta la clave de cualquier
       // versión conocida, porque la consulta de estado no depende de ella (SC-03).
       const pending = loadPending(store, KNOWN_VERSIONS);
+      // 053: el aviso de la página sigue el estado que devolvió la base, no la configuración.
+      onOpening?.({ open, real: open && instrument !== undefined && instrument in REAL_TWINS });
       setCanAnswer(open);
       setPendingKey(pending?.k02 ?? null);
       setPhase(openingPhase(open, pending !== null));
     });
-  }, [research, store, territorial]);
+  }, [research, store, territorial, onOpening]);
 
   // F29-A02 (024-F.30): la K02 en memoria se revalida al volver a la pestaña y al caducar; los
   // temporizadores se suspenden en segundo plano, por eso se revalida también antes de cada uso.
@@ -663,10 +669,6 @@ export function PrototypeForm({ live = false, demoSelector, territorial, pilot =
   }
   if (flow.step === "consent") {
     return frame(CONSENT_TITLE, <form onSubmit={(e) => filterSubmit(e, "consent")} noValidate>
-      <p className={styles.pendingLegend}>
-        <mark className={styles.pending}>[Texto entre corchetes]</mark> marcadores pendientes de aprobación; el
-        texto no tiene revisión jurídica ni ética.
-      </p>
       {/* Hoja por capas (026): resumen visible y detalle desplegable, que también forma parte de
           la hoja. «Abrir todos» los despliega a la vez. */}
       <div className={styles.consent} ref={consentRef}>

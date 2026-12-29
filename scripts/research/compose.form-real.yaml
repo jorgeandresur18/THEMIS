@@ -10,3 +10,10 @@ services:
       RESEARCH_FORM_INSTRUMENT: ${RESEARCH_FORM_INSTRUMENT:?Declare the version of the real profile}
     volumes:
       - ${RESEARCH_ANCHORS_FILE:?Declare the anchors of the real profile}:/research/anchors.json:ro
+  # 053: the public notices follow the real campaign state (campaign-notice.ts); these are not
+  # RESEARCH_* variables and carry no secret (AC-17). The withdrawal deadline is published by
+  # `up.sh close-r1` once the campaign is closed.
+  web:
+    environment:
+      THEMIS_STUDY_DATASET: real
+      THEMIS_R1_WITHDRAWAL_UNTIL: ${THEMIS_R1_WITHDRAWAL_UNTIL:-}

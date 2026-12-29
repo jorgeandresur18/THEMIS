@@ -19,9 +19,15 @@
 #                               (themis_research_real), secrets and backups, and it refuses to start
 #                               until the frozen real versions exist (B-6), THEMIS_R1_ACT names the
 #                               owner's R1 act and THEMIS_R1_INSTRUMENT the frozen THM- version.
-#                               It NEVER opens a campaign: see docs/R1-PUERTA-B-041.md section 4.
+#                               `up` never opens it: `open-r1` does, after an explicit confirmation
+#                               (docs/R1-OPENING.md).
 # Usage: sh deploy/pilot-s1/up.sh up | update | down | check | status | withdraw | backup | restore-check <file>
-#        | restore <dump.gpg> <journal.jsonl.gpg>
+#        | restore <dump.gpg> <journal.jsonl.gpg> | admin-account <n> | open-r1 [step] | close-r1
+#
+# 053 (ADR-0035, Proposed): private research panel (compose.admin.yaml) on 127.0.0.1:13270 of the
+# server only, through an SSH tunnel; `admin-account <n>` creates its research_admin account.
+# `open-r1` runs the five steps of the real opening (operator and approver roles, both held by the
+# owner, and the R1 act); `close-r1` publishes the withdrawal deadline once the campaign is closed.
 #
 # 042-A (C-08): withdrawals are applied with `withdraw` (research-withdraw, ADR-0026), which writes the
 # withdrawal journal of the project in its own volume (<research project>-lifecycle). `backup` copies
@@ -48,8 +54,8 @@ SYN-CAT-CIUO08.json 240b3709aae36fca08689058f3ac2a241a26f6b61be23db7e501fc707373
 SYN-MAP-DPA2026.json c8aa50b6406c54f6f2e618e3136a00ff842bf950e45d08d01aa29e1675d753c0
 "
 
-USAGE="uso: up.sh up | update | down | check | status | withdraw | backup | restore-check <archivo> | restore <volcado.gpg> <diario.gpg>"
-case "${1:-}" in up|update|down|check|status|withdraw|backup|restore-check|restore) ;; *) echo "$USAGE" >&2; exit 2;; esac
+USAGE="uso: up.sh up | update | down | check | status | withdraw | backup | restore-check <archivo> | restore <volcado.gpg> <diario.gpg> | admin-account <n> | open-r1 [paso] | close-r1"
+case "${1:-}" in up|update|down|check|status|withdraw|backup|restore-check|restore|admin-account|open-r1|close-r1) ;; *) echo "$USAGE" >&2; exit 2;; esac
 [ "${THEMIS_PILOT_ENABLE:-}" = yes ] || { echo "Perfil de Internet deshabilitado (THEMIS_PILOT_ENABLE=yes para activarlo, con autorizaciÃ³n)" >&2; exit 2; }
 : "${THEMIS_DEMO_DOMAIN:?}" "${THEMIS_H11_SERVE_DIR:?}" "${THEMIS_H11_ACT:?}"
 : "${THEMIS_H11_PUBLICATION_ACT:?Publishing the H11 catalogue is not authorised: stop}"
@@ -109,8 +115,17 @@ real_r1)
 *) echo "THEMIS_PILOT_PROFILE solo admite synthetic_test o real_r1" >&2; exit 2;;
 esac
 export RESEARCH_DB_NAME="$DBNAME"
+# 053: the private panel reads the cluster with the read-only backup role, lists the backups of
+# this profile and keeps its state next to the secrets (never in Git).
+export RESEARCH_ADMIN_MODE="$PROFILE" THEMIS_ADMIN_USER="$(id -u):$(id -g)"
+export THEMIS_ADMIN_BACKUPS_DIR="$(pwd)/$BACKUPS" THEMIS_ADMIN_STATE_DIR="$(pwd)/$SECRETS/admin-state"
+admin_secret() {
+  RESEARCH_DB_BACKUP_PASSWORD=$(grep -s '^RESEARCH_DB_BACKUP_PASSWORD=' "$SECRETS/research.env" | cut -d= -f2 || true)
+  export RESEARCH_DB_BACKUP_PASSWORD="${RESEARCH_DB_BACKUP_PASSWORD:-none}"
+}
+admin_secret
 R="docker compose -p $RESEARCH --env-file $SECRETS/research.env -f scripts/research/compose.yaml -f scripts/research/compose.integration.yaml -f scripts/research/compose.h11-campaign.yaml $REAL_R"
-A="docker compose -p $DOMAIN_A --env-file $SECRETS/domain-a.env -f compose.yaml -f scripts/research/compose.form.yaml -f scripts/research/compose.h11-web.yaml $REAL_A -f deploy/pilot-s1/compose.caddy.yaml $EXTRA"
+A="docker compose -p $DOMAIN_A --env-file $SECRETS/domain-a.env -f compose.yaml -f scripts/research/compose.form.yaml -f scripts/research/compose.h11-web.yaml $REAL_A -f deploy/pilot-s1/compose.caddy.yaml -f deploy/pilot-s1/compose.admin.yaml $EXTRA"
 DB="$RESEARCH-research-db-1"
 JOURNALD_CONF=/etc/systemd/journald.conf.d/themis-30d.conf
 # 042-A (C-08): withdrawal journal of this project, and the marker of an unreconciled recovery.
@@ -171,7 +186,7 @@ check)
       "/research-selector-h11/$SELECTOR.json" /workspace /workspace/cases /access /directory /directory/SYN-ORG-0001 \
       /research-prototype /api/v1/health /api/v1/auth/login /docs /openapi.json /research-catalog/x.json \
       /observatorio /directorio /observatory/data/panorama.json "/observatory/companies?q=banco" /observatory/territory/SYN-MAP-DPA2026.json \
-      /observatory /ranking-prototype /observatory/data/x.json; do
+      /observatory /ranking-prototype /observatory/data/x.json /admin /admin/acceso /admin/estilo.css; do
     echo "$path $($CURL -so /dev/null -w '%{http_code}' "$D$path")"
   done
   echo "http redirect: $($CURL -so /dev/null -w '%{http_code}' "http://$THEMIS_DEMO_DOMAIN/")"
@@ -278,6 +293,70 @@ restore)
   rm -f "$RECONCILE"
   echo "Restaurado y reconciliado con el diario de retiro. Ejecute ahora: up.sh update"
   exit 0;;
+admin-account)
+  # 053: research_admin account of the private panel, created and activated in one step. Prints
+  # the account and its generated password once: keep them in a password manager.
+  NUMBER="${2:?uso: up.sh admin-account <numero 1-999>}"
+  echo "$NUMBER" | grep -Eq '^[1-9][0-9]{0,2}$' || { echo "Numero de cuenta no valido" >&2; exit 2; }
+  $A run --rm --no-deps migrate python -m themis.admin.cli account --number "$NUMBER"
+  echo "Panel: ssh -L 13270:127.0.0.1:13270 <servidor> y abra http://127.0.0.1:13270/admin"
+  exit 0;;
+open-r1)
+  # 053 (ADR-0035, Proposed): opening of the REAL campaign. The owner holds both roles of the
+  # cluster; each step still connects with its own role, the database refuses the opening without
+  # the R1 act, and the approver role must differ from the operator role. Resumable from a step.
+  [ "$PROFILE" = real_r1 ] || { echo "open-r1 solo con THEMIS_PILOT_PROFILE=real_r1" >&2; exit 2; }
+  unreconciled
+  [ -s "$SECRETS/research.env" ] || { echo "No hay perfil real desplegado: ejecute primero 'up'" >&2; exit 1; }
+  CAMPAIGN=$(grep '^RESEARCH_FORM_CAMPAIGN=' "$SECRETS/research.env" | cut -d= -f2)
+  FROM="${2:-configure}"
+  case "$FROM" in configure|authorize|request-opening|approve-opening|apply-opening) ;; *) echo "Paso no valido: $FROM" >&2; exit 2;; esac
+  echo "Va a ABRIR la recopilacion REAL: campana $CAMPAIGN, version $INSTRUMENT, acta $THEMIS_R1_ACT."
+  echo "Desde ese momento el cuestionario publico guarda respuestas reales (docs/R1-OPENING.md)."
+  printf 'Escriba ABRIR R1 para continuar: '
+  read -r ANSWER
+  [ "$ANSWER" = "ABRIR R1" ] || { echo "Cancelado: no se abrio nada" >&2; exit 1; }
+  started=""
+  for step in configure authorize request-opening approve-opening apply-opening; do
+    [ "$step" = "$FROM" ] && started=1
+    [ -n "$started" ] || continue
+    case "$step" in authorize|approve-opening) role=APPROVER;; *) role=OPERATOR;; esac
+    case "$step" in
+      configure) args="--instrument $INSTRUMENT --selector $SELECTOR";;
+      authorize) args="--act $THEMIS_R1_ACT";;
+      *) args="";;
+    esac
+    RESEARCH_CAMPAIGN_PASSWORD=$(grep "^RESEARCH_DB_${role}_PASSWORD=" "$SECRETS/research.env" | cut -d= -f2)
+    export RESEARCH_CAMPAIGN_PASSWORD
+    # shellcheck disable=SC2086
+    $R --profile campaign run --rm research-real-campaign "$step" --campaign "$CAMPAIGN" $args \
+      || { echo "Fallo el paso $step: corrija y repita 'up.sh open-r1 $step'" >&2; exit 1; }
+  done
+  unset RESEARCH_CAMPAIGN_PASSWORD
+  echo "Recopilacion real abierta. Compruebe https://$THEMIS_DEMO_DOMAIN/research y el panel privado."
+  exit 0;;
+close-r1)
+  # 053: once the campaign is closed (limit, deadline or early termination), the public notices
+  # show the withdrawal deadline: 30 days after the close (consent P-v1.0, D-4 provisional).
+  [ "$PROFILE" = real_r1 ] || { echo "close-r1 solo con THEMIS_PILOT_PROFILE=real_r1" >&2; exit 2; }
+  CAMPAIGN=$(grep '^RESEARCH_FORM_CAMPAIGN=' "$SECRETS/research.env" | cut -d= -f2)
+  # psql only expands :'c' in statements read from its input, never in -c.
+  UNTIL=$(printf '%s\n' "
+    SELECT to_char((least(c.deadline, coalesce((SELECT min(t.occurred_at) FROM admission.campaign_transitions t
+             WHERE t.campaign = c.code AND t.to_status = 'closed'), c.deadline))
+           AT TIME ZONE 'America/Guayaquil')::date + 30, 'YYYY-MM-DD')
+      FROM admission.campaigns c
+     WHERE c.code = :'c' AND (c.status = 'closed' OR c.deadline < now());" |
+    docker exec -i -e PGPASSWORD="$RESEARCH_DB_BACKUP_PASSWORD" "$DB" psql -XAtq -h 127.0.0.1 -U research_backup -d "$DBNAME" -v c="$CAMPAIGN" -f -)
+  echo "$UNTIL" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' || { echo "La campana no esta cerrada: no se publica plazo de retiro" >&2; exit 1; }
+  if grep -q '^THEMIS_R1_WITHDRAWAL_UNTIL=' "$SECRETS/domain-a.env"; then
+    sed -i "s/^THEMIS_R1_WITHDRAWAL_UNTIL=.*/THEMIS_R1_WITHDRAWAL_UNTIL=$UNTIL/" "$SECRETS/domain-a.env"
+  else
+    echo "THEMIS_R1_WITHDRAWAL_UNTIL=$UNTIL" >> "$SECRETS/domain-a.env"
+  fi
+  $A up -d --no-build --no-deps --wait --wait-timeout 180 web
+  echo "Plazo de retiro publicado: hasta el $UNTIL"
+  exit 0;;
 up|update) unreconciled;;
 *) echo "$USAGE" >&2; exit 2;;
 esac
@@ -336,6 +415,9 @@ if [ ! -d "$SECRETS" ]; then
   } > "$SECRETS/domain-a.env"
   FIRST=1
 fi
+admin_secret
+# 053: state folder of the private panel (daily totals, list of exports), owned by this user.
+(umask 077; mkdir -p "$SECRETS/admin-state")
 # 037: passphrase of the encrypted backups (also for pilots created before it existed).
 [ -s "$SECRETS/backup.pass" ] || (umask 077; printf '%s%s' "$(secret)" "$(secret)" > "$SECRETS/backup.pass")
 # The campaign fixes its instrument when it opens: an earlier pilot keeps its version (no silent
@@ -359,6 +441,15 @@ $A up -d --wait --wait-timeout 180 db
 if [ "${FIRST:-0}" = 1 ]; then
   $A run --rm --no-deps migrate alembic upgrade head
   $A run --rm --no-deps migrate python -m themis.dike.lifecycle.operator initialize
+else
+  # 053: a new domain A revision (0013_research_admin) after `git pull`. The pilot's domain A holds
+  # only the panel accounts and their audit; the upgrade is authorised for this exact revision.
+  DECLARED=$(grep '^THEMIS_SCHEMA_REVISION=' "$SECRETS/domain-a.env" | cut -d= -f2)
+  if [ "$DECLARED" != "$HEAD" ]; then
+    $A run --rm --no-deps -e "THEMIS_AUTHORIZED_MIGRATION=upgrade:$HEAD" migrate alembic upgrade "$HEAD"
+    sed -i "s/^THEMIS_SCHEMA_REVISION=.*/THEMIS_SCHEMA_REVISION=$HEAD/" "$SECRETS/domain-a.env"
+    echo "Dominio A: $DECLARED -> $HEAD"
+  fi
 fi
 $A up -d --no-build --wait --wait-timeout 300
 # 051: the Caddyfile is a single-file bind mount; after a git pull Caddy keeps the old inode, so
@@ -368,7 +459,7 @@ if [ -n "$caddy_id" ] && [ "$(docker exec "$caddy_id" cat /etc/caddy/Caddyfile |
   docker restart "$caddy_id" >/dev/null && echo "Caddy reiniciado con la configuracion nueva"
 fi
 if [ "$PROFILE" = real_r1 ]; then
-  echo "Perfil real en marcha SIN campana abierta. Apertura: docs/R1-PUERTA-B-041.md seccion 4"
+  echo "Perfil real en marcha. Si la campana no esta abierta, la apertura es 'up.sh open-r1' (docs/R1-OPENING.md)"
 else
   echo "Piloto S1 sintÃ©tico en https://$THEMIS_DEMO_DOMAIN/research"
 fi

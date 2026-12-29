@@ -114,6 +114,13 @@ Sin fuentes reales, sin DEV ni DEMO.
 
 Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF-42 parcial; Puertas B y B-R cerradas.
 
+**Actualización 053 (rama `work/her-11-sri`, sin integrar en `main`; prevalece sobre las anteriores en lo relativo a la apertura de R1):** R1 está **preparada técnicamente y cerrada** ([procedimiento](docs/R1-OPENING.md)).
+- **Versiones:** `THM-*-S1-v1.0` congeladas, con sus anclajes reales, y la hoja P-v1.0 sin marcadores.
+- **Apertura:** solo el responsable, con su acta y `up.sh open-r1`. [ADR-0035](docs/adr/0035-apertura-r1-por-el-responsable-y-panel-privado.md) está propuesto y elimina la segunda persona aprobadora; la base sigue exigiendo el acta y roles distintos.
+- **Panel privado:** `themis.admin`, solo por túnel SSH y nunca en el proceso `api`. Muestra agregados y permite una exportación agregada auditada.
+- **Migración del dominio A:** `0013_research_admin` solo se aplica en el servidor del piloto; **nunca en DEV ni DEMO**.
+- **Sin autorizar:** respuestas de prueba en el clúster real.
+
 Consulta `docs/ROADMAP.md` y `docs/BACKLOG.md`. Una autorización expresa de fase cubre sus ítems autorizados; no se amplía por el solo hecho de aparecer en el backlog. Remoto y CI alojada requieren autorización independiente.
 
 ## 3. Jerarquía de fuentes

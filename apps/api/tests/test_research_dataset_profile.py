@@ -1,4 +1,6 @@
-"""Puerta B (ADR-0033, Proposed): dataset profiles in Python. Fabricated values only.
+"""Puerta B (ADR-0033): dataset profiles in Python. Fabricated values only.
+
+053 (B-6): the production versions THM-*-S1-v1.0 are frozen; the THM-CHECK- twin copies them.
 
 The database side (r0010) is checked on PostgreSQL by scripts/research/check_real_profile.ps1.
 """
@@ -16,12 +18,20 @@ from themis.research.domain.instrument import (
     canonical_instrument_payload,
 )
 from themis.research.domain.inventory import (
+    R1_CATALOG_VERSION,
+    R1_CONSENT_VERSION,
+    R1_DICTIONARY_VERSION,
+    R1_INSTRUMENT_VERSION,
     REAL_CHECK_CATALOG_VERSION,
     REAL_CHECK_CONSENT_VERSION,
     REAL_CHECK_DICTIONARY_VERSION,
     REAL_CHECK_INSTRUMENT_VERSION,
+    REAL_PRODUCTION_INSTRUMENTS,
+    TEXT_FINGERPRINT,
+    TEXT_VERSION,
     inventory_for,
     real_check_inventory,
+    real_production_inventory,
     retired_codes_for,
     retired_scientific_codes,
     scientific_inventory,
@@ -113,25 +123,69 @@ def test_withdrawal_codes_never_cross_namespaces() -> None:
 def test_inventories_per_profile() -> None:
     assert inventory_for(SYNTHETIC) == scientific_inventory()
     assert inventory_for(REAL_CHECK) == real_check_inventory()
-    assert inventory_for(REAL) == ()  # empty until B-6: the real form cannot open
+    assert inventory_for(REAL) == real_production_inventory()
+    assert REAL_PRODUCTION_INSTRUMENTS == (R1_INSTRUMENT_VERSION,)
     assert retired_codes_for(SYNTHETIC) == retired_scientific_codes()
     assert retired_codes_for(REAL_CHECK) == () == retired_codes_for(REAL)
     for artifact in real_check_inventory():
         assert REAL_CHECK.is_code(artifact.code), artifact.code
         assert not REAL.is_code(artifact.code) or artifact.code.startswith("SYN-FP-")
+    # 053: the production cluster accepts its own codes and never a verification code.
+    for artifact in real_production_inventory():
+        assert REAL.is_code(artifact.code), artifact.code
+        assert not REAL_CHECK.is_code(artifact.code) or artifact.code.startswith("SYN-FP-")
+        assert not SYNTHETIC.is_code(artifact.code) or artifact.code.startswith("SYN-FP-")
 
 
-def test_twin_reproduces_the_items_of_s1_v04() -> None:
-    twin = {a.code: a for a in real_check_inventory()}[REAL_CHECK_INSTRUMENT_VERSION]
-    assert twin.payload == canonical_instrument_payload(
+@pytest.mark.parametrize(
+    ("inventory", "instrument", "dictionary", "catalog", "consent"),
+    [
+        (
+            real_check_inventory,
+            REAL_CHECK_INSTRUMENT_VERSION,
+            REAL_CHECK_DICTIONARY_VERSION,
+            REAL_CHECK_CATALOG_VERSION,
+            REAL_CHECK_CONSENT_VERSION,
+        ),
+        (
+            real_production_inventory,
+            R1_INSTRUMENT_VERSION,
+            R1_DICTIONARY_VERSION,
+            R1_CATALOG_VERSION,
+            R1_CONSENT_VERSION,
+        ),
+    ],
+)
+def test_real_versions_reproduce_the_items_of_s1_v04(
+    inventory: object, instrument: str, dictionary: str, catalog: str, consent: str
+) -> None:
+    assert callable(inventory)
+    artifacts = {a.code: a for a in inventory()}
+    assert artifacts[instrument].payload == canonical_instrument_payload(
         S1_V04_ITEMS,
-        version=REAL_CHECK_INSTRUMENT_VERSION,
-        catalog=REAL_CHECK_CATALOG_VERSION,
-        dictionary=REAL_CHECK_DICTIONARY_VERSION,
+        version=instrument,
+        catalog=catalog,
+        dictionary=dictionary,
         algorithm="SYN-FP-2",
     )
-    assert twin.consents == (REAL_CHECK_CONSENT_VERSION,)
-    assert base_version(REAL_CHECK_INSTRUMENT_VERSION) == S1_V04_INSTRUMENT_VERSION
+    assert artifacts[instrument].consents == (consent,)
+    assert base_version(instrument) == S1_V04_INSTRUMENT_VERSION
+    # Both consents name the information sheet P-v1.0 by its fingerprint.
+    assert f'"sha256":"{TEXT_FINGERPRINT}"' in artifacts[consent].payload.decode()
+    assert f'"version":"{TEXT_VERSION}"' in artifacts[consent].payload.decode()
+
+
+def test_consent_text_fingerprint_matches_the_web_registry() -> None:
+    # 053: the consent names the text the web shows; both registries must agree.
+    registry = (ROOT / "apps/web/app/research-prototype/text-version.ts").read_text("utf-8")
+    assert f'export const TEXT_FINGERPRINT = "{TEXT_FINGERPRINT}";' in registry
+    instrument = (ROOT / "apps/web/app/research-prototype/instrument.ts").read_text("utf-8")
+    assert f'export const TEXT_VERSION = "{TEXT_VERSION}";' in instrument
+    assert f'export const R1_INSTRUMENT_VERSION = "{R1_INSTRUMENT_VERSION}";' in instrument
+    assert f'export const R1_CONSENT_VERSION = "{R1_CONSENT_VERSION}";' in instrument
+    assert f'export const REAL_CHECK_INSTRUMENT_VERSION = "{REAL_CHECK_INSTRUMENT_VERSION}";' in (
+        instrument
+    )
 
 
 def test_anchor_files_match_the_inventories() -> None:
@@ -141,9 +195,12 @@ def test_anchor_files_match_the_inventories() -> None:
     with pytest.raises(ValueError):
         load_inventory_manifest(check, profile=SYNTHETIC)
     real = ROOT / "docs" / "HERMES-RESEARCH-ANCHORS-REAL.json"
-    # Empty until B-6: the manifest itself is refused, so no real process can start.
-    with pytest.raises(ValueError):
-        load_inventory_manifest(real, profile=REAL)
+    pinned, artifacts = load_inventory_manifest(real, profile=REAL)
+    assert artifacts == real_production_inventory() and set(pinned) == {a.key for a in artifacts}
+    # A manifest of one profile is never accepted by another.
+    for path, other in ((real, REAL_CHECK), (real, SYNTHETIC), (check, REAL)):
+        with pytest.raises(ValueError):
+            load_inventory_manifest(path, profile=other)
 
 
 def test_form_settings_per_profile() -> None:
@@ -159,25 +216,37 @@ def test_form_settings_per_profile() -> None:
         {"RESEARCH_FORM_CAMPAIGN": "SYN-CAMP-a"},
         {"RESEARCH_FORM_CAMPAIGN": "THM-CAMP-a"},
         {"RESEARCH_FORM_INSTRUMENT": S1_V04_INSTRUMENT_VERSION},
+        {"RESEARCH_FORM_INSTRUMENT": R1_INSTRUMENT_VERSION},
         {"RESEARCH_FORM_INSTRUMENT": ""},
     ):
         with pytest.raises(ValueError):
             FormSettings.load({**check, **broken})
-    # real_r1 has no frozen version until B-6: it cannot be configured.
-    with pytest.raises(ValueError):
-        FormSettings.load(
-            {
-                **check,
-                "RESEARCH_FORM_MODE": "real_r1",
-                "RESEARCH_FORM_CAMPAIGN": "THM-CAMP-a",
-            }
-        )
-    # A synthetic form never serves the twin.
-    with pytest.raises(ValueError):
-        FormSettings.load(
-            {
-                **check,
-                "RESEARCH_FORM_MODE": "synthetic_test",
-                "RESEARCH_FORM_CAMPAIGN": "SYN-CAMP-a",
-            }
-        )
+    # 053: real_r1 serves only the frozen production version, with a THM- campaign.
+    production = {
+        **check,
+        "RESEARCH_FORM_MODE": "real_r1",
+        "RESEARCH_FORM_CAMPAIGN": "THM-CAMP-r1-a",
+        "RESEARCH_FORM_INSTRUMENT": R1_INSTRUMENT_VERSION,
+    }
+    settings = FormSettings.load(production)
+    assert settings is not None and settings.profile is REAL
+    for broken in (
+        {"RESEARCH_FORM_INSTRUMENT": REAL_CHECK_INSTRUMENT_VERSION},
+        {"RESEARCH_FORM_INSTRUMENT": S1_V04_INSTRUMENT_VERSION},
+        {"RESEARCH_FORM_CAMPAIGN": "THM-CHECK-CAMP-a"},
+        {"RESEARCH_FORM_CAMPAIGN": "SYN-CAMP-a"},
+        {"RESEARCH_FORM_ORG_KEY": ""},
+    ):
+        with pytest.raises(ValueError):
+            FormSettings.load({**production, **broken})
+    # A synthetic form never serves a real version.
+    for instrument in (REAL_CHECK_INSTRUMENT_VERSION, R1_INSTRUMENT_VERSION):
+        with pytest.raises(ValueError):
+            FormSettings.load(
+                {
+                    **check,
+                    "RESEARCH_FORM_MODE": "synthetic_test",
+                    "RESEARCH_FORM_CAMPAIGN": "SYN-CAMP-a",
+                    "RESEARCH_FORM_INSTRUMENT": instrument,
+                }
+            )

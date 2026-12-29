@@ -11,6 +11,9 @@
 #   4. A dump of the verification cluster restored into an empty themis_research_test cluster
 #      and into an empty themis_research_real cluster: the identity check refuses both.
 #   5. AC-17 names only and the log scan (AC-18). Then everything created is removed.
+#   053: the frozen twin THM-CHECK-*-S1-v1.0 of the production versions, and the private panel
+#      (deploy/pilot-s1/compose.admin.yaml) on 127.0.0.1:13270: account, sign-in, aggregates,
+#      audited export and 404 on the public web (scripts/research/check_admin_http.py).
 # Secrets live only in .verify/ (git-ignored) during the run. -Keep leaves the stacks running.
 param([int]$Port = 13261, [ValidatePattern('^test[a-z0-9]+$')][string]$Tag = 'test041',
       [string]$H11Dir = 'D:\H11-CUSTODIA\servir', [switch]$Keep, [switch]$SkipBuild)
@@ -29,7 +32,7 @@ $hex = (Secret).Substring(0, 8)
 $research = "themis-research-r041-$hex"; $domainA = "themis-r041-a-$hex"
 $restoreTest = "themis-research-r041t-$hex"; $restoreReal = "themis-research-r041r-$hex"
 $campaign = "THM-CHECK-CAMP-r041-$hex"
-$instrument = 'THM-CHECK-INSTR-S1-v0.4'; $selector = 'H11-UED-SEL-1.0.0'; $act = 'H11-CAMP-045'
+$instrument = 'THM-CHECK-INSTR-S1-v1.0'; $selector = 'H11-UED-SEL-1.0.0'; $act = 'H11-CAMP-045'
 $anchors = (Resolve-Path 'docs/HERMES-RESEARCH-ANCHORS-REAL-CHECK.json').Path
 $emptyAnchors = (Resolve-Path 'docs/HERMES-RESEARCH-ANCHORS-REAL.json').Path
 foreach ($p in $research, $domainA, $restoreTest, $restoreReal) {
@@ -51,6 +54,10 @@ $R = @('compose', '-p', $research, '--env-file', $rEnv, '-f', 'scripts/research/
 $A = @('compose', '-p', $domainA, '--env-file', $aEnv, '-f', 'compose.yaml', '-f', 'scripts/research/compose.form.yaml',
        '-f', 'scripts/research/compose.h11-web.yaml', '-f', 'scripts/research/compose.form-real.yaml')
 $db = "$research-research-db-1"
+# 053: the panel's journal volume, backups folder and state folder of this run only.
+$journal = "$research-lifecycle"
+$adminBackups = Join-Path $root ".verify/$research-backups"; $adminState = Join-Path $root ".verify/$research-admin"
+$A += @('-f', 'deploy/pilot-s1/compose.admin.yaml')
 function Admin([string]$Sql, [string]$Container = $db, [string]$Database = 'themis_research_realcheck') {
     (docker exec $Container psql -XAtq -v ON_ERROR_STOP=1 -U research_admin -d $Database -c $Sql 2>&1 | ForEach-Object { "$_" }) -join "`n"
 }
@@ -116,7 +123,12 @@ try {
       "RESEARCH_FORM_CODE_SECRET=$(Secret)$(Secret)", "RESEARCH_FORM_INSTRUMENT=$instrument",
       'RESEARCH_PROFILE_MODE=real_check', "RESEARCH_ANCHORS_FILE=$anchors",
       "RESEARCH_FORM_ORG_KEY=$(Secret)$(Secret)", 'RESEARCH_FORM_CATALOG_DIR=/h11',
-      "RESEARCH_NETWORK=${research}_research-backend") + $common | Out-File -LiteralPath $aEnv -Encoding ascii -NoClobber
+      "RESEARCH_NETWORK=${research}_research-backend",
+      'RESEARCH_ADMIN_MODE=real_check', "RESEARCH_DB_BACKUP_PASSWORD=$($pw['BACKUP'])", 'THEMIS_ADMIN_USER=1000:1000',
+      "THEMIS_ADMIN_BACKUPS_DIR=$adminBackups", "THEMIS_ADMIN_STATE_DIR=$adminState",
+      "RESEARCH_LIFECYCLE_VOLUME=$journal") + $common | Out-File -LiteralPath $aEnv -Encoding ascii -NoClobber
+    New-Item -ItemType Directory -Force $adminBackups, $adminState | Out-Null
+    docker volume create --label themis.purpose=journal $journal | Out-Null; Need 'volumen del diario'
     docker @A up -d --wait --wait-timeout 180 db; Need 'base del dominio A'
     docker @A run --rm --no-deps migrate alembic upgrade head; Need 'migración del dominio A desechable'
     docker @A run --rm --no-deps migrate python -m themis.dike.lifecycle.operator initialize; Need 'diario del dominio A'
@@ -129,7 +141,20 @@ try {
     $apiEnv = docker inspect "$domainA-api-1" --format '{{range .Config.Env}}{{println .}}{{end}}' | Where-Object { $_ } | ForEach-Object { ($_ -split '=', 2)[0] }
     $apiResearch = @($apiEnv | Where-Object { $_ -like 'RESEARCH_*' } | Sort-Object) -join ','
     Check 'AC-17 api holds only the form variables' ($apiResearch -eq 'RESEARCH_DB_APP_PASSWORD,RESEARCH_FORM_CAMPAIGN,RESEARCH_FORM_CATALOG_DIR,RESEARCH_FORM_CODE_SECRET,RESEARCH_FORM_INSTRUMENT,RESEARCH_FORM_MODE,RESEARCH_FORM_ORG_KEY') $apiResearch
-    foreach ($container in "$domainA-api-1", "$domainA-web-1", $db) {
+    # 053: private panel. The account is created in the server's way and read from stdin only.
+    $adminEnv = docker inspect "$domainA-admin-1" --format '{{range .Config.Env}}{{println .}}{{end}}' | Where-Object { $_ } | ForEach-Object { ($_ -split '=', 2)[0] }
+    $adminResearch = @($adminEnv | Where-Object { $_ -like 'RESEARCH_*' } | Sort-Object) -join ','
+    Check 'panel holds only the read-only role' ($adminResearch -eq 'RESEARCH_ADMIN_MODE,RESEARCH_DB_BACKUP_PASSWORD') $adminResearch
+    $account = docker @A run --rm --no-deps -T migrate python -m themis.admin.cli account --number 1 2>$null |
+        Where-Object { $_ -match '^\{' } | Select-Object -Last 1
+    Check 'panel account created' ($LASTEXITCODE -eq 0 -and $account -match '"email": "research_admin-001@example.test"')
+    $stored = Admin 'SELECT count(*) FROM corpus.responses'
+    $account | python -B scripts/research/check_admin_http.py --port 13270 --stored $stored --public-port $Port
+    Check 'HTTP private panel' ($LASTEXITCODE -eq 0)
+    $account = $null
+    $audit = (docker @A exec -T db psql -XAtq -U postgres -d themis_dev -c "SELECT string_agg(action || ':' || outcome, ',' ORDER BY id) FROM atlas.audit_events WHERE action LIKE 'research.%' AND outcome = 'success'" 2>&1 | ForEach-Object { "$_" }) -join ''
+    Check 'panel reads and export audited' ($audit -match 'research\.panel_read:success' -and $audit -match 'research\.export:success') $audit
+    foreach ($container in "$domainA-api-1", "$domainA-web-1", "$domainA-admin-1", $db) {
         $out = docker logs $container 2>&1 | ForEach-Object { "$_" } | python -B scripts/research/scan_logs.py
         Check "AC-18 $container" ($LASTEXITCODE -eq 0) (($out | Select-Object -First 3) -join '; ')
     }
@@ -163,7 +188,9 @@ finally {
             if (Test-Path $pair[1]) { docker compose -p $pair[0] --env-file $pair[1] -f scripts/research/compose.yaml -f scripts/research/compose.integration.yaml @($pair[2]) down --volumes --remove-orphans 2>&1 | Out-Null }
         }
         docker @R --profile migration --profile provision --profile form --profile campaign down --volumes --remove-orphans 2>&1 | Out-Null
+        docker volume rm $journal 2>&1 | Out-Null
         Remove-Item -LiteralPath $rEnv, $aEnv, $tEnv, $xEnv, $dump -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $adminBackups, $adminState -Recurse -Force -ErrorAction SilentlyContinue
         "Proyectos $research, $domainA, $restoreTest y $restoreReal retirados."
     }
     $pw = $null

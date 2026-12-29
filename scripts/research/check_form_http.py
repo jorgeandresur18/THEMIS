@@ -40,8 +40,8 @@ from themis.research.domain.instrument import (  # noqa: E402
     V03_SECTIONS,
 )
 from themis.research.domain.inventory import (  # noqa: E402
-    REAL_CHECK_CONSENTS,
-    REAL_CHECK_TWINS,
+    REAL_CONSENTS,
+    REAL_TWINS,
 )
 from themis.research.domain.withdrawal_codes import new_code  # noqa: E402
 
@@ -462,16 +462,16 @@ def run() -> int:
     parser.add_argument("--key-file", type=Path)
     parser.add_argument(
         "--instrument",
-        choices=[INSTRUMENT_VERSION, *S1_INSTRUMENTS, *REAL_CHECK_TWINS],
+        choices=[INSTRUMENT_VERSION, *S1_INSTRUMENTS, *REAL_TWINS],
         default=INSTRUMENT_VERSION,
     )
     parser.add_argument("--selector", default=PIN["code"])
     parser.add_argument("--selector-dir", type=Path)
     args = parser.parse_args()
     SERVED["instrument"] = args.instrument
-    SERVED["base"] = REAL_CHECK_TWINS.get(args.instrument, args.instrument)
-    if args.instrument in REAL_CHECK_TWINS:
-        SERVED.update(consent=REAL_CHECK_CONSENTS[args.instrument], namespace="THM")
+    SERVED["base"] = REAL_TWINS.get(args.instrument, args.instrument)
+    if args.instrument in REAL_TWINS:
+        SERVED.update(consent=REAL_CONSENTS[args.instrument], namespace="THM")
     if args.selector_dir is not None:
         PIN.update(code=args.selector, file=args.selector_dir / f"{args.selector}.json")
     if args.phase == "main":

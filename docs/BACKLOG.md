@@ -300,6 +300,25 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 053 - R1 lista para abrir y panel privado de investigación (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (sin datos reales; R1 cerrado hasta el acta del responsable):** [procedimiento único R1-OPENING](R1-OPENING.md) y [ADR-0035](adr/0035-apertura-r1-por-el-responsable-y-panel-privado.md) (propuesto).
+- **Versiones congeladas:** `THM-*-S1-v1.0` con los ítems de S1 v0.4 y sus anclajes reales; gemelo `THM-CHECK-*-S1-v1.0`.
+- **Hoja P-v1.0** sin marcadores (huella `c4b8a26c…0fe4`).
+- **Avisos públicos** ligados al estado real de la campaña.
+- **Apertura** por el responsable con `up.sh open-r1`; plazo de retiro con `close-r1`.
+- **Panel privado** `themis.admin` (127.0.0.1:13270, túnel SSH): agregados, progreso hacia 400, retiros, respaldos, salud y exportación agregada auditada.
+- **Migración del dominio A** `0013_research_admin` (rol `research_admin`). Se aplica en el servidor del piloto con `up.sh update`; **nunca en DEV ni DEMO**.
+
+Verificado con `check_real_profile.ps1` (perfil `real_check` desechable, 0 fallos), las pruebas de la API y la web, y la batería del dominio A.
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PB-10 | Hoja v1.0 aplicada (P-v1.0) | `hecho` en 053 |
+| PB-11 | Acta R1 y apertura con `up.sh open-r1` ([R1-OPENING §3](R1-OPENING.md)); decisiones X-1 a X-3 (§2) | P0, del responsable |
+| PB-12 | Aceptar ADR-0035 (elimina la segunda persona aprobadora R-7 y D-5) | P0, del responsable |
+| PB-13 | RR-053-1: rol propio del panel con vistas agregadas (r0011) | P2, no bloquea |
+
 ### PROMPT 048 — Preparación de R1 con vinculación empresarial (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (sin datos reales; R1 cerrado):** [expediente único R1-DOSSIER-048](R1-DOSSIER-048.md), con:

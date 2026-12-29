@@ -9,8 +9,7 @@ from dataclasses import replace
 
 from ..domain.catalog import Catalog, catalog_from_dpa
 from ..domain.instrument import DPA_CATALOG_FILE, DPA_CATALOG_SHA256, DPA_CATALOG_VERSION
-from ..domain.inventory import REAL_CHECK_CATALOG_VERSION
-from ..domain.profile import REAL_CHECK
+from ..domain.inventory import REAL_CATALOGS
 from ..lifecycle.inventory_manifest import load_inventory_manifest
 from ..storage.postgres import PostgresSubmissionStorage
 from ..storage.submissions import DEFAULT_CATALOGS
@@ -29,15 +28,12 @@ def _catalogs(settings: FormSettings) -> Mapping[str, Catalog]:
     payload = (settings.catalog_dir / DPA_CATALOG_FILE).read_bytes()
     if not hmac.compare_digest(hashlib.sha256(payload).hexdigest(), DPA_CATALOG_SHA256):
         raise ValueError("El catálogo DPA no coincide con su huella anclada")
-    if settings.profile == REAL_CHECK:
-        # The custody file names its own code; the twin registers the same units under its own.
-        dpa = catalog_from_dpa(payload, DPA_CATALOG_VERSION)
-        return {
-            REAL_CHECK_CATALOG_VERSION: replace(dpa, catalog_version=REAL_CHECK_CATALOG_VERSION)
-        }
     if settings.profile.real:
-        # Production: the code of the frozen catalogue arrives with the frozen versions (B-6).
-        return {}
+        # The custody file names its own code; each real profile registers the same units under
+        # the code of its own catalogue (THM-CHECK-CAT-DPA2026 or, since 053, THM-CAT-DPA2026).
+        code = REAL_CATALOGS[settings.profile.mode]
+        dpa = catalog_from_dpa(payload, DPA_CATALOG_VERSION)
+        return {code: replace(dpa, catalog_version=code)}
     return {**DEFAULT_CATALOGS, DPA_CATALOG_VERSION: catalog_from_dpa(payload, DPA_CATALOG_VERSION)}
 
 

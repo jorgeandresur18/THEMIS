@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { isPublicPilot } from "../lib/public-profile";
+import { researchDataset, type Dataset } from "./research-prototype/campaign-notice";
 import { PixelIcon, PixelText, type PixelIconName } from "./pixel";
 import { ThemisHeader } from "./themis-header";
 import { ThemisMark } from "./themis-mark";
@@ -19,12 +20,19 @@ const INTERNAL: readonly { href: string; title: string; text: string; icon: Pixe
   { href: "/api/v1/health", title: "Estado de la API", text: "Comprobación local del servicio.", icon: "pulse" },
 ];
 
+// 053: la entrada del cuestionario depende del conjunto de datos del despliegue; el estado de la
+// campaña (abierta o no) lo muestra la propia página del cuestionario, según la base.
+const STUDY_ENTRY = {
+  synthetic: { href: "/research", title: "Investigación", text: "Cuestionario sobre un trabajo de los últimos 12 meses. Por ahora está en fase de prueba: las respuestas aún no se usan en el estudio.", icon: "form" },
+  real: { href: "/research", title: "Investigación", text: "Estudio sobre un trabajo de los últimos 12 meses. La página del cuestionario indica si la recopilación está abierta.", icon: "form" },
+} as const satisfies Record<Dataset, { href: string; title: string; text: string; icon: PixelIconName }>;
+
 // 051/052: las secciones públicas. El aviso de pruebas solo acompaña al cuestionario mientras la
 // recopilación real siga cerrada; el observatorio y el directorio son datos oficiales vigentes.
 const EXPLORE: readonly { href: string; title: string; text: string; icon: PixelIconName }[] = [
   { href: "/observatorio", title: "Observatorio laboral", text: "Empleo, salarios, afiliación al IESS y tejido empresarial por provincia y cantón, con fuentes oficiales.", icon: "pulse" },
   { href: "/directorio", title: "Directorio de organizaciones", text: "Sociedades del catastro RUC del SRI: búsqueda, ficha registral y comparación.", icon: "building" },
-  { href: "/research", title: "Investigación", text: "Cuestionario sobre un trabajo de los últimos 12 meses. Por ahora está en fase de prueba: las respuestas aún no se usan en el estudio.", icon: "form" },
+  STUDY_ENTRY.synthetic,
   { href: "/fuentes", title: "Fuentes", text: "Origen, licencia y fecha de cada conjunto de datos oficiales que usa THEMIS.", icon: "search" },
 ];
 
@@ -43,6 +51,7 @@ const MORE: readonly string[] = [
 ];
 export default function Home() {
   const pilot = isPublicPilot(process.env);
+  const dataset = researchDataset(process.env);
   return (
     <div className={`${theme.surface} ${styles.page}`}>
       <a href="#contenido" className={styles.skip}>Saltar al contenido</a>
@@ -73,7 +82,7 @@ export default function Home() {
             <h2 id="explore-title" className={styles.blockTitle}><PixelText text="Secciones" /></h2>
             <p className={styles.lede}>La información registral y estadística no evalúa a ninguna organización.</p>
             <ul className={styles.internal}>
-              {EXPLORE.map((m, i) => (
+              {EXPLORE.map((entry) => (entry === STUDY_ENTRY.synthetic ? STUDY_ENTRY[dataset] : entry)).map((m, i) => (
                 <li key={m.href} style={{ "--i": i } as CSSProperties}>
                   <Link href={m.href} prefetch={false} className={styles.internalLink}>
                     <PixelIcon name={m.icon} className={styles.internalIcon} />

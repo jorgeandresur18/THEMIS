@@ -23,7 +23,7 @@ import {
 import { ACTIVITY_SEARCH_TERMS, filterOptions, normalize } from "../app/research-prototype/search.ts";
 import { CONSENT_SECTIONS, CONSENT_SUMMARY, ITEM_ORDER } from "../app/research-prototype/instrument.ts";
 import { PILOT_TEXT_FINGERPRINT, TEXT_FINGERPRINT, TEXT_VERSION, textPayload } from "../app/research-prototype/text-version.ts";
-import { MESSAGES as P08_MESSAGES } from "../app/research-prototype/instrument.ts";
+import { MESSAGES as P10_MESSAGES } from "../app/research-prototype/instrument.ts";
 import { PILOT_ESSENTIALS, PILOT_MESSAGES, PILOT_NOTICE, PILOT_SECTIONS, PILOT_TEXT_VERSION, PILOT_TITLE, pilotPayload } from "../app/research-prototype/pilot-sheet.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -290,12 +290,15 @@ test("presentación: etapas, bloques y hoja de información completos", () => {
   assert.deepEqual(BLOCKS.flatMap((b) => b.items), [...ITEM_ORDER]);
   assert.deepEqual(["consent", "f1", "guide", "Q5", "review", "confirm"].map(stageOf), [0, 1, 2, 3, 4, 4]);
   assert.deepEqual(markPending("Hola [D-26] fin").map((p) => p.pending), [false, true, false]);
-  // 026: la hoja por capas conserva los marcadores pendientes del consentimiento S0 y la variante A.
-  const sheet = [...CONSENT_SUMMARY, ...CONSENT_SECTIONS.flatMap((s) => s.parts)].map((p) => p.text).join(" ");
-  for (const marker of ["D-26", "revisión jurídica", "D-24", "[canal aprobado]", "[tratamiento aprobado para respaldos]",
-    "[límite y vía de atención aprobados]", "[fuente del listado aprobada]", "No podemos garantizar el anonimato"]) {
-    assert.ok(sheet.includes(marker), marker);
+  // 053 (P-v1.0): la hoja de R1 ya no tiene marcadores pendientes; conserva la advertencia de
+  // anonimato, el canal del estudio y la página de retiro.
+  const sheet = [...CONSENT_SUMMARY, ...CONSENT_SECTIONS.flatMap((s) => s.parts)]
+    .flatMap((p) => [p.text, p.withReference ?? ""]).join(" ");
+  assert.doesNotMatch(sheet, /\[[^\]]*\]/);
+  for (const phrase of ["No podemos garantizar el anonimato", "themis@jorgeandres.dev", "themis.jorgeandres.dev/research/retiro"]) {
+    assert.ok(sheet.includes(phrase), phrase);
   }
+  assert.doesNotMatch(Object.values(P10_MESSAGES).join(" "), /\[[^\]]*\]/);
   // Solo el contenido del ítem de organización depende de S1.
   assert.ok([...CONSENT_SUMMARY, ...CONSENT_SECTIONS.flatMap((s) => s.parts)].filter((p) => p.s1)
     .every((p) => /organizaci/.test(p.text)));
@@ -427,14 +430,14 @@ test("oráculo: el validador del backend admite todas las filas del prototipo", 
 
 // 027 (B-6): el texto visible tiene versión y huella registradas; cambiarlo exige una versión nueva.
 test("el texto visible coincide con la huella registrada de su versión", () => {
-  assert.equal(TEXT_VERSION, "P-v0.8");
+  assert.equal(TEXT_VERSION, "P-v1.0");
   const digest = createHash("sha256").update(textPayload(), "utf8").digest("hex");
   assert.equal(digest, TEXT_FINGERPRINT, "texto cambiado: registre una versión nueva y su huella");
   assert.ok(!/SYN-K02-|SYN-RET-/.test(textPayload()));
 });
 
 // 050: la presentación del piloto tiene versión y huella propias, sin marcadores ni identificadores
-// internos, y no altera la hoja de R1 (P-v0.8).
+// internos, y no altera la hoja de R1 (P-v1.0).
 test("la presentación del piloto coincide con su huella y no muestra marcadores ni códigos internos", () => {
   assert.equal(PILOT_TEXT_VERSION, "PILOTO-1");
   assert.equal(createHash("sha256").update(pilotPayload(), "utf8").digest("hex"), PILOT_TEXT_FINGERPRINT);
@@ -444,7 +447,7 @@ test("la presentación del piloto coincide con su huella y no muestra marcadores
   for (const topic of ["Participación", "Sus datos", "Organización (opcional)", "Riesgo", "Retiro"]) {
     assert.ok(PILOT_ESSENTIALS.some((p) => p.title === topic), topic);
   }
-  // Los mensajes sin marcadores del piloto no cambian los de P-v0.8.
-  assert.match(P08_MESSAGES.rejected, /\[/);
-  assert.equal(PILOT_MESSAGES.admitted, P08_MESSAGES.admitted);
+  // 053: los mensajes propios del piloto no cambian los de P-v1.0, que ya no tienen marcadores.
+  assert.notEqual(PILOT_MESSAGES.rejected, P10_MESSAGES.rejected);
+  assert.equal(PILOT_MESSAGES.admitted, P10_MESSAGES.admitted);
 });

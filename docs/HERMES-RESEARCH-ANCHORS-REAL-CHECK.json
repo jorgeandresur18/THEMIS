@@ -3,17 +3,17 @@
     "algorithm": "SYN-FP-2",
     "sha256": "05d84b038e8696a94f86bb070394a52cb91196b61ce4716082f6d2edc2d1439c"
   },
-  "THM-CHECK-CONSENT-S1-v0.4": {
+  "THM-CHECK-CONSENT-S1-v1.0": {
     "algorithm": "SYN-FP-2",
-    "sha256": "73da87e547feaf0a703b701f7e6da5060b742b06740417de72812cdc38f5bf07"
+    "sha256": "09c9a79d8ebf3880b4f6d115b08484f84207ef6c19549e57dab03ae861575ff0"
   },
-  "THM-CHECK-DICT-S1-v0.4": {
+  "THM-CHECK-DICT-S1-v1.0": {
     "algorithm": "SYN-FP-2",
-    "sha256": "7f2c14e51e7799d171013c687c2288e28ae91e0af9bb23f60cef1287fb244a7d"
+    "sha256": "a39fd464c15c3248040eeb77bbcd2630cd137474e1683c5480dd7db99814acbe"
   },
-  "THM-CHECK-INSTR-S1-v0.4": {
+  "THM-CHECK-INSTR-S1-v1.0": {
     "algorithm": "SYN-FP-2",
-    "sha256": "be723e90928bcec3fc4b9bc04c8779855ca9e0f354b20e3c9e27b8aaab608cd5"
+    "sha256": "ab4096412810080cec875b43f6c6b2b415cf405d36a699b88aef9664ff3031f7"
   },
   "algorithm:SYN-FP-2": {
     "algorithm": "SYN-FP-2",
