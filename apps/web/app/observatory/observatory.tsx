@@ -19,7 +19,7 @@ import {
   SOURCE_STATE_LABEL, SRI_STATUS_LABEL, EVIDENCE_STATE_SHORT, TIMELINE_KIND_LABEL, orgKindOf, otherInstitutionsState,
   sheetFamily, textBlock, timelineOf, STUDY_INDICATORS, detailName, detailRuc, evidenceOf, fold, formatCompact,
   formatDecimal, formatMoney, formatPct, informationStates, quintileBins, quintileRanges, sourceStates, sourcesLabel,
-  territoryValue, toggleCompare, type Cell, type CompanyDetail, type CompanyQuery, type HeatBin, type IndicatorMeta,
+  territoryValue, titleCase, toggleCompare, type Cell, type CompanyDetail, type CompanyQuery, type HeatBin, type IndicatorMeta,
   type TerritoryDoc, type TerritoryValue,
 } from "./model";
 import ob from "./observatory.module.css";
@@ -201,11 +201,6 @@ export function Observatory({ views, initial = "panorama", initialQuery = EMPTY_
       {view === "sources" && <SourcesView sources={data.sources} publicSite={publicSite} />}
     </div>
   );
-}
-
-function titleCase(s: string): string {
-  return s.toLocaleLowerCase("es").replace(/(^|[\s(-])(\p{L})/gu, (_, a: string, b: string) => a + b.toLocaleUpperCase("es"))
-    .replace(/\b(De|Del|La|Las|Los|Y|El)\b/g, (w) => w.toLowerCase());
 }
 
 function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
@@ -1070,15 +1065,16 @@ function SheetView({ avail, publicSite, id, nameOf, validation, sectors, periods
         </Section>
       )}
 
-      <div className={rk.twoCols}>
+      <div className={publicSite ? undefined : rk.twoCols}>
         <Section title="Indicadores laborales THEMIS">
           <ul className={ob.compactList}>
             {STUDY_INDICATORS.map((k) => <li key={k}><span>{k}</span><span className={ob.pendingTag}>Pendiente de datos del estudio</span></li>)}
           </ul>
-          <Source>Se calcularán con las respuestas del estudio cuando estén autorizadas. Ninguna respuesta piloto ni sintética
-            se vincula a esta organización.</Source>
+          <Source>{publicSite
+            ? "Se calcularán con las respuestas del estudio cuando la recopilación esté abierta y existan datos suficientes; ninguna respuesta de prueba se vincula a esta organización."
+            : "Se calcularán con las respuestas del estudio cuando estén autorizadas. Ninguna respuesta piloto ni sintética se vincula a esta organización."}</Source>
         </Section>
-        <Section title="Componentes de evidencia">
+        {!publicSite && <Section title="Componentes de evidencia">
           <div className={ob.disclosures}>
             {evidence.map((e) => (
               <details key={e.id} className={ob.disclosure} data-state={e.state}>
@@ -1089,7 +1085,7 @@ function SheetView({ avail, publicSite, id, nameOf, validation, sectors, periods
           </div>
           <Source>Preparación para el análisis neutrosófico: cada componente se registra por separado, sin grados de verdad,
             indeterminación o falsedad ni puntuación global.</Source>
-        </Section>
+        </Section>}
       </div>
 
       <Section title="Estado de la información">
@@ -1101,8 +1097,9 @@ function SheetView({ avail, publicSite, id, nameOf, validation, sectors, periods
             </details>
           ))}
         </div>
-        <Source>Clasificación descriptiva por campo, preparada para investigaciones futuras sobre integración de fuentes e
-          incertidumbre. No es una fórmula neutrosófica ni una puntuación, y la ausencia de un registro no prueba ninguna irregularidad.</Source>
+        <Source>{publicSite
+          ? "Qué tan completa es la información de cada campo en las fuentes publicadas. No es una puntuación, y la ausencia de un dato no indica ninguna irregularidad."
+          : "Clasificación descriptiva por campo, preparada para investigaciones futuras sobre integración de fuentes e incertidumbre. No es una fórmula neutrosófica ni una puntuación, y la ausencia de un registro no prueba ninguna irregularidad."}</Source>
       </Section>
     </div>
   );

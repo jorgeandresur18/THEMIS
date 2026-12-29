@@ -243,7 +243,7 @@ SOURCES: tuple[Source, ...] = (
         title="Afiliados activos del Seguro General Obligatorio y Régimen Especial Voluntario",
         portal=("https://www.datosabiertos.gob.ec/dataset/afiliados-activos-del-seguro-general-"
                 "obligatorio-y-regimen-especial-voluntario"),
-        license="Creative Commons Attribution (license_id cc-by en la API CKAN del portal)",
+        license="Creative Commons Attribution, según el metadato del conjunto en el Portal de Datos Abiertos del Ecuador",
         license_status="verified",
         exposure="local",
         restrictions="Atribución al IESS obligatoria.",
@@ -261,7 +261,7 @@ SOURCES: tuple[Source, ...] = (
         institution="Ministerio del Trabajo",
         title="Contratos vigentes en el Sistema Único de Trabajo",
         portal="https://www.datosabiertos.gob.ec/dataset/contratos-en-el-sistema-unico-de-trabajo",
-        license="No declarada (license_id vacío en la API CKAN del portal, 2026-12-26).",
+        license="No declarada en el metadato del conjunto en el Portal de Datos Abiertos del Ecuador (2026-12-26).",
         license_status="pending",
         exposure="custody",
         restrictions="Licencia pendiente de verificación: solo custodia; no se expone en la web.",
@@ -283,12 +283,12 @@ SOURCES: tuple[Source, ...] = (
         title="Catastro del Registro Único de Contribuyentes (RUC) por provincia",
         portal=("https://www.datosabiertos.gob.ec/dataset/?organization=sri-servicio-de-rentas-"
                 "internas&tags=Catastro&tags=RUC"),
-        license="Creative Commons Attribution (license_id cc-by en la API CKAN del portal)",
+        license="Creative Commons Attribution, según el metadato del conjunto en el Portal de Datos Abiertos del Ecuador",
         license_status="verified",
         exposure="local",
         restrictions=(
             "Contiene personas naturales: THEMIS solo procesa sociedades y descarta el resto. "
-            "La versión anclada a RC1 (D:/H11-CUSTODIA/release-nacional) no se modifica."
+            "La versión que usa el buscador del cuestionario se conserva sin cambios."
         ),
         coverage="Nacional, por provincia del establecimiento.",
         limitations=(
@@ -338,7 +338,7 @@ SOURCES: tuple[Source, ...] = (
         institution="Secretaría de Derechos Humanos",
         title="Registros de organizaciones sociales (extracto del SUIOS de agosto de 2022)",
         portal=DATOS + "registros-de-organizaciones-sociales",
-        license="Creative Commons Attribution (license_id cc-by en la API CKAN del portal)",
+        license="Creative Commons Attribution, según el metadato del conjunto en el Portal de Datos Abiertos del Ecuador",
         license_status="verified",
         exposure="local",
         restrictions=(
@@ -362,7 +362,7 @@ SOURCES: tuple[Source, ...] = (
         title=("Personería jurídica de organizaciones sin fines de lucro y certificaciones de "
                "existencia legal (2025 y 2026)"),
         portal=DATOS + "pepersonalidad-juridica-de-las-organizaciones-sin-fines-de-lucro-de-los-pueblos-y-nacionalidades",
-        license="Creative Commons Attribution (license_id cc-by en la API CKAN del portal)",
+        license="Creative Commons Attribution, según el metadato del conjunto en el Portal de Datos Abiertos del Ecuador",
         license_status="verified",
         exposure="local",
         restrictions=(

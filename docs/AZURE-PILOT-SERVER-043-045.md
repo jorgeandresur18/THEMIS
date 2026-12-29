@@ -9,7 +9,7 @@ Complementa el [procedimiento de Azure](AZURE-DEPLOYMENT-042.md), que no cambia:
 
 ## 1. Servidor (043)
 
-Máquina existente `themis-piloto`, Azure for Students, North Central US, `Standard_B2als_v2` (2 vCPU y 4 GiB), Ubuntu Server 24.04.5 LTS y disco de 29 GiB. Usuario SSH `azureuser`; el puerto 22 lo limita el grupo de seguridad de red (NSG) a la IP del responsable. El apagado automático a las 23:00 (hora de Ecuador) se conserva. No se creó ningún recurso. Azure CLI no está disponible para esta cuenta, así que todo se hizo por SSH y en el portal.
+Máquina existente `themis-piloto`, Azure for Students, North Central US, `Standard_B2als_v2` (2 vCPU y 4 GiB), Ubuntu Server 24.04.5 LTS y disco de 29 GiB. Acceso SSH solo con clave; el puerto 22 lo limita el grupo de seguridad de red (NSG) a la IP del responsable. El apagado automático a las 23:00 (hora de Ecuador) se conserva. No se creó ningún recurso. Azure CLI no está disponible para esta cuenta, así que todo se hizo por SSH y en el portal.
 
 Pasos de [`cloud-init.yaml`](../deploy/pilot-s1/azure/cloud-init.yaml) aplicados uno a uno, con una sola diferencia deliberada (UFW):
 
@@ -32,7 +32,7 @@ Pasos de [`cloud-init.yaml`](../deploy/pilot-s1/azure/cloud-init.yaml) aplicados
 
 ## 2. Dominio (044 y 045)
 
-- 044: etiqueta DNS de Azure `themis`, que resuelve `themis.northcentralus.cloudapp.azure.com`. Se conserva, pero ya no es la dirección del piloto.
+- 044: etiqueta DNS de Azure de la máquina. Se conserva, pero ya no es la dirección del piloto.
 - **045: dominio propio del responsable, `themis.jorgeandres.dev`.** Registro A hacia la IP pública de la máquina, con TTL de 300. Sin AAAA (la máquina no tiene IPv6). Comprobado el 28-12-2026 desde el equipo del responsable (1.1.1.1) y desde el servidor.
 - **Único cambio de configuración:** `THEMIS_DEMO_DOMAIN=themis.jorgeandres.dev` en `~/themis-pilot.env`. Caddy (dirección del sitio y reescritura de `Origin`), `up.sh` (comprobaciones) y la web (por la reescritura de `Host` y `Origin`) toman el dominio solo de esa variable, así que no cambia el código. Como aún no existen los secretos del piloto, no hay que regenerar nada.
 - **Validación:** `caddy validate` con la imagen fijada, sin red: «Valid configuration», sitio `themis.jorgeandres.dev`.

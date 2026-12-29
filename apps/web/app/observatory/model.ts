@@ -913,3 +913,13 @@ export const SRI_STATUS_LABEL: Readonly<Record<string, string>> = {
 export const SOURCES_LABEL: Readonly<Record<string, string>> = {
   S: "SCVS", R: "SRI", SR: "SCVS y SRI", O: "SUIOS", RO: "SRI y SUIOS", SO: "SCVS y SUIOS", SRO: "SCVS, SRI y SUIOS",
 };
+
+/**
+ * 052: nombre oficial en mayúsculas a forma de título. Los artículos y las preposiciones van en
+ * minúscula salvo al inicio del nombre o tras un paréntesis («El Oro», «Los Ríos», «Santo Domingo de
+ * los Tsáchilas»).
+ */
+export function titleCase(s: string): string {
+  return s.toLocaleLowerCase("es").replace(/(^|[\s(-])(\p{L})/gu, (_, a: string, b: string) => a + b.toLocaleUpperCase("es"))
+    .replace(/(?<=\s)(De|Del|La|Las|Los|Y|E|El)(?=\s|$)/gu, (w) => w.toLowerCase());
+}

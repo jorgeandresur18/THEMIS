@@ -19,7 +19,7 @@ export default function SourcesPage() {
   return (
     <div className={`${theme.surface} ${styles.page}`}>
       <a href="#contenido" className={styles.skip}>Saltar al contenido</a>
-      <ThemisHeader context="Fuentes de datos" section={null} />
+      <ThemisHeader context="Fuentes de datos" section="fuentes" />
       <main id="contenido" tabIndex={-1} className={styles.main}>
         <div className={styles.intro}>
           <h1 className={styles.title}>Fuentes de datos</h1>
@@ -64,19 +64,42 @@ export default function SourcesPage() {
             sus condiciones de reutilización están pendientes de confirmación con el INEC.
           </p>
         </section>
+        <section aria-labelledby="observatorio">
+          <h2 id="observatorio">Observatorio y directorio</h2>
+          <p>
+            El <Link href="/observatorio" prefetch={false}>observatorio</Link> y el{" "}
+            <Link href="/directorio" prefetch={false}>directorio</Link> solo publican conjuntos de datos
+            abiertos con licencia de reutilización comprobada:
+          </p>
+          <ul>
+            <li>ENEMDU mensual y anual, del INEC: mercado laboral nacional, urbano, rural y provincial.</li>
+            <li>Registro Estadístico de Empleo en la Seguridad Social (REESS), del INEC: empleo y salario registrados.</li>
+            <li>Afiliados activos del Seguro General Obligatorio y del Régimen Especial Voluntario, del Instituto
+              Ecuatoriano de Seguridad Social (IESS), en el Portal de Datos Abiertos del Ecuador.</li>
+            <li>El Catastro del RUC del SRI descrito arriba, solo con sociedades.</li>
+          </ul>
+          <p>
+            <strong>Licencias.</strong> Las publicaciones del INEC, Creative Commons Atribución 4.0 según el pie
+            de página de ecuadorencifras.gob.ec; el conjunto del IESS, Creative Commons Attribution según su
+            metadato en el portal. La versión, la fecha de descarga y las comprobaciones de cada archivo están
+            en la pestaña «Fuentes y actualizaciones» del observatorio. Otros registros oficiales con licencia no
+            declarada o con datos de personas no se publican.
+          </p>
+        </section>
         <section aria-labelledby="respaldo">
           <h2 id="respaldo">Sin respaldo institucional</h2>
           <p>
-            El SRI y el INEC no participan en THEMIS y no respaldan este estudio, sus métodos ni sus
+            El SRI, el INEC y el IESS no participan en THEMIS y no respaldan este estudio, sus métodos ni sus
             resultados. Los listados se ofrecen tal como están, sin garantía de que estén completos o
             actualizados, y pueden contener errores de la fuente o de su transformación.
           </p>
         </section>
       </main>
       <footer className={styles.footer}>
-        <p>THEMIS es una iniciativa independiente de investigación del Ing. Jorge Andrés Urgilés. No es
+        <p>THEMIS es un observatorio independiente de inteligencia y transparencia laboral del Ing. Jorge Andrés Urgilés. No es
           un sistema oficial del IESS ni de ninguna institución.</p>
-        <p><Link href="/" prefetch={false}>Inicio de THEMIS</Link> · <Link href="/research" prefetch={false}>Cuestionario</Link></p>
+        <p><Link href="/" prefetch={false}>Inicio de THEMIS</Link> · <Link href="/research" prefetch={false}>Cuestionario</Link> ·{" "}
+          <a href="mailto:themis@jorgeandres.dev">themis@jorgeandres.dev</a></p>
       </footer>
     </div>
   );

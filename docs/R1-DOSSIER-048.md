@@ -224,7 +224,7 @@ El diccionario de datos no se adjunta: es un documento interno de S0, y `A2` ya 
 
 ### 3.5 Generación de los adjuntos
 
-**Dónde están.** Los generó el agente el 28-12-2026 en `C:\Users\Jorge\AppData\Local\Temp\opencode\themis-048-adjuntos\`, fuera del repositorio, sin texto redactado aparte:
+**Dónde están.** Los generó el agente el 28-12-2026 en una carpeta temporal del equipo del responsable, fuera del repositorio, sin texto redactado aparte:
 - **`E0`, `J0`, `A1`, `A4` y `A5`:** apartados de este expediente.
 - **`A6`, `A7` y `A8`:** los documentos citados en §3.1, sin cambios.
 - **`A2` y `A3`:** leídos de `instrument.ts` y `employer.ts`. El generador se detiene si la huella del texto visible no es la registrada para P-v0.8 (`e04c9577…a406`). En `A3`, el generador falla si queda algún marcador sin propuesta.

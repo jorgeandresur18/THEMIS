@@ -59,3 +59,14 @@ test("el despliegue monta la construcción pública en solo lectura y Caddy enru
   const up = read("..", "..", "deploy", "pilot-s1", "up.sh");
   assert.match(up, /"profile": \*"public"/);
 });
+
+test("los nombres territoriales conservan el artículo inicial", async () => {
+  const { titleCase } = await import("../app/observatory/model.ts");
+  assert.equal(titleCase("EL ORO"), "El Oro");
+  assert.equal(titleCase("LOS RÍOS"), "Los Ríos");
+  assert.equal(titleCase("LA LIBERTAD"), "La Libertad");
+  assert.equal(titleCase("SANTO DOMINGO DE LOS TSÁCHILAS"), "Santo Domingo de los Tsáchilas");
+  assert.equal(titleCase("DISTRITO METROPOLITANO DE QUITO"), "Distrito Metropolitano de Quito");
+  assert.equal(titleCase("SAN JACINTO DE YAGUACHI"), "San Jacinto de Yaguachi");
+  assert.equal(titleCase("PUEBLO VIEJO (EL ORO)"), "Pueblo Viejo (El Oro)");
+});

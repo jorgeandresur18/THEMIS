@@ -14,13 +14,14 @@ export function ThemisLogo({ className, priority }: { className?: string; priori
   );
 }
 
-/** 051: navegación pública común a las cuatro secciones del sitio. */
-export type Section = "inicio" | "investigacion" | "directorio" | "observatorio";
+/** 051/052: navegación pública común a las cinco secciones del sitio. */
+export type Section = "inicio" | "investigacion" | "directorio" | "observatorio" | "fuentes";
 export const SECTIONS: readonly { id: Section; href: string; label: string }[] = [
   { id: "inicio", href: "/", label: "Inicio" },
   { id: "investigacion", href: "/research", label: "Investigación" },
   { id: "directorio", href: "/directorio", label: "Directorio" },
   { id: "observatorio", href: "/observatorio", label: "Observatorio" },
+  { id: "fuentes", href: "/fuentes", label: "Fuentes" },
 ];
 
 /**

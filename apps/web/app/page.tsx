@@ -19,31 +19,34 @@ const INTERNAL: readonly { href: string; title: string; text: string; icon: Pixe
   { href: "/api/v1/health", title: "Estado de la API", text: "Comprobación local del servicio.", icon: "pulse" },
 ];
 
-// 051: datos abiertos publicados (INEC, IESS y catastro RUC del SRI), también en el perfil público.
+// 051/052: las secciones públicas. El aviso de pruebas solo acompaña al cuestionario mientras la
+// recopilación real siga cerrada; el observatorio y el directorio son datos oficiales vigentes.
 const EXPLORE: readonly { href: string; title: string; text: string; icon: PixelIconName }[] = [
-  { href: "/directorio", title: "Directorio de organizaciones", text: "Sociedades del catastro RUC del SRI, con su ficha registral.", icon: "building" },
-  { href: "/observatorio", title: "Observatorio laboral", text: "Empleo, salarios y afiliación por territorio, con fuentes oficiales.", icon: "pulse" },
+  { href: "/observatorio", title: "Observatorio laboral", text: "Empleo, salarios, afiliación al IESS y tejido empresarial por provincia y cantón, con fuentes oficiales.", icon: "pulse" },
+  { href: "/directorio", title: "Directorio de organizaciones", text: "Sociedades del catastro RUC del SRI: búsqueda, ficha registral y comparación.", icon: "building" },
+  { href: "/research", title: "Investigación", text: "Cuestionario sobre un trabajo de los últimos 12 meses. Por ahora está en fase de prueba: las respuestas aún no se usan en el estudio.", icon: "form" },
+  { href: "/fuentes", title: "Fuentes", text: "Origen, licencia y fecha de cada conjunto de datos oficiales que usa THEMIS.", icon: "search" },
 ];
 
 // 050: portada pública. Una presentación breve, una acción principal y tres puntos esenciales; los
 // fines y las fuentes, plegados. Sin terminología interna de desarrollo.
 const ESSENTIALS: readonly { title: string; text: string }[] = [
-  { title: "Qué es", text: "Una iniciativa independiente de investigación, inteligencia y transparencia laboral del Ing. Jorge Andrés Urgilés. No es un sistema oficial del IESS ni de otra institución, ni un trámite, una inspección o una denuncia." },
-  { title: "Qué se pregunta", text: "Sobre un trabajo de los últimos 12 meses: contrato, horario, afiliación al IESS, pagos y beneficios. Todo es opcional y se responde con categorías, no con montos exactos." },
-  { title: "Su privacidad", text: "No pedimos su nombre, cédula ni datos de contacto, y las búsquedas se hacen en su dispositivo. Al enviar recibe un código para borrar sus respuestas." },
+  { title: "Qué es", text: "Un observatorio independiente de inteligencia y transparencia laboral del Ecuador, creado por el Ing. Jorge Andrés Urgilés. No es un sistema oficial del IESS ni de otra institución, ni un trámite, una inspección o una denuncia." },
+  { title: "Qué ofrece", text: "Indicadores oficiales del mercado laboral, un directorio de organizaciones con su información registral y una investigación sobre las condiciones de trabajo a partir de lo que cuentan las propias personas." },
+  { title: "Su privacidad", text: "El cuestionario no pide nombre, cédula ni datos de contacto, y las búsquedas se hacen en su dispositivo. Al enviar recibe un código para borrar sus respuestas." },
 ];
 
 const MORE: readonly string[] = [
   "Para qué: describir en conjunto lo que cuentan las personas sobre su trabajo y, más adelante, elaborar indicadores sobre las condiciones de trabajo en las organizaciones. No se evalúan casos individuales, y nada se publicará por organización sin una validación metodológica, ética, jurídica y de privacidad.",
-  "Listas oficiales: organizaciones del Catastro RUC del Servicio de Rentas Internas (SRI), datos abiertos con licencia CC BY 4.0; provincias y cantones, actividades (CIIU 4.1) y ocupaciones (CIUO 08) del INEC.",
-  "Antes de empezar verá las condiciones de participación y podrá decidir si participa.",
+  "Datos oficiales: Catastro RUC del Servicio de Rentas Internas (SRI); ENEMDU y Registro de Empleo en la Seguridad Social del INEC; afiliados activos del IESS; provincias y cantones, actividades (CIIU 4.1) y ocupaciones (CIUO 08) del INEC. El detalle está en Fuentes.",
+  "Las instituciones citadas no participan en THEMIS ni respaldan sus análisis.",
 ];
 export default function Home() {
   const pilot = isPublicPilot(process.env);
   return (
     <div className={`${theme.surface} ${styles.page}`}>
       <a href="#contenido" className={styles.skip}>Saltar al contenido</a>
-      <ThemisHeader context={pilot ? "Piloto de prueba" : "Entorno local de pruebas"} brand={false} section="inicio" />
+      <ThemisHeader context={pilot ? "THEMIS" : "Entorno local de pruebas"} brand={false} section="inicio" />
       <main id="contenido" tabIndex={-1} className={styles.main}>
         <section className={styles.hero} aria-labelledby="home-title">
           <div className={styles.heroInner}>
@@ -52,26 +55,34 @@ export default function Home() {
               <span className={styles.subtitle}>Labor Intelligence System para Ecuador</span>
             </h1>
             <p className={styles.lead}>
-              Investigación independiente sobre las condiciones de trabajo en Ecuador, a partir de lo que cuentan
-              las propias personas trabajadoras.
+              Observatorio independiente de inteligencia y transparencia laboral del Ecuador: datos oficiales
+              sobre empleo, salarios y organizaciones, y la experiencia de las propias personas trabajadoras.
             </p>
-            {pilot && (
-              <p className={styles.status} role="note">
-                <strong>Piloto de prueba.</strong> Responda con datos inventados: por ahora, las respuestas solo
-                sirven para probar el cuestionario.
-              </p>
-            )}
             <div className={styles.actions}>
-              <Link href="/research" prefetch={false} className={styles.cta}>
-                <PixelIcon name="form" className={styles.ctaIcon} />{pilot ? "Probar cuestionario" : "Participar en el estudio"}
+              <Link href="/observatorio" prefetch={false} className={styles.cta}>
+                <PixelIcon name="pulse" className={styles.ctaIcon} />Explorar el observatorio
               </Link>
-              <Link href="/research/retiro" prefetch={false} className={styles.secondary}>
-                Retirar mis respuestas
+              <Link href="/directorio" prefetch={false} className={styles.secondary}>
+                Buscar una organización
               </Link>
             </div>
           </div>
         </section>
         <div className={styles.sections}>
+          <nav aria-labelledby="explore-title" className={styles.block}>
+            <h2 id="explore-title" className={styles.blockTitle}><PixelText text="Secciones" /></h2>
+            <p className={styles.lede}>La información registral y estadística no evalúa a ninguna organización.</p>
+            <ul className={styles.internal}>
+              {EXPLORE.map((m, i) => (
+                <li key={m.href} style={{ "--i": i } as CSSProperties}>
+                  <Link href={m.href} prefetch={false} className={styles.internalLink}>
+                    <PixelIcon name={m.icon} className={styles.internalIcon} />
+                    <span><span className={styles.internalTitle}>{m.title}</span>{m.text}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
           <section aria-labelledby="essentials-title" className={styles.block}>
             <h2 id="essentials-title" className={styles.blockTitle}><PixelText text="Lo esencial" /></h2>
             <dl className={styles.facts}>
@@ -86,20 +97,6 @@ export default function Home() {
               </ul>
             </details>
           </section>
-          <nav aria-labelledby="explore-title" className={styles.block}>
-            <h2 id="explore-title" className={styles.blockTitle}><PixelText text="Datos abiertos" /></h2>
-            <p className={styles.lede}>Información pública de fuentes oficiales. No evalúa a ninguna organización.</p>
-            <ul className={styles.internal}>
-              {EXPLORE.map((m, i) => (
-                <li key={m.href} style={{ "--i": i } as CSSProperties}>
-                  <Link href={m.href} prefetch={false} className={styles.internalLink}>
-                    <PixelIcon name={m.icon} className={styles.internalIcon} />
-                    <span><span className={styles.internalTitle}>{m.title}</span>{m.text}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
           {!pilot && (
             <nav aria-labelledby="internal-title" className={styles.block}>
               <h2 id="internal-title" className={styles.blockTitle}><PixelText text="Módulos internos" /></h2>
