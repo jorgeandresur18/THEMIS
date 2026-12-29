@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <strong>Iniciativa independiente de investigación, inteligencia y transparencia laboral en Ecuador.</strong><br>
-  <a href="https://themis.jorgeandres.dev">Piloto público</a> ·
+  <strong>Observatorio independiente de inteligencia y transparencia laboral del Ecuador.</strong><br>
+  <a href="https://themis.jorgeandres.dev">themis.jorgeandres.dev</a> ·
   <a href="#estado-actual">Estado</a> ·
   <a href="#arquitectura">Arquitectura</a> ·
   <a href="#ejecución-local">Ejecución local</a> ·
@@ -13,27 +13,38 @@
 
 ---
 
-THEMIS estudia las condiciones de trabajo en Ecuador a partir de lo que cuentan las propias personas trabajadoras y de fuentes públicas oficiales. Combina un cuestionario con garantías de privacidad, reglas deterministas y explicables para revisar posibles discrepancias en pagos, afiliación a la seguridad social y condiciones contractuales, y una línea de investigación científica con control de divulgación.
+THEMIS reúne datos oficiales abiertos sobre el mercado laboral y las organizaciones del Ecuador, y estudia las condiciones de trabajo a partir de lo que cuentan las propias personas trabajadoras. Combina un observatorio y un directorio públicos, un cuestionario con garantías de privacidad, reglas deterministas y explicables para revisar posibles discrepancias en pagos, afiliación a la seguridad social y condiciones contractuales, y una línea de investigación científica con control de divulgación.
 
 Es un sistema de **apoyo a decisiones**, no una autoridad: no emite dictámenes jurídicos, no sanciona y no clasifica empresas como infractoras. **No es un sistema oficial** del IESS ni de ninguna institución.
 
-## Piloto público
+## Sitio público
 
 **https://themis.jorgeandres.dev**
 
-El sitio tiene cuatro secciones:
+El sitio tiene cinco secciones:
 
 | Sección | Contenido |
 |---|---|
 | [Inicio](https://themis.jorgeandres.dev) | Presentación del proyecto |
-| [Investigación](https://themis.jorgeandres.dev/research) | Cuestionario abierto como **piloto de prueba**: se responde con datos inventados y sirve para probar el funcionamiento, la claridad y la seguridad antes de la recopilación real, que sigue cerrada. Incluye el retiro de respuestas con código |
+| [Investigación](https://themis.jorgeandres.dev/research) | Cuestionario abierto en **fase de prueba**: se responde con datos inventados y sirve para probar el funcionamiento, la claridad y la seguridad antes de la recopilación real, que sigue cerrada. Incluye el retiro de respuestas con código |
 | [Directorio](https://themis.jorgeandres.dev/directorio) | Sociedades del catastro RUC del SRI, con búsqueda, filtros por territorio y actividad, ficha registral y comparador. Es información registral: no evalúa a las organizaciones |
 | [Observatorio](https://themis.jorgeandres.dev/observatorio) | Mercado laboral, empleo y salario registrados, afiliación al IESS y tejido empresarial, por provincia y cantón, con las fuentes y sus versiones |
+| [Fuentes](https://themis.jorgeandres.dev/fuentes) | Origen, licencia y transformaciones de cada conjunto de datos oficiales |
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/readme/portada.png" alt="Portada de THEMIS"><br><sub>Portada</sub></td>
+    <td width="50%"><img src="docs/assets/readme/observatorio.png" alt="Observatorio laboral: panorama del mercado laboral"><br><sub>Observatorio laboral</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/readme/directorio.png" alt="Directorio de organizaciones con una búsqueda"><br><sub>Directorio de organizaciones</sub></td>
+    <td><img src="docs/assets/readme/ficha.png" alt="Ficha registral de una sociedad del catastro RUC"><br><sub>Ficha registral</sub></td>
+  </tr>
+</table>
 
 <p align="center">
-  <img src="docs/assets/readme/portada.png" alt="Portada del piloto de THEMIS" width="560">
-  &nbsp;
-  <img src="docs/assets/readme/cuestionario-movil.png" alt="Inicio del cuestionario en un teléfono" width="200">
+  <img src="docs/assets/readme/cuestionario-movil.png" alt="Inicio del cuestionario en un teléfono" width="260"><br>
+  <sub>Cuestionario en un teléfono (fase de prueba)</sub>
 </p>
 
 ## Problema y objetivos
@@ -69,7 +80,7 @@ flowchart LR
 | API | Python 3.13, FastAPI 0.168, SQLAlchemy 2.1, Alembic 1.20 |
 | Datos | PostgreSQL 17.12, un clúster por dominio |
 | Entrega | Docker Compose; Caddy 2 con certificados de Let's Encrypt |
-| Piloto | Una máquina virtual de Microsoft Azure (Standard_B2als_v2: 2 vCPU y 4 GiB, North Central US) con Ubuntu 24.04; solo los puertos 80 y 443 son públicos |
+| Alojamiento | Una máquina virtual de Microsoft Azure (Standard_B2als_v2: 2 vCPU y 4 GiB, North Central US) con Ubuntu 24.04; solo los puertos 80 y 443 son públicos |
 
 Las búsquedas de lugar, ocupación y organización se hacen **en el navegador**: lo que la persona escribe no sale de su dispositivo. El listado de organizaciones se descarga una sola vez, igual para todas las personas, al acercarse a esa pregunta.
 
@@ -129,9 +140,10 @@ El SRI, el INEC y el IESS no participan en THEMIS ni respaldan sus métodos o re
 | | Situación |
 |---|---|
 | **Operativo (local)** | ATLAS, DIKE, HERMES y MNEMOSYNE con datos exclusivamente sintéticos |
-| **Piloto de prueba (público)** | Cuestionario S1 con vinculación opcional a organizaciones del catastro del SRI, retiro con código y respaldos cifrados, en https://themis.jorgeandres.dev. Las respuestas son ficticias y no se usan en la investigación |
 | **Datos abiertos (público)** | Directorio de organizaciones y observatorio laboral con fuentes del INEC, el IESS y el SRI. No incluyen respuestas del estudio ni indicadores por organización |
-| **Recopilación real (pendiente)** | Cerrada. Requiere la revisión ética y la jurídica, la versión definitiva de la hoja de información, el congelamiento del instrumento y un acta de apertura |
+| **Cuestionario en fase de prueba (público)** | Cuestionario S1 con vinculación opcional a organizaciones del catastro del SRI, retiro con código y respaldos cifrados, en https://themis.jorgeandres.dev. Las respuestas son ficticias y no se usan en la investigación |
+| **Recopilación real (pendiente)** | Cerrada. El perfil real está preparado técnicamente y verificado con respuestas fabricadas; su apertura requiere la determinación ética, la revisión jurídica, la prueba cognitiva, el congelamiento del instrumento y de la hoja de información, el prerregistro y un acta de apertura |
+| **Pruebas** | 428 pruebas de la API (más 7 del almacén UED en su perfil propio), 161 de la web, 20 de la canalización del observatorio y 108 comprobaciones del perfil real, sin fallos |
 
 Los requisitos están en la [ERS v0.8](docs/THEMIS-ERS-v0.8.md), las decisiones de arquitectura en [`docs/adr/`](docs/adr/) y el avance detallado en el [backlog](docs/BACKLOG.md).
 
@@ -161,7 +173,7 @@ cd apps/web; node --test        # pruebas de la web, sin dependencias externas
 
 Las suites con PostgreSQL se ejecutan en proyectos desechables con [`scripts/test-dike.ps1`](scripts/test-dike.ps1) (`-Build` construye las imágenes de prueba). Las pruebas científicas necesitan además los catálogos de custodia; véase el [plan de pruebas](docs/TEST-PLAN.md).
 
-El piloto público se despliega con [`deploy/pilot-s1/`](deploy/pilot-s1/README.md). Exige un dominio, los catálogos en una carpeta de custodia fuera del repositorio y un acta de publicación.
+El sitio público se despliega con [`deploy/pilot-s1/`](deploy/pilot-s1/README.md). Exige un dominio, los catálogos en una carpeta de custodia fuera del repositorio y un acta de publicación.
 
 ## Hoja de ruta
 
