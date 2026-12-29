@@ -23,7 +23,7 @@
 #                               (docs/R1-OPENING.md). 053: `real_check` exists only in the local
 #                               rehearsal, to run open-r1 and close-r1 end to end with the
 #                               THM-CHECK- twin, fabricated answers and a disposable cluster.
-# Usage: sh deploy/pilot-s1/up.sh up | update | down | check | status | withdraw | backup | restore-check <file>
+# Usage: sh deploy/pilot-s1/up.sh up | update | start | down | check | status | withdraw | backup | restore-check <file>
 #        | restore <dump.gpg> <journal.jsonl.gpg> | admin-account <n> | admin-password <n> | open-r1 [step] | close-r1
 #
 # 053 (ADR-0035, Proposed): private research panel (compose.admin.yaml) on 127.0.0.1:13270 of the
@@ -56,8 +56,8 @@ SYN-CAT-CIUO08.json 240b3709aae36fca08689058f3ac2a241a26f6b61be23db7e501fc707373
 SYN-MAP-DPA2026.json c8aa50b6406c54f6f2e618e3136a00ff842bf950e45d08d01aa29e1675d753c0
 "
 
-USAGE="uso: up.sh up | update | down | check | status | withdraw | backup | restore-check <archivo> | restore <volcado.gpg> <diario.gpg> | admin-account <n> | admin-password <n> | open-r1 [paso] | close-r1"
-case "${1:-}" in up|update|down|check|status|withdraw|backup|restore-check|restore|admin-account|admin-password|open-r1|close-r1) ;; *) echo "$USAGE" >&2; exit 2;; esac
+USAGE="uso: up.sh up | update | start | down | check | status | withdraw | backup | restore-check <archivo> | restore <volcado.gpg> <diario.gpg> | admin-account <n> | admin-password <n> | open-r1 [paso] | close-r1"
+case "${1:-}" in up|update|start|down|check|status|withdraw|backup|restore-check|restore|admin-account|admin-password|open-r1|close-r1) ;; *) echo "$USAGE" >&2; exit 2;; esac
 [ "${THEMIS_PILOT_ENABLE:-}" = yes ] || { echo "Perfil de Internet deshabilitado (THEMIS_PILOT_ENABLE=yes para activarlo, con autorizaciÃ³n)" >&2; exit 2; }
 : "${THEMIS_DEMO_DOMAIN:?}" "${THEMIS_H11_SERVE_DIR:?}" "${THEMIS_H11_ACT:?}"
 : "${THEMIS_H11_PUBLICATION_ACT:?Publishing the H11 catalogue is not authorised: stop}"
@@ -135,7 +135,7 @@ real_r1)
 *) echo "THEMIS_PILOT_PROFILE solo admite synthetic_test o real_r1 (y real_check en el ensayo local)" >&2; exit 2;;
 esac
 export RESEARCH_DB_NAME="$DBNAME"
-# 053: the private panel reads the cluster with the read-only backup role, lists the backups of
+# 053: the private panel reads the cluster with research_monitor (r0011), lists the backups of
 # this profile and keeps its state next to the secrets (never in Git).
 export RESEARCH_ADMIN_MODE="$PROFILE" THEMIS_ADMIN_USER="$(id -u):$(id -g)"
 export THEMIS_ADMIN_BACKUPS_DIR="$(pwd)/$BACKUPS" THEMIS_ADMIN_STATE_DIR="$(pwd)/$SECRETS/admin-state"
@@ -210,6 +210,24 @@ observatory() {
 }
 
 case "${1:-}" in
+start)
+  # 053-B: boot of the server (deploy/pilot-s1/themis-pilot.service). Starts the containers that the
+  # last `update` left, with its images, secrets and schema: never builds, pulls, migrates, provisions
+  # or opens a campaign. Anything missing stops it and asks for `update`.
+  unreconciled
+  [ -d "$SECRETS" ] || { echo "No hay piloto: use 'up'" >&2; exit 1; }
+  for image in "themis-api:$TAG" "themis-web:$TAG"; do
+    docker image inspect "$image" >/dev/null 2>&1 || { echo "Falta la imagen $image: use 'update'" >&2; exit 1; }
+  done
+  if [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$OTHER_A")" ]; then
+    echo "El otro perfil ($OTHER_A) esta en ejecucion" >&2; exit 1
+  fi
+  custody
+  observatory
+  $R up -d --no-build --wait --wait-timeout 180 research-db
+  $A up -d --no-build --wait --wait-timeout 300
+  echo "Arrancado sin cambios de codigo, imagenes ni esquema"
+  exit 0;;
 down)
   $A down --remove-orphans
   $R --profile form down --remove-orphans

@@ -1,0 +1,19 @@
+# 053-B: starts the pilot when the server boots (`up.sh start`): no build, pull, migration or
+# campaign change. Installed by README section 6 (@USER@ and @HOME@ are replaced there).
+[Unit]
+Description=THEMIS pilot (up.sh start)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=@USER@
+WorkingDirectory=@HOME@/themis
+EnvironmentFile=@HOME@/themis-pilot.env
+ExecStart=/bin/sh deploy/pilot-s1/up.sh start
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

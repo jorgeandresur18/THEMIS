@@ -107,7 +107,13 @@ sh deploy/pilot-s1/up.sh update
 ## 6. Operación y cierre
 
 - **Operador:** revisión, purgas y cierre del plazo de retiro con `research-operate` (`docs/PILOT-027-DECISIONS.md` §2). Los retiros solicitados se aplican con `sh deploy/pilot-s1/up.sh withdraw` (042-A), que ejecuta `research-withdraw`, imprime solo recuentos y deja una copia cifrada del diario en `backups/`. **Copie esa copia fuera del servidor después de cada `withdraw`**: si se pierde el servidor entero, un retiro aplicado después de la última copia externa del diario no se puede reaplicar (riesgo residual de C-08, [R1-RESOLUTION-042 §1.5](../../docs/R1-RESOLUTION-042.md)).
-- **Salud:** las bases, la API y la web tienen comprobaciones de salud; `up.sh check` las resume. Solo Caddy se reinicia solo (`restart: unless-stopped`). Tras un reinicio del servidor o la caída de un contenedor, `up.sh update` vuelve a levantar todo sin cambiar la campaña.
+- **Salud:** las bases, la API y la web tienen comprobaciones de salud; `up.sh check` las resume. Solo Caddy se reinicia solo (`restart: unless-stopped`).
+- **Arranque del servidor (053-B):** la unidad `themis-pilot.service` ejecuta `up.sh start`. Levanta los contenedores con las imágenes, los secretos y el esquema del último `update`, sin construir, actualizar el código, migrar ni tocar la campaña. Si falta algo, se detiene y pide `update`. Tras la caída de un contenedor, `up.sh start` también lo levanta. Se instala una vez:
+  ```sh
+  sed "s|@USER@|$(id -un)|; s|@HOME@|$HOME|" deploy/pilot-s1/themis-pilot.service | sudo tee /etc/systemd/system/themis-pilot.service >/dev/null
+  sudo systemctl daemon-reload && sudo systemctl enable themis-pilot.service
+  journalctl -u themis-pilot -b     # resultado del último arranque
+  ```
 - **Detener:** `sh deploy/pilot-s1/up.sh down`. Los volúmenes se conservan.
 - **Destruir al final del plazo (D-24):** `docker compose … down -v` de los dos proyectos; borrar `deploy/pilot-s1/.secrets/`, `deploy/pilot-s1/backups/` y `/srv/h11/`; levantar un acta.
 
