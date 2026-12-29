@@ -2,7 +2,7 @@
 
 **Estado (29-12-2026):** preparado y verificado en perfiles desechables, con respuestas fabricadas. **R1 sigue cerrado:** solo lo abre el responsable con `up.sh open-r1`, tras su acta. No se ha enviado ninguna respuesta al clúster real ni se ha creado ninguno.
 
-**Sustituye**, como lista de trabajo y procedimiento, a [R1-PUERTA-B-041 §4](R1-PUERTA-B-041.md), [R1-RESOLUTION-042 §7](R1-RESOLUTION-042.md) y [R1-DOSSIER-048 §6 a §8](R1-DOSSIER-048.md), que se conservan como fundamento. La auditoría de reidentificación (048 §1) y los criterios de publicación (048 §5) siguen vigentes. La decisión técnica es [ADR-0035](adr/0035-apertura-r1-por-el-responsable-y-panel-privado.md) (propuesto).
+**Sustituye**, como lista de trabajo y procedimiento, a [R1-PUERTA-B-041 §4](R1-PUERTA-B-041.md), [R1-RESOLUTION-042 §7](R1-RESOLUTION-042.md) y [R1-DOSSIER-048 §6 a §8](R1-DOSSIER-048.md), que se conservan como fundamento. La auditoría de reidentificación (048 §1) y los criterios de publicación (048 §5) siguen vigentes. La decisión técnica es [ADR-0035](adr/0035-apertura-r1-por-el-responsable-y-panel-privado.md), aceptado en 053-A.
 
 ## 1. Qué quedó listo en 053
 
@@ -15,7 +15,7 @@
 | Separación de datos | Clúster, proyecto, secretos y respaldos propios del perfil real (ADR-0033). La base rechaza códigos y volcados de otro perfil |
 | Observatorio | Sin cambios: solo datos oficiales abiertos. Nunca recibe microdatos ni referencias `ORG-` |
 | Apertura | `up.sh open-r1`: los cinco pasos con sus dos roles, ambos del responsable, y el acta (ADR-0035 §1) |
-| Panel privado | `themis.admin` en `127.0.0.1:13270`, por túnel SSH (ADR-0035 §2 y §3) |
+| Panel privado | `themis.admin` en `127.0.0.1:13270`, por túnel SSH (ADR-0035 §2 y §3). Lee con `research_monitor` (solo funciones de agregados, `r0011`) desde redes internas, sin salida a Internet |
 
 ## 2. Condiciones externas que sí aplican
 
@@ -27,14 +27,14 @@ Para un investigador independiente, sin institución patrocinadora ni financiaci
 | X-2 | Determinación ética (V-01) | **No verificado que sea obligatoria** para una encuesta social no clínica, anónima en la recogida y sin financiación | **Recomendada.** Decide el responsable. Si la pide, va antes de CP-10 |
 | X-3 | CP-10 (comprensión de la hoja) y prerregistro (D-6) | No, salvo que el responsable lo decida | Internos y recomendados. Si CP-10 cambia un texto, se necesita la hoja v1.1 |
 | X-4 | Licencias del INEC (V-03) | No | Solo bloquean la publicación de resultados |
-| X-5 | Acta H11-PUB-042 firmada | **Sí**, para servir el catálogo de organizaciones | La firma el responsable (048 D-1) |
+| X-5 | Acta H11-PUB-042 | Cumplida para el piloto | **Firmada** el 28-12-2026 (049; verificado en 053-A). Su alcance es el piloto sintético: con R1, la publicación del catálogo necesita además la confirmación de V-02 (acta §6.5) |
 | ~~X-6~~ | ~~Segunda persona aprobadora (R-7, D-5)~~ | **Eliminada** por ADR-0035 | - |
 
 **Ya no son condiciones:** las aprobaciones internas duplicadas de 041, 042 y 048 (R-6, R-7 y la parte de R-10 que nombraba al aprobador). El acta R1 es un solo acto del responsable (§3, paso 2).
 
 ## 3. Procedimiento de apertura
 
-1. **Código en el servidor:** llevar esta rama por *bundle*, sin push.
+1. **Código en el servidor:** llevar la rama `work/her-11-sri` (publicada en GitHub en 053-A) con `git pull` o por *bundle*.
 2. **Acta R1** del responsable, con su código (por ejemplo, `R1-ACTA-2027-01`). Contiene: la versión `THM-INSTR-S1-v1.0`, la hoja P-v1.0 con su huella, la región (Azure, Estados Unidos), los plazos D-4, el canal de derechos (`themis@jorgeandres.dev`), la custodia de los secretos y la decisión sobre X-1 a X-3.
 3. **Desplegar el perfil real** (no abre nada):
    ```sh
@@ -43,7 +43,7 @@ Para un investigador independiente, sin institución patrocinadora ni financiaci
    sh deploy/pilot-s1/up.sh up
    ```
    Después, guardar sin conexión `RESEARCH_FORM_ORG_KEY`, `RESEARCH_FORM_CODE_SECRET` y `backup.pass` de `deploy/pilot-s1/.secrets-r1/`.
-4. **Cuenta del panel:** `sh deploy/pilot-s1/up.sh admin-account 1`. Imprime una sola vez la cuenta `research_admin-001@example.test` y su contraseña. Guárdelas en un gestor de contraseñas.
+4. **Cuenta del panel:** `sh deploy/pilot-s1/up.sh admin-account 1` crea `research_admin-001@example.test`. Para fijar o renovar su contraseña: `up.sh admin-password 1`, que la muestra una sola vez en su terminal SSH y cierra las sesiones abiertas. Guárdela en un gestor de contraseñas.
 5. **Abrir:** `sh deploy/pilot-s1/up.sh open-r1`. Muestra la campaña, la versión y el acta, y pide escribir «ABRIR R1». Si un paso falla, se corrige y se repite desde él: `up.sh open-r1 <paso>`.
 6. **Comprobar sin responder:**
    - `up.sh check` y `up.sh status`;
@@ -75,19 +75,20 @@ Para un investigador independiente, sin institución patrocinadora ni financiaci
 ## 5. Verificación del procedimiento (29-12-2026)
 
 En perfiles desechables `real_check`, con respuestas fabricadas, sin tocar DEV, DEMO ni el clúster real:
-- `scripts/research/check_real_profile.ps1`: **0 fallos** en la segunda ejecución. Cubre:
+- `scripts/research/check_real_profile.ps1`: **0 fallos** en la segunda ejecución (repetido en 053-A con 0 fallos). Cubre:
   - las reglas de la base;
   - la apertura con los cinco pasos, rechazada sin el acta y aceptada con ella;
   - el canal A por HTTP sobre el gemelo v1.0;
   - el panel: cuenta, acceso, agregados, exportación auditada y 404 en la web pública;
   - AC-17 y AC-18, también en el contenedor del panel;
-  - el rechazo de un volcado en otro perfil.
+  - el rechazo de un volcado en otro perfil;
+  - 053-A: el rol `research_monitor` (lee los agregados, no lee tablas, no escribe, rechaza variables fuera de la lista) y las redes del panel (sin salida a Internet, inalcanzable desde la web pública, publicado solo en 127.0.0.1 por `admin-gate`).
 
   La primera ejecución tuvo un fallo intermitente: la descarga de la instantánea H11 se cortó (`IncompleteRead`) en una ruta que 053 no modifica. No se repitió.
-- `up.sh open-r1` y `close-r1` ejecutan los mismos pasos con el mismo comando de servicio. Se comprobó su sintaxis (`sh -n`), pero **no se ejecutaron**: el perfil real no se ensaya en local, por diseño.
+- `scripts/research/check_r1_opening.sh` (053-A): ensayo de extremo a extremo de `up.sh` con `THEMIS_PILOT_PROFILE=real_check`, solo en el ensayo local, sin enviar respuestas. **23 comprobaciones, 0 fallos**: `up` no abre; `open-r1` se cancela sin la confirmación exacta y abre con ella (acta registrada, roles distintos, versión congelada); `admin-account` y `admin-password` (la contraseña anterior deja de entrar); el panel por `admin-gate`; `open-r1` repetido y `close-r1` con la campaña abierta se rechazan; tras el plazo (ventana desplazada al pasado solo en el clúster desechable), `close-r1` fija el plazo de retiro en el cierre más 30 días, la página de retiro lo publica y la repetición es idempotente.
 
 ## 6. Pendientes
 
-- **Del responsable:** acta R1, decisiones sobre X-1 a X-3, firma del acta H11 y aceptación de ADR-0035.
-- **Residuales de ADR-0035:** RR-053-1 a RR-053-3.
+- **Del responsable:** acta R1 y decisiones sobre X-1 a X-3.
+- **Residuales de ADR-0035:** RR-053-3 y RR-053-4.
 - **Siguen abiertos (048 §6.2 y §6.3):** los que solo bloquean la publicación.

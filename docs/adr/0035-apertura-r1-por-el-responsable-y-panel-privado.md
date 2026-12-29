@@ -1,6 +1,6 @@
 # ADR-0035: Apertura de R1 por el responsable y panel privado de investigación
 
-- **Estado:** Propuesto (PROMPT 053, 29-12-2026). Implementado y verificado en perfiles desechables, en la rama `work/her-11-sri`. Su aceptación y la apertura real dependen del responsable.
+- **Estado:** **Aceptado** por el responsable como decisión interna del proyecto (29-12-2026, 053-A). Implementado y verificado en perfiles desechables, en la rama `work/her-11-sri`. La apertura real depende del acta R1.
 - **Fecha:** 2026-12-29.
 - **Sustituye parcialmente:**
   - en las consecuencias de [ADR-0033](0033-perfil-de-datos-reales-puerta-b.md) («el procedimiento con dos personas y un acta») y en [R1-DOSSIER-048](../R1-DOSSIER-048.md) R-7, D-5 y CP-12, solo el requisito de que el operador y el aprobador sean **dos personas**;
@@ -26,7 +26,8 @@ El responsable también necesita seguir la campaña sin entrar a la base: cuánt
    - Se publica solo en `127.0.0.1:13270` del servidor y se usa por un túnel SSH. Caddy no lo enruta: responde 404 a `/admin`, como a toda ruta fuera de su lista.
    - **Identidad:** reutiliza la del dominio A (DIKE): argon2id, sesiones en el servidor con caducidad, bloqueo por intentos y auditoría. Añade el rol `research_admin` mediante la migración `0013_research_admin`, que no concede nada en las rutas de la API. Una cuenta sin ese rol se cierra al entrar.
    - **Protección de las peticiones:** HTML generado en el servidor, sin JavaScript, con CSP `default-src 'none'`. Las cookies son `SameSite=Strict`, limitadas a `/admin`, y se comprueban el origen y el token CSRF de la sesión en cada POST.
-   - **Lectura:** usa el rol de solo lectura `research_backup`, el mismo de `up.sh status`, en una transacción de solo lectura. Antes de nada comprueba el perfil del clúster.
+   - **Lectura (053-A):** usa el rol `research_monitor`, sin ningún privilegio sobre tablas, que solo ejecuta las cuatro funciones de agregados del esquema `monitor` (migración científica `r0011_panel_monitor`) y la comprobación del perfil. Es `NOINHERIT` y de solo lectura por omisión. Antes de nada comprueba el perfil del clúster.
+   - **Red (053-A):** el panel solo está en redes internas: la base del dominio A por `admin-db` (la web pública no la comparte) y la base científica por `research-backend`. El reenviador `admin-gate` (imagen fijada de Caddy, sin archivo de configuración ni registro de acceso) es lo único que publica `127.0.0.1:13270`, y solo alcanza al panel.
    - **Contenido:** recuentos de la campaña, una distribución marginal por variable cada vez (provincia, actividad, tipo y actividad de la organización), organizaciones vinculadas, embudo, retiros pendientes y aplicados, respaldos (nombre, tamaño y fecha) y salud del servidor.
    - **Lo que nunca muestra:** respuestas, códigos, claves ni referencias `ORG-`.
    - **Serie diaria:** como las respuestas no guardan la hora, el panel registra cada día el total acumulado en su propia carpeta de estado. Es la única serie temporal y es diaria.
@@ -40,7 +41,7 @@ El responsable también necesita seguir la campaña sin entrar a la base: cuánt
 
 - **Segunda persona aprobadora (R-7).** Se descarta: una sola persona dirige el estudio, y un aprobador sin revisión real solo añade una firma.
 - **Panel en la API pública o detrás de Caddy con autenticación.** Se descarta: el panel quedaría expuesto a Internet y compartiría el proceso que atiende a participantes.
-- **Rol propio del panel en la base científica (migración r0011).** Se aplaza: exigiría rehacer los inventarios cerrados de las baterías de regresión. `research_backup` ya lee todo (`pg_read_all_data`) y ya lo usa `up.sh status`; el panel se limita a consultas agregadas fijas. Es un residual (RR-053-1).
+- **Leer con `research_backup`.** Se descartó en 053-A: ese rol lee todas las tablas (`pg_read_all_data`), y la protección quedaba solo en el código del panel.
 - **Exportar microdatos desde el panel.** Se descarta: sacaría filas individuales por un navegador.
 
 ## Consecuencias
@@ -48,11 +49,12 @@ El responsable también necesita seguir la campaña sin entrar a la base: cuánt
 - La apertura ya no depende de una segunda persona. El responsable responde solo de ella: el acta R1 es su acto, y la confirmación y la auditoría lo registran.
 - El dominio A pasa a `0013_research_admin`. `up.sh update` lo migra en el servidor del piloto, cuyo dominio A no guarda datos del estudio. **DEV y DEMO no se migran.**
 - El panel tiene su propio contenedor (`deploy/pilot-s1/compose.admin.yaml`), con sistema de archivos de solo lectura, sin capacidades y con montajes de solo lectura de los respaldos y del diario. Se ejecuta como el usuario dueño de los respaldos para poder listarlos, nunca para leerlos.
+- La base científica pasa a `r0011_panel_monitor` (sin cambios en las tablas). `up.sh` crea el rol `research_monitor` en un clúster anterior a 053 antes de migrarlo.
 
 ## Residuales
 
-- **RR-053-1:** el panel lee con `research_backup`, que puede leer todas las tablas. La protección está en el código (consultas agregadas fijas) y en la transacción de solo lectura, no en los privilegios. Un rol propio con vistas agregadas requiere r0011.
-- **RR-053-2:** la red `admin-edge` del panel permite salida a Internet, porque Docker no publica puertos de una red interna. El panel no abre conexiones salientes.
+- **RR-053-1 y RR-053-2:** corregidos en 053-A (rol `research_monitor` y redes internas).
+- **RR-053-4:** dentro de `research-backend`, la API comparte red con el panel. El panel exige su sesión, y la API no tiene ninguna ruta hacia él.
 - **RR-053-3:** la serie diaria es aproximada si el panel estuvo detenido durante un día.
 
 ## Validación

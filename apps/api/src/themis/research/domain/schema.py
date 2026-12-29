@@ -2,4 +2,4 @@
 
 from __future__ import annotations
 
-SCHEMA_REVISION = "r0010_dataset_profile"
+SCHEMA_REVISION = "r0011_panel_monitor"

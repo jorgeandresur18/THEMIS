@@ -209,6 +209,7 @@ El perfil real se verifica sin datos reales y fuera del servidor con `scripts/re
 
 ```sh
 sh deploy/pilot-s1/up.sh admin-account 1     # una vez: imprime la cuenta y su contraseña
+sh deploy/pilot-s1/up.sh admin-password 1    # contraseña nueva, mostrada una vez; cierra las sesiones
 ssh -L 13270:127.0.0.1:13270 <servidor>      # desde su computadora
 # y abra http://127.0.0.1:13270/admin
 ```

@@ -43,7 +43,7 @@ if ((Resolve-Path -LiteralPath $H11Dir).Path.StartsWith($root)) { throw 'La carp
 New-Item -ItemType Directory -Force .verify | Out-Null
 $rEnv = ".verify/$research.env"; $aEnv = ".verify/$domainA.env"; $tEnv = ".verify/$restoreTest.env"; $xEnv = ".verify/$restoreReal.env"
 $dump = ".verify/$research.dump"
-$roles = 'ADMIN', 'MIGRATOR', 'APP', 'OPERATOR', 'APPROVER', 'ANALYST', 'BACKUP', 'IMPORTER'
+$roles = 'ADMIN', 'MIGRATOR', 'APP', 'OPERATOR', 'APPROVER', 'ANALYST', 'BACKUP', 'IMPORTER', 'MONITOR'
 $pw = @{}; foreach ($role in $roles) { $pw[$role] = Secret }
 $common = @("THEMIS_H11_ACT=$act", "THEMIS_H11_SERVE_DIR=$H11Dir")
 ($roles | ForEach-Object { "RESEARCH_DB_${_}_PASSWORD=$($pw[$_])" }) + @(
@@ -124,7 +124,7 @@ try {
       'RESEARCH_PROFILE_MODE=real_check', "RESEARCH_ANCHORS_FILE=$anchors",
       "RESEARCH_FORM_ORG_KEY=$(Secret)$(Secret)", 'RESEARCH_FORM_CATALOG_DIR=/h11',
       "RESEARCH_NETWORK=${research}_research-backend",
-      'RESEARCH_ADMIN_MODE=real_check', "RESEARCH_DB_BACKUP_PASSWORD=$($pw['BACKUP'])", 'THEMIS_ADMIN_USER=1000:1000',
+      'RESEARCH_ADMIN_MODE=real_check', "RESEARCH_DB_MONITOR_PASSWORD=$($pw['MONITOR'])", 'THEMIS_ADMIN_USER=1000:1000',
       "THEMIS_ADMIN_BACKUPS_DIR=$adminBackups", "THEMIS_ADMIN_STATE_DIR=$adminState",
       "RESEARCH_LIFECYCLE_VOLUME=$journal") + $common | Out-File -LiteralPath $aEnv -Encoding ascii -NoClobber
     New-Item -ItemType Directory -Force $adminBackups, $adminState | Out-Null
@@ -144,7 +144,27 @@ try {
     # 053: private panel. The account is created in the server's way and read from stdin only.
     $adminEnv = docker inspect "$domainA-admin-1" --format '{{range .Config.Env}}{{println .}}{{end}}' | Where-Object { $_ } | ForEach-Object { ($_ -split '=', 2)[0] }
     $adminResearch = @($adminEnv | Where-Object { $_ -like 'RESEARCH_*' } | Sort-Object) -join ','
-    Check 'panel holds only the read-only role' ($adminResearch -eq 'RESEARCH_ADMIN_MODE,RESEARCH_DB_BACKUP_PASSWORD') $adminResearch
+    Check 'panel holds only the monitor role' ($adminResearch -eq 'RESEARCH_ADMIN_MODE,RESEARCH_DB_MONITOR_PASSWORD') $adminResearch
+    # 053 (r0011, RR-053-1): research_monitor executes the aggregate functions and nothing else.
+    function Monitor([string]$Sql) {
+        (docker exec -e "PGPASSWORD=$($pw['MONITOR'])" $db psql -XAtq -h 127.0.0.1 -U research_monitor -d themis_research_realcheck -c $Sql 2>&1 | ForEach-Object { "$_" }) -join ' '
+    }
+    Check 'monitor reads the aggregate totals' ((Monitor 'SELECT stored FROM monitor.totals()') -match '^[1-9][0-9]*$')
+    foreach ($table in 'corpus.responses', 'withdrawal.codes', 'admission.campaigns', 'ops.dataset_profile') {
+        Check "monitor cannot read $table" ((Monitor "SELECT count(*) FROM $table") -match 'permission denied')
+    }
+    Check 'monitor refuses a variable outside the panel list' ((Monitor "SELECT * FROM monitor.marginal('V09')") -match 'no agregable')
+    Check 'monitor cannot write' ((Monitor "CREATE TABLE monitor.x (a int)") -match 'read-only|permission denied')
+    # 053 (RR-053-2): the panel has no route out and the public web cannot reach it.
+    $probe = "import socket,sys`ntry:`n    socket.create_connection((sys.argv[1], int(sys.argv[2])), 3).close(); print('OPEN')`nexcept OSError: print('CLOSED')"
+    Check 'panel has no route to the Internet' ((docker exec "$domainA-admin-1" python -c $probe 1.1.1.1 443) -eq 'CLOSED')
+    Check 'panel cannot resolve outside names' ((docker exec "$domainA-admin-1" python -c $probe github.com 443) -eq 'CLOSED')
+    Check 'panel reaches its databases' ((docker exec "$domainA-admin-1" python -c $probe db 5432) -eq 'OPEN' -and (docker exec "$domainA-admin-1" python -c $probe research-db 5432) -eq 'OPEN')
+    Check 'public web cannot reach the panel' ((docker exec "$domainA-web-1" node -e "require('net').connect({host:'admin',port:13270,timeout:3000}).on('connect',()=>{console.log('OPEN');process.exit(0)}).on('error',()=>{console.log('CLOSED');process.exit(0)}).on('timeout',()=>{console.log('CLOSED');process.exit(0)})") -eq 'CLOSED')
+    Check 'gate reaches only the panel' ((docker exec "$domainA-admin-gate-1" sh -c 'wget -q -T 3 -O /dev/null http://api:8000/v1/health && echo OPEN || echo CLOSED') -eq 'CLOSED')
+    $published = docker port "$domainA-admin-gate-1"
+    Check 'panel published on the loopback only' (($published -join ' ') -eq '13270/tcp -> 127.0.0.1:13270') ($published -join ' ')
+    Check 'panel itself publishes no port' (-not (docker port "$domainA-admin-1"))
     $account = docker @A run --rm --no-deps -T migrate python -m themis.admin.cli account --number 1 2>$null |
         Where-Object { $_ -match '^\{' } | Select-Object -Last 1
     Check 'panel account created' ($LASTEXITCODE -eq 0 -and $account -match '"email": "research_admin-001@example.test"')

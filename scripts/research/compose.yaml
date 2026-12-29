@@ -15,6 +15,8 @@ services:
       RESEARCH_DB_ANALYST_PASSWORD: ${RESEARCH_DB_ANALYST_PASSWORD:?Generate a disposable scientific secret}
       RESEARCH_DB_BACKUP_PASSWORD: ${RESEARCH_DB_BACKUP_PASSWORD:?Generate a disposable scientific secret}
       RESEARCH_DB_IMPORTER_PASSWORD: ${RESEARCH_DB_IMPORTER_PASSWORD:?Generate a disposable scientific secret}
+      # 053: optional; without it research_monitor cannot log in (the panel stays unavailable).
+      RESEARCH_DB_MONITOR_PASSWORD: ${RESEARCH_DB_MONITOR_PASSWORD:-}
     command:
       - postgres
       - -c

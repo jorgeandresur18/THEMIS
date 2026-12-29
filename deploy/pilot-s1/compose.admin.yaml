@@ -1,9 +1,9 @@
 # 053 (ADR-0035, Proposed): private research panel of the pilot (python -m themis.admin). Overlay
 # for the domain A project, after compose.caddy.yaml; up.sh adds it and declares the variables.
-# - Its port is published only on 127.0.0.1 of the server: reached through an SSH tunnel
+# - Reached only through 127.0.0.1:13270 of the server (admin-gate) and an SSH tunnel
 #   (ssh -L 13270:127.0.0.1:13270 <server>), never through Caddy, which answers 404 to /admin.
 # - Domain A with the application role (accounts, sessions, audit); the scientific cluster with
-#   the read-only role research_backup (aggregates only).
+#   research_monitor, which only executes the aggregate functions of schema monitor (r0011).
 # - Runs as the owner of the backups folder (THEMIS_ADMIN_USER), so it can list the encrypted
 #   backups without reading them; their content is never opened. Its state (daily totals and the
 #   list of exports) is a folder outside Git next to the secrets.
@@ -22,18 +22,19 @@ services:
       DB_HOST: db
       DB_PASSWORD: ${DB_APP_PASSWORD}
       RESEARCH_ADMIN_MODE: ${RESEARCH_ADMIN_MODE:?Declare the dataset profile of the panel}
-      RESEARCH_DB_BACKUP_PASSWORD: ${RESEARCH_DB_BACKUP_PASSWORD:?Declare the read-only role secret}
+      RESEARCH_DB_MONITOR_PASSWORD: ${RESEARCH_DB_MONITOR_PASSWORD:?Declare the secret of research_monitor}
       THEMIS_ADMIN_PORT: "13270"
       THEMIS_ADMIN_NAMES: /h11/SYN-CAT-DPA2026.json
-    ports:
-      - "127.0.0.1:13270:13270"
     volumes:
       - ${THEMIS_ADMIN_BACKUPS_DIR:?Declare the backups folder}:/backups:ro
       - ${THEMIS_ADMIN_STATE_DIR:?Declare the state folder of the panel}:/state
       - ${THEMIS_H11_SERVE_DIR:?Declare the custody folder}/SYN-CAT-DPA2026.json:/h11/SYN-CAT-DPA2026.json:ro
       - research-journal:/journal:ro
-    # backend and research-backend are internal; admin-edge only carries the published port.
-    networks: [backend, research-backend, admin-edge]
+    # Internal networks only (053, RR-053-2 corrected): no route out of the host. It reaches the
+    # domain A database through admin-db (not backend, so the public web cannot reach it), the
+    # scientific database and the API health check through research-backend; admin-gate is its
+    # only way in.
+    networks: [admin-db, research-backend, admin-internal]
     depends_on:
       api:
         condition: service_healthy
@@ -47,7 +48,32 @@ services:
       timeout: 5s
       retries: 12
 
+  # Docker publishes no port of an internal network, so a minimal forwarder (the pinned Caddy
+  # image, no Caddyfile, no access log, no capability) carries 127.0.0.1:13270 to the panel. It
+  # reaches only admin-internal, never the application or scientific networks.
+  admin-gate:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    command: ["caddy", "reverse-proxy", "--from", ":13270", "--to", "admin:13270"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/data, /config]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:13270:13270"
+    networks: [admin-internal, admin-edge]
+    depends_on:
+      admin:
+        condition: service_healthy
+
+  db:
+    networks: [backend, admin-db]
+
 networks:
+  admin-db:
+    internal: true
+  admin-internal:
+    internal: true
   admin-edge: {}
 
 volumes:

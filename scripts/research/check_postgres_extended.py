@@ -584,6 +584,51 @@ class Privileges(unittest.TestCase):
         )
         self.assertEqual(public, [(0,)])
 
+    def test_panel_monitor_role_reaches_only_the_aggregate_functions(self) -> None:
+        # 053 (r0011, ADR-0035, RR-053-1): research_monitor executes only the four aggregate
+        # functions of schema monitor and the profile check; no table, sequence or other function.
+        functions = sql(
+            "admin",
+            """
+            SELECT n.nspname || '.' || p.proname FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+              AND has_function_privilege('research_monitor', p.oid, 'EXECUTE')
+            ORDER BY 1""",
+        )
+        self.assertEqual(
+            [row[0] for row in functions],
+            [
+                "instrument.dataset_profile",
+                "monitor.campaigns",
+                "monitor.counters",
+                "monitor.marginal",
+                "monitor.totals",
+            ],
+        )
+        tables = sql(
+            "admin",
+            """
+            SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+              AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+              AND (has_table_privilege('research_monitor', c.oid, 'SELECT')
+                   OR has_table_privilege('research_monitor', c.oid, 'INSERT')
+                   OR has_table_privilege('research_monitor', c.oid, 'UPDATE')
+                   OR has_table_privilege('research_monitor', c.oid, 'DELETE'))""",
+        )
+        self.assertEqual(tables, [(0,)])
+        role = sql(
+            "admin",
+            """SELECT rolinherit, rolsuper, rolcreaterole, rolcreatedb, rolbypassrls,
+                      pg_has_role('research_monitor', 'pg_read_all_data', 'MEMBER'),
+                      'default_transaction_read_only=on' = ANY(
+                          SELECT unnest(setconfig) FROM pg_db_role_setting
+                          WHERE setrole = r.oid AND setdatabase = 0)
+               FROM pg_roles r WHERE rolname = 'research_monitor'""",
+        )
+        self.assertEqual(role, [(False, False, False, False, False, False, True)])
+
     def test_table_privileges_of_operational_roles(self) -> None:
         rows = sql(
             "admin",

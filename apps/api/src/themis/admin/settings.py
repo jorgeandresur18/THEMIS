@@ -20,7 +20,7 @@ from pathlib import Path
 from themis.core.config import Settings
 from themis.research.domain.profile import DatasetProfile, profile_for_mode
 
-READ_CREDENTIAL = "RESEARCH_DB_BACKUP_PASSWORD"
+READ_CREDENTIAL = "RESEARCH_DB_MONITOR_PASSWORD"
 ROLE = "research_admin"
 
 

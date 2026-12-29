@@ -1,10 +1,10 @@
 """Read adapter of the private panel (053, ADR-0035, Proposed).
 
-Connects with the read-only role ``research_backup`` that ``up.sh status`` already uses (040),
-and only runs the aggregate statements below: counts of the whole campaign and marginal counts of
-one variable at a time. No statement returns a response, an identifier, a code digest, an
-organisation reference or a time finer than the campaign. Every connection checks the dataset
-profile of the cluster first (ADR-0033 D33-02).
+Connects with ``research_monitor`` (r0011, RR-053-1 corrected): a role without any table
+privilege that only executes the aggregate functions of schema ``monitor``, read-only by default.
+They return counts of the whole campaign and marginal counts of one variable at a time, never a
+response, an identifier, a code digest, an organisation reference or a time finer than the
+campaign. Every connection checks the dataset profile of the cluster first (ADR-0033 D33-02).
 """
 
 from __future__ import annotations
@@ -23,37 +23,12 @@ class MonitorUnavailable(Exception):
     """The scientific cluster could not be read (never carries a statement or a value)."""
 
 
-_PROFILE = text("SELECT kind, purpose, database FROM ops.dataset_profile")
-_CAMPAIGNS = text("""
-    SELECT c.code, c.status,
-           (c.opens_at AT TIME ZONE 'America/Guayaquil')::date,
-           (c.deadline AT TIME ZONE 'America/Guayaquil')::date,
-           coalesce(c.pause_reason, c.close_reason),
-           array_agg(v.instrument_version ORDER BY v.instrument_version)
-      FROM admission.campaigns AS c
-      JOIN admission.campaign_versions AS v ON v.campaign = c.code
-     GROUP BY c.code ORDER BY c.opens_at, c.code
-""")
-_COUNTERS = text("SELECT code, sum(value)::bigint FROM admission.counters GROUP BY code")
-_STORED = text("""
-    SELECT count(*), count(organisation_ref), count(DISTINCT organisation_ref)
-      FROM corpus.responses
-""")
-_PENDING = text("SELECT count(*) FROM withdrawal.codes WHERE requested")
-# One variable per statement; the variable name is bound, never interpolated. A multiple answer
-# is counted once per chosen code (none of the panel's variables is multiple today).
-_MARGINAL = text("""
-    SELECT value, count(*)
-      FROM corpus.responses AS r,
-           LATERAL (SELECT CASE jsonb_typeof(r.answers -> :variable)
-                             WHEN 'string' THEN r.answers ->> :variable
-                           END AS value
-                    UNION ALL
-                    SELECT jsonb_array_elements_text(r.answers -> :variable)
-                     WHERE jsonb_typeof(r.answers -> :variable) = 'array') AS a
-     WHERE value IS NOT NULL
-     GROUP BY value
-""")
+_PROFILE = text("SELECT kind, purpose, database FROM instrument.dataset_profile()")
+_CAMPAIGNS = text("SELECT * FROM monitor.campaigns()")
+_COUNTERS = text("SELECT code, value FROM monitor.counters()")
+_TOTALS = text("SELECT * FROM monitor.totals()")
+# One variable per call, from the closed list that the function itself enforces.
+_MARGINAL = text("SELECT value, n FROM monitor.marginal(:variable)")
 
 
 class MonitorReader:
@@ -65,7 +40,7 @@ class MonitorReader:
     def connect(cls, password: str, profile: DatasetProfile) -> MonitorReader:
         url = URL.create(
             "postgresql+psycopg",
-            username="research_backup",
+            username="research_monitor",
             password=password,
             host="research-db",
             database=profile.database,
@@ -103,8 +78,8 @@ class MonitorReader:
                     )
                 )
                 counters = {code: int(value) for code, value in connection.execute(_COUNTERS)}
-                stored, with_organisation, organisations = connection.execute(_STORED).one()
-                pending = connection.execute(_PENDING).scalar_one()
+                totals = connection.execute(_TOTALS).one()
+                stored, with_organisation, organisations, pending = totals
                 marginals: dict[str, Mapping[str, int]] = {}
                 for variable, _title in MARGINALS:
                     marginals[variable] = {

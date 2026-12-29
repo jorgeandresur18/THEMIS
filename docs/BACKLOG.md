@@ -316,8 +316,8 @@ Verificado con `check_real_profile.ps1` (perfil `real_check` desechable, 0 fallo
 |---|---|---|
 | PB-10 | Hoja v1.0 aplicada (P-v1.0) | `hecho` en 053 |
 | PB-11 | Acta R1 y apertura con `up.sh open-r1` ([R1-OPENING §3](R1-OPENING.md)); decisiones X-1 a X-3 (§2) | P0, del responsable |
-| PB-12 | Aceptar ADR-0035 (elimina la segunda persona aprobadora R-7 y D-5) | P0, del responsable |
-| PB-13 | RR-053-1: rol propio del panel con vistas agregadas (r0011) | P2, no bloquea |
+| PB-12 | Aceptar ADR-0035 (elimina la segunda persona aprobadora R-7 y D-5) | `hecho`: aceptado en 053-A |
+| PB-13 | RR-053-1 y RR-053-2: rol `research_monitor` (`r0011_panel_monitor`) y redes internas del panel | `hecho` en 053-A |
 
 ### PROMPT 048 — Preparación de R1 con vinculación empresarial (rama `work/her-11-sri`, sin integrar en `main`)
 

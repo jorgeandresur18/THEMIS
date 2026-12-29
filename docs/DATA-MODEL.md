@@ -86,6 +86,11 @@
   - `V06a_P`, la procedencia de V06a: `derived` solo si `V05 = yes` (y entonces `V06a = yes`); si no, `declared` (RL-04 (j));
   - `V14_02`, `V14_03` y `V14_04`, los décimos y las utilidades: `received`, `not_received`, `not_due_yet`, NA, NS, PNR, OM o AB. Nunca SE.
 - Los catálogos CIUO 08 y el mapa de píxeles son archivos externos de la web, fuera de la base y del repositorio.
+**053-A - `r0011_panel_monitor` (rama `work/her-11-sri`; [ADR-0035](adr/0035-apertura-r1-por-el-responsable-y-panel-privado.md), aceptado):**
+- `SCHEMA_REVISION = 'r0011_panel_monitor'`, después de `r0010_dataset_profile`. Sin cambios en las tablas.
+- Esquema `monitor` con cuatro funciones SECURITY DEFINER de agregados: `campaigns()`, `counters()`, `totals()` y `marginal(variable)`. `marginal` solo admite V02, V03, V18 y V20.
+- Las ejecuta solo `research_monitor`: `NOINHERIT`, de solo lectura por omisión, sin privilegios sobre tablas y con `EXECUTE` sobre `instrument.dataset_profile()`. Lo crea `init-research.sh` en un clúster nuevo, y `up.sh` en uno anterior a 053.
+
 **041 - `r0010_dataset_profile` (rama `work/her-11-sri`, sin integrar en `main`; [ADR-0033](adr/0033-perfil-de-datos-reales-puerta-b.md), propuesto):**
 - `SCHEMA_REVISION = 'r0010_dataset_profile'`, después de `r0009_organisation_ref`.
 - **Todos los perfiles:** tabla `ops.dataset_profile`, con una sola fila inmutable (`kind`, `purpose`, `database`, `code_prefix`, `recorded_at`), fijada por el nombre de la base. La lee la función `instrument.dataset_profile()` (SECURITY DEFINER), concedida a `research_app`, `research_operator`, `research_approver` y `research_backup`. **En el clúster sintético no cambia nada más.**

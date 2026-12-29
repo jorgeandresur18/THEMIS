@@ -13,7 +13,10 @@ esac
 # HER-05: the importer secret is mandatory, so a cluster can never start without its role.
 [ -n "${RESEARCH_DB_IMPORTER_PASSWORD:-}" ]
 
-psql --no-psqlrc --set ON_ERROR_STOP=1 --set "allow_app=$allow_app" \
+# 053 (ADR-0035): the panel's role logs in only when its secret is declared.
+monitor_login=false; [ -z "${RESEARCH_DB_MONITOR_PASSWORD:-}" ] || monitor_login=true
+
+psql --no-psqlrc --set ON_ERROR_STOP=1 --set "allow_app=$allow_app" --set "monitor_login=$monitor_login" \
     --set "database=$POSTGRES_DB" --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
 \getenv migrator_password RESEARCH_DB_MIGRATOR_PASSWORD
 \getenv app_password RESEARCH_DB_APP_PASSWORD
@@ -22,6 +25,7 @@ psql --no-psqlrc --set ON_ERROR_STOP=1 --set "allow_app=$allow_app" \
 \getenv analyst_password RESEARCH_DB_ANALYST_PASSWORD
 \getenv backup_password RESEARCH_DB_BACKUP_PASSWORD
 \getenv importer_password RESEARCH_DB_IMPORTER_PASSWORD
+\getenv monitor_password RESEARCH_DB_MONITOR_PASSWORD
 
 BEGIN;
 CREATE ROLE research_owner NOLOGIN;
@@ -38,6 +42,16 @@ ALTER ROLE research_importer SET statement_timeout = '30s';
 ALTER ROLE research_importer SET idle_in_transaction_session_timeout = '30s';
 ALTER ROLE research_importer SET transaction_timeout = '120s';
 
+-- 053 (ADR-0035, RR-053-1): private panel, aggregate functions of schema monitor only (r0011).
+\if :monitor_login
+CREATE ROLE research_monitor LOGIN NOINHERIT PASSWORD :'monitor_password';
+\else
+CREATE ROLE research_monitor NOLOGIN NOINHERIT;
+\endif
+ALTER ROLE research_monitor SET default_transaction_read_only = on;
+ALTER ROLE research_monitor SET statement_timeout = '10s';
+ALTER ROLE research_monitor SET idle_in_transaction_session_timeout = '10s';
+
 -- MNE-09 (ADR-0024): the analyst reads frozen snapshots only, read-only by default.
 ALTER ROLE research_analyst SET default_transaction_read_only = on;
 ALTER ROLE research_analyst SET statement_timeout = '60s';
@@ -51,7 +65,7 @@ REVOKE ALL ON DATABASE :"database" FROM PUBLIC;
 REVOKE ALL ON DATABASE postgres FROM PUBLIC;
 REVOKE ALL ON DATABASE template1 FROM PUBLIC;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
-GRANT CONNECT ON DATABASE :"database" TO research_migrator, research_backup;
+GRANT CONNECT ON DATABASE :"database" TO research_migrator, research_backup, research_monitor;
 \if :allow_app
 GRANT CONNECT ON DATABASE :"database" TO research_app, research_operator,
     research_approver, research_analyst, research_importer;
