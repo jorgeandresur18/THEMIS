@@ -224,6 +224,8 @@ def test_panel_requires_the_research_admin_role(owner: Engine, client: TestClien
     assert page.status_code == 200
     assert "default-src 'none'" in page.headers["content-security-policy"]
     assert page.headers["cache-control"] == "no-store"
+    # 053-C: no-referrer made browsers send `Origin: null` on the sign-in form.
+    assert page.headers["referrer-policy"] == "same-origin"
     worker = account(owner, "worker", 976)
     assert sign_in(client, worker) == 403
     # The session of an account without the role is revoked at once.
@@ -240,6 +242,8 @@ def test_panel_requires_the_research_admin_role(owner: Engine, client: TestClien
     # Another host or origin is refused.
     admin = account(owner, "research_admin", 1)
     assert sign_in(client, admin, {"Origin": "https://themis.example.test"}) == 403
+    # An opaque origin (`null`) stays refused: the fix is the policy, not a looser check.
+    assert sign_in(client, admin, {"Origin": "null"}) == 403
     assert client.get("/admin/acceso", headers={"Host": "themis.example.test"}).status_code == 400
 
 

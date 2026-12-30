@@ -56,7 +56,10 @@ SECURITY_HEADERS = {
     ),
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
+    # 053-C: not no-referrer. With it, browsers send `Origin: null` on the panel's own form posts
+    # (Fetch, origin serialisation), so _same_origin() refused every sign-in. same-origin keeps the
+    # Referer off every other origin and lets the strict Origin check work.
+    "Referrer-Policy": "same-origin",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
 }
