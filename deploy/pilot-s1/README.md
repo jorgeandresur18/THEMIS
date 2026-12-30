@@ -102,7 +102,7 @@ sh deploy/pilot-s1/up.sh update
      - mientras no termina, deja la marca `.secrets/.reconcile-pending`, que impide `up`, `update` y `withdraw`; solo la borra si la reconciliación termina bien;
   4. `up.sh update`, que aplica las migraciones pendientes y levanta todo con la misma campaña;
   5. `up.sh check` y `up.sh status`.
-- **Programación y copia fuera del servidor:** [PILOT-040](../../docs/PILOT-040-DEPLOYMENT.md) §6 (respaldo diario con `cron`, conservación provisional de 30 días y copia por `scp`).
+- **Programación y copia fuera del servidor:** [PILOT-040](../../docs/PILOT-040-DEPLOYMENT.md) §6. **R1 (054):** `cron` en UTC, a las 03:00 `up.sh withdraw` y a las 03:15 `up.sh backup` (22:00 y 22:15 en Guayaquil, antes del apagado de las 23:00), con la conservación de 30 días en `backups-r1/`. En el equipo del responsable, la tarea de Windows «THEMIS copia de respaldos» (22:40, y al encender si no se ejecutó) corre `pull-backups.ps1`, que descarga los respaldos nuevos de `backups/` y `backups-r1/` y comprueba su SHA-256.
 
 ## 6. Operación y cierre
 

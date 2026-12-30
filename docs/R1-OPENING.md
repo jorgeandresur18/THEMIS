@@ -1,6 +1,6 @@
 # THEMIS 053: apertura de la recopilación real (R1)
 
-**Estado (29-12-2026):** preparado y verificado en perfiles desechables, con respuestas fabricadas. **R1 sigue cerrado:** solo lo abre el responsable con `up.sh open-r1`, tras su acta. No se ha enviado ninguna respuesta al clúster real ni se ha creado ninguno.
+**Estado (29-12-2026, 054):** **R1 abierto** con el [acta R1-ACTA-2026-01](R1-ACT-2026-01.md), aprobada por el responsable. Campaña `THM-CAMP-r1-bc4d5fc3`, `THM-INSTR-S1-v1.0`, hoja P-v1.0 con el aviso complementario LOPDP-1, plazo hasta el 22-02-2027 a las 23:59:59. Las condiciones jurídicas y éticas verificadas están en el acta §2; ninguna de X-1 a X-3 queda pendiente para recoger. El piloto sintético está detenido, con sus volúmenes y respaldos conservados aparte.
 
 **Sustituye**, como lista de trabajo y procedimiento, a [R1-PUERTA-B-041 §4](R1-PUERTA-B-041.md), [R1-RESOLUTION-042 §7](R1-RESOLUTION-042.md) y [R1-DOSSIER-048 §6 a §8](R1-DOSSIER-048.md), que se conservan como fundamento. La auditoría de reidentificación (048 §1) y los criterios de publicación (048 §5) siguen vigentes. La decisión técnica es [ADR-0035](adr/0035-apertura-r1-por-el-responsable-y-panel-privado.md), aceptado en 053-A.
 
@@ -89,6 +89,6 @@ En perfiles desechables `real_check`, con respuestas fabricadas, sin tocar DEV, 
 
 ## 6. Pendientes
 
-- **Del responsable:** acta R1 y decisiones sobre X-1 a X-3.
+- **Del responsable:** reportar la información del acta §4 al Registro Nacional cuando la SPDP habilite el trámite (LOPDP, art. 51); guardar sin conexión los secretos de `.secrets-r1/` (acta §3).
 - **Residuales de ADR-0035:** RR-053-3 y RR-053-4.
 - **Siguen abiertos (048 §6.2 y §6.3):** los que solo bloquean la publicación.

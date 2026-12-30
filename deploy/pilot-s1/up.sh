@@ -483,7 +483,8 @@ fi
 grep -q '^RESEARCH_DB_MONITOR_PASSWORD=' "$SECRETS/research.env" || echo "RESEARCH_DB_MONITOR_PASSWORD=$(secret)" >> "$SECRETS/research.env"
 admin_secret
 # 053: state folder of the private panel (daily totals, list of exports), owned by this user.
-(umask 077; mkdir -p "$SECRETS/admin-state")
+# 054: and the backups folder, before the panel mounts it (Docker would create it as root).
+(umask 077; mkdir -p "$SECRETS/admin-state" "$BACKUPS")
 # 037: passphrase of the encrypted backups (also for pilots created before it existed).
 [ -s "$SECRETS/backup.pass" ] || (umask 077; printf '%s%s' "$(secret)" "$(secret)" > "$SECRETS/backup.pass")
 # The campaign fixes its instrument when it opens: an earlier pilot keeps its version (no silent

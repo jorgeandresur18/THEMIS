@@ -114,6 +114,8 @@ Sin fuentes reales, sin DEV ni DEMO.
 
 Sin migraciones en DEV o DEMO. PA-16 sin acreditar, instrumento no congelado; RF-42 parcial; Puertas B y B-R cerradas.
 
+**Actualización 054 (prevalece sobre la 053):** **R1 abierto** en el servidor del piloto con el [acta R1-ACTA-2026-01](docs/R1-ACT-2026-01.md), aprobada por el responsable el 29-12-2026: perfil `real_r1`, hoja P-v1.0 y aviso complementario LOPDP-1 (LOPDP, art. 12). Las respuestas reales solo están en el clúster `themis_research_real` del servidor; nunca en el repositorio, en pruebas ni en DEV o DEMO. No se envían respuestas de prueba al clúster real.
+
 **Actualización 053 (rama `work/her-11-sri`, sin integrar en `main`; prevalece sobre las anteriores en lo relativo a la apertura de R1):** R1 está **preparada técnicamente y cerrada** ([procedimiento](docs/R1-OPENING.md)).
 - **Versiones:** `THM-*-S1-v1.0` congeladas, con sus anclajes reales, y la hoja P-v1.0 sin marcadores.
 - **Apertura:** solo el responsable, con su acta y `up.sh open-r1`. [ADR-0035](docs/adr/0035-apertura-r1-por-el-responsable-y-panel-privado.md) está aceptado (053-A) y elimina la segunda persona aprobadora; la base sigue exigiendo el acta y roles distintos.
