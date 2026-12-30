@@ -33,6 +33,7 @@ import {
 } from "./instrument";
 import { createMockService, newSubmissionKey, type Scenario } from "./mock-service";
 import { PILOT_ESSENTIALS, PILOT_MESSAGES, PILOT_SECTIONS, PILOT_TITLE } from "./pilot-sheet";
+import { LOPDP_NOTICE } from "./lopdp-notice";
 import {
   claimKey, clearPending, loadPending, openingPhase, releaseOnEnding, revalidate, tabStore, untilExpiry,
 } from "./pending-submission";
@@ -686,6 +687,11 @@ export function PrototypeForm({ live = false, demoSelector, territorial, pilot =
             {section.parts.filter(shownPart).map((p, i) => <p key={i}><Part part={p} source={listSource} reference={reference} rc1={flow.rc1} /></p>)}
           </details>
         ))}
+        {/* 054: aviso complementario LOPDP-1 (LOPDP art. 12), parte de la información previa. */}
+        <details className={styles.more}>
+          <summary>{LOPDP_NOTICE.heading}</summary>
+          {LOPDP_NOTICE.parts.map((p, i) => <p key={i}>{p}</p>)}
+        </details>
       </div>
       <fieldset className={styles.question}>
         <legend className={styles.prompt}>{C1_PROMPT}</legend>

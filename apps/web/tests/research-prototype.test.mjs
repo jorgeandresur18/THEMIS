@@ -22,7 +22,8 @@ import {
 } from "../app/research-prototype/presentation.ts";
 import { ACTIVITY_SEARCH_TERMS, filterOptions, normalize } from "../app/research-prototype/search.ts";
 import { CONSENT_SECTIONS, CONSENT_SUMMARY, ITEM_ORDER } from "../app/research-prototype/instrument.ts";
-import { PILOT_TEXT_FINGERPRINT, TEXT_FINGERPRINT, TEXT_VERSION, textPayload } from "../app/research-prototype/text-version.ts";
+import { LOPDP_TEXT_FINGERPRINT, PILOT_TEXT_FINGERPRINT, TEXT_FINGERPRINT, TEXT_VERSION, textPayload } from "../app/research-prototype/text-version.ts";
+import { LOPDP_NOTICE, LOPDP_NOTICE_VERSION, lopdpPayload } from "../app/research-prototype/lopdp-notice.ts";
 import { MESSAGES as P10_MESSAGES } from "../app/research-prototype/instrument.ts";
 import { PILOT_ESSENTIALS, PILOT_MESSAGES, PILOT_NOTICE, PILOT_SECTIONS, PILOT_TEXT_VERSION, PILOT_TITLE, pilotPayload } from "../app/research-prototype/pilot-sheet.ts";
 
@@ -450,4 +451,18 @@ test("la presentación del piloto coincide con su huella y no muestra marcadores
   // 053: los mensajes propios del piloto no cambian los de P-v1.0, que ya no tienen marcadores.
   assert.notEqual(PILOT_MESSAGES.rejected, P10_MESSAGES.rejected);
   assert.equal(PILOT_MESSAGES.admitted, P10_MESSAGES.admitted);
+});
+
+// 054: el aviso LOPDP-1 completa la LOPDP art. 12 sin cambiar la hoja P-v1.0 ni su huella.
+test("el aviso LOPDP-1 coincide con su huella y cubre los numerales que faltaban del art. 12", () => {
+  assert.equal(LOPDP_NOTICE_VERSION, "LOPDP-1");
+  assert.equal(createHash("sha256").update(lopdpPayload(), "utf8").digest("hex"), LOPDP_TEXT_FINGERPRINT);
+  const text = LOPDP_NOTICE.parts.join("\n");
+  for (const phrase of ["Domicilio:", "Teléfono:", "themis@jorgeandres.dev", "Superintendencia de Protección de Datos Personales",
+    "decisiones automatizadas", "respuesta inexacta", "portabilidad", "revocar su consentimiento"]) {
+    assert.ok(text.includes(phrase), phrase);
+  }
+  assert.doesNotMatch(text, /\[[^\]]*\]|CP-\d|H11|P-v0|SYN|R0|S0|sintétic|ficticia/);
+  const form = readFileSync(join(here, "..", "app", "research-prototype", "form.tsx"), "utf8");
+  assert.match(form, /LOPDP_NOTICE\.heading/);
 });

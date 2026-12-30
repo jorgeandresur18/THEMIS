@@ -52,4 +52,10 @@ export function textPayload(): string {
  * de P-v0.8: la hoja de R1 conserva su versión y su huella. Cambiar un texto del piloto exige una
  * versión nueva y su huella.
  */
+/**
+ * 054: huella del aviso complementario LOPDP-1 (lopdp-notice.ts), que acompaña a P-v1.0 en R1 sin
+ * cambiar su huella. Cambiar un texto del aviso exige una versión nueva y su huella.
+ */
+export const LOPDP_TEXT_FINGERPRINT = "3565179413c8d8c3f15a0f509e5f567aef3bd3bf826d66450fbb15b639541130";
+
 export const PILOT_TEXT_FINGERPRINT = "a51a8f33784f1dabae0579ed211871442aec04195d7ea22a2e054ba879dc2c2d";
