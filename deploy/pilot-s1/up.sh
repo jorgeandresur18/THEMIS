@@ -181,6 +181,13 @@ GRANT CONNECT ON DATABASE :"database" TO research_monitor;
 ALTER ROLE research_monitor LOGIN PASSWORD :'monitor_password';
 SQL
 }
+# 057 (r0013, ADR-0036): the same for research_microdata, before r0013 grants it its functions.
+microdata_role() {
+  docker exec -i -e PGPASSWORD="$(grep '^RESEARCH_DB_ADMIN_PASSWORD=' "$SECRETS/research.env" | cut -d= -f2)" \
+    -e MICRODATA_PASSWORD="$RESEARCH_DB_MICRODATA_PASSWORD" "$DB" \
+    psql -XAtq -v ON_ERROR_STOP=1 -h 127.0.0.1 -U research_admin -d "$DBNAME" -v database="$DBNAME" -f - \
+    >/dev/null < infra/postgres/microdata-role.sql
+}
 admin_secret
 R="docker compose -p $RESEARCH --env-file $SECRETS/research.env -f scripts/research/compose.yaml -f scripts/research/compose.integration.yaml -f scripts/research/compose.h11-campaign.yaml $REAL_R"
 A="docker compose -p $DOMAIN_A --env-file $SECRETS/domain-a.env -f compose.yaml -f scripts/research/compose.form.yaml -f scripts/research/compose.h11-web.yaml $REAL_A -f deploy/pilot-s1/compose.caddy.yaml -f deploy/pilot-s1/compose.admin.yaml $EXTRA"
