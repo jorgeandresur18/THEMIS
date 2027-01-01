@@ -388,6 +388,29 @@ def test_sgdpn_reads_cp850_and_never_keeps_the_subject(
     assert "SYN PERSONA" not in json.dumps(part.files, ensure_ascii=False)
 
 
+def test_sgdpn_row_shorter_than_the_number_column_is_kept_without_number(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 057: the number column comes last; a row that ends before it used to raise IndexError.
+    monkeypatch.setattr(dpa_mod, "load", lambda _p: FAKE_DPA)
+    text = (
+        "NOMBRE DE LA ORGANIZACIÓN;FECHA DE EMISIÓN;PROVINCIA;Nro. RESOLUCIÓN\n"
+        "SYN ASOCIACIÓN CORTA SINTÉTICA;07 de enero de 2026\n"
+        "SYN ASOCIACIÓN COMPLETA SINTÉTICA;08 de enero de 2026;Guayas;SYN-2026-0002-R\n"
+    )
+    (tmp_path / "SYN.csv").write_bytes(text.encode("utf-8"))
+    file = {"name": "SYN.csv", "path": "SYN.csv", "kind": "csv", "role": "datos"}
+    ctx = Context(
+        tmp_path,
+        {"SGDPN": {"acquisition": {"files": [{**file, "status": "new", "package": "syn"}]}}},
+        tmp_path / "dpa.json",
+        None,
+    )
+    acts = {a["name"]: a for a in suios.build_sgdpn(ctx).files["acts"]}
+    assert acts["SYN ASOCIACIÓN CORTA SINTÉTICA"]["number"] is None
+    assert acts["SYN ASOCIACIÓN COMPLETA SINTÉTICA"]["number"] == "SYN-2026-0002-R"
+
+
 def test_empty_suios_export_is_recorded_as_no_records(tmp_path: Path) -> None:
     p = tmp_path / "x.part"
     p.write_text('{"error":"No se encontraron organizaciones con los filtros aplicados."}', encoding="utf-8")

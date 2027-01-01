@@ -7,6 +7,9 @@ The panel is a process of its own (``python -m themis.admin``), never the shared
 - read-only folders: encrypted backups (names, sizes and dates only), the withdrawal journal
   (counts only) and, optionally, the DPA 2026 and CIUO 08 custody files (names);
 - 056: one writable public folder, where it leaves the daily follow-up of R1 (rounded counts).
+- 057 (ADR-0036): optionally, `research_microdata` for the responsable's view of each response,
+  open only to the accounts listed in THEMIS_ADMIN_MICRODATA_ACCOUNTS (consent P-v1.0: only the
+  responsable sees individual responses). Without both, the microdata routes answer 404.
 
 Its port is published only on 127.0.0.1 of the server (compose.admin.yaml): it is reached through
 an SSH tunnel, never through Caddy, which answers 404 to /admin.
@@ -15,6 +18,7 @@ an SSH tunnel, never through Caddy, which answers 404 to /admin.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,6 +27,8 @@ from themis.core.config import Settings
 from themis.research.domain.profile import DatasetProfile, profile_for_mode
 
 READ_CREDENTIAL = "RESEARCH_DB_MONITOR_PASSWORD"
+MICRODATA_CREDENTIAL = "RESEARCH_DB_MICRODATA_PASSWORD"
+ACCOUNT = re.compile(r"research_admin-[0-9]{3}")
 ROLE = "research_admin"
 
 
@@ -41,6 +47,12 @@ class AdminSettings:
     # where the panel leaves the daily follow-up of R1 that the public web reads.
     occupations: Path | None = None
     public: Path | None = None
+    microdata_password: str | None = field(default=None, repr=False)
+    microdata_accounts: frozenset[str] = frozenset()
+
+    @property
+    def microdata(self) -> bool:
+        return bool(self.microdata_password and self.microdata_accounts)
 
     @property
     def origins(self) -> frozenset[str]:
@@ -56,7 +68,18 @@ class AdminSettings:
         names = environ.get("THEMIS_ADMIN_NAMES", "")
         occupations = environ.get("THEMIS_ADMIN_OCCUPATIONS", "")
         public = environ.get("THEMIS_ADMIN_PUBLIC", "")
+        # 057: "none" is what up.sh exports when the secret does not exist yet.
+        microdata = environ.get(MICRODATA_CREDENTIAL, "")
+        accounts = frozenset(
+            a.strip()
+            for a in environ.get("THEMIS_ADMIN_MICRODATA_ACCOUNTS", "").split(",")
+            if a.strip()
+        )
+        if any(not ACCOUNT.fullmatch(a) for a in accounts):
+            raise ValueError("Cuenta de microdatos no valida")
         return cls(
+            microdata_password=microdata if microdata not in ("", "none") else None,
+            microdata_accounts=accounts,
             occupations=Path(occupations) if occupations else None,
             public=Path(public) if public else None,
             domain_a=Settings.load("themis_app", environ),

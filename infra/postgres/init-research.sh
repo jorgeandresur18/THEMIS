@@ -15,8 +15,11 @@ esac
 
 # 053 (ADR-0035): the panel's role logs in only when its secret is declared.
 monitor_login=false; [ -z "${RESEARCH_DB_MONITOR_PASSWORD:-}" ] || monitor_login=true
+# 057: the same for the microdata role of the panel (the responsable's view of each response).
+microdata_login=false; [ -z "${RESEARCH_DB_MICRODATA_PASSWORD:-}" ] || microdata_login=true
 
 psql --no-psqlrc --set ON_ERROR_STOP=1 --set "allow_app=$allow_app" --set "monitor_login=$monitor_login" \
+    --set "microdata_login=$microdata_login" \
     --set "database=$POSTGRES_DB" --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
 \getenv migrator_password RESEARCH_DB_MIGRATOR_PASSWORD
 \getenv app_password RESEARCH_DB_APP_PASSWORD
@@ -26,6 +29,7 @@ psql --no-psqlrc --set ON_ERROR_STOP=1 --set "allow_app=$allow_app" --set "monit
 \getenv backup_password RESEARCH_DB_BACKUP_PASSWORD
 \getenv importer_password RESEARCH_DB_IMPORTER_PASSWORD
 \getenv monitor_password RESEARCH_DB_MONITOR_PASSWORD
+\getenv microdata_password RESEARCH_DB_MICRODATA_PASSWORD
 
 BEGIN;
 CREATE ROLE research_owner NOLOGIN;
@@ -52,6 +56,17 @@ ALTER ROLE research_monitor SET default_transaction_read_only = on;
 ALTER ROLE research_monitor SET statement_timeout = '10s';
 ALTER ROLE research_monitor SET idle_in_transaction_session_timeout = '10s';
 
+-- 057 (ADR-0036): microdata of the panel, only the functions of schema microdata (r0013), which
+-- leave no organisation reference, key, time or order and record every read in their access log
+-- (so it is not read-only by default; it has no table privilege at all).
+\if :microdata_login
+CREATE ROLE research_microdata LOGIN NOINHERIT PASSWORD :'microdata_password';
+\else
+CREATE ROLE research_microdata NOLOGIN NOINHERIT;
+\endif
+ALTER ROLE research_microdata SET statement_timeout = '30s';
+ALTER ROLE research_microdata SET idle_in_transaction_session_timeout = '10s';
+
 -- MNE-09 (ADR-0024): the analyst reads frozen snapshots only, read-only by default.
 ALTER ROLE research_analyst SET default_transaction_read_only = on;
 ALTER ROLE research_analyst SET statement_timeout = '60s';
@@ -68,7 +83,7 @@ REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT CONNECT ON DATABASE :"database" TO research_migrator, research_backup, research_monitor;
 \if :allow_app
 GRANT CONNECT ON DATABASE :"database" TO research_app, research_operator,
-    research_approver, research_analyst, research_importer;
+    research_approver, research_analyst, research_importer, research_microdata;
 \endif
 ALTER DEFAULT PRIVILEGES FOR ROLE research_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES FOR ROLE research_migrator REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;

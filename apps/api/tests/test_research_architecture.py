@@ -46,6 +46,8 @@ class ResearchArchitectureTest(unittest.TestCase):
             "themis.research.monitor.",
             "themis.research.domain.profile.",
             "themis.research.domain.catalog.",
+            # 057 (ADR-0036, Proposed): the responsable's view of each response and its export.
+            "themis.research.microdata.",
         )
         for path in THEMIS.rglob("*.py"):
             if path.is_relative_to(RESEARCH):
@@ -158,6 +160,25 @@ class ResearchArchitectureTest(unittest.TestCase):
                             "themis.research.domain.instrument.",
                             "themis.research.domain.rules.",
                             "themis.research.monitor.",
+                        )
+                    ),
+                    f"{path.relative_to(SRC)}: {imported}",
+                )
+
+    def test_research_microdata_uses_only_its_functions_and_the_question_labels(self) -> None:
+        # 057 (ADR-0036): only the read adapter reaches the database driver. No admission,
+        # storage, withdrawal or analysis module, and no application domain.
+        for path in (RESEARCH / "microdata").rglob("*.py"):
+            for imported in imports(path):
+                self.assertTrue(
+                    imported.partition(".")[0] in sys.stdlib_module_names
+                    or (path.name == "postgres.py" and imported.startswith("sqlalchemy"))
+                    or imported.startswith(
+                        (
+                            "themis.research.domain.profile.",
+                            "themis.research.domain.instrument.",
+                            "themis.research.monitor.questions.",
+                            "themis.research.microdata.",
                         )
                     ),
                     f"{path.relative_to(SRC)}: {imported}",

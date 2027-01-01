@@ -86,6 +86,14 @@
   - `V06a_P`, la procedencia de V06a: `derived` solo si `V05 = yes` (y entonces `V06a = yes`); si no, `declared` (RL-04 (j));
   - `V14_02`, `V14_03` y `V14_04`, los décimos y las utilidades: `received`, `not_received`, `not_due_yet`, NA, NS, PNR, OM o AB. Nunca SE.
 - Los catálogos CIUO 08 y el mapa de píxeles son archivos externos de la web, fuera de la base y del repositorio.
+**057 - `r0013_microdata` (rama `work/her-11-sri`; [ADR-0036](adr/0036-microdatos-del-responsable-y-exportacion-cifrada.md), propuesto):**
+- `SCHEMA_REVISION = 'r0013_microdata'`, después de `r0012_panel_distributions`. Sin cambios en las tablas existentes.
+- Rol `research_microdata`: sin privilegios sobre tablas; en un clúster existente se crea antes con `infra/postgres/microdata-role.sql`.
+- Esquema `microdata`:
+  - `access_log`: solo inserción y protegida contra TRUNCATE. Guarda la cuenta (`research_admin-NNN` u `operator`), el propósito (`list`, `view`, `export` o `seal`), el seudónimo, las filas, la marca de retiros, la exportación y el SHA-256 del CSV. Un solo sello por exportación.
+  - `responses(cuenta, propósito)`, `response(cuenta, seudónimo)`, `seal(cuenta, sha256)` y `exports()`: SECURITY DEFINER, concedidas solo a `research_microdata`. Sirven el seudónimo, las versiones y las respuestas sin K01, K02, M02 ni `organisation_ref`. En un perfil real, solo con las hojas P-v1.0 (`THM-CONSENT-S1-v1.0` y `THM-CHECK-CONSENT-S1-v1.0`). `exports()` marca obsoleta una exportación cuando después se aplicó un retiro.
+  - `rows()` y `watermark()`: internas, no concedidas a nadie.
+
 **056 - `r0012_panel_distributions` (rama `work/her-11-sri`):**
 - `SCHEMA_REVISION = 'r0012_panel_distributions'`, después de `r0011_panel_monitor`. Sin cambios en las tablas.
 - `monitor.marginal(variable)` amplía su lista cerrada a las preguntas cerradas de S1 (V17, V02, V03, V21, V04, V10, V11, V07, V08, V05, V06a, V06b, V06c, V09, V12, V13, V14_01 a V14_04, V18 y V20) y a las procedencias V06a_P, P18 y PAR. V16 (cantón) sigue fuera.

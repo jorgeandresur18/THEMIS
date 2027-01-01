@@ -41,29 +41,31 @@ $cases = @(
        r = "DELETE FROM ops.version_anchors WHERE version_code = 'SYN-DICT-v9.9'; DELETE FROM instrument.versions WHERE code = 'SYN-DICT-v9.9';" },
     @{ n = 'T09 anchor row missing'; t = "CREATE TABLE ops.tamper_keep AS SELECT * FROM ops.version_anchors WHERE version_code = 'SYN-DICT-v0.2'; DELETE FROM ops.version_anchors WHERE version_code = 'SYN-DICT-v0.2';"
        r = "INSERT INTO ops.version_anchors SELECT * FROM ops.tamper_keep; DROP TABLE ops.tamper_keep;" },
-    # 056: r0012_panel_distributions is now the expected head; the previous heads are refused.
+    # 057: r0013_microdata is now the expected head; the previous heads are refused.
     @{ n = 'T10 schema revision'; t = "UPDATE ops.alembic_version SET version_num = 'r9999_unexpected';"
-       r = "UPDATE ops.alembic_version SET version_num = 'r0012_panel_distributions';" },
+       r = "UPDATE ops.alembic_version SET version_num = 'r0013_microdata';" },
     @{ n = 'T10b previous head r0002'; t = "UPDATE ops.alembic_version SET version_num = 'r0002_batch_intake';"
-       r = "UPDATE ops.alembic_version SET version_num = 'r0012_panel_distributions';" },
+       r = "UPDATE ops.alembic_version SET version_num = 'r0013_microdata';" },
     @{ n = 'T10c previous head r0003'; t = "UPDATE ops.alembic_version SET version_num = 'r0003_snapshots';"
-       r = "UPDATE ops.alembic_version SET version_num = 'r0012_panel_distributions';" },
+       r = "UPDATE ops.alembic_version SET version_num = 'r0013_microdata';" },
     @{ n = 'T10d previous head r0004'; t = "UPDATE ops.alembic_version SET version_num = 'r0004_withdrawal';"
-       r = "UPDATE ops.alembic_version SET version_num = 'r0012_panel_distributions';" },
+       r = "UPDATE ops.alembic_version SET version_num = 'r0013_microdata';" },
     @{ n = 'T10e previous head r0005'; t = "UPDATE ops.alembic_version SET version_num = 'r0005_robust_submission';"
-       r = "UPDATE ops.alembic_version SET version_num = 'r0012_panel_distributions';" },
+       r = "UPDATE ops.alembic_version SET version_num = 'r0013_microdata';" },
     @{ n = 'T10f previous head r0006'; t = "UPDATE ops.alembic_version SET version_num = 'r0006_campaign_selector';"
-       r = "UPDATE ops.alembic_version SET version_num = 'r0012_panel_distributions';" },
+       r = "UPDATE ops.alembic_version SET version_num = 'r0013_microdata';" },
     @{ n = 'T10g previous head r0007'; t = "UPDATE ops.alembic_version SET version_num = 'r0007_operator_purge';"
-       r = "UPDATE ops.alembic_version SET version_num = 'r0012_panel_distributions';" },
+       r = "UPDATE ops.alembic_version SET version_num = 'r0013_microdata';" },
     @{ n = 'T10h previous head r0008'; t = "UPDATE ops.alembic_version SET version_num = 'r0008_h11_selector';"
-       r = "UPDATE ops.alembic_version SET version_num = 'r0012_panel_distributions';" },
+       r = "UPDATE ops.alembic_version SET version_num = 'r0013_microdata';" },
     @{ n = 'T10i previous head r0009'; t = "UPDATE ops.alembic_version SET version_num = 'r0009_organisation_ref';"
-       r = "UPDATE ops.alembic_version SET version_num = 'r0012_panel_distributions';" },
+       r = "UPDATE ops.alembic_version SET version_num = 'r0013_microdata';" },
     @{ n = 'T10j previous head r0010'; t = "UPDATE ops.alembic_version SET version_num = 'r0010_dataset_profile';"
-       r = "UPDATE ops.alembic_version SET version_num = 'r0012_panel_distributions';" },
+       r = "UPDATE ops.alembic_version SET version_num = 'r0013_microdata';" },
     @{ n = 'T10k previous head r0011'; t = "UPDATE ops.alembic_version SET version_num = 'r0011_panel_monitor';"
-       r = "UPDATE ops.alembic_version SET version_num = 'r0012_panel_distributions';" },
+       r = "UPDATE ops.alembic_version SET version_num = 'r0013_microdata';" },
+    @{ n = 'T10l previous head r0012'; t = "UPDATE ops.alembic_version SET version_num = 'r0012_panel_distributions';"
+       r = "UPDATE ops.alembic_version SET version_num = 'r0013_microdata';" },
     @{ n = 'T13 AC-10 trusted extension (pgcrypto)'; t = "CREATE EXTENSION pgcrypto SCHEMA instrument;"
        r = "DROP EXTENSION pgcrypto;" },
     @{ n = 'T14 AC-10 link extension (dblink)'; t = "CREATE EXTENSION dblink SCHEMA ops;"

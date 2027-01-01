@@ -28,7 +28,7 @@ import shutil
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from . import dpa as dpa_mod
 from .common import Context, Partial, SourceError, dump, inputs
@@ -549,7 +549,9 @@ def build_sgdpn(ctx: Context) -> Partial:
             province = clean(r[i_prov]) if i_prov is not None and i_prov < len(r) else None
             canton = clean(r[i_canton]) if i_canton is not None and i_canton < len(r) else None
             pcode, ccode, _ = _locate(dpa, province, canton)
-            number = cast(str, clean(r[i_num])).strip(" ?") if i_num is not None and clean(r[i_num]) else None
+            # 057: a short row may end before the number column (it used to raise IndexError).
+            raw_number = clean(r[i_num]) if i_num is not None and i_num < len(r) else None
+            number = raw_number.strip(" ?") if raw_number else None
             rec: dict[str, Any] = {
                 "kind": kind,
                 "number": number,

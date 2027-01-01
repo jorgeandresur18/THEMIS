@@ -230,6 +230,12 @@ ssh -L 13270:127.0.0.1:13270 <servidor>      # desde su computadora
 - **Exportación:** CSV de agregados con celdas suprimidas, auditado. Desde 056 incluye todas las preguntas, las procedencias, las clases de los indicadores y la versión del instrumento y del diccionario.
 - **Seguimiento público (056):** el panel escribe `public-r1/r1-progress.json` una vez por día hábil, o si cambia el estado de la campaña. Contiene las válidas redondeadas a la decena inferior («Menos de 10» por debajo del umbral), el estado, las fechas y la meta, sin ningún resultado. La web lo monta en solo lectura y lo muestra en `/observatorio`.
 - **Estado del panel:** en `<secretos>/admin-state/`.
+- **Microdatos (057, [ADR-0036](../../docs/adr/0036-microdatos-del-responsable-y-exportacion-cifrada.md)):** solo para las cuentas de `THEMIS_ADMIN_MICRODATA_ACCOUNTS` en `~/themis-pilot.env` (por ejemplo, `research_admin-001`). Sin esa variable, la vista y la exportación quedan cerradas.
+  - **Vista:** `/admin/microdatos`, cada cuestionario con un seudónimo, sin la referencia de la organización, los códigos, la campaña ni la hora. Cada lectura queda registrada.
+  - **Exportación:** `sh deploy/pilot-s1/up.sh microdata-export` pide dos veces una frase de al menos 16 caracteres, que no se guarda. Deja en `deploy/pilot-s1/microdata-r1/` el CSV y el diccionario cifrados (`.csv.gpg`), sus `.sha256` y un manifiesto `.json`. El CSV en claro nunca se escribe en el servidor.
+  - **Descifrado en su computadora**, tras copiarlos por `scp`: `& 'C:\Program Files\Git\usr\bin\gpg.exe' --decrypt --output microdatos.csv <archivo>.csv.gpg`. Guarde el resultado en una carpeta cifrada y no lo sincronice con servicios en la nube.
+  - **Retiros:** `sh deploy/pilot-s1/up.sh microdata-status` marca OBSOLETA toda exportación anterior a un retiro aplicado. Destruya todas sus copias y genere otra.
+  - **Primera actualización tras 057:** `update` crea el rol `research_microdata` y su secreto antes de migrar a `r0013_microdata`.
 - **Primera actualización tras 053:** `update` migra el dominio A del servidor a `0013_research_admin` (solo cuentas del panel y su auditoría).
 
 ## 11. Encendido y apagado diarios en Azure (056)

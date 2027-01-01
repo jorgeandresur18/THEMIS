@@ -300,6 +300,18 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 057 - Microdatos del responsable y exportación cifrada (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (R1 en curso; ninguna respuesta tocada):** [ADR-0036](adr/0036-microdatos-del-responsable-y-exportacion-cifrada.md) (propuesto).
+- **Migración científica `r0013_microdata`** y rol `research_microdata`; ver [DATA-MODEL](DATA-MODEL.md).
+- **Panel privado:** `/admin/microdatos`, cada cuestionario con un seudónimo, solo para las cuentas de `THEMIS_ADMIN_MICRODATA_ACCOUNTS` (hoja P-v1.0). Cada lectura queda auditada.
+- **Exportación cifrada** por SSH (`up.sh microdata-export`): CSV y diccionario cifrados con gpg, sellados con su SHA-256 y marcados como obsoletos tras un retiro (`up.sh microdata-status`).
+- **Corrección:** `hermes_obs.suios.build_sgdpn` ya no falla con una fila más corta que la columna del número.
+- **Prueba de actualización** r0011 → r0012 → r0013 sobre un clúster con datos sintéticos (`scripts/research/check_upgrade.ps1`).
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PB-17 | Aprobar o rechazar ADR-0036 | P1, del responsable |
 ### PROMPT 056 - Panel científico de R1 y seguimiento público (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (R1 en curso; ninguna respuesta tocada):**

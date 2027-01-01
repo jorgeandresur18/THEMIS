@@ -9,7 +9,9 @@ Synthetic data only.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import re
 import threading
 import time
 import unittest
@@ -725,6 +727,132 @@ class Privileges(unittest.TestCase):
                 self.assertEqual(row[0] if row else None, expected(code, record), (code, record))
         for code in ("CD-3", "CD-4", "CD-5"):
             self.assertGreater(sum(1 for c, _ in cases if c == code), 20, code)
+
+    def test_microdata_role_reaches_only_its_functions(self) -> None:
+        # 057 (r0013, ADR-0036): research_microdata executes the four microdata functions and the
+        # profile check; no table, sequence or other function. The rows behind them and the
+        # withdrawal watermark are granted to nobody.
+        functions = sql(
+            "admin",
+            """
+            SELECT n.nspname || '.' || p.proname FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+              AND has_function_privilege('research_microdata', p.oid, 'EXECUTE')
+            ORDER BY 1""",
+        )
+        self.assertEqual(
+            [row[0] for row in functions],
+            [
+                "instrument.dataset_profile",
+                "microdata.exports",
+                "microdata.response",
+                "microdata.responses",
+                "microdata.seal",
+            ],
+        )
+        tables = sql(
+            "admin",
+            """
+            SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+              AND c.relkind IN ('r', 'v', 'm', 'p', 'S')
+              AND (has_table_privilege('research_microdata', c.oid, 'SELECT')
+                   OR has_table_privilege('research_microdata', c.oid, 'INSERT')
+                   OR has_table_privilege('research_microdata', c.oid, 'UPDATE')
+                   OR has_table_privilege('research_microdata', c.oid, 'DELETE'))""",
+        )
+        self.assertEqual(tables, [(0,)])
+        for function in ("microdata.rows()", "microdata.watermark()"):
+            self.assertEqual(
+                sql(
+                    "admin",
+                    "SELECT has_function_privilege('research_microdata', %s, 'EXECUTE'), "
+                    "has_function_privilege('public', %s, 'EXECUTE')",
+                    function,
+                    function,
+                ),
+                [(False, False)],
+                function,
+            )
+        self.assertEqual(
+            sql(
+                "admin",
+                """SELECT rolinherit, rolsuper, rolcreaterole, rolcreatedb, rolbypassrls,
+                          pg_has_role('research_microdata', 'pg_read_all_data', 'MEMBER')
+                   FROM pg_roles WHERE rolname = 'research_microdata'""",
+            ),
+            [(False, False, False, False, False, False)],
+        )
+
+    def test_microdata_serve_answers_without_keys_and_record_every_read(self) -> None:
+        # 057: a pseudonym, the versions and the answers; never the response key, the submission
+        # key, the organisation reference, the campaign or the arrival order. Every call leaves
+        # one append-only access_log row; an export is sealed with its digest in the same
+        # transaction, once.
+        name = campaign("microdata")
+        for i in range(3):
+            self.assertEqual(send(name, f"SYN-K02-microdata-{i}"), "admitted")
+        account = "research_admin-001"
+        with connect("admin") as connection, connection.cursor() as cursor:
+            cursor.execute("SET ROLE research_microdata")
+            cursor.execute("SELECT * FROM microdata.responses(%s, 'list')", (account,))
+            columns = [c.name for c in cursor.description or ()]
+            rows = cursor.fetchall()
+            self.assertEqual(columns, ["pseudonym", "instrument", "consent", "answers"])
+            pseudonyms = [str(r[0]) for r in rows]
+            self.assertEqual(pseudonyms, sorted(pseudonyms))
+            self.assertTrue(all(re.fullmatch(r"[0-9a-f]{16}", p) for p in pseudonyms))
+            ours = [r for r in rows if r[3] == ANSWER]
+            self.assertGreaterEqual(len(ours), 3)
+            for row in rows:
+                answers = row[3]
+                assert isinstance(answers, dict)
+                self.assertFalse({"K01", "K02", "M02", "organisation_ref"} & set(answers))
+            text = json.dumps(rows, default=str)
+            self.assertNotIn("SYN-CAMP-", text)
+            self.assertNotIn("SYN-K02-", text)
+            cursor.execute(
+                "SELECT * FROM microdata.response(%s, %s)", (account, pseudonyms[0])
+            )
+            self.assertEqual([str(r[0]) for r in cursor.fetchall()], [pseudonyms[0]])
+            for call, args, error in (
+                ("microdata.response(%s, %s)", (account, "nope"), "InvalidParameterValue"),
+                ("microdata.responses(%s, %s)", (account, "view"), "InvalidParameterValue"),
+                ("microdata.responses(%s, %s)", ("someone", "list"), "CheckViolation"),
+                ("microdata.seal(%s, %s)", (account, "0" * 64), "InvalidParameterValue"),
+            ):
+                cursor.execute("SAVEPOINT s")
+                with self.assertRaises(getattr(psycopg.errors, error), msg=call):
+                    cursor.execute(f"SELECT * FROM {call}", args)
+                cursor.execute("ROLLBACK TO SAVEPOINT s")
+            cursor.execute("SELECT count(*) FROM microdata.responses(%s, 'export')", (account,))
+            exported = cursor.fetchone()
+            cursor.execute("SELECT microdata.seal(%s, %s)", (account, "a" * 64))
+            sealed = cursor.fetchone()
+            self.assertIsNotNone(sealed)
+            cursor.execute("SAVEPOINT s")
+            with self.assertRaises(psycopg.errors.UniqueViolation):
+                cursor.execute("SELECT microdata.seal(%s, %s)", (account, "b" * 64))
+            cursor.execute("ROLLBACK TO SAVEPOINT s")
+            cursor.execute("SELECT rows, digest, obsolete FROM microdata.exports() LIMIT 1")
+            self.assertEqual(cursor.fetchone(), (exported[0] if exported else None, "a" * 64, False))
+            cursor.execute("RESET ROLE")
+            connection.commit()
+        log = sql(
+            "admin",
+            "SELECT purpose, pseudonym IS NOT NULL, rows FROM microdata.access_log "
+            "WHERE account = %s ORDER BY id",
+            account,
+        )
+        self.assertEqual([r[0] for r in log[-4:]], ["list", "view", "export", "seal"])
+        self.assertEqual(log[-3][1:], (True, 1))
+        for statement in (
+            "UPDATE microdata.access_log SET rows = 0",
+            "DELETE FROM microdata.access_log",
+        ):
+            with self.subTest(statement), self.assertRaises(psycopg.Error):
+                sql("admin", statement)
 
     def test_table_privileges_of_operational_roles(self) -> None:
         rows = sql(

@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import http.client
 import json
+import re
 import sys
 from http.cookies import SimpleCookie
 from urllib.parse import urlencode
@@ -122,13 +123,37 @@ def main() -> int:
         all(c in ("<10", "0") or (c.isdigit() and int(c) >= 10) for c in cells),
     )
 
+    # 057 (ADR-0036): the listed account sees each response with a pseudonym and nothing else.
+    check("microdata link for the listed account", 'href="/admin/microdatos"' in html)
+    status, _, page = client.request("GET", "/admin/microdatos", origin=False)
+    listing = page.decode("utf-8", "replace")
+    pseudonyms = sorted(set(re.findall(r'href="/admin/microdatos/([0-9a-f]{16})"', listing)))
+    check("microdata list", status == 200 and len(pseudonyms) == args.stored, str(status))
+    check(
+        "microdata list holds no identifier",
+        "ORG-" not in listing and "THM-CHECK-CAMP" not in listing and "THM-CHECK-RESP" not in listing,
+    )
+    if pseudonyms:
+        status, headers, page = client.request("GET", f"/admin/microdatos/{pseudonyms[0]}", origin=False)
+        one = page.decode("utf-8", "replace")
+        check("one questionnaire", status == 200 and pseudonyms[0] in one and "Cuestionario" in one, str(status))
+        check(
+            "questionnaire holds no identifier",
+            "ORG-" not in one and "THM-CHECK-CAMP" not in one and "<script" not in one,
+        )
+        check("questionnaire under the strict CSP", "default-src 'none'" in headers.get(
+            "content-security-policy", ""
+        ))
+    status, _, _ = client.request("GET", "/admin/microdatos/ffffffffffffffff", origin=False)
+    check("unknown pseudonym is 404", status == 404, str(status))
+
     status, _, _ = client.request("POST", "/admin/salir", {"csrf": csrf})
     check("sign-out", status == 303, str(status))
     status, _, _ = client.request("GET", "/admin", origin=False)
     check("session closed", status == 303, str(status))
 
     public = http.client.HTTPConnection("127.0.0.1", args.public_port, timeout=10)
-    for path in ("/admin", "/admin/acceso"):
+    for path in ("/admin", "/admin/acceso", "/admin/microdatos"):
         public.request("GET", path, headers={"Host": f"127.0.0.1:{args.public_port}"})
         response = public.getresponse()
         response.read()

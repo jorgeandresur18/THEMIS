@@ -44,6 +44,8 @@ SECRETS=deploy/pilot-s1/.secrets
 BACKUPS=deploy/pilot-s1/backups
 # 056: public follow-up of R1 that the panel writes and the web reads (rounded counts only).
 PUBLIC=deploy/pilot-s1/public
+# 057: encrypted microdata exports of this profile (up.sh microdata-export); never in Git.
+MICRODATA=deploy/pilot-s1/microdata
 RESEARCH=themis-research-pilot
 DOMAIN_A=themis-pilot-a
 PORT=13250
@@ -58,8 +60,8 @@ SYN-CAT-CIUO08.json 240b3709aae36fca08689058f3ac2a241a26f6b61be23db7e501fc707373
 SYN-MAP-DPA2026.json c8aa50b6406c54f6f2e618e3136a00ff842bf950e45d08d01aa29e1675d753c0
 "
 
-USAGE="uso: up.sh up | update | start | down | check | status | withdraw | backup | restore-check <archivo> | restore <volcado.gpg> <diario.gpg> | admin-account <n> | admin-password <n> | open-r1 [paso] | close-r1"
-case "${1:-}" in up|update|start|down|check|status|withdraw|backup|restore-check|restore|admin-account|admin-password|open-r1|close-r1) ;; *) echo "$USAGE" >&2; exit 2;; esac
+USAGE="uso: up.sh up | update | start | down | check | status | withdraw | backup | restore-check <archivo> | restore <volcado.gpg> <diario.gpg> | admin-account <n> | admin-password <n> | open-r1 [paso] | close-r1 | microdata-export | microdata-status"
+case "${1:-}" in up|update|start|down|check|status|withdraw|backup|restore-check|restore|admin-account|admin-password|open-r1|close-r1|microdata-export|microdata-status) ;; *) echo "$USAGE" >&2; exit 2;; esac
 [ "${THEMIS_PILOT_ENABLE:-}" = yes ] || { echo "Perfil de Internet deshabilitado (THEMIS_PILOT_ENABLE=yes para activarlo, con autorizaciÃ³n)" >&2; exit 2; }
 : "${THEMIS_DEMO_DOMAIN:?}" "${THEMIS_H11_SERVE_DIR:?}" "${THEMIS_H11_ACT:?}"
 : "${THEMIS_H11_PUBLICATION_ACT:?Publishing the H11 catalogue is not authorised: stop}"
@@ -79,6 +81,7 @@ local)
   SECRETS=deploy/pilot-s1/.rehearsal/secrets
   BACKUPS=deploy/pilot-s1/.rehearsal/backups
   PUBLIC=deploy/pilot-s1/.rehearsal/public
+  MICRODATA=deploy/pilot-s1/.rehearsal/microdata
   RESEARCH=themis-research-rehearsal
   DOMAIN_A=themis-rehearsal-a
   PORT=13253
@@ -108,6 +111,7 @@ real_check)
   SECRETS=deploy/pilot-s1/.rehearsal/secrets-check
   BACKUPS=deploy/pilot-s1/.rehearsal/backups-check
   PUBLIC=deploy/pilot-s1/.rehearsal/public-check
+  MICRODATA=deploy/pilot-s1/.rehearsal/microdata-check
   RESEARCH=themis-research-rehearsal-check
   DOMAIN_A=themis-rehearsal-check-a
   OTHER_A=themis-rehearsal-a
@@ -128,6 +132,7 @@ real_r1)
   SECRETS=deploy/pilot-s1/.secrets-r1
   BACKUPS=deploy/pilot-s1/backups-r1
   PUBLIC=deploy/pilot-s1/public-r1
+  MICRODATA=deploy/pilot-s1/microdata-r1
   RESEARCH=themis-research-r1
   DOMAIN_A=themis-r1-a
   OTHER_A=themis-pilot-a
@@ -150,7 +155,13 @@ mkdir -p "$PUBLIC" && chmod 755 "$PUBLIC"
 admin_secret() {
   RESEARCH_DB_MONITOR_PASSWORD=$(grep -s '^RESEARCH_DB_MONITOR_PASSWORD=' "$SECRETS/research.env" | cut -d= -f2 || true)
   export RESEARCH_DB_MONITOR_PASSWORD="${RESEARCH_DB_MONITOR_PASSWORD:-none}"
+  # 057: research_microdata (r0013) for the responsable's view of each response (ADR-0036).
+  RESEARCH_DB_MICRODATA_PASSWORD=$(grep -s '^RESEARCH_DB_MICRODATA_PASSWORD=' "$SECRETS/research.env" | cut -d= -f2 || true)
+  export RESEARCH_DB_MICRODATA_PASSWORD="${RESEARCH_DB_MICRODATA_PASSWORD:-none}"
 }
+# 057: panel accounts that may see each response (P-v1.0: only the responsable), for example
+# research_admin-001; empty keeps the microdata view closed.
+export THEMIS_ADMIN_MICRODATA_ACCOUNTS="${THEMIS_ADMIN_MICRODATA_ACCOUNTS:-}"
 # 053 (r0011, RR-053-1): research_monitor executes only the aggregate functions of the panel. A
 # cluster created before 053 lacks it (init-research.sh runs only on a new volume): create it, or
 # set its password, as the bootstrap superuser before the migration grants it the functions.
@@ -429,6 +440,33 @@ close-r1)
   $A up -d --no-build --no-deps --wait --wait-timeout 180 web
   echo "Plazo de retiro publicado: hasta el $UNTIL"
   exit 0;;
+microdata-export)
+  # 057 (ADR-0036): encrypted export of every response for the responsable (consent P-v1.0),
+  # through the panel process and research_microdata. The plain CSV goes straight into gpg
+  # (AES-256) and never touches the disk; the cluster records the export with the SHA-256 of the
+  # plain CSV and the withdrawal watermark. A withdrawal applied afterwards makes it obsolete:
+  # destroy every copy then (microdata-status). The passphrase is asked here and never stored.
+  unreconciled
+  ADMIN_C="$DOMAIN_A-admin-1"
+  [ "$(docker inspect -f '{{.State.Running}}' "$ADMIN_C" 2>/dev/null)" = true ] || { echo "El panel no esta en marcha: ejecute 'up.sh update'" >&2; exit 1; }
+  KEYDIR=/dev/shm; { [ -d "$KEYDIR" ] && [ -w "$KEYDIR" ]; } || KEYDIR="$SECRETS"
+  KEY=$(umask 077; mktemp "$KEYDIR/.themis-microdata.XXXXXX")
+  trap 'rm -f "$KEY"; stty echo 2>/dev/null || true' EXIT INT TERM
+  stty -echo 2>/dev/null || true
+  printf 'Frase de cifrado (16 caracteres o mas; no se guarda): '; read -r P1; echo
+  printf 'Repitala: '; read -r P2; echo
+  stty echo 2>/dev/null || true
+  [ "$P1" = "$P2" ] || { echo "Las frases no coinciden: no se exporto nada" >&2; exit 1; }
+  [ "${#P1}" -ge 16 ] || { echo "La frase debe tener al menos 16 caracteres: no se exporto nada" >&2; exit 1; }
+  printf '%s' "$P1" > "$KEY"; P1=""; P2=""
+  (umask 077; mkdir -p "$MICRODATA")
+  sh deploy/pilot-s1/microdata.sh export "$ADMIN_C" "$MICRODATA" "$KEY"
+  exit 0;;
+microdata-status)
+  # 057: sealed exports (time, account, rows, digest) and which ones a later withdrawal made
+  # obsolete, next to the files on this server. No answer is printed.
+  sh deploy/pilot-s1/microdata.sh status "$DOMAIN_A-admin-1" "$MICRODATA"
+  exit 0;;
 up|update) unreconciled;;
 *) echo "$USAGE" >&2; exit 2;;
 esac
@@ -489,6 +527,8 @@ if [ ! -d "$SECRETS" ]; then
 fi
 # 053: secret of research_monitor for a pilot created before it existed.
 grep -q '^RESEARCH_DB_MONITOR_PASSWORD=' "$SECRETS/research.env" || echo "RESEARCH_DB_MONITOR_PASSWORD=$(secret)" >> "$SECRETS/research.env"
+# 057: and of research_microdata.
+grep -q '^RESEARCH_DB_MICRODATA_PASSWORD=' "$SECRETS/research.env" || echo "RESEARCH_DB_MICRODATA_PASSWORD=$(secret)" >> "$SECRETS/research.env"
 admin_secret
 # 053: state folder of the private panel (daily totals, list of exports), owned by this user.
 # 054: and the backups folder, before the panel mounts it (Docker would create it as root).
@@ -507,6 +547,7 @@ grep -q '^THEMIS_SCHEMA_REVISION=' "$SECRETS/domain-a.env" || echo "THEMIS_SCHEM
 
 $R up -d --wait --wait-timeout 180 research-db
 monitor_role
+microdata_role
 $R --profile migration run --rm research-migrate
 $R --profile provision run --rm research-provision
 # 041: the synthetic pilot opens its campaign here; a real campaign is NEVER opened by this script

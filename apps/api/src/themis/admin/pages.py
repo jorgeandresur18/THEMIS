@@ -17,6 +17,8 @@ from datetime import UTC, date, datetime
 from fractions import Fraction
 from html import escape
 
+from themis.research.microdata.dataset import Answer, Record
+from themis.research.microdata.postgres import Export
 from themis.research.monitor.aggregates import (
     CAP,
     Progress,
@@ -25,7 +27,7 @@ from themis.research.monitor.aggregates import (
     open_campaign,
     progress,
 )
-from themis.research.monitor.questions import QUESTION_BY_VAR, SECTIONS
+from themis.research.monitor.questions import PROVENANCE_VARIABLES, QUESTION_BY_VAR, SECTIONS
 from themis.research.monitor.results import (
     INSUFFICIENT,
     NOT_REVIEWED,
@@ -150,7 +152,15 @@ def _bar(share: Fraction | None) -> str:
     )
 
 
-def layout(title: str, body: str, user: str | None = None, csrf: str | None = None) -> str:
+def layout(
+    title: str,
+    body: str,
+    user: str | None = None,
+    csrf: str | None = None,
+    *,
+    base: str = "",
+    microdata: bool = False,
+) -> str:
     logout = ""
     nav = ""
     if user and csrf:
@@ -159,7 +169,9 @@ def layout(title: str, body: str, user: str | None = None, csrf: str | None = No
             f'<input type="hidden" name="csrf" value="{_e(csrf)}">'
             '<button class="secondary" type="submit">Cerrar sesión</button></form>'
         )
-        links = "".join(f'<li><a href="#{key}">{_e(name)}</a></li>' for key, name in NAV)
+        links = "".join(f'<li><a href="{base}#{key}">{_e(name)}</a></li>' for key, name in NAV)
+        if microdata:  # 057: only for the accounts allowed to see each response
+            links += '<li><a href="/admin/microdatos">Microdatos</a></li>'
         nav = f'<nav class="sections" aria-label="Secciones del panel"><ul>{links}</ul></nav>'
     return (
         '<!doctype html><html lang="es"><head><meta charset="utf-8">'
@@ -487,6 +499,7 @@ def dashboard(
     now: datetime,
     today: date | None = None,
     occupations: Mapping[str, str] | None = None,
+    microdata: bool = False,
 ) -> str:
     total: Progress = progress(snapshot)
     today = today or now.date()
@@ -658,4 +671,103 @@ queda registrada en la auditoría con su huella SHA-256.</p>
 <p class="muted small">Actualizado {_e(now.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC"))}.
 Preguntas: {len(QUESTION_BY_VAR)} cerradas de S1.</p>
 """
-    return layout("Panel", body, user, csrf)
+    return layout("Panel", body, user, csrf, microdata=microdata)
+
+
+# --- 057: microdata (ADR-0036) ------------------------------------------------------------
+
+MICRODATA_NOTICE = (
+    '<p class="notice"><strong>Vista individual reservada al investigador responsable</strong> '
+    "(hoja de información P-v1.0: «Solo el investigador responsable puede ver las respuestas "
+    "individuales»). Cada cuestionario aparece con un seudónimo, sin la referencia de la "
+    "organización, el código de retiro, la campaña, la hora ni el orden de llegada. Cada consulta "
+    "queda registrada. No copie ni difunda respuestas individuales: los resultados se publican "
+    "solo agregados y con control de divulgación.</p>"
+)
+
+
+def _substantive(record: Record) -> int:
+    states = {"NS", "PNR", "OM", "AB", "NA", "SE"}
+    return sum(
+        1
+        for key, value in record.answers.items()
+        if key not in PROVENANCE_VARIABLES
+        and value is not None
+        and not (isinstance(value, str) and value in states)
+    )
+
+
+def microdata_list(
+    *, user: str, csrf: str, records: list[Record], exports: list[Export], now: datetime
+) -> str:
+    rows = (
+        "".join(
+            f'<tr><td><a href="/admin/microdatos/{_e(r.pseudonym)}"><code>{_e(r.pseudonym)}</code>'
+            f'</a></td><td>{_e(r.instrument)}</td><td class="n">{_substantive(r)}</td></tr>'
+            for r in records
+        )
+        or '<tr><td colspan="3" class="muted">Aún no hay respuestas en este clúster.</td></tr>'
+    )
+    export_rows = (
+        "".join(
+            f"<tr><td>{_e(e.id)}</td><td>{_e(e.occurred_at.strftime('%Y-%m-%d %H:%M UTC'))}</td>"
+            f'<td>{_e(e.account)}</td><td class="n">{_e(e.rows)}</td>'
+            f"<td><code>{_e(e.digest[:16])}…</code></td>"
+            f'<td class="{"bad" if e.obsolete else "ok"}">'
+            f"{'Obsoleta: destruya todas sus copias' if e.obsolete else 'Vigente'}</td></tr>"
+            for e in exports
+        )
+        or '<tr><td colspan="6" class="muted">Ninguna exportación.</td></tr>'
+    )
+    body = f"""
+<section id="microdatos"><h2>Microdatos <span class="badge">Individual</span></h2>
+{MICRODATA_NOTICE}
+<table><caption>{len(records)} cuestionarios, ordenados por seudónimo</caption>
+<tr><th scope="col">Seudónimo</th><th scope="col">Instrumento</th>
+<th scope="col" class="n">Preguntas con respuesta sustantiva</th></tr>{rows}</table>
+<p class="small muted">Una respuesta retirada desaparece de esta vista al aplicarse el retiro
+(<code>up.sh withdraw</code>). Las preguntas en blanco, no alcanzadas o saltadas se muestran como
+estados, nunca como respuestas.</p></section>
+<section id="exportar-microdatos"><h2>Exportación cifrada</h2>
+<p>Se genera en el servidor, por SSH, con <code>sh deploy/pilot-s1/up.sh microdata-export</code>:
+CSV y diccionario de variables cifrados con gpg (AES-256) con una frase que usted escribe y que no
+se guarda. El CSV en claro nunca toca el disco. Cada exportación queda sellada con el SHA-256 del
+CSV. Si después se aplica un retiro, la exportación queda obsoleta: destruya todas sus copias y
+genere otra (<code>up.sh microdata-status</code>).</p>
+<table><caption>Exportaciones selladas</caption><tr><th scope="col">N.º</th>
+<th scope="col">Fecha</th><th scope="col">Cuenta</th><th scope="col" class="n">Respuestas</th>
+<th scope="col">SHA-256 del CSV</th><th scope="col">Estado</th></tr>{export_rows}</table>
+</section>
+<p class="muted small">Consultado {_e(now.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC"))}.</p>
+"""
+    return layout("Microdatos", body, user, csrf, base="/admin", microdata=True)
+
+
+def _prompt(text: str) -> str:
+    return f'<br><span class="small muted">{_e(text)}</span>' if text else ""
+
+
+def microdata_response(
+    *, user: str, csrf: str, record: Record, sections: list[tuple[str, list[Answer]]]
+) -> str:
+    parts = []
+    for title, answers in sections:
+        rows = "".join(
+            f"<tr><td>{_e(a.item)}</td><td>{_e(a.title)}{_prompt(a.prompt)}</td>"
+            f"<td>{_e(a.label)}</td><td><code>{_e(a.code)}</code></td></tr>"
+            for a in answers
+        )
+        parts.append(
+            f'<table><caption>{_e(title)}</caption><tr><th scope="col">Ítem</th>'
+            '<th scope="col">Pregunta</th><th scope="col">Respuesta</th>'
+            f'<th scope="col">Código</th></tr>{rows}</table>'
+        )
+    body = f"""
+<section id="cuestionario"><h2>Cuestionario <code>{_e(record.pseudonym)}</code></h2>
+{MICRODATA_NOTICE}
+<p>Instrumento <code>{_e(record.instrument)}</code>; hoja de información
+<code>{_e(record.consent)}</code>.</p>
+{"".join(parts)}
+<p><a href="/admin/microdatos">Volver a la lista</a></p></section>
+"""
+    return layout("Cuestionario", body, user, csrf, base="/admin", microdata=True)

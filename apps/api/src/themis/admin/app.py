@@ -37,7 +37,8 @@ from themis.dike.identity import service
 from themis.dike.identity.routes import touch
 from themis.dike.identity.security import catalog_email, token_digest
 from themis.dike.identity.service import LIFETIME, Session
-from themis.research.domain.catalog import catalog_from_dpa
+from themis.research.microdata.dataset import PSEUDONYM, Names, view
+from themis.research.microdata.postgres import MicrodataReader, MicrodataUnavailable
 from themis.research.monitor.aggregates import (
     DailyTotals,
     PublicProgress,
@@ -48,6 +49,7 @@ from themis.research.monitor.aggregates import (
 from themis.research.monitor.postgres import MonitorReader, MonitorUnavailable
 
 from . import pages, system
+from .names import canton_names, occupation_names, province_names
 from .settings import ROLE, AdminSettings
 
 BUSINESS_ZONE = ZoneInfo("America/Guayaquil")
@@ -71,38 +73,6 @@ SECURITY_HEADERS = {
 }
 
 logger = logging.getLogger(__name__)
-
-
-def province_names(path: Path | None) -> dict[str, str]:
-    """Province names from the DPA 2026 custody file, if mounted; codes otherwise."""
-    if path is None:
-        return {}
-    try:
-        catalog = catalog_from_dpa(path.read_bytes(), "SYN-CAT-DPA2026")
-    except (OSError, ValueError):
-        return {}
-    return {u.unit_code: u.official_name for u in catalog.units if u.level == "province"}
-
-
-def occupation_names(path: Path | None) -> dict[str, str]:
-    """056: names of the CIUO 08 sub-major groups from the custody file (format THEMIS-CIUO v1),
-    keyed by the stored code ``ciuo_XX``; an absent or unexpected file gives no names."""
-    if path is None:
-        return {}
-    try:
-        doc = json.loads(path.read_bytes())
-    except (OSError, ValueError):
-        return {}
-    if not isinstance(doc, dict) or doc.get("format") != "THEMIS-CIUO v1":
-        return {}
-    names: dict[str, str] = {}
-    for group in doc.get("groups") or ():
-        if isinstance(group, dict):
-            code, name = group.get("code"), group.get("name")
-            if isinstance(code, str) and isinstance(name, str):
-                key = code if code.startswith("ciuo_") else f"ciuo_{code}"
-                names[key] = f"{key.removeprefix('ciuo_')} · {name}"
-    return names
 
 
 class ExportLog:
@@ -133,7 +103,9 @@ class ExportLog:
 
 
 def create_app(
-    settings: AdminSettings | None = None, reader: MonitorReader | None = None
+    settings: AdminSettings | None = None,
+    reader: MonitorReader | None = None,
+    microdata: MicrodataReader | None = None,
 ) -> FastAPI:
     config = settings or AdminSettings.load()
 
@@ -146,6 +118,10 @@ def create_app(
             pool_pre_ping=True,
         )
         app.state.reader = reader or MonitorReader.connect(config.research_password, config.profile)
+        # 057: research_microdata only when the view is enabled (secret and listed accounts).
+        app.state.microdata = microdata
+        if microdata is None and config.microdata and config.microdata_password:
+            app.state.microdata = MicrodataReader.connect(config.microdata_password, config.profile)
         sampler = asyncio.create_task(_sample(app))
         try:
             yield
@@ -154,6 +130,8 @@ def create_app(
             with suppress(asyncio.CancelledError):
                 await sampler
             app.state.reader.close()
+            if app.state.microdata is not None:
+                app.state.microdata.close()
             app.state.engine.dispose()
 
     app = FastAPI(
@@ -164,6 +142,7 @@ def create_app(
     app.state.exports = ExportLog(config.state / "exports.jsonl")
     app.state.names = province_names(config.names)
     app.state.occupations = occupation_names(config.occupations)
+    app.state.cantons = canton_names(config.names)
     app.state.public = PublicProgress(config.public)
 
     @app.middleware("http")
@@ -286,6 +265,7 @@ def create_app(
             now=now,
             today=today,
             occupations=request.app.state.occupations,
+            microdata=_microdata_allowed(request, session),
         )
         return HTMLResponse(html)
 
@@ -344,6 +324,55 @@ def create_app(
             media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="{name}"', "X-SHA256": sha},
         )
+
+    # --- 057 (ADR-0036): microdata, only for the listed accounts (consent P-v1.0) -----------
+    @app.get("/admin/microdatos")
+    def microdata_list(request: Request) -> Response:
+        now = datetime.now(UTC)
+        access = _microdata_access(request, now)
+        if isinstance(access, Response):
+            return access
+        session, account = access
+        microdata: MicrodataReader = request.app.state.microdata
+        try:
+            records = microdata.responses(account)
+            exports = microdata.exports()
+        except MicrodataUnavailable:
+            return HTMLResponse(pages.unavailable(), status_code=503)
+        html = pages.microdata_list(
+            user=session.user.email,
+            csrf=request.cookies.get(CSRF, ""),
+            records=records,
+            exports=exports,
+            now=now,
+        )
+        return HTMLResponse(html)
+
+    @app.get("/admin/microdatos/{pseudonym}")
+    def microdata_response(request: Request, pseudonym: str) -> Response:
+        now = datetime.now(UTC)
+        if not PSEUDONYM.fullmatch(pseudonym):
+            raise HTTPException(404)
+        access = _microdata_access(request, now)
+        if isinstance(access, Response):
+            return access
+        session, account = access
+        microdata: MicrodataReader = request.app.state.microdata
+        try:
+            record = microdata.response(account, pseudonym)
+        except MicrodataUnavailable:
+            return HTMLResponse(pages.unavailable(), status_code=503)
+        if record is None:
+            raise HTTPException(404)
+        state = request.app.state
+        names = Names(state.names, state.cantons, state.occupations)
+        html = pages.microdata_response(
+            user=session.user.email,
+            csrf=request.cookies.get(CSRF, ""),
+            record=record,
+            sections=view(record, names),
+        )
+        return HTMLResponse(html)
 
     @app.post("/admin/salir")
     async def logout(request: Request) -> Response:
@@ -411,6 +440,44 @@ def _session(db: Any, request: Request, now: datetime) -> Session | Response:
         )
         return HTMLResponse(pages.forbidden(), status_code=403)
     return session
+
+
+def _account(session: Session) -> str:
+    return session.user.email.partition("@")[0]
+
+
+def _microdata_allowed(request: Request, session: Session) -> bool:
+    config: AdminSettings = request.app.state.config
+    return (
+        request.app.state.microdata is not None and _account(session) in config.microdata_accounts
+    )
+
+
+def _microdata_access(request: Request, now: datetime) -> tuple[Session, str] | Response:
+    """A signed-in panel account listed for microdata; 404 otherwise, so a closed view and an
+    account without permission look the same. Every access is audited in domain A."""
+    if request.app.state.microdata is None:
+        raise HTTPException(404)
+    engine: Engine = request.app.state.engine
+    with engine.begin() as db:
+        session = _session(db, request, now)
+        if isinstance(session, Response):
+            return session
+        allowed = _microdata_allowed(request, session)
+        if allowed:
+            touch(db, session, now)
+        record(
+            db,
+            request.state.request_id,
+            "research.panel_read",
+            "success" if allowed else "denied",
+            actor=session.user.id,
+            role=ROLE,
+            target_type="research",
+        )
+    if not allowed:
+        raise HTTPException(404)
+    return session, _account(session)
 
 
 async def _form(request: Request) -> dict[str, str] | None:

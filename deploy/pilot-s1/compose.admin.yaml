@@ -3,7 +3,8 @@
 # - Reached only through 127.0.0.1:13270 of the server (admin-gate) and an SSH tunnel
 #   (ssh -L 13270:127.0.0.1:13270 <server>), never through Caddy, which answers 404 to /admin.
 # - Domain A with the application role (accounts, sessions, audit); the scientific cluster with
-#   research_monitor, which only executes the aggregate functions of schema monitor (r0011).
+#   research_monitor, which only executes the aggregate functions of schema monitor (r0011), and
+#   research_microdata for the responsable's view of each response (r0013, 057).
 # - Runs as the owner of the backups folder (THEMIS_ADMIN_USER), so it can list the encrypted
 #   backups without reading them; their content is never opened. Its state (daily totals and the
 #   list of exports) is a folder outside Git next to the secrets.
@@ -23,6 +24,10 @@ services:
       DB_PASSWORD: ${DB_APP_PASSWORD}
       RESEARCH_ADMIN_MODE: ${RESEARCH_ADMIN_MODE:?Declare the dataset profile of the panel}
       RESEARCH_DB_MONITOR_PASSWORD: ${RESEARCH_DB_MONITOR_PASSWORD:?Declare the secret of research_monitor}
+      # 057 (ADR-0036): research_microdata (functions of schema microdata only) and the panel
+      # accounts that may see each response; empty keeps the microdata view and export closed.
+      RESEARCH_DB_MICRODATA_PASSWORD: ${RESEARCH_DB_MICRODATA_PASSWORD:-none}
+      THEMIS_ADMIN_MICRODATA_ACCOUNTS: ${THEMIS_ADMIN_MICRODATA_ACCOUNTS:-}
       THEMIS_ADMIN_PORT: "13270"
       THEMIS_ADMIN_NAMES: /h11/SYN-CAT-DPA2026.json
       # 056: names of the CIUO 08 groups, and the public folder of the daily R1 follow-up (the

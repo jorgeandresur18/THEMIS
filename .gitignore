@@ -52,3 +52,6 @@ deploy/pilot-s1/backups-r1/
 # 056: public follow-up of R1 written by the panel on the server (rounded counts); not versioned.
 deploy/pilot-s1/public/
 deploy/pilot-s1/public-r1/
+# 057: encrypted microdata exports on the server (up.sh microdata-export); never versioned.
+deploy/pilot-s1/microdata/
+deploy/pilot-s1/microdata-r1/

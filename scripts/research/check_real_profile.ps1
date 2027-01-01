@@ -43,7 +43,7 @@ if ((Resolve-Path -LiteralPath $H11Dir).Path.StartsWith($root)) { throw 'La carp
 New-Item -ItemType Directory -Force .verify | Out-Null
 $rEnv = ".verify/$research.env"; $aEnv = ".verify/$domainA.env"; $tEnv = ".verify/$restoreTest.env"; $xEnv = ".verify/$restoreReal.env"
 $dump = ".verify/$research.dump"
-$roles = 'ADMIN', 'MIGRATOR', 'APP', 'OPERATOR', 'APPROVER', 'ANALYST', 'BACKUP', 'IMPORTER', 'MONITOR'
+$roles = 'ADMIN', 'MIGRATOR', 'APP', 'OPERATOR', 'APPROVER', 'ANALYST', 'BACKUP', 'IMPORTER', 'MONITOR', 'MICRODATA'
 $pw = @{}; foreach ($role in $roles) { $pw[$role] = Secret }
 $common = @("THEMIS_H11_ACT=$act", "THEMIS_H11_SERVE_DIR=$H11Dir")
 ($roles | ForEach-Object { "RESEARCH_DB_${_}_PASSWORD=$($pw[$_])" }) + @(
@@ -125,6 +125,7 @@ try {
       "RESEARCH_FORM_ORG_KEY=$(Secret)$(Secret)", 'RESEARCH_FORM_CATALOG_DIR=/h11',
       "RESEARCH_NETWORK=${research}_research-backend",
       'RESEARCH_ADMIN_MODE=real_check', "RESEARCH_DB_MONITOR_PASSWORD=$($pw['MONITOR'])", 'THEMIS_ADMIN_USER=1000:1000',
+      "RESEARCH_DB_MICRODATA_PASSWORD=$($pw['MICRODATA'])", 'THEMIS_ADMIN_MICRODATA_ACCOUNTS=research_admin-001',
       "THEMIS_ADMIN_BACKUPS_DIR=$adminBackups", "THEMIS_ADMIN_STATE_DIR=$adminState", "THEMIS_R1_PUBLIC_DIR=$adminPublic",
       "RESEARCH_LIFECYCLE_VOLUME=$journal") + $common | Out-File -LiteralPath $aEnv -Encoding ascii -NoClobber
     New-Item -ItemType Directory -Force $adminBackups, $adminState, $adminPublic | Out-Null
@@ -144,7 +145,7 @@ try {
     # 053: private panel. The account is created in the server's way and read from stdin only.
     $adminEnv = docker inspect "$domainA-admin-1" --format '{{range .Config.Env}}{{println .}}{{end}}' | Where-Object { $_ } | ForEach-Object { ($_ -split '=', 2)[0] }
     $adminResearch = @($adminEnv | Where-Object { $_ -like 'RESEARCH_*' } | Sort-Object) -join ','
-    Check 'panel holds only the monitor role' ($adminResearch -eq 'RESEARCH_ADMIN_MODE,RESEARCH_DB_MONITOR_PASSWORD') $adminResearch
+    Check 'panel holds only the monitor and microdata roles' ($adminResearch -eq 'RESEARCH_ADMIN_MODE,RESEARCH_DB_MICRODATA_PASSWORD,RESEARCH_DB_MONITOR_PASSWORD') $adminResearch
     # 053 (r0011, RR-053-1): research_monitor executes the aggregate functions and nothing else.
     function Monitor([string]$Sql) {
         (docker exec -e "PGPASSWORD=$($pw['MONITOR'])" $db psql -XAtq -h 127.0.0.1 -U research_monitor -d themis_research_realcheck -c $Sql 2>&1 | ForEach-Object { "$_" }) -join ' '
@@ -175,6 +176,27 @@ try {
     $stored = Admin 'SELECT count(*) FROM corpus.responses'
     $account | python -B scripts/research/check_admin_http.py --port 13270 --stored $stored --public-port $Port
     Check 'HTTP private panel' ($LASTEXITCODE -eq 0)
+    # 057 (r0013, ADR-0036): research_microdata executes the microdata functions and nothing else;
+    # every read is in microdata.access_log; the export is sealed with the SHA-256 of its CSV.
+    function Micro([string]$Sql) {
+        (docker exec -e "PGPASSWORD=$($pw['MICRODATA'])" $db psql -XAtq -h 127.0.0.1 -U research_microdata -d themis_research_realcheck -c $Sql 2>&1 | ForEach-Object { "$_" }) -join ' '
+    }
+    foreach ($table in 'corpus.responses', 'withdrawal.codes', 'admission.campaigns', 'microdata.access_log') {
+        Check "microdata cannot read $table" ((Micro "SELECT count(*) FROM $table") -match 'permission denied')
+    }
+    Check 'microdata cannot call the unaudited reader' ((Micro 'SELECT count(*) FROM microdata.rows()') -match 'permission denied')
+    Check 'microdata cannot write the access log' ((Micro "INSERT INTO microdata.access_log DEFAULT VALUES") -match 'permission denied')
+    Check 'panel reads recorded for the listed account' ((Admin "SELECT string_agg(DISTINCT purpose, ',' ORDER BY purpose) FROM microdata.access_log WHERE account = 'research_admin-001'") -eq 'list,view')
+    $exported = (docker exec "$domainA-admin-1" sh -c '{ python -m themis.admin.microdata export | sha256sum; } 2>&1' | ForEach-Object { "$_" })
+    $meta = ($exported | Where-Object { $_ -like 'THEMIS-MICRODATA-META *' } | Select-Object -First 1) -replace '^THEMIS-MICRODATA-META ', '' | ConvertFrom-Json -ErrorAction SilentlyContinue
+    $plain = ($exported | Where-Object { $_ -match '^[0-9a-f]{64}\s' } | Select-Object -First 1) -replace '\s.*$', ''
+    Check 'export sealed with the SHA-256 of its CSV' ($null -ne $meta -and $meta.sha256_csv -eq $plain -and $meta.rows -eq [int]$stored) ($exported -join ' | ')
+    Check 'seal stored once per export' ((Admin "SELECT count(*) FILTER (WHERE purpose = 'seal') || '/' || count(*) FILTER (WHERE purpose = 'export') FROM microdata.access_log WHERE account = 'operator'") -eq '1/1')
+    Check 'export not obsolete before any withdrawal' ((Micro 'SELECT count(*) FILTER (WHERE obsolete) || ''/'' || count(*) FROM microdata.exports()') -eq '0/1')
+    $dictionary = (docker exec "$domainA-admin-1" python -m themis.admin.microdata dictionary | ForEach-Object { "$_" }) -join "`n"
+    Check 'dictionary names the variables and no identifier' ($dictionary -match '(?m)^V14_04,' -and $dictionary -notmatch 'THM-CHECK-CAMP|ORG-')
+    $status = (docker exec "$domainA-admin-1" python -m themis.admin.microdata exports | ForEach-Object { "$_" }) -join "`n"
+    Check 'exports command lists the seal' ($status -match 'vigente' -and $status -match '(?m)^obsoletas:$')
     # 056: the panel leaves the public follow-up, rounded down to tens and without results.
     $progress = Get-Content -Raw -LiteralPath (Join-Path $adminPublic 'r1-progress.json') -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
     Check 'public follow-up written and rounded' ($null -ne $progress -and $progress.format -eq 'THEMIS-R1-PROGRESS v1' -and ($progress.participation.at_least % 10) -eq 0 -and $progress.participation.at_least -le [int]$stored -and $progress.results.status -eq 'not_published') ($progress | ConvertTo-Json -Compress -Depth 3)

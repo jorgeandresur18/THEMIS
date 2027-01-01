@@ -17,6 +17,8 @@ services:
       RESEARCH_DB_IMPORTER_PASSWORD: ${RESEARCH_DB_IMPORTER_PASSWORD:?Generate a disposable scientific secret}
       # 053: optional; without it research_monitor cannot log in (the panel stays unavailable).
       RESEARCH_DB_MONITOR_PASSWORD: ${RESEARCH_DB_MONITOR_PASSWORD:-}
+      # 057: optional too; without it research_microdata cannot log in (no microdata view).
+      RESEARCH_DB_MICRODATA_PASSWORD: ${RESEARCH_DB_MICRODATA_PASSWORD:-}
     command:
       - postgres
       - -c
