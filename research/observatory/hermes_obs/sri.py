@@ -22,9 +22,18 @@ from . import dpa as dpa_mod
 from .common import Context, Partial, SourceError, inputs
 from .parse import header_signature
 
-REQUIRED = ("NUMERO_RUC", "RAZON_SOCIAL", "ESTADO_CONTRIBUYENTE", "TIPO_CONTRIBUYENTE",
-            "NUMERO_ESTABLECIMIENTO", "ESTADO_ESTABLECIMIENTO", "DESCRIPCION_PROVINCIA_EST",
-            "DESCRIPCION_CANTON_EST", "CODIGO_CIIU", "FECHA_INICIO_ACTIVIDADES")
+REQUIRED = (
+    "NUMERO_RUC",
+    "RAZON_SOCIAL",
+    "ESTADO_CONTRIBUYENTE",
+    "TIPO_CONTRIBUYENTE",
+    "NUMERO_ESTABLECIMIENTO",
+    "ESTADO_ESTABLECIMIENTO",
+    "DESCRIPCION_PROVINCIA_EST",
+    "DESCRIPCION_CANTON_EST",
+    "CODIGO_CIIU",
+    "FECHA_INICIO_ACTIVIDADES",
+)
 STATUS = {"ACTIVO": "active", "PASIVO": "inactive", "SUSPENDIDO": "suspended"}
 
 
@@ -93,9 +102,16 @@ def build(ctx: Context) -> Partial:
                         open_by_canton[ccode] += 1
                     rec = orgs.get(ruc)
                     if rec is None:
-                        rec = orgs[ruc] = [unquote(r[ix["RAZON_SOCIAL"]]),
-                                           STATUS.get(r[ix["ESTADO_CONTRIBUYENTE"]], "other"),
-                                           None, None, None, None, 0, 0]
+                        rec = orgs[ruc] = [
+                            unquote(r[ix["RAZON_SOCIAL"]]),
+                            STATUS.get(r[ix["ESTADO_CONTRIBUYENTE"]], "other"),
+                            None,
+                            None,
+                            None,
+                            None,
+                            0,
+                            0,
+                        ]
                     rec[7] += 1
                     if is_open:
                         rec[6] += 1
@@ -118,18 +134,33 @@ def build(ctx: Context) -> Partial:
                 active_by_province[v[2]] += 1
     diff = _diff_with_anchored(ctx, orgs)
     version = _version(files)
-    records = [{"ruc": k, "name": v[0], "status": v[1], "province": v[2], "canton": v[3],
-                "ciiu": v[4], "since": v[5], "open_establishments": v[6],
-                "establishments": v[7]} for k, v in sorted(orgs.items())]
+    records = [
+        {
+            "ruc": k,
+            "name": v[0],
+            "status": v[1],
+            "province": v[2],
+            "canton": v[3],
+            "ciiu": v[4],
+            "since": v[5],
+            "open_establishments": v[6],
+            "establishments": v[7],
+        }
+        for k, v in sorted(orgs.items())
+    ]
     return Partial(
         data={
-            "version": version, "organizations": len(orgs), "status": dict(status_count),
-            "active_by_canton": dict(active_by_canton), "active_by_province": dict(active_by_province),
+            "version": version,
+            "organizations": len(orgs),
+            "status": dict(status_count),
+            "active_by_canton": dict(active_by_canton),
+            "active_by_province": dict(active_by_province),
             "open_establishments_by_canton": dict(open_by_canton),
             "diff_with_anchored": diff,
         },
         processing={
-            "period": version, "period_kind": "versión del catastro (fecha del archivo publicado)",
+            "period": version,
+            "period_kind": "versión del catastro (fecha del archivo publicado)",
             "coverage": "Nacional; sociedades por provincia y cantón del establecimiento matriz",
             "records": len(orgs),
             "schema": {"variants": sorted(schemas)},
@@ -173,6 +204,8 @@ def _diff_with_anchored(ctx: Context, orgs: dict[str, list[Any]]) -> dict[str, A
         "only_in_new_version": len(orgs.keys() - anchored.keys()),
         "only_in_anchored": len(anchored.keys() - orgs.keys()),
         "active_flag_changed": changed,
-        "note": ("La versión anclada a RC1 no se sustituye. La comparación usa el RUC exacto y el "
-                 "indicador activo/no activo; las clases de la versión anclada pueden diferir."),
+        "note": (
+            "La versión anclada a RC1 no se sustituye. La comparación usa el RUC exacto y el "
+            "indicador activo/no activo; las clases de la versión anclada pueden diferir."
+        ),
     }

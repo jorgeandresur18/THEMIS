@@ -68,12 +68,17 @@ def test_validate_rejects_html_and_truncated_files(tmp_path: Path) -> None:
 def test_canton_matching_is_exact_after_normalisation() -> None:
     d = dpa_mod.Dpa(
         provinces={"09": "GUAYAS", "08": "ESMERALDAS"},
-        cantons={"0902": ("ALFREDO BAQUERIZO MORENO (JUJÁN)", "09"), "0807": ("RIOVERDE", "08"),
-                 "0920": ("SAN JACINTO DE YAGUACHI", "09")},
+        cantons={
+            "0902": ("ALFREDO BAQUERIZO MORENO (JUJÁN)", "09"),
+            "0807": ("RIOVERDE", "08"),
+            "0920": ("SAN JACINTO DE YAGUACHI", "09"),
+        },
         by_province_name={"guayas": "09", "esmeraldas": "08"},
-        by_canton_name={("09", dpa_mod.compact("ALFREDO BAQUERIZO MORENO (JUJÁN)")): "0902",
-                        ("08", dpa_mod.compact("RIOVERDE")): "0807",
-                        ("09", dpa_mod.compact("SAN JACINTO DE YAGUACHI")): "0920"},
+        by_canton_name={
+            ("09", dpa_mod.compact("ALFREDO BAQUERIZO MORENO (JUJÁN)")): "0902",
+            ("08", dpa_mod.compact("RIOVERDE")): "0807",
+            ("09", dpa_mod.compact("SAN JACINTO DE YAGUACHI")): "0920",
+        },
     )
     assert d.canton_code("09", "Alfredo Baquerizo Moreno") == "0902"
     assert d.canton_code("08", "RIO VERDE") == "0807"
@@ -111,21 +116,47 @@ def test_iess_parses_older_layout_and_sums(tmp_path: Path) -> None:
     assert m["ages"] == {"De 15 a 20 anos": Decimal(231)}
 
 
-SRI_HEAD = ("NUMERO_RUC|RAZON_SOCIAL|CODIGO_JURISDICCION|ESTADO_CONTRIBUYENTE|CLASE_CONTRIBUYENTE|"
-            "FECHA_INICIO_ACTIVIDADES|FECHA_ACTUALIZACION|FECHA_SUSPENSION_DEFINITIVA|"
-            "FECHA_REINICIO_ACTIVIDADES|OBLIGADO|TIPO_CONTRIBUYENTE|NUMERO_ESTABLECIMIENTO|"
-            "NOMBRE_FANTASIA_COMERCIAL|ESTADO_ESTABLECIMIENTO|DESCRIPCION_PROVINCIA_EST|"
-            "DESCRIPCION_CANTON_EST|DESCRIPCION_PARROQUIA_EST|CODIGO_CIIU|ACTIVIDAD_ECONOMICA|"
-            "AGENTE_RETENCION|ESPECIAL")
+SRI_HEAD = (
+    "NUMERO_RUC|RAZON_SOCIAL|CODIGO_JURISDICCION|ESTADO_CONTRIBUYENTE|CLASE_CONTRIBUYENTE|"
+    "FECHA_INICIO_ACTIVIDADES|FECHA_ACTUALIZACION|FECHA_SUSPENSION_DEFINITIVA|"
+    "FECHA_REINICIO_ACTIVIDADES|OBLIGADO|TIPO_CONTRIBUYENTE|NUMERO_ESTABLECIMIENTO|"
+    "NOMBRE_FANTASIA_COMERCIAL|ESTADO_ESTABLECIMIENTO|DESCRIPCION_PROVINCIA_EST|"
+    "DESCRIPCION_CANTON_EST|DESCRIPCION_PARROQUIA_EST|CODIGO_CIIU|ACTIVIDAD_ECONOMICA|"
+    "AGENTE_RETENCION|ESPECIAL"
+)
 
 
 def _sri_row(ruc: str, name: str, tipo: str, num: str, status: str = "ACTIVO") -> str:
-    return "|".join([ruc, name, "", status, "GEN", "2001-01-01 00:00:00", "", "", "", "S", tipo, num, "",
-                     "ABI", "GUAYAS", "GUAYAQUIL", "TARQUI", "G469000", "VENTA", "", ""])
+    return "|".join(
+        [
+            ruc,
+            name,
+            "",
+            status,
+            "GEN",
+            "2001-01-01 00:00:00",
+            "",
+            "",
+            "",
+            "S",
+            tipo,
+            num,
+            "",
+            "ABI",
+            "GUAYAS",
+            "GUAYAQUIL",
+            "TARQUI",
+            "G469000",
+            "VENTA",
+            "",
+            "",
+        ]
+    )
 
 
-def test_sri_keeps_only_societies_and_never_natural_persons(tmp_path: Path,
-                                                            monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sri_keeps_only_societies_and_never_natural_persons(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     files: list[dict[str, Any]] = []
     for i in range(24):
         rows = [SRI_HEAD]
@@ -139,10 +170,21 @@ def test_sri_keeps_only_societies_and_never_natural_persons(tmp_path: Path,
         path = tmp_path / f"SYN_RUC_{i:02d}.zip"
         with zipfile.ZipFile(path, "w") as z:
             z.writestr(f"SYN_RUC_{i:02d}.csv", "\n".join(rows) + "\n")
-        files.append({"name": path.name, "path": path.name, "kind": "zip", "status": "new",
-                      "server_last_modified": "2026-12-01T00:00:00+00:00"})
-    fake = dpa_mod.Dpa(provinces={"09": "GUAYAS"}, cantons={"0901": ("GUAYAQUIL", "09")},
-                       by_province_name={"guayas": "09"}, by_canton_name={("09", "guayaquil"): "0901"})
+        files.append(
+            {
+                "name": path.name,
+                "path": path.name,
+                "kind": "zip",
+                "status": "new",
+                "server_last_modified": "2026-12-01T00:00:00+00:00",
+            }
+        )
+    fake = dpa_mod.Dpa(
+        provinces={"09": "GUAYAS"},
+        cantons={"0901": ("GUAYAQUIL", "09")},
+        by_province_name={"guayas": "09"},
+        by_canton_name={("09", "guayaquil"): "0901"},
+    )
     monkeypatch.setattr(dpa_mod, "load", lambda _p: fake)
     ctx = Context(tmp_path, {"SRI": {"acquisition": {"files": files}}}, tmp_path / "dpa.json", None)
     part = sri.build(ctx)

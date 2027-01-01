@@ -37,11 +37,13 @@ from .validate import sha256_of, validate
 UA = "THEMIS-HERMES-observatorio/0.1 (investigacion local)"
 CKAN_API = "https://www.datosabiertos.gob.ec/api/3/action/"
 TIMEOUT = 300  # las exportaciones del SUIOS se generan en el servidor al pedirlas
-MONTHS = {m: i + 1 for i, m in enumerate(
-    "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre"
-    .split())}
-KIND_BY_EXT = {".csv": "csv", ".zip": "zip", ".xlsx": "xlsx", ".ods": "ods", ".pdf": "pdf",
-               ".xls": "xls"}
+MONTHS = {
+    m: i + 1
+    for i, m in enumerate(
+        "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
+    )
+}
+KIND_BY_EXT = {".csv": "csv", ".zip": "zip", ".xlsx": "xlsx", ".ods": "ods", ".pdf": "pdf", ".xls": "xls"}
 # 039-A: rutas públicas del directorio SUIOS que usa su propia página (botón «Descargar» y
 # recuento «Total de Organizaciones Sociales»). No se consulta ninguna organización individual.
 SUIOS_EXPORT = "https://sociedadcivil.gob.ec/organizaciones/descargarOrganizaciones/null/null/{id}/null//"
@@ -115,9 +117,13 @@ def resolve_ckan(spec: CkanSpec) -> list[tuple[FileSpec, dict[str, Any]]]:
             name = r.get("name") or ""
             role = resource_role(name, url)
             modified = r.get("last_modified") or r.get("created")
-            meta = {"package": p["name"], "resource": name, "resource_modified": modified,
-                    "package_license": p.get("license_id"),
-                    "package_modified": p.get("metadata_modified")}
+            meta = {
+                "package": p["name"],
+                "resource": name,
+                "resource_modified": modified,
+                "package_license": p.get("license_id"),
+                "package_modified": p.get("metadata_modified"),
+            }
             fs = FileSpec(url, spec.subdir, kind, role, large=spec.large and role == "datos")
             month = _month_of(name)
             if spec.latest_only and role == "datos":
@@ -134,7 +140,7 @@ def resolve_ckan(spec: CkanSpec) -> list[tuple[FileSpec, dict[str, Any]]]:
                 out.append((fs, meta))
     if spec.months:
         dated.sort(key=lambda t: t[0])
-        out += [(fs, meta) for _, fs, meta in dated[-spec.months:]]
+        out += [(fs, meta) for _, fs, meta in dated[-spec.months :]]
     out += [(fs, meta) for _, fs, meta in latest.values()]
     return out
 
@@ -165,8 +171,14 @@ def resolve_suios() -> tuple[list[tuple[FileSpec, dict[str, Any]]], dict[str, An
     items: list[tuple[FileSpec, dict[str, Any]]] = []
     for gid, label in options:
         label = " ".join(html_unescape(label).split())
-        fs = FileSpec(SUIOS_EXPORT.format(id=gid), "SUIOS/original/directorio", "xlsx", "datos",
-                      name=f"suios_{gid}.xlsx", head=False)
+        fs = FileSpec(
+            SUIOS_EXPORT.format(id=gid),
+            "SUIOS/original/directorio",
+            "xlsx",
+            "datos",
+            name=f"suios_{gid}.xlsx",
+            head=False,
+        )
         items.append((fs, {"institution": label, "institution_id": gid}))
     return items, {"institutions": len(options), "total": suios_total()}
 
@@ -177,8 +189,11 @@ def suios_total() -> dict[str, Any]:
     try:
         with _open(SUIOS_COUNT, "POST", {"start": "0", "limit": "1", "search[value]": "", "letter": ""}) as r:
             body = json.load(_stream(r))
-        return {"total": int(body["total"]), "queried_at": now_utc(),
-                "method": "recuento del directorio público sin filtros"}
+        return {
+            "total": int(body["total"]),
+            "queried_at": now_utc(),
+            "method": "recuento del directorio público sin filtros",
+        }
     except Exception as exc:  # noqa: BLE001 - sin recuento, la completitud queda sin verificar
         return {"total": None, "error": f"{exc.__class__.__name__}: {str(exc)[:120]}"}
 
@@ -204,8 +219,7 @@ def _server_info(url: str) -> tuple[int | None, str | None]:
     return (int(length) if length else None), iso
 
 
-def fetch(spec: FileSpec, custody: Path, meta: dict[str, Any], *, reuse: bool,
-          dry: bool) -> dict[str, Any]:
+def fetch(spec: FileSpec, custody: Path, meta: dict[str, Any], *, reuse: bool, dry: bool) -> dict[str, Any]:
     urls = (spec.url, *spec.fallback)
     record: dict[str, Any] = {"url": spec.url, "kind": spec.kind, "role": spec.role, **meta}
     last_error = "sin intento"
@@ -214,8 +228,12 @@ def fetch(spec: FileSpec, custody: Path, meta: dict[str, Any], *, reuse: bool,
             length, last_modified = _server_info(url) if spec.head else (None, None)
             subdir = spec.subdir.replace("{lm}", (last_modified or now_utc())[:10])
             target = custody / subdir / (spec.name or _file_name(url))
-            record.update(url=url, path=target.relative_to(custody).as_posix(),
-                          name=target.name, server_last_modified=last_modified)
+            record.update(
+                url=url,
+                path=target.relative_to(custody).as_posix(),
+                name=target.name,
+                server_last_modified=last_modified,
+            )
             if dry:
                 record.update(status="planned", announced_size=length)
                 return record
@@ -223,11 +241,14 @@ def fetch(spec: FileSpec, custody: Path, meta: dict[str, Any], *, reuse: bool,
             if reuse and target.exists():
                 ok, detail = validate(target, spec.kind, length)
                 if ok:
-                    record.update(status="reused", size=target.stat().st_size,
-                                  sha256=sha256_of(target), validation=detail,
-                                  downloaded_at=datetime.fromtimestamp(
-                                      target.stat().st_mtime, UTC).isoformat(),
-                                  note="descarga preliminar de esta misma sesión, revalidada")
+                    record.update(
+                        status="reused",
+                        size=target.stat().st_size,
+                        sha256=sha256_of(target),
+                        validation=detail,
+                        downloaded_at=datetime.fromtimestamp(target.stat().st_mtime, UTC).isoformat(),
+                        note="descarga preliminar de esta misma sesión, revalidada",
+                    )
                     return record
             part = target.with_name(target.name + ".part")
             with _open(url) as r, part.open("wb") as f:
@@ -237,9 +258,13 @@ def fetch(spec: FileSpec, custody: Path, meta: dict[str, Any], *, reuse: bool,
             if not ok and (empty := _empty_export(part)):
                 # 039-A: la institución no tiene organizaciones en el directorio (respuesta oficial
                 # en JSON). Se registra como «sin registros», con su huella, y no como fallo.
-                record.update(status="no_records", size=part.stat().st_size, sha256=sha256_of(part),
-                              validation=f"respuesta oficial sin registros: {empty}",
-                              downloaded_at=downloaded_at)
+                record.update(
+                    status="no_records",
+                    size=part.stat().st_size,
+                    sha256=sha256_of(part),
+                    validation=f"respuesta oficial sin registros: {empty}",
+                    downloaded_at=downloaded_at,
+                )
                 part.unlink()
                 return record
             if not ok:
@@ -261,8 +286,13 @@ def fetch(spec: FileSpec, custody: Path, meta: dict[str, Any], *, reuse: bool,
                     status = "replaced"
             if status != "unchanged":
                 part.replace(target)
-            record.update(status=status, size=target.stat().st_size, sha256=digest,
-                          validation=detail, downloaded_at=downloaded_at)
+            record.update(
+                status=status,
+                size=target.stat().st_size,
+                sha256=digest,
+                validation=detail,
+                downloaded_at=downloaded_at,
+            )
             return record
         except PermissionError:
             raise
@@ -296,8 +326,9 @@ def plan(src: Source, extra: dict[str, Any] | None = None) -> Iterable[tuple[Fil
         yield from items
 
 
-def run(custody: Path, codes: list[str] | None, *, include_large: bool, reuse: bool,
-        dry: bool) -> list[dict[str, Any]]:
+def run(
+    custody: Path, codes: list[str] | None, *, include_large: bool, reuse: bool, dry: bool
+) -> list[dict[str, Any]]:
     custody.mkdir(parents=True, exist_ok=True)
     (custody / "manifests").mkdir(exist_ok=True)
     summary = []
@@ -314,9 +345,11 @@ def run(custody: Path, codes: list[str] | None, *, include_large: bool, reuse: b
         manifest = load_manifest(custody, src.code)
         # Última versión válida de cada recurso: si ahora falla o se omite, se conserva la anterior
         # (el archivo sigue en la custodia con su huella registrada).
-        previous = {f.get("url"): f for f in manifest.get("acquisition", {}).get("files", [])
-                    if f.get("status") in OK_STATUSES and f.get("path")
-                    and (custody / f["path"]).exists()}
+        previous = {
+            f.get("url"): f
+            for f in manifest.get("acquisition", {}).get("files", [])
+            if f.get("status") in OK_STATUSES and f.get("path") and (custody / f["path"]).exists()
+        }
         for fs, meta in items:
             if fs.large and not include_large:
                 rec = {"url": fs.url, "status": "skipped_large", "role": fs.role}
@@ -324,15 +357,25 @@ def run(custody: Path, codes: list[str] | None, *, include_large: bool, reuse: b
                 rec = fetch(fs, custody, meta, reuse=reuse, dry=dry)
             if rec.get("status") in ("failed", "skipped_large") and rec.get("url") in previous:
                 prev = previous[rec["url"]]
-                files.append({**prev, "status": "kept_previous", "kept_from": prev.get("downloaded_at"),
-                              "attempt": {k: rec.get(k) for k in ("status", "error")}})
+                files.append(
+                    {
+                        **prev,
+                        "status": "kept_previous",
+                        "kept_from": prev.get("downloaded_at"),
+                        "attempt": {k: rec.get(k) for k in ("status", "error")},
+                    }
+                )
             files.append(rec)
             print(f"[{src.code}] {rec.get('status'):>13} {rec.get('name', fs.url)}", flush=True)
         if dry:
             continue
         manifest["source"] = source_meta(src)
-        manifest["acquisition"] = {"run_at": now_utc(), "authorization": src.authorization,
-                                   "files": files, **extra}
+        manifest["acquisition"] = {
+            "run_at": now_utc(),
+            "authorization": src.authorization,
+            "files": files,
+            **extra,
+        }
         write_manifest(custody, src.code, manifest)
         logs = [custody / "manifests" / "acquisition-log.jsonl"]
         if src.mirror:
@@ -342,8 +385,9 @@ def run(custody: Path, codes: list[str] | None, *, include_large: bool, reuse: b
             with path.open("a", encoding="utf-8") as log:
                 for rec in files:
                     log.write(json.dumps({"source": src.code, **rec}, ensure_ascii=False) + "\n")
-        summary.append({"source": src.code, "files": len(files),
-                        "failed": sum(f["status"] == "failed" for f in files)})
+        summary.append(
+            {"source": src.code, "files": len(files), "failed": sum(f["status"] == "failed" for f in files)}
+        )
     return summary
 
 
@@ -357,8 +401,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if not a.custody.is_absolute():
         ap.error("--custody debe ser una ruta absoluta fuera del repositorio")
-    summary = run(a.custody, a.source, include_large=a.include_large, reuse=a.reuse_existing,
-                  dry=a.dry_run)
+    summary = run(a.custody, a.source, include_large=a.include_large, reuse=a.reuse_existing, dry=a.dry_run)
     print(json.dumps(summary, ensure_ascii=False))
     return 0
 

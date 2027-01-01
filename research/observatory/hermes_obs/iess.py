@@ -15,10 +15,23 @@ from .common import Context, Partial, SourceError, dec, inputs
 from .parse import csv_rows, fold, header_signature, number, read_text
 from .xlsx import sheets
 
-REGIMES = ("publica", "privada", "independientes", "semi_contributivo", "voluntarios_ecuador",
-           "voluntarios_exterior")
-BLOCK = {"mujer": "women", "mujeres": "women", "femenino": "women",
-         "hombre": "men", "hombres": "men", "masculino": "men", "total": "total"}
+REGIMES = (
+    "publica",
+    "privada",
+    "independientes",
+    "semi_contributivo",
+    "voluntarios_ecuador",
+    "voluntarios_exterior",
+)
+BLOCK = {
+    "mujer": "women",
+    "mujeres": "women",
+    "femenino": "women",
+    "hombre": "men",
+    "hombres": "men",
+    "masculino": "men",
+    "total": "total",
+}
 
 
 def _rows(path: Path) -> list[list[str]]:
@@ -35,7 +48,7 @@ def parse_month(path: Path) -> dict[str, Any]:
     sig = header_signature(rows[start] + rows[start + 1])
     out: dict[str, Any] = {"schema": sig, "ages": {}}
     block = ""
-    for row in rows[start + 2:]:
+    for row in rows[start + 2 :]:
         if len(row) < 9:
             continue
         if row[0].strip():
@@ -83,7 +96,8 @@ def build(ctx: Context) -> Partial:
         series[period] = {
             "total": dec(tot["total"]),
             "regimes": {k: dec(v) for k, v in tot["regimes"].items()},
-            "women": dec(women["total"]), "men": dec(men["total"]),
+            "women": dec(women["total"]),
+            "men": dec(men["total"]),
             "ages": {k: dec(v) for k, v in m["ages"].items()},
             "file": f["name"],
         }
@@ -92,14 +106,16 @@ def build(ctx: Context) -> Partial:
     return Partial(
         data={"series": series, "latest": latest},
         processing={
-            "period": latest, "period_kind": "mes de corte (último día del mes)",
+            "period": latest,
+            "period_kind": "mes de corte (último día del mes)",
             "coverage": "Nacional; por sexo, grupo de edad y régimen (sin provincia ni empleador)",
-            "records": len(series), "schema": {"variants": len(changes), "by_period": schemas},
+            "records": len(series),
+            "schema": {"variants": len(changes), "by_period": schemas},
             "published": by_period[latest].get("resource_modified"),
             "validation": {
-                "checks": checks, "duplicates": duplicates,
-                "status": "ok" if all(c["regimes_sum"] and c["sexes_sum"] for c in checks)
-                else "discrepancy",
+                "checks": checks,
+                "duplicates": duplicates,
+                "status": "ok" if all(c["regimes_sum"] and c["sexes_sum"] for c in checks) else "discrepancy",
             },
         },
     )

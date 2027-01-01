@@ -18,11 +18,19 @@ from .parse import csv_rows, fold, header_signature, month_label, number
 from .validate import decode_text
 
 # Estado de los meses según los nombres de las bases publicadas en la edición de mayo de 2026.
-STATUS_RANGES = (("2009-01", "2024-12", "definitiva"), ("2025-01", "2025-06", "semidefinitiva"),
-                 ("2025-07", "2026-05", "provisional"))
+STATUS_RANGES = (
+    ("2009-01", "2024-12", "definitiva"),
+    ("2025-01", "2025-06", "semidefinitiva"),
+    ("2025-07", "2026-05", "provisional"),
+)
 TABLES = {
-    "province": "1_1_8", "section": "1_1_1", "affiliation": "1_1_5",
-    "wage_sex": "4_1_1", "wage_section": "4_2_1", "mass_sex": "5_1_5", "mass_section": "5_1_1",
+    "province": "1_1_8",
+    "section": "1_1_1",
+    "affiliation": "1_1_5",
+    "wage_sex": "4_1_1",
+    "wage_section": "4_2_1",
+    "mass_sex": "5_1_5",
+    "mass_section": "5_1_1",
 }
 
 
@@ -42,7 +50,7 @@ def parse_table(text: str) -> tuple[list[str], dict[str, dict[str, Any]], str]:
     first = 3 if has_desc else 2
     months = [month_label(h) or "" for h in head[first:]]
     out: dict[str, dict[str, Any]] = {}
-    for row in rows[idx + 1:]:
+    for row in rows[idx + 1 :]:
         if len(row) < first or not row[1].strip():
             if out:
                 break
@@ -90,8 +98,9 @@ def build(ctx: Context) -> Partial:
             provinces[key] = {"latest": dec(cur), "year_ago": dec(row["values"].get(year_ago))}
             if cur is not None:
                 prov_sum += cur
-    jobs_prov = {k: dec(r["values"].get(latest)) for k, r in jobs["province"][1].items()
-                 if len(k) == 2 and k.isdigit()}
+    jobs_prov = {
+        k: dec(r["values"].get(latest)) for k, r in jobs["province"][1].items() if len(k) == 2 and k.isdigit()
+    }
     for k, v in jobs_prov.items():
         provinces.setdefault(k, {})["jobs_latest"] = v
     jobs_total = total(jobs["section"][1], "Total Plazas") or total(jobs["section"][1], "Total")
@@ -138,18 +147,24 @@ def build(ctx: Context) -> Partial:
     mt, mm, mw = total(mass, "Total"), total(mass, "1_Hombre"), total(mass, "2_Mujer")
     if mt and mm and mw:
         checks["mass_by_sex_equals_total"] = (
-            abs(mm["values"][latest] + mw["values"][latest] - mt["values"][latest]) <= 1)
+            abs(mm["values"][latest] + mw["values"][latest] - mt["values"][latest]) <= 1
+        )
     if jobs_total:
         checks["jobs_at_least_employment"] = jobs_total["values"][latest] >= national
     status = "ok" if all(v is not False for v in checks.values()) else "discrepancy"
     return Partial(
         data={
-            "latest": latest, "year_ago": year_ago,
+            "latest": latest,
+            "year_ago": year_ago,
             "month_status": {m: month_status(m) for m in months},
             "employment": _series(emp_total),
             "jobs": _series(jobs_total),
-            "wage": {"total": _series(total(wage, "Total")), "men": _series(men),
-                     "women": _series(women), "gap_pct": gap},
+            "wage": {
+                "total": _series(total(wage, "Total")),
+                "men": _series(men),
+                "women": _series(women),
+                "gap_pct": gap,
+            },
             "mass": _series(mt),
             "affiliation": affiliation,
             "provinces": provinces,
@@ -157,7 +172,8 @@ def build(ctx: Context) -> Partial:
             "sections": sections,
         },
         processing={
-            "period": latest, "period_kind": "mes de registro (serie 2009 a la fecha)",
+            "period": latest,
+            "period_kind": "mes de registro (serie 2009 a la fecha)",
             "period_status": month_status(latest),
             "coverage": "Nacional, 24 provincias (y zonas no delimitadas) y secciones CIIU 4.1",
             "records": sum(len(r[1]) * len(r[0]) for r in emp.values()),

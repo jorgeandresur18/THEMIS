@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import zipfile
 from decimal import Decimal
+from typing import Any
 
 from . import dpa as dpa_mod
 from .common import Context, Partial, SourceError, dec, input_path
@@ -145,13 +146,20 @@ def build_monthly(ctx: Context) -> Partial:
     for (indicator, column), expected in BULLETIN_2026_11.items():
         got = series.get(indicator, {}).get("2026-11", {}).get(column)
         ok = got is not None and abs(Decimal(got) - expected) <= Decimal("0.05")
-        checks.append({"indicator": indicator, "column": column, "bulletin": str(expected),
-                       "tabulated": got, "ok": ok})
+        checks.append(
+            {"indicator": indicator, "column": column, "bulletin": str(expected), "tabulated": got, "ok": ok}
+        )
     return Partial(
-        data={"series": series, "survey_flag": flags, "populations": populations,
-              "latest": latest, "pending": PENDING},
+        data={
+            "series": series,
+            "survey_flag": flags,
+            "populations": populations,
+            "latest": latest,
+            "pending": PENDING,
+        },
         processing={
-            "period": latest, "period_kind": "mes de levantamiento",
+            "period": latest,
+            "period_kind": "mes de levantamiento",
             "coverage": "Nacional, urbana, rural y por sexo (no provincial)",
             "records": sum(len(v) for v in series.values()),
             "schema": {"2. Tasas": header_signature(header)},
@@ -205,7 +213,7 @@ def build_annual(ctx: Context) -> Partial:
     # Contraste con «2. Territorio» (misma publicación): el indicador debe coincidir.
     tstart, tcols, _ = columns(terr)
     compared = mismatched = 0
-    examples = []
+    examples: list[dict[str, Any]] = []
     for row in terr[tstart:]:
         if len(row) < 4 or not row[0].strip().isdigit():
             continue
@@ -222,22 +230,33 @@ def build_annual(ctx: Context) -> Partial:
             if abs(a - Decimal(b_raw)) > Decimal("0.05"):
                 mismatched += 1
                 if len(examples) < 8:
-                    examples.append({"indicator": ind, "year": year, "territory": code,
-                                     "territorio": str(a), "estimadores": b_raw})
+                    examples.append(
+                        {
+                            "indicator": ind,
+                            "year": year,
+                            "territory": code,
+                            "territorio": str(a),
+                            "estimadores": b_raw,
+                        }
+                    )
     years = sorted({y for v in data.values() for y in v})
     if not years or len([c for c in cols.values() if c != "EC"]) < 24:
         raise SourceError("ENEMDU anual: no se reconocieron las 24 provincias")
     return Partial(
         data={"indicators": data, "years": years, "pending": PENDING},
         processing={
-            "period": years[-1], "period_kind": "año calendario (enero a diciembre)",
+            "period": years[-1],
+            "period_kind": "año calendario (enero a diciembre)",
             "coverage": "Nacional y 24 provincias",
             "records": sum(len(t) for v in data.values() for t in v.values()),
             "schema": {"1. Estimadores": header_signature(est[start - 1])},
             "published": meta.get("server_last_modified"),
             "validation": {
-                "territory_vs_estimators": {"compared": compared, "mismatched": mismatched,
-                                            "examples": examples},
+                "territory_vs_estimators": {
+                    "compared": compared,
+                    "mismatched": mismatched,
+                    "examples": examples,
+                },
                 "unmatched_columns": unmatched,
                 "status": "ok" if mismatched == 0 and not unmatched else "review",
             },

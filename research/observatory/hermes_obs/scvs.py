@@ -26,8 +26,19 @@ HISTORY_FROM = 2015
 # este umbral se muestra con aviso de posible error de captura en la fuente. No se corrige ni se
 # suma: por eso los agregados territoriales no suman empleados declarados.
 EMPLOYEES_WARNING = 100_000
-REQUIRED_RANKING = ("anio", "expediente", "ingresos_ventas", "activos", "patrimonio", "n_empleados",
-                    "cod_segmento", "ciiu_n1", "ciiu_n6", "utilidad_an_imp", "utilidad_neta")
+REQUIRED_RANKING = (
+    "anio",
+    "expediente",
+    "ingresos_ventas",
+    "activos",
+    "patrimonio",
+    "n_empleados",
+    "cod_segmento",
+    "ciiu_n1",
+    "ciiu_n6",
+    "utilidad_an_imp",
+    "utilidad_neta",
+)
 REQUIRED_COMPANY = ("expediente", "ruc", "nombre", "tipo", "pro_codigo", "provincia")
 FIELDS = ("ingresos_ventas", "utilidad_neta", "utilidad_an_imp", "activos", "patrimonio")
 
@@ -81,8 +92,13 @@ def build(ctx: Context) -> Partial:
         if dpa.provinces.get(code) is None or dpa.province_code(row["provincia"]) != code:
             province_mismatch += 1
             code = dpa.province_code(row["provincia"]) or ""
-        companies[exp] = {"exp": exp, "ruc": ruc or None, "name": _clean(row["nombre"]),
-                          "type": _clean(row["tipo"]), "province": code or None}
+        companies[exp] = {
+            "exp": exp,
+            "ruc": ruc or None,
+            "name": _clean(row["nombre"]),
+            "type": _clean(row["tipo"]),
+            "province": code or None,
+        }
     if first:
         raise SourceError("SCVS: bi_compania vacío")
     dup_ruc = {r for r, n in ruc_seen.items() if n > 1}
@@ -120,7 +136,7 @@ def build(ctx: Context) -> Partial:
     latest_year = max(years)
     out_companies = []
     out_history = []
-    agg_prov: dict[str, dict[str, int]] = defaultdict(lambda: Counter())  # type: ignore[arg-type]
+    agg_prov: dict[str, dict[str, int]] = defaultdict(lambda: Counter())
     agg_section: dict[str, Counter[str]] = defaultdict(Counter)
     agg_segment: Counter[str] = Counter()
     outliers = 0
@@ -130,14 +146,27 @@ def build(ctx: Context) -> Partial:
         rec = dict(c)
         rec["dup_ruc"] = bool(c["ruc"] and c["ruc"] in dup_ruc)
         if last:
-            rec.update({
-                "year": last["year"], "segment": last["segment"], "ciiu": last["ciiu"],
-                "section": last["section"], "employees": last["employees"],
-                **{k: dec(last[k]) for k in FIELDS},
-            })
+            rec.update(
+                {
+                    "year": last["year"],
+                    "segment": last["segment"],
+                    "ciiu": last["ciiu"],
+                    "section": last["section"],
+                    "employees": last["employees"],
+                    **{k: dec(last[k]) for k in FIELDS},
+                }
+            )
         out_companies.append(rec)
-        hist = [{"year": y["year"], "employees": y["employees"], "segment": y["segment"],
-                 **{k: dec(y[k]) for k in FIELDS}} for yr, y in sorted(h.items()) if yr >= HISTORY_FROM]
+        hist = [
+            {
+                "year": y["year"],
+                "employees": y["employees"],
+                "segment": y["segment"],
+                **{k: dec(y[k]) for k in FIELDS},
+            }
+            for yr, y in sorted(h.items())
+            if yr >= HISTORY_FROM
+        ]
         if hist:
             out_history.append({"exp": exp, "years": hist})
         prov = c["province"] or "sin"
@@ -165,15 +194,18 @@ def build(ctx: Context) -> Partial:
             "employees_warning": EMPLOYEES_WARNING,
         },
         processing={
-            "period": str(latest_year), "period_kind": "año fiscal del estado financiero",
+            "period": str(latest_year),
+            "period_kind": "año fiscal del estado financiero",
             "coverage": "Nacional; compañías bajo control de la SCVS, provincia del domicilio",
             "records": {"companies": len(out_companies), "statements": sum(years.values())},
             "schema": {"bi_compania": schema_comp, "bi_ranking": schema_rank},
             "published": meta_rank.get("downloaded_at"),
             "validation": {
                 "status": "ok" if dup_exp == 0 and dup_year == 0 else "review",
-                "duplicate_expedientes": dup_exp, "duplicate_company_years": dup_year,
-                "ranking_rows_without_company": orphans, "ruc_omitted_not_juridical": ruc_omitted,
+                "duplicate_expedientes": dup_exp,
+                "duplicate_company_years": dup_year,
+                "ranking_rows_without_company": orphans,
+                "ruc_omitted_not_juridical": ruc_omitted,
                 "ruc_shared_by_several_expedientes": len(dup_ruc),
                 "province_code_name_mismatch": province_mismatch,
                 "employees_above_warning_threshold": outliers,

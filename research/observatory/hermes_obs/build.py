@@ -101,8 +101,9 @@ def run(custody: Path, dpa_path: Path, release: Path | None, force: set[str]) ->
     manifests = {s.code: load_manifest(custody, s.code) for s in SOURCES}
     ctx = Context(custody=custody, manifests=manifests, dpa_path=dpa_path, release_dir=release)
     previous = _current(out_root)
-    prev_manifest = (json.loads((out_root / previous / "build-manifest.json").read_text("utf-8"))
-                     if previous else {})
+    prev_manifest = (
+        json.loads((out_root / previous / "build-manifest.json").read_text("utf-8")) if previous else {}
+    )
     build_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     build_dir = out_root / build_id
     src_root = build_dir / "src"
@@ -112,9 +113,11 @@ def run(custody: Path, dpa_path: Path, release: Path | None, force: set[str]) ->
         fp = fingerprint(ctx, code)
         prev_entry = prev_manifest.get("sources", {}).get(code, {})
         prev_src = out_root / str(previous) / "src" / code if previous else None
-        entry: dict[str, Any] = {"fingerprint": fp, "exposure": EXPOSURE[code],
-                                 "inputs": [{"path": f["path"], "sha256": f.get("sha256")}
-                                            for f in inputs(ctx, code)]}
+        entry: dict[str, Any] = {
+            "fingerprint": fp,
+            "exposure": EXPOSURE[code],
+            "inputs": [{"path": f["path"], "sha256": f.get("sha256")} for f in inputs(ctx, code)],
+        }
         reusable = prev_src is not None and (prev_src / "partial.json").exists()
         if code not in force and reusable and prev_entry.get("fingerprint") == fp:
             shutil.copytree(prev_src, src_root / code)  # type: ignore[arg-type]
@@ -145,10 +148,14 @@ def run(custody: Path, dpa_path: Path, release: Path | None, force: set[str]) ->
     from .assemble import assemble  # import diferido: depende de los resultados anteriores
 
     exposed, custody_only = assemble(build_dir, status, ctx)
-    manifest = {
-        "format": "HERMES-OBS-BUILD v1", "build": build_id, "built_at": now_utc(),
-        "authorization": AUTHORIZATION, "builder_version": BUILDER_VERSION,
-        "previous_build": previous, "sources": status,
+    manifest: dict[str, Any] = {
+        "format": "HERMES-OBS-BUILD v1",
+        "build": build_id,
+        "built_at": now_utc(),
+        "authorization": AUTHORIZATION,
+        "builder_version": BUILDER_VERSION,
+        "previous_build": previous,
+        "sources": status,
         "exposed": {p: sha256_file(build_dir / "web" / p) for p in exposed},
         "custody_only": {p: sha256_file(build_dir / "custody-only" / p) for p in custody_only},
     }
@@ -159,8 +166,12 @@ def run(custody: Path, dpa_path: Path, release: Path | None, force: set[str]) ->
     os.replace(tmp, out_root / "current.json")
     for code, entry in status.items():
         m = load_manifest(custody, code)
-        m["processing"] = {"build": build_id, "status": entry["status"],
-                           **entry.get("processing", {}), "error": entry.get("error")}
+        m["processing"] = {
+            "build": build_id,
+            "status": entry["status"],
+            **entry.get("processing", {}),
+            "error": entry.get("error"),
+        }
         write_manifest(custody, code, m)
     _prune(out_root, keep={build_id, str(previous)})
     # 039-A: versión normalizada de las organizaciones sociales en SUIOS/processed y registro de cambios.
@@ -186,8 +197,7 @@ def _current(out_root: Path) -> str | None:
 
 
 def _prune(out_root: Path, keep: set[str]) -> None:
-    builds = sorted(d.name for d in out_root.iterdir()
-                    if d.is_dir() and (d / "build-manifest.json").exists())
+    builds = sorted(d.name for d in out_root.iterdir() if d.is_dir() and (d / "build-manifest.json").exists())
     for name in builds[:-KEEP_BUILDS]:
         if name not in keep:
             shutil.rmtree(out_root / name)
@@ -204,8 +214,12 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--custody debe ser una ruta absoluta fuera del repositorio")
     manifest = run(a.custody, a.dpa, a.release, set(a.force))
     summary = {k: v["status"] for k, v in manifest["sources"].items()}
-    print(json.dumps({"build": manifest["build"], "sources": summary,
-                      "exposed": len(manifest["exposed"])}, ensure_ascii=False))
+    print(
+        json.dumps(
+            {"build": manifest["build"], "sources": summary, "exposed": len(manifest["exposed"])},
+            ensure_ascii=False,
+        )
+    )
     return 0 if all(not s.startswith("failed_no") for s in summary.values()) else 1
 
 

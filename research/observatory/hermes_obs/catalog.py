@@ -146,22 +146,25 @@ SOURCES: tuple[Source, ...] = (
             "Indicadores tomados de los tabulados oficiales; no se recalculan desde microdatos.",
         ),
         files=(
-            FileSpec("https://www.ecuadorencifras.gob.ec/empleo-noviembre-2026/",
-                     "ENEMDU/2026-11", "html", "condiciones"),
-            FileSpec(NOV + "202611_Tabulados_Mercado_Laboral_CSV.zip", "ENEMDU/2026-11", "zip",
-                     "tabulados"),
-            FileSpec(NOV + "202611_Tabulados_Mercado_Laboral_EXCEL.XLSX", "ENEMDU/2026-11", "xlsx",
-                     "tabulados"),
-            FileSpec(NOV + "2_BDD_DATOS_ABIERTOS_ENEMDU_2026_11_CSV_FINAL.zip", "ENEMDU/2026-11",
-                     "zip", "datos"),
-            FileSpec(NOV + "202611_Diccionario_de_variables_ENEMDU.zip", "ENEMDU/2026-11", "zip",
-                     "diccionario"),
-            FileSpec(NOV + "202611_Guia_de_usuario_BDD_ENEMDU.pdf", "ENEMDU/2026-11", "pdf",
-                     "documentacion"),
-            FileSpec(NOV + "202611_Metodologia_ENEMDU.pdf", "ENEMDU/2026-11", "pdf",
-                     "metodologia"),
-            FileSpec(NOV + "202611_Diseno_Muestral_ENEMDU.pdf", "ENEMDU/2026-11", "pdf",
-                     "metodologia"),
+            FileSpec(
+                "https://www.ecuadorencifras.gob.ec/empleo-noviembre-2026/",
+                "ENEMDU/2026-11",
+                "html",
+                "condiciones",
+            ),
+            FileSpec(NOV + "202611_Tabulados_Mercado_Laboral_CSV.zip", "ENEMDU/2026-11", "zip", "tabulados"),
+            FileSpec(
+                NOV + "202611_Tabulados_Mercado_Laboral_EXCEL.XLSX", "ENEMDU/2026-11", "xlsx", "tabulados"
+            ),
+            FileSpec(
+                NOV + "2_BDD_DATOS_ABIERTOS_ENEMDU_2026_11_CSV_FINAL.zip", "ENEMDU/2026-11", "zip", "datos"
+            ),
+            FileSpec(
+                NOV + "202611_Diccionario_de_variables_ENEMDU.zip", "ENEMDU/2026-11", "zip", "diccionario"
+            ),
+            FileSpec(NOV + "202611_Guia_de_usuario_BDD_ENEMDU.pdf", "ENEMDU/2026-11", "pdf", "documentacion"),
+            FileSpec(NOV + "202611_Metodologia_ENEMDU.pdf", "ENEMDU/2026-11", "pdf", "metodologia"),
+            FileSpec(NOV + "202611_Diseno_Muestral_ENEMDU.pdf", "ENEMDU/2026-11", "pdf", "metodologia"),
             FileSpec(NOV + "202611_Boletin_empleo.pdf", "ENEMDU/2026-11", "pdf", "documentacion"),
         ),
     ),
@@ -180,25 +183,40 @@ SOURCES: tuple[Source, ...] = (
             "Indicadores tomados de los tabulados oficiales; no se recalculan desde microdatos.",
         ),
         files=(
-            FileSpec("https://www.ecuadorencifras.gob.ec/enemdu-anual/", "ENEMDU/2025-ANUAL",
-                     "html", "condiciones"),
-            FileSpec(ANUAL + "ENEMDU_Tabulados_anual_2025-CSV.zip", "ENEMDU/2025-ANUAL", "zip",
-                     "tabulados"),
-            FileSpec(ANUAL + "ENEMDU_Tabulados_anual_2025-EXCEL.zip", "ENEMDU/2025-ANUAL", "zip",
-                     "tabulados"),
-            FileSpec(ANUAL + "2_BDD_DATOS_ABIERTOS_ENEMDU_2025_CSV.zip", "ENEMDU/2025-ANUAL", "zip",
-                     "datos"),
-            FileSpec(ANUAL + "Diccionario_de_variables.zip", "ENEMDU/2025-ANUAL", "zip",
-                     "diccionario"),
-            FileSpec(ANUAL + "Guia_de_usuario_BDD_ENEMDU_anual_2025.pdf", "ENEMDU/2025-ANUAL",
-                     "pdf", "documentacion"),
-            FileSpec(ANUAL + "Disenio_Muestral_ENEMDU_Anual_enero-diciembre_2025.pdf",
-                     "ENEMDU/2025-ANUAL", "pdf", "metodologia"),
-            FileSpec(ANUAL + "Boletin_tecnico_anual_enero-diciembre_2025.pdf", "ENEMDU/2025-ANUAL",
-                     "pdf", "documentacion"),
+            FileSpec(
+                "https://www.ecuadorencifras.gob.ec/enemdu-anual/", "ENEMDU/2025-ANUAL", "html", "condiciones"
+            ),
+            FileSpec(ANUAL + "ENEMDU_Tabulados_anual_2025-CSV.zip", "ENEMDU/2025-ANUAL", "zip", "tabulados"),
+            FileSpec(
+                ANUAL + "ENEMDU_Tabulados_anual_2025-EXCEL.zip", "ENEMDU/2025-ANUAL", "zip", "tabulados"
+            ),
+            FileSpec(ANUAL + "2_BDD_DATOS_ABIERTOS_ENEMDU_2025_CSV.zip", "ENEMDU/2025-ANUAL", "zip", "datos"),
+            FileSpec(ANUAL + "Diccionario_de_variables.zip", "ENEMDU/2025-ANUAL", "zip", "diccionario"),
+            FileSpec(
+                ANUAL + "Guia_de_usuario_BDD_ENEMDU_anual_2025.pdf",
+                "ENEMDU/2025-ANUAL",
+                "pdf",
+                "documentacion",
+            ),
+            FileSpec(
+                ANUAL + "Disenio_Muestral_ENEMDU_Anual_enero-diciembre_2025.pdf",
+                "ENEMDU/2025-ANUAL",
+                "pdf",
+                "metodologia",
+            ),
+            FileSpec(
+                ANUAL + "Boletin_tecnico_anual_enero-diciembre_2025.pdf",
+                "ENEMDU/2025-ANUAL",
+                "pdf",
+                "documentacion",
+            ),
             FileSpec(ANUAL + "Sintaxis_anual_2025.zip", "ENEMDU/2025-ANUAL", "zip", "metodologia"),
-            FileSpec(ANUAL + "Principales_resultados_de_Mercado_Laboral_y_Pobreza_Anual_2025.pdf",
-                     "ENEMDU/2025-ANUAL", "pdf", "documentacion"),
+            FileSpec(
+                ANUAL + "Principales_resultados_de_Mercado_Laboral_y_Pobreza_Anual_2025.pdf",
+                "ENEMDU/2025-ANUAL",
+                "pdf",
+                "documentacion",
+            ),
         ),
     ),
     Source(
@@ -217,33 +235,44 @@ SOURCES: tuple[Source, ...] = (
             "Personas (empleo registrado) y plazas (puestos) son unidades distintas.",
         ),
         files=(
-            FileSpec("https://www.ecuadorencifras.gob.ec/registro-empleo-seguridad-social/",
-                     "REESS/2026-05", "html", "condiciones"),
-            FileSpec(REESS + "mayo/05_2026_REESS_Tabulados_CSV.zip", "REESS/2026-05", "zip",
-                     "tabulados"),
-            FileSpec(REESS + "mayo/05_2026_REESS_Tabulados_Excel.zip", "REESS/2026-05", "zip",
-                     "tabulados"),
-            FileSpec(REESS + "mayo/05_2026_REESS_Diccionario_Variable.xlsx", "REESS/2026-05",
-                     "xlsx", "diccionario"),
-            FileSpec(REESS + "mayo/05_2026_REESS_Guia_uso_BDD.pdf", "REESS/2026-05", "pdf",
-                     "documentacion"),
-            FileSpec(REESS + "mayo/05_2026_Boletin_REESS.pdf", "REESS/2026-05", "pdf",
-                     "documentacion"),
-            FileSpec(REESS + "abril/04_2026_REESS_Metodologia.zip", "REESS/2026-05", "zip",
-                     "metodologia"),
-            FileSpec(REESS + "abril/04_2026_REESS_Fichas_Indicadores.zip", "REESS/2026-05", "zip",
-                     "metodologia"),
-            FileSpec(REESS + "mayo/202507_202605_REESS_MENSUAL_BDD_PROVISIONALES.zip",
-                     "REESS/2026-05", "zip", "datos", large=True),
+            FileSpec(
+                "https://www.ecuadorencifras.gob.ec/registro-empleo-seguridad-social/",
+                "REESS/2026-05",
+                "html",
+                "condiciones",
+            ),
+            FileSpec(REESS + "mayo/05_2026_REESS_Tabulados_CSV.zip", "REESS/2026-05", "zip", "tabulados"),
+            FileSpec(REESS + "mayo/05_2026_REESS_Tabulados_Excel.zip", "REESS/2026-05", "zip", "tabulados"),
+            FileSpec(
+                REESS + "mayo/05_2026_REESS_Diccionario_Variable.xlsx", "REESS/2026-05", "xlsx", "diccionario"
+            ),
+            FileSpec(REESS + "mayo/05_2026_REESS_Guia_uso_BDD.pdf", "REESS/2026-05", "pdf", "documentacion"),
+            FileSpec(REESS + "mayo/05_2026_Boletin_REESS.pdf", "REESS/2026-05", "pdf", "documentacion"),
+            FileSpec(REESS + "abril/04_2026_REESS_Metodologia.zip", "REESS/2026-05", "zip", "metodologia"),
+            FileSpec(
+                REESS + "abril/04_2026_REESS_Fichas_Indicadores.zip", "REESS/2026-05", "zip", "metodologia"
+            ),
+            FileSpec(
+                REESS + "mayo/202507_202605_REESS_MENSUAL_BDD_PROVISIONALES.zip",
+                "REESS/2026-05",
+                "zip",
+                "datos",
+                large=True,
+            ),
         ),
     ),
     Source(
         code="IESS",
         institution="Instituto Ecuatoriano de Seguridad Social (IESS)",
         title="Afiliados activos del Seguro General Obligatorio y Régimen Especial Voluntario",
-        portal=("https://www.datosabiertos.gob.ec/dataset/afiliados-activos-del-seguro-general-"
-                "obligatorio-y-regimen-especial-voluntario"),
-        license="Creative Commons Attribution, según el metadato del conjunto en el Portal de Datos Abiertos del Ecuador",
+        portal=(
+            "https://www.datosabiertos.gob.ec/dataset/afiliados-activos-del-seguro-general-"
+            "obligatorio-y-regimen-especial-voluntario"
+        ),
+        license=(
+            "Creative Commons Attribution, según el metadato del conjunto en el Portal de Datos "
+            "Abiertos del Ecuador"
+        ),
         license_status="verified",
         exposure="local",
         restrictions="Atribución al IESS obligatoria.",
@@ -253,27 +282,42 @@ SOURCES: tuple[Source, ...] = (
             "Afiliados activos no equivale a empleados declarados ante la Superintendencia.",
             "El esquema del archivo cambia entre meses; se registra cada cambio.",
         ),
-        ckan=(CkanSpec(package="afiliados-activos-del-seguro-general-obligatorio-y-regimen-especial-voluntario",
-                       months=25, subdir="IESS"),),
+        ckan=(
+            CkanSpec(
+                package="afiliados-activos-del-seguro-general-obligatorio-y-regimen-especial-voluntario",
+                months=25,
+                subdir="IESS",
+            ),
+        ),
     ),
     Source(
         code="MDT",
         institution="Ministerio del Trabajo",
         title="Contratos vigentes en el Sistema Único de Trabajo",
         portal="https://www.datosabiertos.gob.ec/dataset/contratos-en-el-sistema-unico-de-trabajo",
-        license="No declarada en el metadato del conjunto en el Portal de Datos Abiertos del Ecuador (2026-12-26).",
+        license=(
+            "No declarada en el metadato del conjunto en el Portal de Datos Abiertos del Ecuador "
+            "(2026-12-26)."
+        ),
         license_status="pending",
         exposure="custody",
         restrictions="Licencia pendiente de verificación: solo custodia; no se expone en la web.",
         coverage="Nacional; variables según el archivo publicado.",
         limitations=("Contratos registrados en el SUT; no equivale a personas ni a afiliados.",),
         files=(
-            FileSpec("https://datosabiertos.gob.ec/dataset/c1a8d7cc-6104-40ca-bc9e-9df605b593a9/"
-                     "resource/4caf5350-7c5b-4b4b-bc6f-b2b884752a8b/download/"
-                     "ficha-metodologica-contratos.pdf", "MDT", "pdf", "metodologia",
-                     fallback=("https://www.datosabiertos.gob.ec/dataset/c1a8d7cc-6104-40ca-bc9e-"
-                               "9df605b593a9/resource/4caf5350-7c5b-4b4b-bc6f-b2b884752a8b/"
-                               "download/ficha-metodologica_-contratos.pdf",)),
+            FileSpec(
+                "https://datosabiertos.gob.ec/dataset/c1a8d7cc-6104-40ca-bc9e-9df605b593a9/"
+                "resource/4caf5350-7c5b-4b4b-bc6f-b2b884752a8b/download/"
+                "ficha-metodologica-contratos.pdf",
+                "MDT",
+                "pdf",
+                "metodologia",
+                fallback=(
+                    "https://www.datosabiertos.gob.ec/dataset/c1a8d7cc-6104-40ca-bc9e-"
+                    "9df605b593a9/resource/4caf5350-7c5b-4b4b-bc6f-b2b884752a8b/"
+                    "download/ficha-metodologica_-contratos.pdf",
+                ),
+            ),
         ),
         ckan=(CkanSpec(package="contratos-en-el-sistema-unico-de-trabajo", subdir="MDT"),),
     ),
@@ -281,9 +325,14 @@ SOURCES: tuple[Source, ...] = (
         code="SRI",
         institution="Servicio de Rentas Internas (SRI)",
         title="Catastro del Registro Único de Contribuyentes (RUC) por provincia",
-        portal=("https://www.datosabiertos.gob.ec/dataset/?organization=sri-servicio-de-rentas-"
-                "internas&tags=Catastro&tags=RUC"),
-        license="Creative Commons Attribution, según el metadato del conjunto en el Portal de Datos Abiertos del Ecuador",
+        portal=(
+            "https://www.datosabiertos.gob.ec/dataset/?organization=sri-servicio-de-rentas-"
+            "internas&tags=Catastro&tags=RUC"
+        ),
+        license=(
+            "Creative Commons Attribution, según el metadato del conjunto en el Portal de Datos "
+            "Abiertos del Ecuador"
+        ),
         license_status="verified",
         exposure="local",
         restrictions=(
@@ -295,15 +344,22 @@ SOURCES: tuple[Source, ...] = (
             "Registro tributario; el estado del contribuyente no implica actividad laboral.",
             "Una versión nueva se conserva separada y no sustituye la anclada al piloto.",
         ),
-        ckan=(CkanSpec(search_fq="organization:sri-servicio-de-rentas-internas",
-                       name_prefix="registro-unico-de-contribuyentes-ruc", subdir="SRI/{lm}",
-                       large=True),),
+        ckan=(
+            CkanSpec(
+                search_fq="organization:sri-servicio-de-rentas-internas",
+                name_prefix="registro-unico-de-contribuyentes-ruc",
+                subdir="SRI/{lm}",
+                large=True,
+            ),
+        ),
     ),
     # ---------------------------------------------------------------------------------------------
     # 039-A: organizaciones sociales sin fines de lucro. Custodia en SUIOS/{original,processed,manifests}.
     Source(
         code="SUIOS",
-        institution="Ministerio de Gobierno (Sistema Unificado de Información de las Organizaciones Sociales)",
+        institution=(
+            "Ministerio de Gobierno (Sistema Unificado de Información de las Organizaciones Sociales)"
+        ),
         title="Directorio de organizaciones sociales: exportación oficial por institución competente",
         portal=SUIOS_PORTAL + "directorio",
         license=(
@@ -318,8 +374,10 @@ SOURCES: tuple[Source, ...] = (
             "al Ministerio de Gobierno; publicación no autorizada. Se descartan la dirección y la "
             "referencia del domicilio; la exportación no contiene datos de personas."
         ),
-        coverage=("Nacional; organizaciones sociales con personalidad jurídica otorgada por "
-                  "cualquier institución del Estado registradas en el SUIOS, por provincia y cantón."),
+        coverage=(
+            "Nacional; organizaciones sociales con personalidad jurídica otorgada por "
+            "cualquier institución del Estado registradas en el SUIOS, por provincia y cantón."
+        ),
         limitations=(
             "Registro administrativo declarado; THEMIS no valida su contenido sustantivo.",
             "La exportación no incluye el objeto social ni la fecha de actualización de cada registro.",
@@ -327,8 +385,15 @@ SOURCES: tuple[Source, ...] = (
             "Muchas organizaciones no tienen RUC registrado en el SUIOS.",
             "El estado registral (SUIOS) no equivale al estado tributario (SRI) ni al societario (SCVS).",
         ),
-        files=(FileSpec(SUIOS_PORTAL + "directorio", "SUIOS/original/directorio", "html",
-                        "condiciones", name="directorio.html"),),
+        files=(
+            FileSpec(
+                SUIOS_PORTAL + "directorio",
+                "SUIOS/original/directorio",
+                "html",
+                "condiciones",
+                name="directorio.html",
+            ),
+        ),
         authorization=AUTHORIZATION_SUIOS,
         suios_directory=True,
         mirror="SUIOS/manifests",
@@ -338,7 +403,10 @@ SOURCES: tuple[Source, ...] = (
         institution="Secretaría de Derechos Humanos",
         title="Registros de organizaciones sociales (extracto del SUIOS de agosto de 2022)",
         portal=DATOS + "registros-de-organizaciones-sociales",
-        license="Creative Commons Attribution, según el metadato del conjunto en el Portal de Datos Abiertos del Ecuador",
+        license=(
+            "Creative Commons Attribution, según el metadato del conjunto en el Portal de Datos "
+            "Abiertos del Ecuador"
+        ),
         license_status="verified",
         exposure="local",
         restrictions=(
@@ -348,7 +416,8 @@ SOURCES: tuple[Source, ...] = (
         coverage="Nacional; organizaciones sociales registradas hasta agosto de 2022.",
         limitations=(
             "Corte de agosto de 2022: no describe la situación vigente.",
-            "Parte de los RUC están publicados en notación científica (p. ej. 1,79E+12) y no son utilizables.",
+            "Parte de los RUC están publicados en notación científica (p. ej. 1,79E+12) y no son "
+            "utilizables.",
             "Se usa solo como complemento histórico por código SUIOS exacto (objeto o fines, fecha de "
             "actualización y estado de 2022).",
         ),
@@ -359,18 +428,26 @@ SOURCES: tuple[Source, ...] = (
     Source(
         code="SGDPN",
         institution="Secretaría de Gestión y Desarrollo de Pueblos y Nacionalidades",
-        title=("Personería jurídica de organizaciones sin fines de lucro y certificaciones de "
-               "existencia legal (2025 y 2026)"),
-        portal=DATOS + "pepersonalidad-juridica-de-las-organizaciones-sin-fines-de-lucro-de-los-pueblos-y-nacionalidades",
-        license="Creative Commons Attribution, según el metadato del conjunto en el Portal de Datos Abiertos del Ecuador",
+        title=(
+            "Personería jurídica de organizaciones sin fines de lucro y certificaciones de "
+            "existencia legal (2025 y 2026)"
+        ),
+        portal=DATOS
+        + "pepersonalidad-juridica-de-las-organizaciones-sin-fines-de-lucro-de-los-pueblos-y-nacionalidades",
+        license=(
+            "Creative Commons Attribution, según el metadato del conjunto en el Portal de Datos "
+            "Abiertos del Ecuador"
+        ),
         license_status="verified",
         exposure="local",
         restrictions=(
             "Atribución a la SGDPN. La columna «Asunto» (puede mencionar a personas socias) nunca se "
             "guarda: solo número y fecha del acto, organización, tipo de servicio y territorio."
         ),
-        coverage=("Parcial: solo actos de la SGDPN (organizaciones de pueblos y nacionalidades); "
-                  "2025 completo y 2026 hasta el último mes publicado."),
+        coverage=(
+            "Parcial: solo actos de la SGDPN (organizaciones de pueblos y nacionalidades); "
+            "2025 completo y 2026 hasta el último mes publicado."
+        ),
         limitations=(
             "Son actos administrativos (resoluciones u oficios), no un catastro: un acto puede ser una "
             "subsanación o una respuesta, no necesariamente un otorgamiento.",
@@ -379,14 +456,26 @@ SOURCES: tuple[Source, ...] = (
             "La fecha de corte declarada en 2026 («31-02-2026») no es una fecha válida.",
         ),
         ckan=(
-            CkanSpec(package="pepersonalidad-juridica-de-las-organizaciones-sin-fines-de-lucro-de-los-pueblos-y-nacionalidades",
-                     subdir="SUIOS/original/SGDPN/personeria-2026", latest_only=True),
-            CkanSpec(package="personeria-juridica-de-las-organizaciones-sin-fines-de-lucro-de-los-pueblos-y-nacionalidades",
-                     subdir="SUIOS/original/SGDPN/personeria-2025", latest_only=True),
-            CkanSpec(package="emision-de-certificacion-de-existencia-legal-de-organizaciones-sociales",
-                     subdir="SUIOS/original/SGDPN/certificacion-2026", latest_only=True),
-            CkanSpec(package="emision-de-certificacion-de-existencia-legal-de-las-organizaciones-sociales",
-                     subdir="SUIOS/original/SGDPN/certificacion-2025", latest_only=True),
+            CkanSpec(
+                package="pepersonalidad-juridica-de-las-organizaciones-sin-fines-de-lucro-de-los-pueblos-y-nacionalidades",
+                subdir="SUIOS/original/SGDPN/personeria-2026",
+                latest_only=True,
+            ),
+            CkanSpec(
+                package="personeria-juridica-de-las-organizaciones-sin-fines-de-lucro-de-los-pueblos-y-nacionalidades",
+                subdir="SUIOS/original/SGDPN/personeria-2025",
+                latest_only=True,
+            ),
+            CkanSpec(
+                package="emision-de-certificacion-de-existencia-legal-de-organizaciones-sociales",
+                subdir="SUIOS/original/SGDPN/certificacion-2026",
+                latest_only=True,
+            ),
+            CkanSpec(
+                package="emision-de-certificacion-de-existencia-legal-de-las-organizaciones-sociales",
+                subdir="SUIOS/original/SGDPN/certificacion-2025",
+                latest_only=True,
+            ),
         ),
         authorization=AUTHORIZATION_SUIOS,
         mirror="SUIOS/manifests",

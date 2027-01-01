@@ -55,20 +55,28 @@ def build(ctx: Context) -> Partial:
     label = re.search(r"_(\d{4})([a-z]+)\.csv$", path.name.lower())
     period = f"{label.group(1)} {label.group(2)}" if label else None
     return Partial(
-        data={"total": dec(total), "provinces": dict(by_prov), "types": dict(by_type.most_common()),
-              "sex": dict(by_sex), "activities": dict(by_act.most_common()),
-              "unmatched_provinces": dict(unmatched)},
+        data={
+            "total": dec(total),
+            "provinces": dict(by_prov),
+            "types": dict(by_type.most_common()),
+            "sex": dict(by_sex),
+            "activities": dict(by_act.most_common()),
+            "unmatched_provinces": dict(unmatched),
+        },
         processing={
-            "period": period, "period_kind": "etiqueta del recurso publicado (corte no declarado)",
+            "period": period,
+            "period_kind": "etiqueta del recurso publicado (corte no declarado)",
             "coverage": "Nacional; por provincia del contrato, tipo, sexo y actividad",
-            "records": len(rows) - 1, "schema": {"csv": header_signature(rows[0])},
+            "records": len(rows) - 1,
+            "schema": {"csv": header_signature(rows[0])},
             "published": meta.get("resource_modified"),
             "validation": {
                 "status": "ok" if not unmatched and published_total == total else "review",
                 "detail_equals_published_total": published_total == total,
                 "unmatched_provinces": len(unmatched),
                 "unmatched_note": "Etiquetas como «AZUAY (REGIMEN COSTA)» no se asignan a un código "
-                                  "DPA: se conservan aparte sin inferir el territorio."},
+                "DPA: se conservan aparte sin inferir el territorio.",
+            },
             "custody_only": True,
         },
     )

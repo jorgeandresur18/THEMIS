@@ -19,16 +19,23 @@ from hermes_obs.common import Context
 
 FAKE_DPA = dpa_mod.Dpa(
     provinces={"09": "GUAYAS", "17": "PICHINCHA", "23": "SANTO DOMINGO DE LOS TSÁCHILAS"},
-    cantons={"0901": ("GUAYAQUIL", "09"), "1701": ("DISTRITO METROPOLITANO DE QUITO", "17"),
-             "2301": ("SANTO DOMINGO", "23")},
+    cantons={
+        "0901": ("GUAYAQUIL", "09"),
+        "1701": ("DISTRITO METROPOLITANO DE QUITO", "17"),
+        "2301": ("SANTO DOMINGO", "23"),
+    },
     by_province_name={"guayas": "09", "pichincha": "17", "santo domingo de los tsachilas": "23"},
-    by_canton_name={("09", "guayaquil"): "0901", ("17", "distritometropolitanodequito"): "1701",
-                    ("23", "santodomingo"): "2301"},
+    by_canton_name={
+        ("09", "guayaquil"): "0901",
+        ("17", "distritometropolitanodequito"): "1701",
+        ("23", "santodomingo"): "2301",
+    },
 )
 
 
 def _xlsx(path: Path, rows: list[list[str]]) -> None:
     """Libro XLSX mínimo con cadenas en línea (como las exportaciones del directorio)."""
+
     def col(i: int) -> str:
         s = ""
         i += 1
@@ -38,29 +45,73 @@ def _xlsx(path: Path, rows: list[list[str]]) -> None:
         return s
 
     body = "".join(
-        f'<row r="{n + 1}">' + "".join(
-            f'<c r="{col(i)}{n + 1}" t="inlineStr"><is><t>{escape(v)}</t></is></c>'
-            for i, v in enumerate(r)) + "</row>" for n, r in enumerate(rows))
+        f'<row r="{n + 1}">'
+        + "".join(
+            f'<c r="{col(i)}{n + 1}" t="inlineStr"><is><t>{escape(v)}</t></is></c>' for i, v in enumerate(r)
+        )
+        + "</row>"
+        for n, r in enumerate(rows)
+    )
     ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
     rel = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
     with zipfile.ZipFile(path, "w") as z:
         z.writestr("[Content_Types].xml", "<Types/>")
-        z.writestr("xl/workbook.xml", f'<workbook {ns} {rel}><sheets><sheet name="Lista" sheetId="1" r:id="rId1"/></sheets></workbook>')
-        z.writestr("xl/_rels/workbook.xml.rels",
-                   '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                   '<Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>')
+        z.writestr(
+            "xl/workbook.xml",
+            f'<workbook {ns} {rel}><sheets><sheet name="Lista" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        )
+        z.writestr(
+            "xl/_rels/workbook.xml.rels",
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+        )
         z.writestr("xl/worksheets/sheet1.xml", f"<worksheet {ns}><sheetData>{body}</sheetData></worksheet>")
 
 
-HEAD = ["No", "Código", "No de Acuerdo\n Ministerial", "Fecha Acuerdo/\nFecha Constitución", "RUC",
-        "Razón Social", "Clasificación", "Estado", "Provincia", "Cantón", "Parroquia",
-        "Calle Principal", "Referencia", "Ambito de Acción"]
+HEAD = [
+    "No",
+    "Código",
+    "No de Acuerdo\n Ministerial",
+    "Fecha Acuerdo/\nFecha Constitución",
+    "RUC",
+    "Razón Social",
+    "Clasificación",
+    "Estado",
+    "Provincia",
+    "Cantón",
+    "Parroquia",
+    "Calle Principal",
+    "Referencia",
+    "Ambito de Acción",
+]
 
 
-def _row(code: str, name: str, ruc: str = "", cls: str = "Fundaciones", status: str = "Registrada",
-         prov: str = "GUAYAS", canton: str = "GUAYAQUIL", when: str = "03-02-2001") -> list[str]:
-    return ["1", code, "SYN-ACUERDO", when, ruc, name, cls, status, prov, canton, "SYN PARROQUIA",
-            "SYN CALLE PRIVADA 123", "SYN CASA DEL SOCIO", "SYN ÁMBITO SINTÉTICO"]
+def _row(
+    code: str,
+    name: str,
+    ruc: str = "",
+    cls: str = "Fundaciones",
+    status: str = "Registrada",
+    prov: str = "GUAYAS",
+    canton: str = "GUAYAQUIL",
+    when: str = "03-02-2001",
+) -> list[str]:
+    return [
+        "1",
+        code,
+        "SYN-ACUERDO",
+        when,
+        ruc,
+        name,
+        cls,
+        status,
+        prov,
+        canton,
+        "SYN PARROQUIA",
+        "SYN CALLE PRIVADA 123",
+        "SYN CASA DEL SOCIO",
+        "SYN ÁMBITO SINTÉTICO",
+    ]
 
 
 def test_ruc_validation_discards_natural_person_numbers() -> None:
@@ -90,29 +141,71 @@ def _ctx(tmp_path: Path, files: list[dict[str, Any]], total: int | None) -> Cont
     return Context(tmp_path, {"SUIOS": {"acquisition": acq}}, tmp_path / "dpa.json", None)
 
 
-def test_suios_normalises_without_addresses_or_personal_numbers(tmp_path: Path,
-                                                                monkeypatch: pytest.MonkeyPatch) -> None:
+def test_suios_normalises_without_addresses_or_personal_numbers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(dpa_mod, "load", lambda _p: FAKE_DPA)
     a = tmp_path / "a.xlsx"
-    _xlsx(a, [["Listado de Organizaciones - SYN MINISTERIO SINTÉTICO A"], HEAD,
-              _row("0000000001", "SYN FUNDACIÓN UNO SINTÉTICA"),
-              _row("0000000002", "SYN CORPORACIÓN DOS SINTÉTICA", "0990000002001", "Corporación Nivel 1"),
-              _row("0000000003", "SYN ASOCIACIÓN TRES SINTÉTICA", "0912345678001", ""),
-              _row("0000000004", "SYN CUATRO SINTÉTICA", prov="-- NO DEFINIDO --", canton="-- NO DEFINIDO --",
-                   when="04-12-0031"),
-              _row("0000000005", "SYN CINCO SINTÉTICA", prov="SANTO DOMINGO DE LOS TSÁCHILAS",
-                   canton="SANTO DOMINGO DE LOS TSACHILAS", status="Disuelta"),
-              ["", "", "", "", "", "", "", "", "", "", "", "", "", ""]])
+    _xlsx(
+        a,
+        [
+            ["Listado de Organizaciones - SYN MINISTERIO SINTÉTICO A"],
+            HEAD,
+            _row("0000000001", "SYN FUNDACIÓN UNO SINTÉTICA"),
+            _row("0000000002", "SYN CORPORACIÓN DOS SINTÉTICA", "0990000002001", "Corporación Nivel 1"),
+            _row("0000000003", "SYN ASOCIACIÓN TRES SINTÉTICA", "0912345678001", ""),
+            _row(
+                "0000000004",
+                "SYN CUATRO SINTÉTICA",
+                prov="-- NO DEFINIDO --",
+                canton="-- NO DEFINIDO --",
+                when="04-12-0031",
+            ),
+            _row(
+                "0000000005",
+                "SYN CINCO SINTÉTICA",
+                prov="SANTO DOMINGO DE LOS TSÁCHILAS",
+                canton="SANTO DOMINGO DE LOS TSACHILAS",
+                status="Disuelta",
+            ),
+            ["", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+        ],
+    )
     b = tmp_path / "b.xlsx"
-    _xlsx(b, [["Listado de Organizaciones - SYN MINISTERIO SINTÉTICO B"], HEAD,
-              _row("0000000001", "SYN FUNDACIÓN UNO SINTÉTICA")])  # duplicado idéntico entre exportaciones
+    _xlsx(
+        b,
+        [
+            ["Listado de Organizaciones - SYN MINISTERIO SINTÉTICO B"],
+            HEAD,
+            _row("0000000001", "SYN FUNDACIÓN UNO SINTÉTICA"),
+        ],
+    )  # duplicado idéntico entre exportaciones
     files = [
-        {"name": "a.xlsx", "path": "a.xlsx", "kind": "xlsx", "role": "datos", "status": "new",
-         "institution": "SYN MINISTERIO SINTÉTICO A", "downloaded_at": "2026-12-26T00:00:00+00:00"},
-        {"name": "b.xlsx", "path": "b.xlsx", "kind": "xlsx", "role": "datos", "status": "new",
-         "institution": "SYN MINISTERIO SINTÉTICO B", "downloaded_at": "2026-12-26T00:00:00+00:00"},
-        {"name": "c.xlsx", "kind": "xlsx", "role": "datos", "status": "no_records",
-         "institution": "SYN MINISTERIO SINTÉTICO C"},
+        {
+            "name": "a.xlsx",
+            "path": "a.xlsx",
+            "kind": "xlsx",
+            "role": "datos",
+            "status": "new",
+            "institution": "SYN MINISTERIO SINTÉTICO A",
+            "downloaded_at": "2026-12-26T00:00:00+00:00",
+        },
+        {
+            "name": "b.xlsx",
+            "path": "b.xlsx",
+            "kind": "xlsx",
+            "role": "datos",
+            "status": "new",
+            "institution": "SYN MINISTERIO SINTÉTICO B",
+            "downloaded_at": "2026-12-26T00:00:00+00:00",
+        },
+        {
+            "name": "c.xlsx",
+            "kind": "xlsx",
+            "role": "datos",
+            "status": "no_records",
+            "institution": "SYN MINISTERIO SINTÉTICO C",
+        },
     ]
     part = suios.build_suios(_ctx(tmp_path, files, total=7))
     orgs = {o["code"]: o for o in part.files["orgs"]}
@@ -141,42 +234,75 @@ def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
 
 
 def _org(code: str, name: str, ruc: str | None = None, province: str | None = "09") -> dict[str, Any]:
-    return {"code": code, "name": name, "ruc": ruc, "ruc_note": "juridical" if ruc else "absent",
-            "type": "fundacion", "classification": "Fundaciones", "status": "registered",
-            "status_label": "Registrada", "agreement": None, "date": None, "date_raw": None,
-            "institution": "SYN MINISTERIO SINTÉTICO", "province": province, "canton": None,
-            "location_note": None, "scope": None, "shared_ruc": False}
+    return {
+        "code": code,
+        "name": name,
+        "ruc": ruc,
+        "ruc_note": "juridical" if ruc else "absent",
+        "type": "fundacion",
+        "classification": "Fundaciones",
+        "status": "registered",
+        "status_label": "Registrada",
+        "agreement": None,
+        "date": None,
+        "date_raw": None,
+        "institution": "SYN MINISTERIO SINTÉTICO",
+        "province": province,
+        "canton": None,
+        "location_note": None,
+        "scope": None,
+        "shared_ruc": False,
+    }
 
 
 def _sri(ruc: str, name: str) -> dict[str, Any]:
-    return {"ruc": ruc, "name": name, "status": "active", "province": "09", "canton": "0901",
-            "ciiu": "Q869000", "since": "2001-01-01", "open_establishments": 1, "establishments": 1}
+    return {
+        "ruc": ruc,
+        "name": name,
+        "status": "active",
+        "province": "09",
+        "canton": "0901",
+        "ciiu": "Q869000",
+        "since": "2001-01-01",
+        "open_establishments": 1,
+        "establishments": 1,
+    }
 
 
 def _detail(web: Path, ident: str) -> dict[str, Any]:
     shard = hashlib.sha256(ident.encode()).hexdigest()[:2]
-    items: dict[str, Any] = json.loads((web / "companies" / "detail" / f"{shard}.json").read_text("utf-8"))["items"]
+    items: dict[str, Any] = json.loads((web / "companies" / "detail" / f"{shard}.json").read_text("utf-8"))[
+        "items"
+    ]
     return items[ident]  # type: ignore[no-any-return]
 
 
 def test_linking_only_by_exact_ruc_and_never_by_similar_names(tmp_path: Path) -> None:
     build = tmp_path / "20261226T000000Z"
-    sri_rows = {r["ruc"]: r for r in [
-        _sri("0990000001001", "SYN FUNDACIÓN ENLAZADA SINTÉTICA"),
-        _sri("0990000002001", "SYN FUNDACIÓN HOMÓNIMA SINTÉTICA"),
-        _sri("0990000003001", "SYN INSTITUTO HOMÓNIMA SINTÉTICA S.A."),
-        _sri("0990000004001", "SYN COMPARTIDA SINTÉTICA"),
-    ]}
-    _write_jsonl(build / "src" / "SUIOS" / "orgs.jsonl", [
-        _org("0000000001", "SYN FUNDACIÓN ENLAZADA SINTÉTICA", "0990000001001"),   # RUC exacto
-        _org("0000000002", "SYN FUNDACIÓN HOMÓNIMA SINTÉTICA"),                    # sin RUC: candidata
-        _org("0000000003", "SYN FUNDACIÓN HOMÓNIMA SINTÉTICA", "0990000009001"),   # RUC distinto: nunca
-        _org("0000000004", "SYN COMPARTIDA SINTÉTICA", "0990000004001"),           # RUC compartido
-        _org("0000000005", "SYN OTRA COMPARTIDA SINTÉTICA", "0990000004001"),
-        _org("0000000006", "SYN SIN RUC HISTÓRICO SINTÉTICA"),                     # RUC del SDH 2022
-    ])
-    _write_jsonl(build / "src" / "SDH-OS" / "orgs.jsonl", [
-        {"code": "0000000006", "ruc": "0990000006001", "ruc_note": "juridical", "purpose": "SYN FINES"}])
+    sri_rows = {
+        r["ruc"]: r
+        for r in [
+            _sri("0990000001001", "SYN FUNDACIÓN ENLAZADA SINTÉTICA"),
+            _sri("0990000002001", "SYN FUNDACIÓN HOMÓNIMA SINTÉTICA"),
+            _sri("0990000003001", "SYN INSTITUTO HOMÓNIMA SINTÉTICA S.A."),
+            _sri("0990000004001", "SYN COMPARTIDA SINTÉTICA"),
+        ]
+    }
+    _write_jsonl(
+        build / "src" / "SUIOS" / "orgs.jsonl",
+        [
+            _org("0000000001", "SYN FUNDACIÓN ENLAZADA SINTÉTICA", "0990000001001"),  # RUC exacto
+            _org("0000000002", "SYN FUNDACIÓN HOMÓNIMA SINTÉTICA"),  # sin RUC: candidata
+            _org("0000000003", "SYN FUNDACIÓN HOMÓNIMA SINTÉTICA", "0990000009001"),  # RUC distinto: nunca
+            _org("0000000004", "SYN COMPARTIDA SINTÉTICA", "0990000004001"),  # RUC compartido
+            _org("0000000005", "SYN OTRA COMPARTIDA SINTÉTICA", "0990000004001"),
+            _org("0000000006", "SYN SIN RUC HISTÓRICO SINTÉTICA"),  # RUC del SDH 2022
+        ],
+    )
+    _write_jsonl(
+        build / "src" / "SDH-OS" / "orgs.jsonl",
+        [{"code": "0000000006", "ruc": "0990000006001", "ruc_note": "juridical", "purpose": "SYN FINES"}],
+    )
     sri_rows["0990000006001"] = _sri("0990000006001", "SYN SIN RUC HISTÓRICO SINTÉTICA")
     part: dict[str, Any] = {"SUIOS": {"data": {"version": "2026-12-26"}}, "SDH-OS": {"data": {}}}
     links = assemble.link_social_orgs(build, part, sri_rows, [])
@@ -185,7 +311,9 @@ def test_linking_only_by_exact_ruc_and_never_by_similar_names(tmp_path: Path) ->
     assert links.summary["ruc_shared_in_suios"] == 2
     web = build / "web"
     exposed: list[str] = []
-    assemble._organizations(build, web, None, {"data": {"version": "2026-12-01"}}, exposed, sri_rows, [], links, part)
+    assemble._organizations(
+        build, web, None, {"data": {"version": "2026-12-01"}}, exposed, sri_rows, [], links, part
+    )
     index = json.loads((web / "companies" / "index.json").read_text("utf-8"))
     rows = {r[0]: r for r in index["rows"]}
     # Enlazada por RUC: una sola entidad con SRI y SUIOS.
@@ -217,18 +345,41 @@ def test_changes_between_versions() -> None:
     assert ch["added_examples"] == ["0000000003"]
 
 
-def test_sgdpn_reads_cp850_and_never_keeps_the_subject(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sgdpn_reads_cp850_and_never_keeps_the_subject(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(dpa_mod, "load", lambda _p: FAKE_DPA)
-    text = (";SYN TÍTULO;;\n;FECHA DE CORTE: 31-02-2026;;\n"
-            "Nro. RESOLUCIÓN;FECHA DE EMISIÓN ;PROVINCIA;CANTÓN;PARROQUIA;ASUNTO;NOMBRE DE LA ORGANIZACIÓN;TIPO DE SERVICIO ESPECIFÍCO\n"
-            "SYN-2026-0001-R;07 de enero de 2026;Guayas;Guayaquil;SYN;CERTIFICACIÓN DE SER SOCIO DE SYN PERSONA;"
-            "SYN FUNDACIÓN ÑANDÚ SINTÉTICA;Personería jurídica de fundaciones\n"
-            "SYN-2026-0001-R;07 de enero de 2026;Guayas;Guayaquil;SYN;DUPLICADO;SYN FUNDACIÓN ÑANDÚ SINTÉTICA;x\n")
+    text = (
+        ";SYN TÍTULO;;\n;FECHA DE CORTE: 31-02-2026;;\n"
+        "Nro. RESOLUCIÓN;FECHA DE EMISIÓN ;PROVINCIA;CANTÓN;PARROQUIA;ASUNTO;"
+        "NOMBRE DE LA ORGANIZACIÓN;TIPO DE SERVICIO ESPECIFÍCO\n"
+        "SYN-2026-0001-R;07 de enero de 2026;Guayas;Guayaquil;SYN;CERTIFICACIÓN DE SER SOCIO DE SYN PERSONA;"
+        "SYN FUNDACIÓN ÑANDÚ SINTÉTICA;Personería jurídica de fundaciones\n"
+        "SYN-2026-0001-R;07 de enero de 2026;Guayas;Guayaquil;SYN;DUPLICADO;SYN FUNDACIÓN ÑANDÚ SINTÉTICA;x\n"
+    )
     p = tmp_path / "SYN.csv"
     p.write_bytes(text.encode("cp850"))
-    ctx = Context(tmp_path, {"SGDPN": {"acquisition": {"files": [
-        {"name": "SYN.csv", "path": "SYN.csv", "kind": "csv", "role": "datos", "status": "new",
-         "package": "pepersonalidad-juridica-syn"}]}}}, tmp_path / "dpa.json", None)
+    ctx = Context(
+        tmp_path,
+        {
+            "SGDPN": {
+                "acquisition": {
+                    "files": [
+                        {
+                            "name": "SYN.csv",
+                            "path": "SYN.csv",
+                            "kind": "csv",
+                            "role": "datos",
+                            "status": "new",
+                            "package": "pepersonalidad-juridica-syn",
+                        }
+                    ]
+                }
+            }
+        },
+        tmp_path / "dpa.json",
+        None,
+    )
     part = suios.build_sgdpn(ctx)
     acts = part.files["acts"]
     assert len(acts) == 1 and part.processing["validation"]["duplicate_acts"] == 1
