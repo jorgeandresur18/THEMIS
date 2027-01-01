@@ -300,6 +300,20 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 056 - Panel científico de R1 y seguimiento público (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (R1 en curso; ninguna respuesta tocada):**
+- **Migración científica `r0012_panel_distributions`:** solo funciones y permisos; ver [DATA-MODEL](DATA-MODEL.md).
+- **Panel privado:** todas las preguntas cerradas de S1 con los denominadores del §13.2 del protocolo, el embudo (eventos, no personas) y los componentes de evidencia E1 a E4 y CD-3 a CD-5. Son **exploratorios**, privados y nunca publicados. CD-1 y CD-2 no están revisados para S1 v0.4.
+- **Seguimiento público de R1** en `/observatorio`: cifra redondeada a la decena inferior, sin resultados.
+- **Fichas del directorio:** «Sin información suficiente para generar indicadores laborales», con el contrato `THEMIS-LABOUR-ORG v1` y su compuerta (`hermes_obs.labour`: mínimo de 10 y supresión complementaria), sin ningún dato de R1.
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PB-14 | Función T/I/F formal (APO-07/APO-08, RF-39, ADR-0034) antes de usar las medidas exploratorias fuera del panel | P1 |
+| PB-15 | Revisar CD-1 y CD-2 para S1 v0.4 (`uninvoiced_services`) | P2 |
+| PB-16 | Publicación de indicadores por organización: acta, revisión metodológica, ética y jurídica (PIL-13) | P2, del responsable |
+
 ### PROMPT 053 - R1 lista para abrir y panel privado de investigación (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (sin datos reales; R1 cerrado hasta el acta del responsable):** [procedimiento único R1-OPENING](R1-OPENING.md) y [ADR-0035](adr/0035-apertura-r1-por-el-responsable-y-panel-privado.md) (propuesto).

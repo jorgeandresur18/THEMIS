@@ -49,3 +49,6 @@ deploy/pilot-s1/.rehearsal/
 # 041 (ADR-0033): secrets and backups of the real profile (R1); never versioned.
 deploy/pilot-s1/.secrets-r1/
 deploy/pilot-s1/backups-r1/
+# 056: public follow-up of R1 written by the panel on the server (rounded counts); not versioned.
+deploy/pilot-s1/public/
+deploy/pilot-s1/public-r1/

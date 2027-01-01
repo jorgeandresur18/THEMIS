@@ -585,8 +585,9 @@ class Privileges(unittest.TestCase):
         self.assertEqual(public, [(0,)])
 
     def test_panel_monitor_role_reaches_only_the_aggregate_functions(self) -> None:
-        # 053 (r0011, ADR-0035, RR-053-1): research_monitor executes only the four aggregate
-        # functions of schema monitor and the profile check; no table, sequence or other function.
+        # 053 (r0011, ADR-0035, RR-053-1): research_monitor executes only the aggregate functions
+        # of schema monitor and the profile check; no table, sequence or other function. 056
+        # (r0012) adds shape and indicator; cd_class, which they call, is granted to nobody.
         functions = sql(
             "admin",
             """
@@ -602,9 +603,20 @@ class Privileges(unittest.TestCase):
                 "instrument.dataset_profile",
                 "monitor.campaigns",
                 "monitor.counters",
+                "monitor.indicator",
                 "monitor.marginal",
+                "monitor.shape",
                 "monitor.totals",
             ],
+        )
+        self.assertEqual(
+            sql(
+                "admin",
+                "SELECT has_function_privilege('research_monitor', "
+                "'monitor.cd_class(text, jsonb)', 'EXECUTE'), has_function_privilege("
+                "'public', 'monitor.cd_class(text, jsonb)', 'EXECUTE')",
+            ),
+            [(False, False)],
         )
         tables = sql(
             "admin",
@@ -628,6 +640,91 @@ class Privileges(unittest.TestCase):
                FROM pg_roles r WHERE rolname = 'research_monitor'""",
         )
         self.assertEqual(role, [(False, False, False, False, False, False, True)])
+
+    def test_panel_functions_refuse_variables_outside_their_closed_lists(self) -> None:
+        # 056: the canton, technical columns and unknown names stay out; one variable per call.
+        with connect("admin") as connection, connection.cursor() as cursor:
+            cursor.execute("SET ROLE research_monitor")
+            for call, argument in (
+                ("monitor.marginal", "V16"),
+                ("monitor.marginal", "K02"),
+                ("monitor.marginal", "organisation_ref"),
+                ("monitor.shape", "V05"),
+                ("monitor.indicator", "CD-1"),
+                ("monitor.indicator", "E1"),
+            ):
+                cursor.execute("SAVEPOINT s")
+                with self.assertRaises(psycopg.errors.InvalidParameterValue, msg=argument):
+                    cursor.execute(f"SELECT * FROM {call}(%s)", (argument,))
+                cursor.execute("ROLLBACK TO SAVEPOINT s")
+            for variable in ("V05", "V13", "V14_04", "P18", "PAR", "V06a_P"):
+                cursor.execute("SELECT count(*) FROM monitor.marginal(%s)", (variable,))
+            cursor.execute("SELECT count(*) FROM monitor.indicator('CD-4')")
+            cursor.execute("SAVEPOINT s")
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                cursor.execute("SELECT monitor.cd_class('CD-3', %s)", (Jsonb({"V04": "other"}),))
+            cursor.execute("ROLLBACK TO SAVEPOINT s")
+            cursor.execute("RESET ROLE")
+
+    def test_panel_classes_match_the_python_derivation(self) -> None:
+        # 056: monitor.cd_class classifies CD-3, CD-4 and CD-5 like rules.derive, on every
+        # combination of their inputs (codes of S1 v0.4 and every admitted state), with the
+        # indeterminate class split by whether an input was omitted (OM, AB) or only unknown.
+        from itertools import product
+
+        from themis.research.domain.catalog import syn_cat_v1
+        from themis.research.domain.instrument import S1_V04_ITEMS, S1_VARIABLES
+        from themis.research.domain.rules import IND, NAP, derive, presentation_condition
+
+        items = {i.variable: i for i in S1_V04_ITEMS if i.variable not in S1_VARIABLES}
+        cat = syn_cat_v1()
+
+        def values(variable: str) -> list[object]:
+            item = items[variable]
+            if item.multi:
+                sets: list[object] = [["ss_contribution"], ["other_explained"], ["none"]]
+                sets.append(["ss_contribution", "other_unexplained"])
+                return sets + sorted(item.states)
+            return [*item.codes, *sorted(item.states)]
+
+        def expected(code: str, record: dict[str, object]) -> str:
+            derived = derive(record, cat, items)
+            result = {"CD-3": derived.CD3, "CD-4": derived.CD4, "CD-5": derived.CD5}[code]
+            if result == NAP:
+                return "NAP"
+            if result != IND:
+                return result
+            inputs = {
+                "CD-3": ("V04", "V05"),
+                "CD-4": ("V06a", "V06b", "V06c"),
+                "CD-5": ("V13", "V06a"),
+            }[code]
+            omitted = any(record[v] in ("OM", "AB") for v in inputs)
+            return "I_OMIT" if omitted else "I_UNK"
+
+        base: dict[str, object] = {v: "OM" for v in items}
+        base.update(V02="multi_province", V16="SE")
+        cases: list[tuple[str, dict[str, object]]] = []
+        for v04, v05 in product(values("V04"), values("V05")):
+            cases.append(("CD-3", {**base, "V04": v04, "V05": v05}))
+        for v06a, v06b, v06c in product(values("V06a"), values("V06b"), values("V06c")):
+            record = {**base, "V06a": v06a, "V06b": v06b, "V06c": v06c}
+            # Only admissible records: the skips of V06b and V06c as validate_record applies them
+            # (RL-04 c); derive() presumes a valid record.
+            if all(
+                presentation_condition(v, record, cat) == (record[v] != "SE")
+                for v in ("V06b", "V06c")
+            ):
+                cases.append(("CD-4", record))
+        for v13, v06a in product(values("V13"), values("V06a")):
+            cases.append(("CD-5", {**base, "V13": v13, "V06a": v06a}))
+        with connect("admin") as connection, connection.cursor() as cursor:
+            for code, record in cases:
+                cursor.execute("SELECT monitor.cd_class(%s, %s)", (code, Jsonb(record)))
+                row = cursor.fetchone()
+                self.assertEqual(row[0] if row else None, expected(code, record), (code, record))
+        for code in ("CD-3", "CD-4", "CD-5"):
+            self.assertGreater(sum(1 for c, _ in cases if c == code), 20, code)
 
     def test_table_privileges_of_operational_roles(self) -> None:
         rows = sql(

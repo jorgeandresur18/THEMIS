@@ -160,3 +160,21 @@
 
 /* 051: título visible de las páginas públicas del observatorio y del directorio. */
 .pageTitle { margin: 0 0 calc(var(--u) * 2); font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.2; }
+
+/* 056: seguimiento público de R1 (cuestionario de THEMIS, separado de los datos oficiales). */
+.r1 { display: grid; gap: calc(var(--u) * 1.5); margin: 0 0 calc(var(--u) * 3); padding: calc(var(--u) * 2); background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); }
+.r1 h2 { margin: 0; font-size: 1.15rem; }
+.r1Head { display: flex; flex-wrap: wrap; gap: var(--u) calc(var(--u) * 2); align-items: baseline; justify-content: space-between; }
+.sourceTag { padding: 2px 8px; border: 1px solid var(--accent); color: var(--accent); font-size: .75rem; }
+.r1Grid { display: grid; gap: var(--u); grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); margin: 0; }
+.r1Grid div { padding: var(--u); background: var(--canvas); border: 1px solid var(--line); }
+.r1Grid dt { color: var(--muted); font-size: .78rem; }
+.r1Grid dd { margin: 0; font-size: 1rem; }
+.r1Meter { display: grid; gap: 4px; }
+.r1Meter progress { width: 100%; height: 14px; accent-color: var(--accent); }
+.r1Action { display: inline-block; padding: 6px 14px; background: var(--accent); color: var(--on-accent); text-decoration: none; }
+.r1Action:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.r1Sub { margin: var(--u) 0 0; font-size: 1rem; }
+.compactList > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px var(--u); padding: 6px var(--u); background: var(--canvas); font-size: .85rem; }
+.compactList dt { color: var(--muted); }
+.compactList dd { margin: 0; }

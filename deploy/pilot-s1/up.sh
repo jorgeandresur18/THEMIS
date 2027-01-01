@@ -42,6 +42,8 @@ SELECTOR=H11-UED-SEL-1.0.0
 INSTRUMENT=SYN-INSTR-S1-v0.4
 SECRETS=deploy/pilot-s1/.secrets
 BACKUPS=deploy/pilot-s1/backups
+# 056: public follow-up of R1 that the panel writes and the web reads (rounded counts only).
+PUBLIC=deploy/pilot-s1/public
 RESEARCH=themis-research-pilot
 DOMAIN_A=themis-pilot-a
 PORT=13250
@@ -76,6 +78,7 @@ local)
   [ "$THEMIS_DEMO_DOMAIN" = localhost ] || { echo "El ensayo local solo admite THEMIS_DEMO_DOMAIN=localhost" >&2; exit 2; }
   SECRETS=deploy/pilot-s1/.rehearsal/secrets
   BACKUPS=deploy/pilot-s1/.rehearsal/backups
+  PUBLIC=deploy/pilot-s1/.rehearsal/public
   RESEARCH=themis-research-rehearsal
   DOMAIN_A=themis-rehearsal-a
   PORT=13253
@@ -104,6 +107,7 @@ real_check)
   ANCHORS="$(pwd)/docs/HERMES-RESEARCH-ANCHORS-REAL-CHECK.json"
   SECRETS=deploy/pilot-s1/.rehearsal/secrets-check
   BACKUPS=deploy/pilot-s1/.rehearsal/backups-check
+  PUBLIC=deploy/pilot-s1/.rehearsal/public-check
   RESEARCH=themis-research-rehearsal-check
   DOMAIN_A=themis-rehearsal-check-a
   OTHER_A=themis-rehearsal-a
@@ -123,6 +127,7 @@ real_r1)
   [ "$(tr -d ' \r\n\t' < "$ANCHORS")" != "{}" ] || { echo "No hay versiones reales congeladas (B-6): la recopilacion real sigue cerrada" >&2; exit 1; }
   SECRETS=deploy/pilot-s1/.secrets-r1
   BACKUPS=deploy/pilot-s1/backups-r1
+  PUBLIC=deploy/pilot-s1/public-r1
   RESEARCH=themis-research-r1
   DOMAIN_A=themis-r1-a
   OTHER_A=themis-pilot-a
@@ -139,6 +144,9 @@ export RESEARCH_DB_NAME="$DBNAME"
 # this profile and keeps its state next to the secrets (never in Git).
 export RESEARCH_ADMIN_MODE="$PROFILE" THEMIS_ADMIN_USER="$(id -u):$(id -g)"
 export THEMIS_ADMIN_BACKUPS_DIR="$(pwd)/$BACKUPS" THEMIS_ADMIN_STATE_DIR="$(pwd)/$SECRETS/admin-state"
+# 056: created here, before any compose command mounts it (Docker would create it as root).
+export THEMIS_R1_PUBLIC_DIR="$(pwd)/$PUBLIC"
+mkdir -p "$PUBLIC" && chmod 755 "$PUBLIC"
 admin_secret() {
   RESEARCH_DB_MONITOR_PASSWORD=$(grep -s '^RESEARCH_DB_MONITOR_PASSWORD=' "$SECRETS/research.env" | cut -d= -f2 || true)
   export RESEARCH_DB_MONITOR_PASSWORD="${RESEARCH_DB_MONITOR_PASSWORD:-none}"

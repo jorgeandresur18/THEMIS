@@ -145,6 +145,8 @@ class ResearchArchitectureTest(unittest.TestCase):
     def test_research_monitor_reads_only_aggregates_with_the_standard_library(self) -> None:
         # 053 (ADR-0035): pure aggregation; only the read adapter reaches the database driver.
         # No admission, storage, withdrawal or analysis module, and no application domain.
+        # 056: the evidence components reuse the approved class derivation of domain.rules
+        # (pure standard library) instead of restating it.
         for path in (RESEARCH / "monitor").rglob("*.py"):
             for imported in imports(path):
                 self.assertTrue(
@@ -154,6 +156,7 @@ class ResearchArchitectureTest(unittest.TestCase):
                         (
                             "themis.research.domain.profile.",
                             "themis.research.domain.instrument.",
+                            "themis.research.domain.rules.",
                             "themis.research.monitor.",
                         )
                     ),

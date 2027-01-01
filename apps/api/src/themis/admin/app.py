@@ -38,7 +38,13 @@ from themis.dike.identity.routes import touch
 from themis.dike.identity.security import catalog_email, token_digest
 from themis.dike.identity.service import LIFETIME, Session
 from themis.research.domain.catalog import catalog_from_dpa
-from themis.research.monitor.aggregates import DailyTotals, digest, export_csv, progress
+from themis.research.monitor.aggregates import (
+    DailyTotals,
+    PublicProgress,
+    digest,
+    export_csv,
+    progress,
+)
 from themis.research.monitor.postgres import MonitorReader, MonitorUnavailable
 
 from . import pages, system
@@ -76,6 +82,27 @@ def province_names(path: Path | None) -> dict[str, str]:
     except (OSError, ValueError):
         return {}
     return {u.unit_code: u.official_name for u in catalog.units if u.level == "province"}
+
+
+def occupation_names(path: Path | None) -> dict[str, str]:
+    """056: names of the CIUO 08 sub-major groups from the custody file (format THEMIS-CIUO v1),
+    keyed by the stored code ``ciuo_XX``; an absent or unexpected file gives no names."""
+    if path is None:
+        return {}
+    try:
+        doc = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(doc, dict) or doc.get("format") != "THEMIS-CIUO v1":
+        return {}
+    names: dict[str, str] = {}
+    for group in doc.get("groups") or ():
+        if isinstance(group, dict):
+            code, name = group.get("code"), group.get("name")
+            if isinstance(code, str) and isinstance(name, str):
+                key = code if code.startswith("ciuo_") else f"ciuo_{code}"
+                names[key] = f"{key.removeprefix('ciuo_')} · {name}"
+    return names
 
 
 class ExportLog:
@@ -136,6 +163,8 @@ def create_app(
     app.state.daily = DailyTotals(config.state / "daily.json")
     app.state.exports = ExportLog(config.state / "exports.jsonl")
     app.state.names = province_names(config.names)
+    app.state.occupations = occupation_names(config.occupations)
+    app.state.public = PublicProgress(config.public)
 
     @app.middleware("http")
     async def headers(request: Request, call_next: RequestResponseEndpoint) -> Response:
@@ -233,7 +262,10 @@ def create_app(
             snapshot = reader.snapshot()
         except MonitorUnavailable:
             return HTMLResponse(pages.unavailable(), status_code=503)
-        request.app.state.daily.record(now.astimezone(BUSINESS_ZONE).date(), progress(snapshot))
+        today = now.astimezone(BUSINESS_ZONE).date()
+        request.app.state.daily.record(today, progress(snapshot))
+        with suppress(OSError):
+            request.app.state.public.record(snapshot, today)
         found = system.backups(config.backups)
         html = pages.dashboard(
             user=session.user.email,
@@ -252,6 +284,8 @@ def create_app(
             },
             exports=request.app.state.exports.latest(),
             now=now,
+            today=today,
+            occupations=request.app.state.occupations,
         )
         return HTMLResponse(html)
 
@@ -289,7 +323,9 @@ def create_app(
                 )
                 return HTMLResponse(pages.unavailable(), status_code=503)
             day = now.astimezone(BUSINESS_ZONE).date()
-            payload = export_csv(snapshot, request.app.state.names, day)
+            payload = export_csv(
+                snapshot, request.app.state.names, day, request.app.state.occupations
+            )
             sha = digest(payload)
             touch(db, session, now)
             record(
@@ -399,4 +435,6 @@ async def _sample(app: FastAPI) -> None:
             snapshot = app.state.reader.snapshot()
             day = datetime.now(UTC).astimezone(BUSINESS_ZONE).date()
             app.state.daily.record(day, progress(snapshot))
+            # 056: the public follow-up, written at most once per business day.
+            app.state.public.record(snapshot, day)
         await asyncio.sleep(SAMPLE_SECONDS)

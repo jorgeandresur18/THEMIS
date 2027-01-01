@@ -26,9 +26,9 @@ El sitio tiene cinco secciones:
 | Sección | Contenido |
 |---|---|
 | [Inicio](https://themis.jorgeandres.dev) | Presentación del proyecto |
-| [Investigación](https://themis.jorgeandres.dev/research) | Cuestionario abierto en **fase de prueba**: se responde con datos inventados y sirve para probar el funcionamiento, la claridad y la seguridad antes de la recopilación real, que sigue cerrada. Incluye el retiro de respuestas con código |
+| [Investigación](https://themis.jorgeandres.dev/research) | Cuestionario voluntario del estudio sobre condiciones de trabajo (recopilación R1 abierta desde el 29 de diciembre de 2026), con hoja de información, aviso de protección de datos y retiro de respuestas con código |
 | [Directorio](https://themis.jorgeandres.dev/directorio) | Sociedades del catastro RUC del SRI, con búsqueda, filtros por territorio y actividad, ficha registral y comparador. Es información registral: no evalúa a las organizaciones |
-| [Observatorio](https://themis.jorgeandres.dev/observatorio) | Mercado laboral, empleo y salario registrados, afiliación al IESS y tejido empresarial, por provincia y cantón, con las fuentes y sus versiones |
+| [Observatorio](https://themis.jorgeandres.dev/observatorio) | Mercado laboral, empleo y salario registrados, afiliación al IESS y tejido empresarial, por provincia y cantón, con las fuentes y sus versiones. Aparte, el seguimiento de R1: estado, fechas y participación redondeada a la decena, sin resultados |
 | [Fuentes](https://themis.jorgeandres.dev/fuentes) | Origen, licencia y transformaciones de cada conjunto de datos oficiales |
 
 <table>
@@ -141,9 +141,9 @@ El SRI, el INEC y el IESS no participan en THEMIS ni respaldan sus métodos o re
 |---|---|
 | **Operativo (local)** | ATLAS, DIKE, HERMES y MNEMOSYNE con datos exclusivamente sintéticos |
 | **Datos abiertos (público)** | Directorio de organizaciones y observatorio laboral con fuentes del INEC, el IESS y el SRI. No incluyen respuestas del estudio ni indicadores por organización |
-| **Cuestionario en fase de prueba (público)** | Cuestionario S1 con vinculación opcional a organizaciones del catastro del SRI, retiro con código y respaldos cifrados, en https://themis.jorgeandres.dev. Las respuestas son ficticias y no se usan en la investigación |
-| **Recopilación real (lista, cerrada)** | Instrumento y hoja de información P-v1.0 congelados, avisos ligados al estado real de la campaña y panel privado de investigación por túnel SSH, verificados con respuestas fabricadas. La abre el responsable con su acta ([procedimiento](docs/R1-OPENING.md)) |
-| **Pruebas** | 441 pruebas de la API (más 7 del almacén UED en su perfil propio), 161 de la web, 20 de la canalización del observatorio y el ensayo desechable del perfil real con el panel privado, sin fallos |
+| **Recopilación real R1 (abierta)** | Cuestionario S1 con instrumento y hoja de información P-v1.0 congelados, abierto con el [acta R1-ACTA-2026-01](docs/R1-ACT-2026-01.md). Vinculación opcional a organizaciones del catastro del SRI, retiro con código y respaldos cifrados diarios copiados fuera del servidor. Ningún resultado se publica antes del cierre y del control de divulgación |
+| **Panel privado de investigación** | Solo por túnel SSH: avance, embudo de eventos, distribución de cada pregunta cerrada con sus denominadores y componentes de evidencia exploratorios, con supresión por debajo de 10 y exportación agregada auditada |
+| **Pruebas** | 457 pruebas de la API (más 7 del almacén UED en su perfil propio), 167 de la web, 23 de la canalización del observatorio, las baterías científicas desechables y el ensayo del perfil real con el panel privado, sin fallos |
 
 Los requisitos están en la [ERS v0.8](docs/THEMIS-ERS-v0.8.md), las decisiones de arquitectura en [`docs/adr/`](docs/adr/) y el avance detallado en el [backlog](docs/BACKLOG.md).
 

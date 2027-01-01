@@ -86,6 +86,14 @@
   - `V06a_P`, la procedencia de V06a: `derived` solo si `V05 = yes` (y entonces `V06a = yes`); si no, `declared` (RL-04 (j));
   - `V14_02`, `V14_03` y `V14_04`, los décimos y las utilidades: `received`, `not_received`, `not_due_yet`, NA, NS, PNR, OM o AB. Nunca SE.
 - Los catálogos CIUO 08 y el mapa de píxeles son archivos externos de la web, fuera de la base y del repositorio.
+**056 - `r0012_panel_distributions` (rama `work/her-11-sri`):**
+- `SCHEMA_REVISION = 'r0012_panel_distributions'`, después de `r0011_panel_monitor`. Sin cambios en las tablas.
+- `monitor.marginal(variable)` amplía su lista cerrada a las preguntas cerradas de S1 (V17, V02, V03, V21, V04, V10, V11, V07, V08, V05, V06a, V06b, V06c, V09, V12, V13, V14_01 a V14_04, V18 y V20) y a las procedencias V06a_P, P18 y PAR. V16 (cantón) sigue fuera.
+- Dos funciones nuevas, también SECURITY DEFINER y concedidas solo a `research_monitor`:
+  - `monitor.shape('V13')`, el número de respuestas con un conjunto de códigos;
+  - `monitor.indicator(código)`, los recuentos por clase (V, F, NAP, I_UNK, I_OMIT) de CD-3, CD-4 y CD-5.
+- `monitor.cd_class(código, respuestas)` clasifica una respuesta como `rules.derive`. Es IMMUTABLE, no lee tablas y no se concede a nadie. `check_postgres_extended.py` la compara con la derivación de Python en todas las combinaciones de sus entradas.
+
 **053-A - `r0011_panel_monitor` (rama `work/her-11-sri`; [ADR-0035](adr/0035-apertura-r1-por-el-responsable-y-panel-privado.md), aceptado):**
 - `SCHEMA_REVISION = 'r0011_panel_monitor'`, después de `r0010_dataset_profile`. Sin cambios en las tablas.
 - Esquema `monitor` con cuatro funciones SECURITY DEFINER de agregados: `campaigns()`, `counters()`, `totals()` y `marginal(variable)`. `marginal` solo admite V02, V03, V18 y V20.

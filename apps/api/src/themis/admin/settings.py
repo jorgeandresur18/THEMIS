@@ -2,9 +2,11 @@
 
 The panel is a process of its own (``python -m themis.admin``), never the shared API process:
 - domain A, only for the existing accounts, sessions and audit (role ``research_admin``);
-- the scientific cluster, read only, with ``research_backup`` (the role of ``up.sh status``);
+- the scientific cluster, read only, with ``research_monitor`` (aggregate functions only, r0011
+  and r0012);
 - read-only folders: encrypted backups (names, sizes and dates only), the withdrawal journal
-  (counts only) and, optionally, the DPA 2026 custody file (province names).
+  (counts only) and, optionally, the DPA 2026 and CIUO 08 custody files (names);
+- 056: one writable public folder, where it leaves the daily follow-up of R1 (rounded counts).
 
 Its port is published only on 127.0.0.1 of the server (compose.admin.yaml): it is reached through
 an SSH tunnel, never through Caddy, which answers 404 to /admin.
@@ -35,6 +37,10 @@ class AdminSettings:
     state: Path
     names: Path | None
     api_health: str = "http://api:8000/v1/health"
+    # 056: optional CIUO 08 custody file (names of the occupation groups) and the public folder
+    # where the panel leaves the daily follow-up of R1 that the public web reads.
+    occupations: Path | None = None
+    public: Path | None = None
 
     @property
     def origins(self) -> frozenset[str]:
@@ -48,7 +54,11 @@ class AdminSettings:
         if profile is None or not password or not 1024 <= port <= 65535:
             raise ValueError("Configuración del panel incompleta")
         names = environ.get("THEMIS_ADMIN_NAMES", "")
+        occupations = environ.get("THEMIS_ADMIN_OCCUPATIONS", "")
+        public = environ.get("THEMIS_ADMIN_PUBLIC", "")
         return cls(
+            occupations=Path(occupations) if occupations else None,
+            public=Path(public) if public else None,
             domain_a=Settings.load("themis_app", environ),
             profile=profile,
             research_password=password,

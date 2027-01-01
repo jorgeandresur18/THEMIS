@@ -102,7 +102,7 @@ sh deploy/pilot-s1/up.sh update
      - mientras no termina, deja la marca `.secrets/.reconcile-pending`, que impide `up`, `update` y `withdraw`; solo la borra si la reconciliación termina bien;
   4. `up.sh update`, que aplica las migraciones pendientes y levanta todo con la misma campaña;
   5. `up.sh check` y `up.sh status`.
-- **Programación y copia fuera del servidor:** [PILOT-040](../../docs/PILOT-040-DEPLOYMENT.md) §6. **R1 (054):** `cron` en UTC, a las 03:00 `up.sh withdraw` y a las 03:15 `up.sh backup` (22:00 y 22:15 en Guayaquil, antes del apagado de las 23:00), con la conservación de 30 días en `backups-r1/`. En el equipo del responsable, la tarea de Windows «THEMIS copia de respaldos» (22:40, y al encender si no se ejecutó) corre `pull-backups.ps1`, que descarga los respaldos nuevos de `backups/` y `backups-r1/` y comprueba su SHA-256.
+- **Programación y copia fuera del servidor:** [PILOT-040](../../docs/PILOT-040-DEPLOYMENT.md) §6. **R1 (054):** `cron` en UTC, a las 03:00 `up.sh withdraw` y a las 03:15 `up.sh backup` (22:00 y 22:15 en Guayaquil, antes del apagado de las 23:00), con la conservación de 30 días en `backups-r1/`. En el equipo del responsable, la tarea de Windows «THEMIS copia de respaldos» (22:40, y al encender si no se ejecutó) corre `pull-backups.ps1`, que descarga los respaldos nuevos de `backups/` y `backups-r1/` y comprueba su SHA-256. Desde 056 el script devuelve un error si el servidor no responde o una huella no coincide. La tarea reintenta cada 30 minutos, hasta 24 veces y también con batería, de modo que una copia perdida se completa después del encendido de las 08:00.
 
 ## 6. Operación y cierre
 
@@ -221,6 +221,31 @@ ssh -L 13270:127.0.0.1:13270 <servidor>      # desde su computadora
 ```
 
 - **Muestra:** agregados de la campaña del perfil en marcha, retiros, respaldos y salud del servidor.
-- **Exportación:** CSV de agregados con celdas suprimidas, auditado.
+- **056, secciones:**
+  - **Vista general:** recibidas, válidas provisionales, retiradas, meta, días restantes, promedio y necesidad diaria, evolución acumulada, organizaciones y provincia.
+  - **Embudo:** eventos registrados, que no son personas.
+  - **Resultados:** todas las preguntas cerradas de S1, con N_apl, N_sus, estados y saltos del §13.2 del protocolo.
+  - **Evidencia (exploratoria):** clases de E1 a E4 y CD-3 a CD-5, cobertura, omisiones, límites SA-03 y la lectura T, I y F. Por debajo de 10 muestra «Información insuficiente».
+  - Se consulta una variable cada vez, sin cruces, con `research_monitor` y las funciones de `r0012`.
+- **Exportación:** CSV de agregados con celdas suprimidas, auditado. Desde 056 incluye todas las preguntas, las procedencias, las clases de los indicadores y la versión del instrumento y del diccionario.
+- **Seguimiento público (056):** el panel escribe `public-r1/r1-progress.json` una vez por día hábil, o si cambia el estado de la campaña. Contiene las válidas redondeadas a la decena inferior («Menos de 10» por debajo del umbral), el estado, las fechas y la meta, sin ningún resultado. La web lo monta en solo lectura y lo muestra en `/observatorio`.
 - **Estado del panel:** en `<secretos>/admin-state/`.
 - **Primera actualización tras 053:** `update` migra el dominio A del servidor a `0013_research_admin` (solo cuentas del panel y su auditoría).
+
+## 11. Encendido y apagado diarios en Azure (056)
+
+La cuenta de Azure Automation `themis-automation` enciende la VM a las 08:00 y la apaga y desasigna a las 23:00, hora de Ecuador, con el runbook [`azure-power.ps1`](azure-power.ps1) (PowerShell 7.2). Se configura una sola vez en el Portal:
+
+1. **Identidad administrada:** en `themis-automation`, activar la identidad asignada por el sistema.
+2. **Permiso:** en la VM, conceder a esa identidad el rol «Colaborador de máquina virtual», con la VM como único ámbito.
+3. **Runbook:** importar `azure-power.ps1` y publicarlo.
+4. **Programaciones:** crear dos programaciones diarias en la zona de Ecuador (UTC-05:00) y vincularlas con los parámetros `Action`, `ResourceGroup` y `VMName`:
+   - `Start` a las 08:00;
+   - `Stop` a las 23:00.
+
+Notas:
+
+- No se guarda ninguna credencial.
+- THEMIS arranca solo al encender (`themis-pilot.service`).
+- El retiro (22:00), el respaldo (22:15) y la copia al equipo del responsable (22:40) ocurren antes del apagado.
+- Si la VM tiene activado el «Apagado automático» propio, debe desactivarse para que no haya dos programaciones.

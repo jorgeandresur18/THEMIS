@@ -56,7 +56,7 @@ $A = @('compose', '-p', $domainA, '--env-file', $aEnv, '-f', 'compose.yaml', '-f
 $db = "$research-research-db-1"
 # 053: the panel's journal volume, backups folder and state folder of this run only.
 $journal = "$research-lifecycle"
-$adminBackups = Join-Path $root ".verify/$research-backups"; $adminState = Join-Path $root ".verify/$research-admin"
+$adminBackups = Join-Path $root ".verify/$research-backups"; $adminState = Join-Path $root ".verify/$research-admin"; $adminPublic = Join-Path $root ".verify/$research-public"
 $A += @('-f', 'deploy/pilot-s1/compose.admin.yaml')
 function Admin([string]$Sql, [string]$Container = $db, [string]$Database = 'themis_research_realcheck') {
     (docker exec $Container psql -XAtq -v ON_ERROR_STOP=1 -U research_admin -d $Database -c $Sql 2>&1 | ForEach-Object { "$_" }) -join "`n"
@@ -125,9 +125,9 @@ try {
       "RESEARCH_FORM_ORG_KEY=$(Secret)$(Secret)", 'RESEARCH_FORM_CATALOG_DIR=/h11',
       "RESEARCH_NETWORK=${research}_research-backend",
       'RESEARCH_ADMIN_MODE=real_check', "RESEARCH_DB_MONITOR_PASSWORD=$($pw['MONITOR'])", 'THEMIS_ADMIN_USER=1000:1000',
-      "THEMIS_ADMIN_BACKUPS_DIR=$adminBackups", "THEMIS_ADMIN_STATE_DIR=$adminState",
+      "THEMIS_ADMIN_BACKUPS_DIR=$adminBackups", "THEMIS_ADMIN_STATE_DIR=$adminState", "THEMIS_R1_PUBLIC_DIR=$adminPublic",
       "RESEARCH_LIFECYCLE_VOLUME=$journal") + $common | Out-File -LiteralPath $aEnv -Encoding ascii -NoClobber
-    New-Item -ItemType Directory -Force $adminBackups, $adminState | Out-Null
+    New-Item -ItemType Directory -Force $adminBackups, $adminState, $adminPublic | Out-Null
     docker volume create --label themis.purpose=journal $journal | Out-Null; Need 'volumen del diario'
     docker @A up -d --wait --wait-timeout 180 db; Need 'base del dominio A'
     docker @A run --rm --no-deps migrate alembic upgrade head; Need 'migración del dominio A desechable'
@@ -153,7 +153,11 @@ try {
     foreach ($table in 'corpus.responses', 'withdrawal.codes', 'admission.campaigns', 'ops.dataset_profile') {
         Check "monitor cannot read $table" ((Monitor "SELECT count(*) FROM $table") -match 'permission denied')
     }
-    Check 'monitor refuses a variable outside the panel list' ((Monitor "SELECT * FROM monitor.marginal('V09')") -match 'no agregable')
+    Check 'monitor refuses a variable outside the panel list' ((Monitor "SELECT * FROM monitor.marginal('V16')") -match 'no agregable')
+    # 056 (r0012): every closed question and the classes of CD-3 to CD-5, aggregates only.
+    Check 'monitor reads a closed question (V09)' ((Monitor "SELECT coalesce(sum(n), 0) FROM monitor.marginal('V09')") -match '^[1-9][0-9]*$')
+    Check 'monitor reads the classes of CD-4' ((Monitor "SELECT coalesce(sum(n), 0) FROM monitor.indicator('CD-4')") -eq (Admin 'SELECT count(*) FROM corpus.responses'))
+    Check 'monitor cannot classify one answer' ((Monitor "SELECT monitor.cd_class('CD-3', '{}'::jsonb)") -match 'permission denied')
     Check 'monitor cannot write' ((Monitor "CREATE TABLE monitor.x (a int)") -match 'read-only|permission denied')
     # 053 (RR-053-2): the panel has no route out and the public web cannot reach it.
     $probe = "import socket,sys`ntry:`n    socket.create_connection((sys.argv[1], int(sys.argv[2])), 3).close(); print('OPEN')`nexcept OSError: print('CLOSED')"
@@ -171,6 +175,9 @@ try {
     $stored = Admin 'SELECT count(*) FROM corpus.responses'
     $account | python -B scripts/research/check_admin_http.py --port 13270 --stored $stored --public-port $Port
     Check 'HTTP private panel' ($LASTEXITCODE -eq 0)
+    # 056: the panel leaves the public follow-up, rounded down to tens and without results.
+    $progress = Get-Content -Raw -LiteralPath (Join-Path $adminPublic 'r1-progress.json') -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
+    Check 'public follow-up written and rounded' ($null -ne $progress -and $progress.format -eq 'THEMIS-R1-PROGRESS v1' -and ($progress.participation.at_least % 10) -eq 0 -and $progress.participation.at_least -le [int]$stored -and $progress.results.status -eq 'not_published') ($progress | ConvertTo-Json -Compress -Depth 3)
     $account = $null
     $audit = (docker @A exec -T db psql -XAtq -U postgres -d themis_dev -c "SELECT string_agg(action || ':' || outcome, ',' ORDER BY id) FROM atlas.audit_events WHERE action LIKE 'research.%' AND outcome = 'success'" 2>&1 | ForEach-Object { "$_" }) -join ''
     Check 'panel reads and export audited' ($audit -match 'research\.panel_read:success' -and $audit -match 'research\.export:success') $audit
@@ -210,7 +217,7 @@ finally {
         docker @R --profile migration --profile provision --profile form --profile campaign down --volumes --remove-orphans 2>&1 | Out-Null
         docker volume rm $journal 2>&1 | Out-Null
         Remove-Item -LiteralPath $rEnv, $aEnv, $tEnv, $xEnv, $dump -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $adminBackups, $adminState -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $adminBackups, $adminState, $adminPublic -Recurse -Force -ErrorAction SilentlyContinue
         "Proyectos $research, $domainA, $restoreTest y $restoreReal retirados."
     }
     $pw = $null

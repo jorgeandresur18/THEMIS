@@ -5,6 +5,7 @@ import theme from "../themis-theme.module.css";
 import rk from "../ranking-prototype/ranking.module.css";
 import { Observatory } from "../observatory/observatory";
 import ob from "../observatory/observatory.module.css";
+import { R1FollowUp } from "../observatory/r1-follow-up";
 
 // 051: observatorio público. Mismo componente que el prototipo local de 039, alimentado solo por la
 // construcción pública (fuentes con licencia abierta: INEC, IESS y SRI; store.ts lo exige).
@@ -27,6 +28,8 @@ export default function ObservatorioPage() {
       </div>
       <main id="contenido" tabIndex={-1} className={rk.main}>
         <h1 className={ob.pageTitle}>Observatorio laboral</h1>
+        {/* 056: seguimiento de R1, del cuestionario de THEMIS; el resto son datos oficiales. */}
+        <R1FollowUp />
         <Observatory publicSite views={["panorama", "territory", "compare", "sources"]} initial="panorama" />
       </main>
       <footer className={rk.footer}>

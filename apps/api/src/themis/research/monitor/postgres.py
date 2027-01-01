@@ -16,7 +16,9 @@ from sqlalchemy import URL, Engine, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from ..domain.profile import DatasetProfile
-from .aggregates import MARGINALS, Campaign, Snapshot
+from .aggregates import Campaign, Snapshot
+from .questions import PANEL_VARIABLES
+from .results import CONFIGURATIONS
 
 
 class MonitorUnavailable(Exception):
@@ -29,6 +31,10 @@ _COUNTERS = text("SELECT code, value FROM monitor.counters()")
 _TOTALS = text("SELECT * FROM monitor.totals()")
 # One variable per call, from the closed list that the function itself enforces.
 _MARGINAL = text("SELECT value, n FROM monitor.marginal(:variable)")
+# 056 (r0012): the shape of the multiple answer and the classes of CD-3 to CD-5.
+_SHAPE = text("SELECT kind, n FROM monitor.shape(:variable)")
+_INDICATOR = text("SELECT class, n FROM monitor.indicator(:code)")
+MULTI_VARIABLES: tuple[str, ...] = ("V13",)
 
 
 class MonitorReader:
@@ -66,7 +72,11 @@ class MonitorReader:
 
     def snapshot(self) -> Snapshot:
         try:
-            with self._engine.connect() as connection:
+            # 056: one snapshot of the database for every call, so each denominator matches its
+            # table even while responses arrive (read-only role, repeatable read).
+            with self._engine.connect().execution_options(
+                isolation_level="REPEATABLE READ"
+            ) as connection:
                 row = connection.execute(_PROFILE).one()
                 expected = (self._profile.kind, self._profile.purpose, self._profile.database)
                 if tuple(row) != expected:
@@ -81,11 +91,25 @@ class MonitorReader:
                 totals = connection.execute(_TOTALS).one()
                 stored, with_organisation, organisations, pending = totals
                 marginals: dict[str, Mapping[str, int]] = {}
-                for variable, _title in MARGINALS:
+                for variable in PANEL_VARIABLES:
                     marginals[variable] = {
                         str(value): int(count)
                         for value, count in connection.execute(_MARGINAL, {"variable": variable})
                     }
+                shapes: dict[str, Mapping[str, int]] = {
+                    variable: {
+                        str(kind): int(count)
+                        for kind, count in connection.execute(_SHAPE, {"variable": variable})
+                    }
+                    for variable in MULTI_VARIABLES
+                }
+                classes: dict[str, Mapping[str, int]] = {
+                    code: {
+                        str(kind): int(count)
+                        for kind, count in connection.execute(_INDICATOR, {"code": code})
+                    }
+                    for code in CONFIGURATIONS
+                }
         except SQLAlchemyError:
             raise MonitorUnavailable from None
         return Snapshot(
@@ -97,6 +121,8 @@ class MonitorReader:
             organisations=int(organisations),
             withdrawals_pending=int(pending),
             marginals=marginals,
+            shapes=shapes,
+            classes=classes,
         )
 
 

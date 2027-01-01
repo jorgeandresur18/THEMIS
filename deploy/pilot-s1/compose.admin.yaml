@@ -25,10 +25,16 @@ services:
       RESEARCH_DB_MONITOR_PASSWORD: ${RESEARCH_DB_MONITOR_PASSWORD:?Declare the secret of research_monitor}
       THEMIS_ADMIN_PORT: "13270"
       THEMIS_ADMIN_NAMES: /h11/SYN-CAT-DPA2026.json
+      # 056: names of the CIUO 08 groups, and the public folder of the daily R1 follow-up (the
+      # only thing the panel writes outside its state: rounded counts, read by the public web).
+      THEMIS_ADMIN_OCCUPATIONS: /h11/SYN-CAT-CIUO08.json
+      THEMIS_ADMIN_PUBLIC: /public
     volumes:
       - ${THEMIS_ADMIN_BACKUPS_DIR:?Declare the backups folder}:/backups:ro
       - ${THEMIS_ADMIN_STATE_DIR:?Declare the state folder of the panel}:/state
+      - ${THEMIS_R1_PUBLIC_DIR:?Declare the public follow-up folder}:/public
       - ${THEMIS_H11_SERVE_DIR:?Declare the custody folder}/SYN-CAT-DPA2026.json:/h11/SYN-CAT-DPA2026.json:ro
+      - ${THEMIS_H11_SERVE_DIR:?Declare the custody folder}/SYN-CAT-CIUO08.json:/h11/SYN-CAT-CIUO08.json:ro
       - research-journal:/journal:ro
     # Internal networks only (053, RR-053-2 corrected): no route out of the host. It reaches the
     # domain A database through admin-db (not backend, so the public web cannot reach it), the

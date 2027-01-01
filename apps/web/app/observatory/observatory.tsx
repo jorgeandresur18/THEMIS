@@ -18,7 +18,7 @@ import {
   COL, EMPTY_QUERY, INFO_CATEGORY_LABEL, LINK_LABEL, MAX_COMPARE, ORG_TYPE_LABEL, ORG_TYPES, REG_STATUS_LABEL,
   SOURCE_STATE_LABEL, SRI_STATUS_LABEL, EVIDENCE_STATE_SHORT, TIMELINE_KIND_LABEL, orgKindOf, otherInstitutionsState,
   sheetFamily, textBlock, timelineOf, STUDY_INDICATORS, detailName, detailRuc, evidenceOf, fold, formatCompact,
-  formatDecimal, formatMoney, formatPct, informationStates, quintileBins, quintileRanges, sourceStates, sourcesLabel,
+  formatDecimal, formatMoney, formatPct, labourBlock, LABOUR_INSUFFICIENT, informationStates, quintileBins, quintileRanges, sourceStates, sourcesLabel,
   territoryValue, titleCase, toggleCompare, type Cell, type CompanyDetail, type CompanyQuery, type HeatBin, type IndicatorMeta,
   type TerritoryDoc, type TerritoryValue,
 } from "./model";
@@ -960,6 +960,8 @@ function SheetView({ avail, publicSite, id, nameOf, validation, sectors, periods
   const s = d.scvs;
   const r = d.sri;
   const o = d.suios;
+  // 056: ninguna construcción trae todavía el bloque laboral; sin él, «Sin información suficiente».
+  const labour = labourBlock((d as { labour?: unknown }).labour);
   const evidence = evidenceOf(d, {
     scvsYear: periods.SCVS ? Number(periods.SCVS) : null, sriVersion: periods.SRI ?? null,
     suiosVersion: periods.SUIOS ?? null, employeesWarning: 100_000, validation, available: avail,
@@ -1067,12 +1069,29 @@ function SheetView({ avail, publicSite, id, nameOf, validation, sectors, periods
 
       <div className={publicSite ? undefined : rk.twoCols}>
         <Section title="Indicadores laborales THEMIS">
-          <ul className={ob.compactList}>
-            {STUDY_INDICATORS.map((k) => <li key={k}><span>{k}</span><span className={ob.pendingTag}>Pendiente de datos del estudio</span></li>)}
-          </ul>
-          <Source>{publicSite
-            ? "Se calcularán con las respuestas del estudio cuando la recopilación esté abierta y existan datos suficientes; ninguna respuesta de prueba se vincula a esta organización."
-            : "Se calcularán con las respuestas del estudio cuando estén autorizadas. Ninguna respuesta piloto ni sintética se vincula a esta organización."}</Source>
+          {labour.status === "published" ? (
+            <ul className={ob.compactList}>
+              {labour.indicators.map((i) => (
+                <li key={i.key}><span>{i.label}</span>
+                  <span>{i.share === null ? "Celda suprimida" : `${formatDecimal(i.share * 100)} % (base ${i.base})`}</span></li>
+              ))}
+            </ul>
+          ) : (
+            <>
+              <p><strong>{LABOUR_INSUFFICIENT}</strong></p>
+              <ul className={ob.compactList}>
+                {STUDY_INDICATORS.map((k) => <li key={k}><span>{k}</span><span className={ob.pendingTag}>Sin información suficiente</span></li>)}
+              </ul>
+            </>
+          )}
+          <dl className={ob.compactList}>
+            <div><dt>Evidencia aportada mediante R1</dt><dd>{labour.status === "published"
+              ? "Agregada y publicada con control de divulgación"
+              : "No se informa por debajo de 10 respuestas, para no revelar la participación de nadie"}</dd></div>
+            <div><dt>Cobertura e incertidumbre</dt><dd>{labour.coverage && labour.uncertainty ? `${labour.coverage}; ${labour.uncertainty}` : "No calculadas"}</dd></div>
+            <div><dt>Actualización</dt><dd>{labour.updatedOn ?? "Sin publicación"}</dd></div>
+          </dl>
+          <Source>{`Fuente: ${labour.source}. Metodología: ${labour.methodology}. Son declaraciones de participantes, no infracciones legalmente comprobadas, y no se publican testimonios individuales ni calificaciones de organizaciones. Los datos registrales de la ficha proceden de fuentes públicas oficiales.`}</Source>
         </Section>
         {!publicSite && <Section title="Componentes de evidencia">
           <div className={ob.disclosures}>
@@ -1274,7 +1293,7 @@ function CompareView({ avail, publicSite, shown, orgs, terr, data, nameOf, onOrg
     ["Activos", (d) => formatMoney(d.scvs?.activos), has("SCVS")],
     ["Empleados declarados", (d) => formatDecimal(d.scvs?.employees), has("SCVS")],
     ["Establecimientos abiertos", (d) => d.sri ? formatDecimal(d.sri.open_establishments) : "—", true],
-    ["Indicadores laborales THEMIS", () => "Pendiente de datos del estudio", true],
+    ["Indicadores laborales THEMIS", (d) => labourBlock((d as { labour?: unknown }).labour).status === "published" ? "Publicados (ver ficha)" : LABOUR_INSUFFICIENT, true],
   ];
   const rowsOrg = allRows.filter(([, , visible]) => visible);
   const withOrgs = shown.includes("companies") || shown.includes("sheet");
@@ -1378,7 +1397,7 @@ function SourcesView({ sources, publicSite = false }: { sources: Json; publicSit
       <Section title="Conjuntos separados">
         <ul className={ob.pending}>
           <li><strong>Datos oficiales</strong>: este observatorio (fuentes de arriba).</li>
-          <li><strong>Respuestas del estudio</strong>: aún sin datos; los indicadores THEMIS aparecen como «Pendiente de datos del estudio».</li>
+          <li><strong>Respuestas del estudio (R1)</strong>: cuestionario voluntario de THEMIS, en recopilación; mientras no haya información suficiente y una publicación autorizada, cada ficha dice «Sin información suficiente para generar indicadores laborales».</li>
           {publicSite
             ? <li><strong>Sin clasificaciones</strong>: THEMIS no puntúa ni ordena organizaciones, y las cifras publicadas no permiten inferir incumplimientos.</li>
             : <li><strong>Datos sintéticos</strong>: solo en la <a className={rk.link} href="/ranking-prototype">demostración aislada 038</a>, con organizaciones ficticias que nunca se enlazan con organizaciones reales.</li>}

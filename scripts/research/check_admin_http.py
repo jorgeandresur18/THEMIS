@@ -91,8 +91,15 @@ def main() -> int:
     check("dashboard", status == 200, str(status))
     check("verification profile shown", "Verificación del perfil real" in html)
     check("campaign open", "Abierta" in html and "THM-CHECK-CAMP-" in html)
-    check("valid responses shown", f'<div class="kpi">{args.stored}</div>' in html)
+    check("valid responses shown", f'<div class="v">{args.stored}</div>' in html)
     check("no response, reference or code in the page", "ORG-" not in html and "K02" not in html)
+    # 056: every closed question, the funnel and the exploratory evidence components.
+    check(
+        "panel sections",
+        all(f'id="{key}"' in html for key in ("general", "embudo", "resultados", "evidencia"))
+        and 'id="q-V14_04"' in html
+        and "CD-4" in html,
+    )
 
     csrf = client.cookies.get("themis_admin_csrf", "")
     status, _, _ = client.request("POST", "/admin/exportar", {"csrf": "x" * 43})
@@ -101,8 +108,15 @@ def main() -> int:
     check("export", status == 200 and headers.get("content-type", "").startswith("text/csv"))
     check("export digest", headers.get("x-sha256") == hashlib.sha256(csv).hexdigest())
     text = csv.decode("utf-8")
-    check("export holds aggregates only", "ORG-" not in text and "THM-CHECK-" not in text)
-    cells = [line.rsplit(",", 1)[-1] for line in text.splitlines()[5:] if line.count(",") >= 2]
+    # 056: the export names its instrument version, never the campaign code.
+    check(
+        "export holds aggregates only",
+        "ORG-" not in text and "THM-CHECK-CAMP" not in text and "K02" not in text,
+    )
+    check("export names the instrument", "instrumento,THM-CHECK-INSTR-S1-v1.0" in text)
+    lines = text.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("tabla,")) + 1
+    cells = [line.rsplit(",", 1)[-1] for line in lines[start:] if line.count(",") >= 2]
     check(
         "export suppresses small cells",
         all(c in ("<10", "0") or (c.isdigit() and int(c) >= 10) for c in cells),

@@ -906,6 +906,71 @@ export const STUDY_INDICATORS: readonly string[] = [
   "Descuentos explicados",
 ];
 
+// 056: indicadores laborales agregados de una organización a partir de R1 (contrato de la ficha).
+// Por ahora ninguna construcción los trae: toda ficha muestra «Sin información suficiente». Cuando
+// existan, solo podrán llegar en un bloque publicado (hermes_obs.labour) que haya superado el
+// mínimo de 10 respuestas por celda, la supresión complementaria, el control de reidentificación
+// y una autorización propia. Nunca se informa cuántas respuestas hay por debajo del umbral, porque
+// eso revelaría la participación de alguien de esa organización.
+export const LABOUR_INSUFFICIENT = "Sin información suficiente para generar indicadores laborales";
+export const LABOUR_FORMAT = "THEMIS-LABOUR-ORG v1";
+
+export interface LabourIndicator {
+  readonly key: string;
+  readonly label: string;
+  /** Proporción publicada (0 a 1) o `null` si la celda se suprimió. */
+  readonly share: number | null;
+  readonly base: number | null;
+}
+
+export interface LabourBlock {
+  readonly status: "insufficient" | "published";
+  readonly source: string;
+  readonly methodology: string;
+  readonly updatedOn: string | null;
+  readonly coverage: string | null;
+  readonly uncertainty: string | null;
+  readonly indicators: readonly LabourIndicator[];
+}
+
+export const LABOUR_SOURCE = "Cuestionario voluntario de THEMIS (R1): declaraciones de participantes, no infracciones comprobadas";
+export const LABOUR_METHOD =
+  "Protocolo de investigación de MNEMOSYNE (§13): proporciones con su denominador, supresión de celdas con menos de 10 respuestas y supresión complementaria";
+
+const INSUFFICIENT_BLOCK: LabourBlock = {
+  status: "insufficient",
+  source: LABOUR_SOURCE,
+  methodology: LABOUR_METHOD,
+  updatedOn: null,
+  coverage: null,
+  uncertainty: null,
+  indicators: [],
+};
+
+/**
+ * Bloque laboral de una ficha. Solo se acepta un bloque publicado completo, con su formato, su
+ * acta de publicación y cada base de al menos 10; cualquier otra cosa es «insuficiente».
+ */
+export function labourBlock(raw: unknown): LabourBlock {
+  if (!raw || typeof raw !== "object") return INSUFFICIENT_BLOCK;
+  const b = raw as Record<string, unknown>;
+  if (b.format !== LABOUR_FORMAT || b.status !== "published" || typeof b.publication_act !== "string"
+    || typeof b.updated_on !== "string" || typeof b.coverage !== "string" || typeof b.uncertainty !== "string"
+    || !Array.isArray(b.indicators) || b.indicators.length === 0) return INSUFFICIENT_BLOCK;
+  const indicators: LabourIndicator[] = [];
+  for (const item of b.indicators as unknown[]) {
+    const i = item as Record<string, unknown> | null;
+    if (!i || typeof i.key !== "string" || typeof i.label !== "string") return INSUFFICIENT_BLOCK;
+    const suppressed = i.share === null && i.base === null;
+    const valid = typeof i.share === "number" && i.share >= 0 && i.share <= 1
+      && typeof i.base === "number" && Number.isInteger(i.base) && i.base >= 10;
+    if (!suppressed && !valid) return INSUFFICIENT_BLOCK;
+    indicators.push({ key: i.key, label: i.label, share: suppressed ? null : i.share as number, base: suppressed ? null : i.base as number });
+  }
+  return { status: "published", source: LABOUR_SOURCE, methodology: LABOUR_METHOD, updatedOn: b.updated_on,
+    coverage: b.coverage, uncertainty: b.uncertainty, indicators };
+}
+
 export const SRI_STATUS_LABEL: Readonly<Record<string, string>> = {
   active: "Activo", inactive: "Pasivo", suspended: "Suspendido", other: "Otro",
 };
