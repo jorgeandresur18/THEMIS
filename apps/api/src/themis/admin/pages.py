@@ -31,7 +31,15 @@ from themis.research.monitor.aggregates import (
     progress,
     suppress,
 )
-from themis.research.monitor.questions import DICTIONARY, PROVENANCE_VARIABLES, QUESTIONS, SECTIONS
+from themis.research.monitor.questions import (
+    DICTIONARY,
+    PROVENANCE_VARIABLES,
+    QUESTION_BY_VAR,
+    QUESTIONS,
+    SECTIONS,
+    V18_PARTICULAR,
+    activity_label,
+)
 from themis.research.monitor.results import (
     INSUFFICIENT,
     NOT_REVIEWED,
@@ -946,73 +954,181 @@ def territory(
     pixmap: Mapping[str, Any] | None,
 ) -> str:
     dists = distributions(snapshot, names, occupations)
-
-    def dist_bars(variable: str) -> str:
-        d = dists[variable]
-        if d.total == 0:
-            return empty("Aún no hay respuestas.")
-        return bars(
-            [Bar(r.label, r.n, r.share) for r in d.values] + _state_rows(d), scale=max(d.total, 1)
-        )
-
     provinces = dict(snapshot.marginals.get("V02", {}))
-    v18 = dists["V18"]
     body = (
         _profile_notice(snapshot)
         + notice(
-            "<p>Solo agregados de una variable cada vez. Nunca se muestra qué persona respondió "
-            "sobre qué organización ni resultados laborales atribuidos a organizaciones concretas; "
-            "el directorio público mantiene sus umbrales y su supresión complementaria.</p>"
+            "<p>Solo agregados de una variable cada vez, sin cruces. La vinculación con el "
+            'directorio está en <a href="/admin/organizaciones">Organizaciones vinculadas</a>.</p>'
         )
-        + '<div class="kpis">'
-        + kpi(
-            "Con organización confirmada",
-            number(snapshot.with_organisation),
-            f"{_pct(snapshot.with_organisation, snapshot.stored)} de las guardadas.",
-        )
-        + kpi(
-            "Organizaciones distintas",
-            number(snapshot.organisations),
-            "Vinculadas al directorio (sin nombres).",
-        )
-        + kpi(
-            "Cobertura de vinculación",
-            _pct(snapshot.with_organisation, snapshot.stored),
-            "Respuestas con organización del directorio sobre las guardadas.",
-        )
-        + "</div>"
         + '<div class="grid g2">'
         + card(
             "Respuestas por provincia",
-            pixel_map(pixmap, provinces, names) + dist_bars("V02"),
+            pixel_map(pixmap, provinces, names) + _dist_bars(dists["V02"]),
             eyebrow="V02 · lugar de trabajo",
         )
-        + card("Actividad económica del trabajo", dist_bars("V03"), eyebrow="V03 · grupo CIIU")
         + card(
-            "Tipo de organización",
-            dist_bars("V18")
-            + (
-                '<p class="small muted">Procedencia</p>'
-                + bars(
-                    [Bar(r.label, r.n, r.share, "provenance") for r in v18.provenance],
-                    scale=max(v18.total, 1),
-                )
-                if v18.provenance
-                else ""
-            ),
-            eyebrow="V18",
-        )
-        + card(
-            "Actividad registrada de la organización", dist_bars("V20"), eyebrow="V20 · grupo CIIU"
+            "Actividad económica del trabajo", _dist_bars(dists["V03"]), eyebrow="V03 · grupo CIIU"
         )
         + "</div>"
     )
     return page(
         shell,
         "territory",
-        "Territorio y organizaciones",
+        "Territorio",
         body,
-        subtitle="Distribución territorial y vinculación con el directorio, en agregado.",
+        subtitle="Distribución territorial y actividad del trabajo, en agregado.",
+    )
+
+
+def _dist_bars(d: Distribution) -> str:
+    if d.total == 0:
+        return empty("Aún no hay respuestas.")
+    return bars(
+        [Bar(r.label, r.n, r.share) for r in d.values] + _state_rows(d), scale=max(d.total, 1)
+    )
+
+
+def _provenance_bars(d: Distribution) -> str:
+    if not d.provenance:
+        return ""
+    return '<p class="small muted">Procedencia (sobre N)</p>' + bars(
+        [Bar(r.label, r.n, r.share, "provenance") for r in d.provenance], scale=max(d.total, 1)
+    )
+
+
+# 059: what the module may show and what the accepted protocol keeps closed. Each reason names
+# the rule; the page never offers a control for a closed element.
+BLOCKED_REASON_KEY = (
+    "Necesita la clave de la referencia y leer organisation_ref: ninguna cuenta la lee "
+    "(ADR-0031 D31-05, ADR-0036) y la clave se custodia sin conexión (R-14). La hoja P-v1.0 "
+    "dice que THEMIS no guarda el nombre ni el RUC."
+)
+ORGANISATION_SCOPE: tuple[tuple[str, bool, str], ...] = (
+    (
+        "Respuestas vinculadas y organizaciones distintas",
+        True,
+        "Recuentos agregados de r0012, sin referencias ni nombres.",
+    ),
+    (
+        "Tipo de organización y actividad registrada",
+        True,
+        "Distribuciones de V18 y V20 con su procedencia, una variable cada vez.",
+    ),
+    (
+        "Estado de vinculación de cada cuestionario",
+        True,
+        "En Microdatos, a partir de V18 y P18, que la persona ya envió (ADR-0036).",
+    ),
+    ("Nombre o razón social", False, BLOCKED_REASON_KEY),
+    ("RUC de la organización", False, BLOCKED_REASON_KEY),
+    ("Provincia de la organización", False, BLOCKED_REASON_KEY),
+    ("Enlace a la ficha del directorio", False, BLOCKED_REASON_KEY),
+    (
+        "Buscador y paginación de organizaciones vinculadas",
+        False,
+        "No hay lista de organizaciones vinculadas que buscar sin la clave (ADR-0031 D31-05).",
+    ),
+    (
+        "Participaciones por organización",
+        False,
+        "Agrupar por referencia exige una función nueva sobre organisation_ref (ADR-0031 "
+        "D31-05) y los criterios de divulgación por organización (PIL-13), sin aprobar.",
+    ),
+    (
+        "Indicadores laborales por organización",
+        False,
+        "Requieren una autorización de fase, una revisión de la ERS (RB-08, RB-13, RB-19) y un "
+        "ADR (AGENTS.md §4.8), además de PIL-13.",
+    ),
+)
+
+
+def organisations(
+    shell: Shell,
+    snapshot: Snapshot,
+    names: Mapping[str, str],
+    occupations: Mapping[str, str] | None,
+) -> str:
+    """059: linkage with the directory, in aggregate only; never a name, RUC or reference."""
+    dists = distributions(snapshot, names, occupations)
+    linked, distinct = snapshot.with_organisation, snapshot.organisations
+    # The most responses one organisation can hold, from the two totals alone: if it stays
+    # below the threshold, no organisation can reach it (no function over the reference needed).
+    ceiling = linked - distinct + 1 if distinct else 0
+    if distinct == 0:
+        reach = "Aún no hay respuestas vinculadas."
+    elif ceiling < THRESHOLD:
+        reach = f"Ninguna organización puede tener {THRESHOLD} o más participaciones."
+    else:
+        reach = (
+            f"Alguna organización podría tener {THRESHOLD} o más participaciones; saber cuál "
+            "exige una función que el protocolo no autoriza."
+        )
+    scope_rows = [
+        (
+            item,
+            badge("Disponible", "ok") if allowed else badge("Bloqueado", "bad"),
+            reason,
+        )
+        for item, allowed, reason in ORGANISATION_SCOPE
+    ]
+    body = (
+        _profile_notice(snapshot)
+        + notice(
+            "<p><strong>Solo agregados.</strong> La base guarda de cada organización un código "
+            "protegido (HMAC de un solo sentido) aparte de las respuestas, nunca su nombre ni su "
+            "RUC. Este módulo no lee ese código ni muestra qué persona respondió sobre qué "
+            "organización, y no publica nada: los resultados por organización necesitan "
+            "controles de privacidad aprobados (hoja P-v1.0).</p>"
+        )
+        + '<div class="kpis">'
+        + kpi(
+            "Respuestas vinculadas",
+            number(linked),
+            f"{_pct(linked, snapshot.stored)} de las guardadas.",
+            tone="accent",
+            hint="Respuestas que eligieron su organización en el listado del directorio.",
+        )
+        + kpi("Organizaciones distintas", number(distinct), "Vinculadas al directorio.")
+        + kpi(
+            "Máximo posible en una organización",
+            number(ceiling) if distinct else "—",
+            reach,
+            tone="ok" if distinct and ceiling < THRESHOLD else "",
+            hint="Respuestas vinculadas menos organizaciones distintas, más una.",
+        )
+        + "</div>"
+        + '<div class="grid g2">'
+        + card(
+            "Tipo de organización",
+            _dist_bars(dists["V18"]) + _provenance_bars(dists["V18"]),
+            eyebrow="V18 · Q16 · todas las respuestas",
+        )
+        + card(
+            "Actividad registrada de la organización",
+            _dist_bars(dists["V20"]) + _provenance_bars(dists["V20"]),
+            eyebrow="V20 · grupo CIIU · todas las respuestas",
+        )
+        + "</div>"
+        + '<p class="small muted">Tipo y actividad se cuentan sobre todas las respuestas, una '
+        "variable cada vez: limitarlos a las vinculadas sería un cruce con P18.</p>"
+        + card(
+            "Qué muestra este módulo y qué queda bloqueado",
+            table(("Elemento", "Estado", "Motivo"), scope_rows, raw=(1,))
+            + '<p class="small muted">Desbloquear un elemento exige una decisión nueva del '
+            "responsable, un ADR que sustituya la regla citada y, si la hoja P-v1.0 no lo "
+            "cubre, una versión nueva de la hoja para quienes participen después. Nunca se "
+            "aplica de forma retroactiva a las respuestas ya recibidas.</p>",
+            eyebrow="Alcance (059)",
+        )
+    )
+    return page(
+        shell,
+        "organisations",
+        "Organizaciones vinculadas",
+        body,
+        subtitle="Vinculación con el directorio, en agregado y sin identificar organizaciones.",
     )
 
 
@@ -1603,6 +1719,68 @@ def _answer_kind(a: Answer) -> str:
     return ""
 
 
+LINKED = "linked"
+# Values of V18 that are states, not a type of organisation.
+V18_STATES = {
+    "NS": "No sabe quién le contrató.",
+    "PNR": "Prefirió no decir cuál es.",
+    "OM": "No respondió la pregunta.",
+    "AB": "No llegó a la pregunta.",
+}
+
+
+def link_state(answers: Mapping[str, object]) -> tuple[str, str]:
+    """059: (state, text) of the organisation item from V18 and P18 only.
+
+    With the H11 snapshot pinned, P18 = derived is admitted only with a valid organisation of the
+    list, whose protected reference is stored apart (ADR-0031); every other route stores none.
+    """
+    v18, p18 = answers.get("V18"), answers.get("P18")
+    if p18 == "derived" and isinstance(v18, str) and v18 not in V18_STATES:
+        return LINKED, "Organización elegida en el listado del directorio."
+    if v18 == V18_PARTICULAR:
+        return "none", "Trabaja para una persona particular."
+    if p18 == "declared":
+        return "none", "No la identificó en el listado; declaró el tipo de organización."
+    if isinstance(v18, str) and v18 in V18_STATES:
+        return "none", V18_STATES[v18]
+    return "none", "No respondió la pregunta."
+
+
+def linked_organisation(record: Record) -> str:
+    """059: «Organización vinculada» of one questionnaire, inside the responsable's view only."""
+    state, text = link_state(record.answers)
+    v18, v20 = record.answers.get("V18"), record.answers.get("V20")
+    question = QUESTION_BY_VAR["V18"]
+    closed = "Bloqueado (ADR-0031 D31-05, ADR-0036, hoja P-v1.0)"
+    if state == LINKED:
+        kind = question.labels.get(str(v18), str(v18))
+        activity = (
+            activity_label(v20) if isinstance(v20, str) and v20 not in V18_STATES else "Sin valor"
+        )
+        rows = (
+            ("Estado de vinculación", badge("Vinculada", "ok") + f" {e(text)}"),
+            ("Tipo de organización", e(kind) + " <span class='small muted'>(del listado)</span>"),
+            (
+                "Actividad registrada",
+                e(activity) + " <span class='small muted'>(del listado)</span>",
+            ),
+            ("Nombre o razón social", e(closed)),
+            ("RUC", e(closed)),
+            ("Provincia de la organización", e(closed)),
+            ("Ficha en el directorio", e(closed)),
+        )
+        body = (
+            '<dl class="kv">' + "".join(f"<dt>{e(k)}</dt><dd>{v}</dd>" for k, v in rows) + "</dl>"
+            '<p class="small muted">THEMIS guarda de la organización solo un código protegido, '
+            "aparte de las respuestas, y este visor no lo lee: el nombre, el RUC, la provincia y "
+            "la ficha no se pueden mostrar sin la clave, que se custodia sin conexión.</p>"
+        )
+    else:
+        body = f'<p class="link-none"><strong>Sin organización vinculada.</strong> {e(text)}</p>'
+    return card("Organización vinculada", body, eyebrow="Q16 · V18, P18, V20 y PAR", css="org")
+
+
 def microdata(
     shell: Shell,
     *,
@@ -1704,6 +1882,7 @@ def microdata(
             f'<p class="stat-line"><span>Instrumento <strong>{e(selected.instrument)}</strong>'
             f"</span><span>Hoja de información <strong>{e(selected.consent)}</strong></span>"
             f"<span>{_substantive(selected)} respuestas sustantivas</span></p>"
+            f"{linked_organisation(selected)}"
             '<p class="small muted">En cursiva: no sabe, prefiere no responder, omisión o no '
             "alcanzada. En gris claro: no aplica o salto del instrumento.</p>"
             f"{''.join(parts)}{steps}</section>"

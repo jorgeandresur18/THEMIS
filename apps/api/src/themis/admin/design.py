@@ -82,6 +82,8 @@ _ICONS = {
     '<path d="m5.5 8 2 2 3-3.5"/>',
     "territory": '<path d="M8 14.5s-4.5-4.3-4.5-8a4.5 4.5 0 0 1 9 0c0 3.7-4.5 8-4.5 8z"/>'
     '<circle cx="8" cy="6.5" r="1.6"/>',
+    "organisations": '<path d="M2.5 14V4.5L8 2v12M8 6h5.5v8M1.5 14h13"/>'
+    '<path d="M4.5 6.5h1M4.5 9h1M4.5 11.5h1M10.5 8.5h1M10.5 11h1"/>',
     "exports": '<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11"/>',
     "withdrawals": '<path d="M3 7h7a3.5 3.5 0 0 1 0 7H6M3 7l3-3M3 7l3 3"/>',
     "backups": '<rect x="2" y="3" width="12" height="4"/><rect x="2" y="9" width="12" height="4"/>'
@@ -123,8 +125,13 @@ SECTIONS: tuple[Section, ...] = (
     Section("microdata", "/admin/microdatos", "Microdatos", "microdata", "Análisis"),
     Section("lab", "/admin/laboratorio", "Laboratorio neutrosófico", "lab", "Análisis"),
     Section("quality", "/admin/calidad", "Calidad de datos", "quality", "Análisis"),
+    Section("territory", "/admin/territorio", "Territorio", "territory", "Análisis"),
     Section(
-        "territory", "/admin/territorio", "Territorio y organizaciones", "territory", "Análisis"
+        "organisations",
+        "/admin/organizaciones",
+        "Organizaciones vinculadas",
+        "organisations",
+        "Análisis",
     ),
     Section("exports", "/admin/exportaciones", "Exportaciones", "exports", "Datos y operación"),
     Section(
@@ -751,6 +758,8 @@ flex-wrap:wrap}.record-nav{display:flex;gap:8px;justify-content:flex-end;margin-
 .answer tr.skip td:nth-child(3){color:var(--faint)}
 .kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:14px;margin:0}
 .kv dt{color:var(--muted)}.kv dd{margin:0}
+.card.org{background:var(--raised);border-left:3px solid var(--accent);margin:14px 0}
+.card.org .kv{margin-bottom:10px}.link-none{margin:0}
 label{display:block;font-size:13px;color:var(--muted);margin:0 0 6px}
 input[type=text],input[type=email],input[type=password],input[type=search],select{font:inherit;
 width:100%;padding:9px 12px;border:1px solid var(--line);background:var(--bg);color:var(--text);

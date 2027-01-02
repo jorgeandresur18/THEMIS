@@ -320,12 +320,25 @@ def create_app(
         if isinstance(ctx, Response):
             return ctx
         if ctx.snapshot is None:
-            return ctx.unavailable("territory", "Territorio y organizaciones")
+            return ctx.unavailable("territory", "Territorio")
         state = request.app.state
         html = pages.territory(
             ctx.shell, ctx.snapshot, state.names, state.occupations, state.pixmap
         )
         return HTMLResponse(html)
+
+    @app.get("/admin/organizaciones")
+    def organisations(request: Request) -> Response:
+        # 059: aggregates of r0012 only; never the reference, a name or a RUC (ADR-0031 D31-05).
+        ctx = _open(request)
+        if isinstance(ctx, Response):
+            return ctx
+        if ctx.snapshot is None:
+            return ctx.unavailable("organisations", "Organizaciones vinculadas")
+        state = request.app.state
+        return HTMLResponse(
+            pages.organisations(ctx.shell, ctx.snapshot, state.names, state.occupations)
+        )
 
     @app.get("/admin/exportaciones")
     def exports(request: Request) -> Response:

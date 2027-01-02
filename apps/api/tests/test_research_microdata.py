@@ -340,3 +340,58 @@ def test_a_closed_view_answers_404_even_to_a_listed_account(tmp_path: Path, owne
         assert sign_in(client, listed) == 303
         assert client.get("/admin/microdatos").status_code == 404
         assert "/admin/microdatos" not in client.get("/admin").text
+
+
+# --- 059: «Organización vinculada» in the responsable's view --------------------------------
+
+
+def test_the_frozen_sheet_keeps_the_organisation_apart_and_never_its_name_or_ruc() -> None:
+    # The block of name, RUC, province and profile link rests on these sentences of P-v1.0.
+    sheet = SHEET.read_text(encoding="utf-8")
+    assert "THEMIS no guarda ni el RUC ni el nombre" in sheet
+    assert "se guarda aparte de sus respuestas y ninguna cuenta de análisis puede leerlo" in sheet
+    assert "exige la clave secreta, que custodia solo el investigador responsable" in sheet
+
+
+@pytest.mark.parametrize(
+    ("v18", "p18", "state", "text"),
+    [
+        ("SYN-V18-PRIV", "derived", "linked", "Organización elegida en el listado"),
+        ("SYN-V18-PNAT", "declared", "none", "persona particular"),
+        ("SYN-V18-PUB", "declared", "none", "No la identificó en el listado"),
+        ("NS", "unknown", "none", "No sabe"),
+        ("PNR", "unknown", "none", "Prefirió no decir"),
+        ("OM", "unknown", "none", "No respondió"),
+        ("AB", "unknown", "none", "No llegó"),
+        (None, None, "none", "No respondió"),
+    ],
+)
+def test_link_state_follows_v18_and_p18_only(
+    v18: str | None, p18: str | None, state: str, text: str
+) -> None:
+    found = pages.link_state({"V18": v18, "P18": p18})
+    assert found[0] == state and text in found[1]
+
+
+def test_the_view_shows_the_linked_organisation_without_name_ruc_or_reference() -> None:
+    linked = dict(ANSWERS, V20="act_g04", PAR="derived")
+    one = pages.microdata(
+        SHELL,
+        records=[Record(RECORD.pseudonym, RECORD.instrument, RECORD.consent, linked)],
+        query="",
+        page_number=1,
+        selected=Record(RECORD.pseudonym, RECORD.instrument, RECORD.consent, linked),
+        sections=view(RECORD, NAMES),
+    )
+    assert "Organización vinculada" in one and "Vinculada" in one
+    assert "Empresa o sociedad privada" in one and "Comercio o reparación de vehículos" in one
+    for field in ("Nombre o razón social", "RUC", "Provincia de la organización", "Ficha"):
+        assert field in one
+    assert one.count("Bloqueado (ADR-0031 D31-05") == 4
+    assert "ORG-" not in one and not re.search(r"\b\d{13}\b", one) and "/directorio" not in one
+    unlinked = dict(ANSWERS, V18="SYN-V18-PNAT", P18="declared")
+    other = Record(RECORD.pseudonym, RECORD.instrument, RECORD.consent, unlinked)
+    none = pages.microdata(
+        SHELL, records=[other], query="", page_number=1, selected=other, sections=view(other, NAMES)
+    )
+    assert "Sin organización vinculada." in none and "Bloqueado" not in none

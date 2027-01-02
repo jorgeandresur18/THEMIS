@@ -29,6 +29,7 @@ SECTIONS = (
     "/admin/laboratorio",
     "/admin/calidad",
     "/admin/territorio",
+    "/admin/organizaciones",
     "/admin/exportaciones",
     "/admin/informe",
     "/admin/retiros",
@@ -153,6 +154,15 @@ def main() -> int:
     check("funnel", "eventos registrados" in pages["/admin/participacion"])
     check("results", 'id="q-V14_04"' in pages["/admin/resultados?dimension=beneficios"])
     check("evidence components", "CD-4" in pages["/admin/laboratorio"])
+    # 059: linkage in aggregate only; a RUC has 13 digits and never appears.
+    organisations = pages["/admin/organizaciones"]
+    check(
+        "linked organisations in aggregate only",
+        "Organizaciones distintas" in organisations
+        and "Bloqueado" in organisations
+        and not re.search(r"\b\d{13}\b", organisations)
+        and "/directorio" not in organisations,
+    )
     check("audit lists the sign-in", "Inicio de sesión" in pages["/admin/auditoria"])
     status, headers, dictionary = client.request(
         "GET", "/admin/exportaciones/diccionario.csv", origin=False
@@ -218,6 +228,10 @@ def main() -> int:
         check(
             "questionnaire holds no identifier",
             "ORG-" not in one and "THM-CHECK-CAMP" not in one and inline_free(one),
+        )
+        check(
+            "questionnaire shows its linked organisation without name or RUC",
+            "Organización vinculada" in one and not re.search(r"\b\d{13}\b", one),
         )
         check(
             "questionnaire under the strict CSP",

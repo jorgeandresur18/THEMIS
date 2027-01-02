@@ -288,6 +288,7 @@ def sections(s: Snapshot) -> dict[str, str]:
         "lab": pages.laboratory(SHELL, s),
         "quality": pages.quality(SHELL, s, names, None),
         "territory": pages.territory(SHELL, s, names, None, None),
+        "organisations": pages.organisations(SHELL, s, names, None),
         "exports": pages.exports(SHELL, s, [], None),
         "withdrawals": pages.withdrawals(SHELL, s, JournalState(False, 0, 0)),
         "backups": pages.backups_page(SHELL, [], True, NOW),
@@ -414,3 +415,31 @@ def test_the_top_bar_names_the_state_but_never_the_campaign_code() -> None:
     text, tone = pages.campaign_chip(snapshot())
     assert text == "Campaña abierta hasta el 22/02/2027" and tone == "ok"
     assert "THM-CAMP" not in text
+
+
+# --- 059: linked organisations, in aggregate only -----------------------------------------------
+
+
+def test_organisations_page_shows_aggregates_and_names_every_blocked_element() -> None:
+    html = sections(snapshot())["organisations"]
+    # 8 linked responses over 5 organisations: at most 8 - 5 + 1 = 4 in one of them.
+    assert '<p class="kpi-value">8</p>' in html and '<p class="kpi-value">5</p>' in html
+    assert '<p class="kpi-value">4</p>' in html
+    assert "Ninguna organización puede tener 10 o más participaciones." in html
+    assert 'id="q-' not in html and "V18" in html and "V20" in html
+    for item, _allowed, _reason in pages.ORGANISATION_SCOPE:
+        assert item in html
+    blocked = [item for item, allowed, _ in pages.ORGANISATION_SCOPE if not allowed]
+    assert html.count("Bloqueado") >= len(blocked) >= 7
+    # No control for a closed element: no search form, no pager, no link to a record.
+    assert re.findall(r'<form[^>]*action="([^"]+)"', html) == ["/admin/salir"]
+    assert "/directorio" not in html and "pagina=" not in html
+    # The territory page no longer carries the organisation cards.
+    assert "V18" not in sections(snapshot())["territory"]
+
+
+def test_the_ceiling_says_when_an_organisation_could_reach_the_threshold() -> None:
+    near = pages.organisations(SHELL, snapshot(with_organisation=14, organisations=2), {}, None)
+    assert '<p class="kpi-value">13</p>' in near and "podría tener 10 o más" in near
+    none = pages.organisations(SHELL, snapshot(with_organisation=0, organisations=0), {}, None)
+    assert "Aún no hay respuestas vinculadas." in none and '<p class="kpi-value">—</p>' in none

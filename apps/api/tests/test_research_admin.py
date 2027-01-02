@@ -50,6 +50,7 @@ SECTIONS = (
     "/admin/laboratorio",
     "/admin/calidad",
     "/admin/territorio",
+    "/admin/organizaciones",
     "/admin/exportaciones",
     "/admin/informe",
     "/admin/retiros",

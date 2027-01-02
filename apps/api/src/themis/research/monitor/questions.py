@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
-from ..domain.instrument import MULTI_PROVINCE, SPECIAL_OR_UNDETERMINED, V03_SECTIONS
+from ..domain.instrument import MULTI_PROVINCE, SPECIAL_OR_UNDETERMINED, V03_SECTIONS, V18_PNAT
 
 ACTIVITY_GROUPS_NOTE = (
     "Grupos propios de THEMIS sobre las secciones CIIU 4.1 (tabla V03-G del diccionario)."
@@ -399,6 +399,8 @@ QUESTIONS: tuple[Question, ...] = (
 )
 
 QUESTION_BY_VAR: Mapping[str, Question] = MappingProxyType({q.variable: q for q in QUESTIONS})
+# 059: the V18 code of «Persona particular», for the panel (which reads the monitor only).
+V18_PARTICULAR: str = V18_PNAT
 PROVENANCE_VARIABLES: tuple[str, ...] = ("V06a_P", "P18", "PAR")
 # Every variable the panel asks monitor.marginal for (r0012 closed list, same order).
 PANEL_VARIABLES: tuple[str, ...] = (
