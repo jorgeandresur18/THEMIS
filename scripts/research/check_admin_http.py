@@ -20,6 +20,33 @@ from urllib.parse import urlencode
 failures = 0
 
 
+SCRIPT = '<script src="/admin/static/panel.js">'
+SECTIONS = (
+    "/admin",
+    "/admin/participacion",
+    "/admin/resultados?dimension=beneficios",
+    "/admin/resultados?dimension=afiliacion&vista=tabla",
+    "/admin/laboratorio",
+    "/admin/calidad",
+    "/admin/territorio",
+    "/admin/exportaciones",
+    "/admin/informe",
+    "/admin/retiros",
+    "/admin/respaldos",
+    "/admin/infraestructura",
+    "/admin/auditoria",
+)
+
+
+def inline_free(html: str) -> bool:
+    """058: the only script is the panel's own file; no inline script, style or handler."""
+    return (
+        re.findall(r"<script[^>]*>", html) == [SCRIPT]
+        and "style=" not in html
+        and not re.search(r"\son[a-z]+=", html)
+    )
+
+
 def check(name: str, ok: bool, detail: str = "") -> None:
     global failures
     failures += 0 if ok else 1
@@ -72,8 +99,23 @@ def main() -> int:
     status, headers, _ = client.request("GET", "/admin", origin=False)
     check("panel without session redirects to sign-in", status == 303, str(status))
     status, headers, page = client.request("GET", "/admin/acceso", origin=False)
-    check("sign-in page", status == 200 and b"<script" not in page, str(status))
-    check("strict CSP", "default-src 'none'" in headers.get("content-security-policy", ""))
+    check(
+        "sign-in page", status == 200 and inline_free(page.decode("utf-8", "replace")), str(status)
+    )
+    policy = headers.get("content-security-policy", "")
+    # 058 (ADR-0037): the panel's own script and fonts only; nothing inline, nothing external.
+    check(
+        "strict CSP",
+        "default-src 'none'" in policy
+        and "script-src 'self'" in policy
+        and "unsafe-inline" not in policy
+        and "http" not in policy,
+    )
+    check("referrer policy same-origin", headers.get("referrer-policy") == "same-origin")
+    status, headers, script = client.request("GET", "/admin/static/panel.js", origin=False)
+    check("panel script", status == 200 and b"fetch(" not in script, str(status))
+    status, _, _ = client.request("GET", "/admin/static/app.py", origin=False)
+    check("static files are a closed list", status == 404, str(status))
     status, _, _ = client.request(
         "POST", "/admin/acceso", {"email": account["email"], "password": "x" * 20}
     )
@@ -92,14 +134,33 @@ def main() -> int:
     check("dashboard", status == 200, str(status))
     check("verification profile shown", "Verificación del perfil real" in html)
     check("campaign open", "Abierta" in html and "THM-CHECK-CAMP-" in html)
-    check("valid responses shown", f'<div class="v">{args.stored}</div>' in html)
+    check("valid responses shown", f'<p class="kpi-value">{args.stored}</p>' in html)
     check("no response, reference or code in the page", "ORG-" not in html and "K02" not in html)
-    # 056: every closed question, the funnel and the exploratory evidence components.
+    # 058: one page per section, each behind the session, with no inline script or reference.
+    pages = {}
+    for path in SECTIONS:
+        status, headers, page = client.request("GET", path, origin=False)
+        pages[path] = page.decode("utf-8", "replace")
+        check(
+            f"section {path}",
+            status == 200
+            and inline_free(pages[path])
+            and "ORG-" not in pages[path]
+            and "THM-CHECK-RESP" not in pages[path]
+            and headers.get("cache-control") == "no-store",
+            str(status),
+        )
+    check("funnel", "eventos registrados" in pages["/admin/participacion"])
+    check("results", 'id="q-V14_04"' in pages["/admin/resultados?dimension=beneficios"])
+    check("evidence components", "CD-4" in pages["/admin/laboratorio"])
+    check("audit lists the sign-in", "Inicio de sesión" in pages["/admin/auditoria"])
+    status, headers, dictionary = client.request(
+        "GET", "/admin/exportaciones/diccionario.csv", origin=False
+    )
     check(
-        "panel sections",
-        all(f'id="{key}"' in html for key in ("general", "embudo", "resultados", "evidencia"))
-        and 'id="q-V14_04"' in html
-        and "CD-4" in html,
+        "dictionary",
+        status == 200 and headers.get("x-sha256") == hashlib.sha256(dictionary).hexdigest(),
+        str(status),
     )
 
     csrf = client.cookies.get("themis_admin_csrf", "")
@@ -125,25 +186,43 @@ def main() -> int:
 
     # 057 (ADR-0036): the listed account sees each response with a pseudonym and nothing else.
     check("microdata link for the listed account", 'href="/admin/microdatos"' in html)
-    status, _, page = client.request("GET", "/admin/microdatos", origin=False)
-    listing = page.decode("utf-8", "replace")
-    pseudonyms = sorted(set(re.findall(r'href="/admin/microdatos/([0-9a-f]{16})"', listing)))
+    # 058: the list is paginated (25 per page), ordered by pseudonym.
+    found: list[str] = []
+    listing = ""
+    for number in range(1, 100):
+        status, _, page = client.request("GET", f"/admin/microdatos?pagina={number}", origin=False)
+        text_ = page.decode("utf-8", "replace")
+        listing += text_
+        found += re.findall(r'href="/admin/microdatos/([0-9a-f]{16})"', text_)
+        if status != 200 or f"pagina={number + 1}" not in text_:
+            break
+    pseudonyms = sorted(set(found))
     check("microdata list", status == 200 and len(pseudonyms) == args.stored, str(status))
+    check("microdata list ordered by pseudonym", found == sorted(found))
     check(
         "microdata list holds no identifier",
-        "ORG-" not in listing and "THM-CHECK-CAMP" not in listing and "THM-CHECK-RESP" not in listing,
+        "ORG-" not in listing
+        and "THM-CHECK-CAMP" not in listing
+        and "THM-CHECK-RESP" not in listing,
     )
     if pseudonyms:
-        status, headers, page = client.request("GET", f"/admin/microdatos/{pseudonyms[0]}", origin=False)
+        status, headers, page = client.request(
+            "GET", f"/admin/microdatos/{pseudonyms[0]}", origin=False
+        )
         one = page.decode("utf-8", "replace")
-        check("one questionnaire", status == 200 and pseudonyms[0] in one and "Cuestionario" in one, str(status))
+        check(
+            "one questionnaire",
+            status == 200 and pseudonyms[0] in one and "Cuestionario" in one,
+            str(status),
+        )
         check(
             "questionnaire holds no identifier",
-            "ORG-" not in one and "THM-CHECK-CAMP" not in one and "<script" not in one,
+            "ORG-" not in one and "THM-CHECK-CAMP" not in one and inline_free(one),
         )
-        check("questionnaire under the strict CSP", "default-src 'none'" in headers.get(
-            "content-security-policy", ""
-        ))
+        check(
+            "questionnaire under the strict CSP",
+            "default-src 'none'" in headers.get("content-security-policy", ""),
+        )
     status, _, _ = client.request("GET", "/admin/microdatos/ffffffffffffffff", origin=False)
     check("unknown pseudonym is 404", status == 404, str(status))
 
@@ -153,7 +232,7 @@ def main() -> int:
     check("session closed", status == 303, str(status))
 
     public = http.client.HTTPConnection("127.0.0.1", args.public_port, timeout=10)
-    for path in ("/admin", "/admin/acceso", "/admin/microdatos"):
+    for path in ("/admin", "/admin/acceso", "/admin/microdatos", "/admin/static/panel.js"):
         public.request("GET", path, headers={"Host": f"127.0.0.1:{args.public_port}"})
         response = public.getresponse()
         response.read()
