@@ -300,6 +300,29 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 060 - Vinculación organizacional científica controlada (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (solo documentos; sin código, migraciones ni despliegue; R1 intacta):** [auditoría y diseño](ORG-LINKAGE-060.md), [ADR-0038](adr/0038-vinculacion-organizacional-fuera-de-linea.md) y [ADR-0039](adr/0039-criterios-de-divulgacion-por-organizacion.md) (propuestos), [borrador de P-v1.1](CONSENT-P-v1.1-DRAFT.md).
+
+**Dictamen:**
+- La hoja P-v1.0 **prevé** que el responsable, y no una cuenta de análisis, agrupe por organización y sepa con la clave a qué organización corresponde un código.
+- La consulta individual es **compatible con reservas**: C-1 («con el código no se obtiene el RUC») no la hace inequívoca.
+- **Hoy no hay autorización suficiente para implementar** ninguna de las dos. Lo impiden la ERS v0.8 (RB-19, PA-30 B), ADR-0031 (D31-05 y D31-06) y la falta de PIL-13.
+
+**Hallazgo H-1:** ADR-0031 (aceptado) guarda una referencia reversible del RUC; RB-19 de la ERS v0.8, que tiene mayor jerarquía, dice que el dominio B no recoge ni agrega por RUC. La ERS no se revisó. Hace falta una revisión (D-060-1).
+
+**PB-20 y PB-21 pasan a:**
+
+| ID | Decisión del responsable | Recomendación |
+|---|---|---|
+| D-060-1 | Revisión de la ERS v0.9 (RB-19 y PA-30 B; texto propuesto en el §8) | Autorizar |
+| D-060-2 | Aceptar ADR-0038 y autorizar su implementación (`r0014_linkage` ensayada, `up.sh linkage-export`, guion fuera de línea, vista de exportaciones) | Aceptar después de D-060-1 |
+| D-060-3 | Alcance sobre las respuestas de P-v1.0: A) nada; B) solo el análisis por organización; C) también la consulta individual | B |
+| D-060-4 | Aceptar ADR-0039 (PIL-13) como criterios provisionales | Aceptar |
+| D-060-5 | P-v1.1 solo para la próxima campaña | Sí |
+| D-060-6 | Enviar la pregunta 2 de V-02, ampliada | Sí |
+| D-060-7 | Indicadores por organización (AGENTS.md §4.8) | Aplazar |
+
 ### PROMPT 059 - Organizaciones vinculadas en el panel privado (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Revisión previa:**
