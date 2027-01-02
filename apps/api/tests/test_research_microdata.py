@@ -25,6 +25,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, text
 
 from themis.admin import pages
+from themis.admin.design import Shell
 from themis.admin.settings import AdminSettings
 from themis.research.domain.instrument import S1_V04_ITEMS
 from themis.research.domain.inventory import R1_CONSENT_VERSION, REAL_CHECK_CONSENT_VERSION
@@ -40,6 +41,7 @@ from themis.research.microdata.dataset import (
     view,
 )
 from themis.research.microdata.postgres import Export, MicrodataReader
+from themis.research.monitor.aggregates import Snapshot
 
 ROOT = Path(__file__).resolve().parents[3]
 SQL = (
@@ -139,28 +141,41 @@ def test_view_labels_answers_states_and_provenance() -> None:
     assert answers["OM"].label == "En blanco (presentada sin respuesta)"
 
 
-def test_pages_say_who_may_see_and_carry_no_script() -> None:
+SHELL = Shell("research_admin-001@example.test", "x", True, "Campaña", "ok", "2027-01-02 10:00")
+SCRIPT = '<script src="/admin/static/panel.js">'
+
+
+def test_pages_say_who_may_see_and_carry_no_inline_script() -> None:
     now = datetime(2027, 1, 2, 15, tzinfo=UTC)
     export = Export(7, now, "operator", 1, 0, "a" * 64, True)
-    listing = pages.microdata_list(
-        user="research_admin-001@example.test",
-        csrf="x",
-        records=[RECORD],
-        exports=[export],
-        now=now,
-    )
-    one = pages.microdata_response(
-        user="research_admin-001@example.test",
-        csrf="x",
-        record=RECORD,
+    other = Record("fedcba9876543210", "THM-INSTR-S1-v1.0", R1_CONSENT_VERSION, ANSWERS)
+    # 058: two panes, ordered by pseudonym whatever the order received.
+    listing = pages.microdata(SHELL, records=[other, RECORD], query="", page_number=1)
+    one = pages.microdata(
+        SHELL,
+        records=[other, RECORD],
+        query="",
+        page_number=1,
+        selected=RECORD,
         sections=view(RECORD, NAMES),
     )
     for html in (listing, one):
-        assert "<script" not in html and "style=" not in html
+        assert re.findall(r"<script[^>]*>", html) == [SCRIPT] and "style=" not in html
         assert "Solo el investigador responsable" in html
         assert "ORG-" not in html and "THM-CAMP" not in html
     assert 'href="/admin/microdatos/0123456789abcdef"' in listing
-    assert "Obsoleta" in listing and "up.sh microdata-export" in listing
+    assert listing.index("0123456789abcdef") < listing.index("fedcba9876543210")
+    assert 'aria-current="page"' in one and "GUAYAS" in one
+    assert 'href="/admin/microdatos/fedcba9876543210">Siguiente' in one
+    # Search by pseudonym prefix only; anything else is ignored.
+    found = pages.microdata(SHELL, records=[other, RECORD], query="fedc", page_number=1)
+    assert "fedcba9876543210" in found and "0123456789abcdef" not in found
+    # The sealed exports and the SSH procedure live on the exports page.
+    snap = Snapshot("real/production", (), {}, 0, 0, 0, 0)
+    exported = pages.exports(SHELL, snap, [], [export])
+    assert "Obsoleta" in exported and "up.sh microdata-export" in exported
+    closed = pages.exports(SHELL, snap, [], None)
+    assert "up.sh microdata-export" not in closed and "no está habilitada" in closed
 
 
 # --- Settings ----------------------------------------------------------------------------------
@@ -294,9 +309,13 @@ def test_only_a_listed_account_sees_each_response(
         assert one.status_code == 200 and "GUAYAS" not in one.text  # names not mounted
         assert client.get("/admin/microdatos/ffffffffffffffff").status_code == 404
         assert client.get("/admin/microdatos/not-a-pseudonym").status_code == 404
+        # 058: the exports page shows the sealed exports only to the listed account.
+        assert "up.sh microdata-export" in client.get("/admin/exportaciones").text
+    # 058: the detail also reads the list (both reads are logged by r0013) for prev/next.
     assert microdata.reads == [
         ("research_admin-003", "list"),
         ("research_admin-003", RECORD.pseudonym),
+        ("research_admin-003", "list"),
         ("research_admin-003", "ffffffffffffffff"),
     ]
     with owner.begin() as db:

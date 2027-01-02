@@ -10,8 +10,10 @@ from __future__ import annotations
 import csv
 import io
 import os
+import re
 from collections.abc import Iterator
 from datetime import date
+from fractions import Fraction
 from pathlib import Path
 from typing import cast
 from uuid import uuid4
@@ -36,8 +38,25 @@ from themis.research.monitor.aggregates import (
     table,
 )
 from themis.research.monitor.postgres import MonitorReader, MonitorUnavailable
+from themis.research.monitor.results import percent
 
 PORT = 13270
+SCRIPT = '<script src="/admin/static/panel.js">'
+SECTIONS = (
+    "/admin",
+    "/admin/participacion",
+    "/admin/resultados",
+    "/admin/resultados?vista=tabla",
+    "/admin/laboratorio",
+    "/admin/calidad",
+    "/admin/territorio",
+    "/admin/exportaciones",
+    "/admin/informe",
+    "/admin/retiros",
+    "/admin/respaldos",
+    "/admin/infraestructura",
+    "/admin/auditoria",
+)
 ORIGIN = {"Origin": f"http://127.0.0.1:{PORT}"}
 FORM = {"Content-Type": "application/x-www-form-urlencoded"}
 SESSION, CSRF = "themis_admin_session", "themis_admin_csrf"
@@ -259,12 +278,23 @@ def test_panel_shows_aggregates_and_exports_with_audit(
     for expected in (
         "Respuestas recibidas",
         "104",
-        "25 %",
-        "Organizaciones vinculadas",
+        percent(Fraction(101, GOAL)),
+        "Con organización confirmada",
         "THM-CAMP",
     ):
         assert expected in html
-    assert "<script" not in html and "ORG-" not in html
+    assert re.findall(r"<script[^>]*>", html) == [SCRIPT] and "ORG-" not in html
+    # 058: every section is a page of its own, behind the session and audited.
+    for path in SECTIONS:
+        section = client.get(path)
+        assert section.status_code == 200, path
+        assert re.findall(r"<script[^>]*>", section.text) == [SCRIPT], path
+        assert "style=" not in section.text and "ORG-" not in section.text, path
+        assert section.headers["cache-control"] == "no-store", path
+    assert client.get("/admin/resultados?dimension=nada&vista=x").status_code == 200
+    assert "Inicio de sesión" in client.get("/admin/auditoria?accion=auth.login").text
+    dictionary = client.get("/admin/exportaciones/diccionario.csv")
+    assert dictionary.status_code == 200 and dictionary.headers["x-sha256"]
     csrf = client.cookies.get(CSRF)
     assert csrf
     # Exports need the session's CSRF token and the panel's origin.
@@ -285,10 +315,21 @@ def test_panel_shows_aggregates_and_exports_with_audit(
             {"email": admin["email"]},
         ).all()
     assert [tuple(r) for r in outcomes] == [
+        ("success", "research_admin", "research"),  # the dictionary
         ("denied", "research_admin", "research"),
         ("success", "research_admin", "research"),
     ]
-    assert exported.headers["x-sha256"][:16] in client.get("/admin").text
+    assert exported.headers["x-sha256"][:16] in client.get("/admin/exportaciones").text
+    with owner.begin() as db:
+        reads = db.execute(
+            text("""
+            SELECT count(*) FROM atlas.audit_events e
+              JOIN atlas.identity_users u ON u.id = e.actor_id
+             WHERE u.email = :email AND e.action = 'research.panel_read' AND e.outcome = 'success'
+        """),
+            {"email": admin["email"]},
+        ).scalar_one()
+    assert reads >= len(SECTIONS) + 3
     # The scientific cluster unavailable: the panel says so and exports nothing.
     reader.down = True
     assert client.get("/admin").status_code == 503
@@ -300,6 +341,26 @@ def test_panel_shows_aggregates_and_exports_with_audit(
     assert out.status_code == 303
     client.cookies.clear()
     assert client.get("/admin").status_code == 303
+    for path in (*SECTIONS, "/admin/exportaciones/diccionario.csv"):
+        assert client.get(path).status_code == 303, path  # no session: sign in
+
+
+@needs_db
+def test_static_files_are_a_closed_list(client: TestClient) -> None:
+    page = client.get("/admin/acceso")
+    policy = page.headers["content-security-policy"]
+    assert "script-src 'self'" in policy and "font-src 'self'" in policy
+    assert "unsafe-inline" not in policy and "http" not in policy
+    assert re.findall(r"<script[^>]*>", page.text) == [SCRIPT]
+    assert 'autocomplete="current-password"' in page.text and "..And justice for all" in page.text
+    script = client.get("/admin/static/panel.js")
+    assert script.status_code == 200 and script.headers["content-type"].startswith(
+        "text/javascript"
+    )
+    assert "fetch(" not in script.text and "XMLHttpRequest" not in script.text
+    assert client.get("/admin/static/outfit-400.ttf").headers["content-type"] == "font/ttf"
+    for path in ("/admin/static/..%2Fapp.py", "/admin/static/app.py", "/admin/static/"):
+        assert client.get(path).status_code in (400, 404), path
 
 
 @needs_db

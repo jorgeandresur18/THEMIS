@@ -1,33 +1,37 @@
-"""HTML of the private research panel (053, ADR-0035; 056).
+"""Pages of THEMIS Research, the private research panel (053, ADR-0035; 056; 057, ADR-0036;
+058, ADR-0037).
 
-Server-rendered, Spanish, without JavaScript, external resources or inline styles (CSP
-``default-src 'none'``). Every value is escaped. Aggregates only: the page never receives a
-response, a code, a key digest or an organisation reference.
+Server-rendered, in Spanish, with the design system of ``design.py``. Every value is escaped.
+The pages receive aggregates (``themis.research.monitor``), the metadata of backups and of the
+server, the panel's own audit and, only for the listed accounts, pseudonymised microdata
+(``themis.research.microdata``). They never receive an organisation reference, a withdrawal
+code, a key digest or a time finer than the day.
 
-056: sections with their own navigation (anchors, no script), every closed question of S1 with
-the denominators of the protocol (§13.2), the participation funnel as registered events, and the
-exploratory evidence components (E1 to E4, CD-3 to CD-5). Charts are inline SVG drawn from the
-same numbers as their table (decorative, ``aria-hidden``): the table is the accessible source.
+058: one page per section with a permanent sidebar, instead of one long page. The statistical
+rules are those of 056 (protocol §13.2) and the derivations those of ``monitor.results``; nothing
+here computes a new rule, a score or a ranking.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from fractions import Fraction
-from html import escape
+from typing import Any
 
 from themis.research.microdata.dataset import Answer, Record
 from themis.research.microdata.postgres import Export
 from themis.research.monitor.aggregates import (
     CAP,
+    Campaign,
     Progress,
     Snapshot,
     distributions,
     open_campaign,
     progress,
+    suppress,
 )
-from themis.research.monitor.questions import PROVENANCE_VARIABLES, QUESTION_BY_VAR, SECTIONS
+from themis.research.monitor.questions import DICTIONARY, PROVENANCE_VARIABLES, QUESTIONS, SECTIONS
 from themis.research.monitor.results import (
     INSUFFICIENT,
     NOT_REVIEWED,
@@ -38,7 +42,28 @@ from themis.research.monitor.results import (
     percent,
 )
 
+from . import design
+from .design import (
+    Bar,
+    Segment,
+    Shell,
+    badge,
+    bars,
+    card,
+    e,
+    empty,
+    icon,
+    kpi,
+    notice,
+    number,
+    page,
+    share,
+    table,
+    tip,
+)
 from .system import Backup, Host, JournalState
+
+CSS = design.CSS
 
 STATUS = {"draft": "Borrador", "open": "Abierta", "paused": "Pausada", "closed": "Cerrada"}
 REASONS = {
@@ -53,281 +78,517 @@ PROFILES = {
     "real/verification": "Verificación del perfil real (respuestas fabricadas)",
     "real/production": "Real (R1)",
 }
-NAV = (
-    ("general", "Vista general"),
-    ("embudo", "Embudo"),
-    ("resultados", "Resultados del cuestionario"),
-    ("evidencia", "Evidencia (exploratoria)"),
-    ("operacion", "Retiros, respaldos y salud"),
-    ("exportar", "Exportación"),
-)
-
-# THEMIS identity (apps/web themis-theme): graphite surfaces, one blue, square corners, 8 px grid.
-CSS = """
-:root{color-scheme:dark;--canvas:#141414;--surface:#1d1d1d;--raised:#262626;--line:#353535;
---control:#747474;--text:#f2f2f2;--muted:#b5b5b5;--accent:#679cfc;--on-accent:#101010;
---warn:#f5b34a;--bad:#ff7b72;--ok:#7ee2a8;--u:8px}
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--canvas);
-color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-a{color:var(--accent)}a:focus-visible,button:focus-visible,input:focus-visible,
-summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:var(--accent);
-color:var(--on-accent);padding:8px;z-index:9}
-header{background:var(--surface);border-bottom:4px solid var(--accent);padding:12px 24px;
-display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-header h1{font-size:18px;margin:0;letter-spacing:.02em}header .who{display:flex;gap:8px;
-align-items:center;flex-wrap:wrap}
-nav.sections{position:sticky;top:0;z-index:5;background:var(--raised);border-bottom:1px solid
-var(--line);overflow-x:auto}nav.sections ul{display:flex;gap:4px;margin:0 auto;padding:6px 24px;
-list-style:none;max-width:1200px}nav.sections a{display:block;padding:6px 10px;color:var(--text);
-text-decoration:none;white-space:nowrap;border:1px solid transparent}nav.sections a:hover{
-border-color:var(--control)}
-main{max-width:1200px;margin:0 auto;padding:20px 24px 48px}
-section{background:var(--surface);border:1px solid var(--line);padding:16px 20px;
-margin:0 0 20px;scroll-margin-top:56px}h2{font-size:18px;margin:0 0 12px}
-h3{font-size:16px;margin:16px 0 8px}h4{font-size:14px;margin:12px 0 6px;color:var(--muted)}
-table{border-collapse:collapse;width:100%;margin:0 0 8px}caption{text-align:left;
-color:var(--muted);font-size:13px;padding:0 0 4px}th,td{text-align:left;padding:4px 8px;
-border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-td.bar{width:28%;min-width:90px}svg.bar{width:100%;height:12px;display:block}
-svg.bar rect{fill:var(--accent)}svg.bar rect.track{fill:var(--raised)}
-tr.state td{color:var(--muted)}tr.sub td{font-style:italic}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(460px,1fr));gap:16px}
-.card{background:var(--canvas);border:1px solid var(--line);padding:12px 14px}
-.kpi{background:var(--canvas);border:1px solid var(--line);padding:12px}
-.kpi .v{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
-.muted{color:var(--muted)}.small{font-size:13px}.ok{color:var(--ok)}.warn{color:var(--warn)}
-.bad{color:var(--bad)}progress{width:100%;height:14px;accent-color:var(--accent)}
-.badge{display:inline-block;font-size:12px;padding:1px 8px;border:1px solid var(--warn);
-color:var(--warn);margin-left:6px;vertical-align:middle}.badge.exp{border-color:var(--accent);
-color:var(--accent)}.notice{border-left:4px solid var(--warn);padding:8px 12px;
-background:var(--raised);margin:0 0 12px}.notice.exp{border-left-color:var(--accent)}
-.empty{padding:16px;border:1px dashed var(--control);color:var(--muted);text-align:center}
-svg.line{width:100%;height:160px;display:block;background:var(--canvas);
-border:1px solid var(--line)}svg.line polyline{fill:none;stroke:var(--accent);stroke-width:2}
-svg.line line{stroke:var(--warn);stroke-dasharray:4 4}svg.line text{fill:var(--muted);
-font-size:10px}
-button{font:inherit;padding:6px 14px;border:1px solid var(--accent);background:var(--accent);
-color:var(--on-accent);cursor:pointer}button.secondary{background:transparent;
-color:var(--accent)}form.inline{display:inline}label{display:block;margin:8px 0 4px}
-input{font:inherit;padding:6px 8px;width:100%;max-width:360px;border:1px solid var(--control);
-background:var(--canvas);color:var(--text)}code{font-size:13px}
-details{margin:4px 0}summary{cursor:pointer;color:var(--muted)}
-@media (max-width:640px){main{padding:12px}section{padding:12px}.cards{grid-template-columns:1fr}
-td.bar{display:none}th.barh{display:none}}
-"""
+# The six states of S1, named apart and never merged with an answer (protocol §13.2).
+STATE_NAMES = {
+    "NS": ("No sabe", "La persona declaró no saberlo."),
+    "PNR": ("Prefiere no responder", "La persona eligió no responder."),
+    "OM": ("Omisión", "Presentada sin respuesta: en blanco."),
+    "AB": ("No alcanzada", "Se envió antes de llegar a la pregunta."),
+    "NA": ("No aplica", "Declarado por la persona: la pregunta no aplica a su caso."),
+    "SE": (
+        "Salto del instrumento",
+        "No se preguntó por la respuesta anterior (regla del instrumento).",
+    ),
+}
+ZONE_NOTE = "America/Guayaquil"
+DIMENSION_KEYS = tuple(key for key, _title, _vars in SECTIONS)
 
 
-def _e(value: object) -> str:
-    return escape(str(value), quote=True)
+# --- Shared pieces ------------------------------------------------------------------------------
 
 
-def _rows(rows: Iterable[tuple[object, ...]], numeric: Collection[int] = (1,)) -> str:
-    out = []
-    for row in rows:
-        cells = "".join(
-            f'<td class="n">{_e(v)}</td>' if i in numeric else f"<td>{_e(v)}</td>"
-            for i, v in enumerate(row)
-        )
-        out.append(f"<tr>{cells}</tr>")
-    return "".join(out) or '<tr><td colspan="3" class="muted">Sin datos</td></tr>'
+def current_campaign(snapshot: Snapshot) -> Campaign | None:
+    """The campaign being collected (open or paused), else the latest one configured."""
+    live = [c for c in snapshot.campaigns if c.status in ("open", "paused")]
+    if live:
+        return live[0]
+    return max(snapshot.campaigns, key=lambda c: c.opens_on, default=None)
 
 
-def _bytes(value: int | None) -> str:
-    if value is None:
-        return "no disponible"
-    gib = value / 1024**3
-    return f"{gib:.1f} GiB"
+def campaign_chip(snapshot: Snapshot | None) -> tuple[str, str]:
+    if snapshot is None:
+        return "Base científica no disponible", "bad"
+    c = current_campaign(snapshot)
+    if c is None:
+        return "Sin campaña configurada", "muted"
+    tone = {"open": "ok", "paused": "warn", "closed": "muted", "draft": "muted"}.get(
+        c.status, "muted"
+    )
+    # 058: no campaign code in the shell, so the microdata pages carry no campaign identifier
+    # (057); the code stays in the overview and the infrastructure page.
+    return f"Campaña {STATUS.get(c.status, c.status).lower()} hasta el {c.deadline:%d/%m/%Y}", tone
 
 
-def _bar(share: Fraction | None) -> str:
-    """Decorative bar of a share (the number is in the same row)."""
-    width = f"{float(share) * 100:.1f}" if share is not None else "0"
-    return (
-        '<svg class="bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">'
-        f'<rect class="track" width="100" height="12"></rect><rect width="{width}" height="12">'
-        "</rect></svg>"
+def _profile_notice(snapshot: Snapshot) -> str:
+    if snapshot.profile == "real/production":
+        return ""
+    return notice(
+        f"<p><strong>{e(PROFILES.get(snapshot.profile, snapshot.profile))}.</strong> Este "
+        "clúster no es el de la recopilación real: sus respuestas son ficticias o fabricadas y "
+        "no forman parte del estudio.</p>",
+        "warn",
     )
 
 
-def layout(
-    title: str,
-    body: str,
-    user: str | None = None,
-    csrf: str | None = None,
-    *,
-    base: str = "",
-    microdata: bool = False,
-) -> str:
-    logout = ""
-    nav = ""
-    if user and csrf:
-        logout = (
-            f'<span>{_e(user)}</span> <form class="inline" method="post" action="/admin/salir">'
-            f'<input type="hidden" name="csrf" value="{_e(csrf)}">'
-            '<button class="secondary" type="submit">Cerrar sesión</button></form>'
+def _provisional(snapshot: Snapshot) -> str:
+    if open_campaign(snapshot):
+        text = (
+            "<p><strong>Datos provisionales.</strong> La campaña sigue abierta: las cifras cambian "
+            "con cada respuesta y con los retiros. El N válido definitivo se calcula sobre la "
+            "instantánea congelada tras el cierre y el plazo de retiro (RB-17).</p>"
         )
-        links = "".join(f'<li><a href="{base}#{key}">{_e(name)}</a></li>' for key, name in NAV)
-        if microdata:  # 057: only for the accounts allowed to see each response
-            links += '<li><a href="/admin/microdatos">Microdatos</a></li>'
-        nav = f'<nav class="sections" aria-label="Secciones del panel"><ul>{links}</ul></nav>'
-    return (
-        '<!doctype html><html lang="es"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<meta name="robots" content="noindex,nofollow">'
-        f'<title>{_e(title)} · THEMIS</title><link rel="stylesheet" href="/admin/estilo.css">'
-        '</head><body><a class="skip" href="#contenido">Saltar al contenido</a>'
-        "<header><h1>THEMIS · Panel privado de investigación</h1>"
-        f'<div class="who">{logout}</div></header>{nav}'
-        f'<main id="contenido" tabindex="-1">{body}</main></body></html>'
-    )
+    else:
+        text = (
+            "<p><strong>Campaña sin recopilación en curso.</strong> Las cifras siguen siendo "
+            "provisionales hasta la instantánea congelada (RB-17).</p>"
+        )
+    return notice(text)
+
+
+def _pct(n: int, base: int) -> str:
+    return percent(share(n, base))
+
+
+# --- Sign-in and errors -------------------------------------------------------------------------
+
+LOGIN_ERRORS = {
+    "credentials": (
+        "No se pudo iniciar sesión",
+        "Credenciales no válidas. Compruebe la cuenta y la contraseña.",
+    ),
+    "origin": (
+        "Solicitud no válida",
+        "El formulario no llegó desde esta página del panel. Recárguela e inténtelo de nuevo.",
+    ),
+    "throttled": (
+        "Acceso bloqueado temporalmente",
+        "Demasiados intentos. Espere 15 minutos antes de volver a intentarlo.",
+    ),
+}
 
 
 def login(error: str | None = None) -> str:
-    message = f'<p class="bad" role="alert">{_e(error)}</p>' if error else ""
-    return layout(
-        "Acceso",
-        "<section><h2>Acceso del investigador responsable</h2>"
-        '<p class="muted">Solo a través del túnel SSH del servidor. Cuenta con el rol '
-        "<code>research_admin</code>.</p>"
-        f"{message}"
-        '<form method="post" action="/admin/acceso">'
-        '<label for="email">Cuenta</label><input id="email" name="email" autocomplete="username"'
-        ' required maxlength="254">'
-        '<label for="password">Contraseña</label><input id="password" name="password"'
-        ' type="password" autocomplete="current-password" required maxlength="128">'
-        '<p><button type="submit">Entrar</button></p></form></section>',
+    """``error`` is a key of LOGIN_ERRORS; the message never says whether an account exists."""
+    alert = ""
+    if error in LOGIN_ERRORS:
+        title, text = LOGIN_ERRORS[error]
+        tone = "warn" if error == "throttled" else ""
+        alert = f'<div class="alert {tone}" role="alert"><strong>{e(title)}</strong>{e(text)}</div>'
+    art = "".join(
+        f'<rect x="{x * 22}" y="{y * 22}" width="18" height="18"></rect>'
+        for y in range(8)
+        for x in range(8)
+        if (x * 7 + y * 3) % 5 in (0, 1)
     )
+    body = (
+        '<a class="skip" href="#cuenta">Saltar al formulario</a>'
+        '<section class="auth-hero" aria-label="THEMIS Research"><div>'
+        f"{design.logo('logo', 'THEMIS')}"
+        "<h1>THEMIS Research</h1>"
+        '<p class="lead">Panel privado de investigación. Seguimiento de la campaña, resultados '
+        "provisionales y control de los datos del estudio sobre condiciones laborales en Ecuador."
+        "</p><ul>"
+        f"<li>{icon('quality')}<span>Acceso solo por túnel SSH, con el rol de investigación y "
+        "sesiones que caducan.</span></li>"
+        f"<li>{icon('results')}<span>Agregados con los denominadores del protocolo; nada se "
+        "publica desde aquí.</span></li>"
+        f"<li>{icon('audit')}<span>Cada acceso y cada exportación quedan registrados.</span></li>"
+        "</ul></div>"
+        '<p class="motto">..And justice for all</p>'
+        f'<svg class="grid-art" viewBox="0 0 176 176" aria-hidden="true">{art}</svg></section>'
+        '<main class="auth-panel" id="contenido"><div class="auth-card">'
+        "<h2>Iniciar sesión</h2>"
+        '<p class="muted">Panel privado de investigación</p>'
+        f"{alert}"
+        '<form method="post" action="/admin/acceso" data-form="login" novalidate>'
+        '<div class="field"><label for="cuenta">Cuenta</label>'
+        '<input id="cuenta" name="email" type="email" autocomplete="username" required '
+        'maxlength="254" autocapitalize="none" spellcheck="false" inputmode="email"></div>'
+        '<div class="field"><label for="password">Contraseña</label><div class="password">'
+        '<input id="password" name="password" type="password" autocomplete="current-password" '
+        'required maxlength="128">'
+        '<button type="button" data-action="reveal" aria-controls="password" aria-pressed="false" '
+        "hidden>Mostrar</button></div></div>"
+        '<button type="submit">Iniciar sesión</button></form>'
+        '<p class="auth-foot">Sesión privada: cierre la sesión al terminar.</p>'
+        "</div></main>"
+    )
+    return design.bare("Acceso", body, css="auth")
 
 
 def forbidden() -> str:
-    return layout(
+    return design.bare(
         "Sin permiso",
-        "<section><h2>Sin permiso</h2><p>Esta cuenta no tiene el rol del panel de investigación."
-        '</p><p><a href="/admin/acceso">Volver al acceso</a></p></section>',
+        card(
+            "Sin permiso",
+            "<p>Esta cuenta no tiene el rol del panel de investigación. La sesión se cerró.</p>"
+            '<p><a href="/admin/acceso">Volver al acceso</a></p>',
+        ),
     )
 
 
 def unavailable() -> str:
-    return layout(
+    return design.bare(
         "No disponible",
-        "<section><h2>Base científica no disponible</h2><p>No se pudo leer el estado de la "
-        "campaña. Compruebe <code>up.sh status</code> en el servidor.</p></section>",
+        card(
+            "Base científica no disponible",
+            "<p>No se pudo leer el estado de la campaña. Compruebe <code>up.sh status</code> en el "
+            'servidor.</p><p><a href="/admin">Reintentar</a></p>',
+        ),
     )
 
 
-# --- Overview -----------------------------------------------------------------------------
+def section_unavailable(shell: Shell, active: str, title: str) -> str:
+    return page(
+        shell,
+        active,
+        title,
+        notice(
+            "<p><strong>Base científica no disponible.</strong> No se pudo leer el estado de la "
+            "campaña. Compruebe <code>up.sh status</code> en el servidor.</p>",
+            "bad",
+        ),
+    )
 
 
-def _pace(snapshot: Snapshot, total: Progress, today: date) -> dict[str, str]:
-    """Days left, daily average and daily need, from the campaign dates (business zone)."""
-    campaign = next((c for c in snapshot.campaigns if c.status in ("open", "paused")), None)
-    if campaign is None:
-        return {"left": "—", "average": "—", "needed": "—"}
-    elapsed = max(1, (min(today, campaign.deadline) - campaign.opens_on).days + 1)
-    left = max(0, (campaign.deadline - today).days + 1)
-    average = total.received / elapsed
+# --- 1. Overview --------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Pace:
+    elapsed: int | None
+    left: int | None
+    average: float | None
+    needed: float | None
+    expected: float | None  # valid expected today on an even pace to the goal
+    projected: float | None  # received at the deadline at the current average (operational)
+
+
+def pace(snapshot: Snapshot, total: Progress, today: date) -> Pace:
+    c = current_campaign(snapshot)
+    if c is None or c.deadline < c.opens_on:
+        return Pace(None, None, None, None, None, None)
+    days = (c.deadline - c.opens_on).days + 1
+    elapsed = max(1, min((today - c.opens_on).days + 1, days)) if today >= c.opens_on else 0
+    left = max(0, (c.deadline - today).days + 1)
+    average = total.received / elapsed if elapsed else None
     missing = max(0, total.goal - total.valid)
-    needed = f"{missing / left:.1f}".replace(".", ",") if left else "—"
-    return {
-        "left": f"{left}",
-        "average": f"{average:.1f}".replace(".", ","),
-        "needed": needed if missing else "Meta alcanzada",
-    }
+    needed = missing / left if left and missing else (0.0 if not missing else None)
+    expected = total.goal * elapsed / days
+    projected = total.received + average * left if average is not None else None
+    return Pace(elapsed, left, average, needed, expected, projected)
 
 
-def _evolution(daily: list[tuple[str, int, int]], goal: int) -> str:
-    """Cumulative line of the daily totals sampled by the panel, with the goal as a dashed line."""
-    if len(daily) < 2:
-        return '<p class="empty">La evolución se dibuja a partir del segundo día registrado.</p>'
-    points = daily[-90:]
-    top = max(goal, max(c for _, _, c in points), 1)
-    width, height = 600, 160
-    step = width / (len(points) - 1)
-    coords = " ".join(
-        f"{i * step:.1f},{height - 10 - (c / top) * (height - 20):.1f}"
-        for i, (_, _, c) in enumerate(points)
+def overview(
+    shell: Shell, snapshot: Snapshot, daily: Sequence[tuple[str, int, int]], today: date
+) -> str:
+    total = progress(snapshot)
+    p = pace(snapshot, total, today)
+    c = current_campaign(snapshot)
+    withdrawn = int(snapshot.counters.get("CNT-10", 0))
+    missing = max(0, total.goal - total.valid)
+    status = STATUS.get(c.status, c.status) if c else "Sin campaña"
+    if c and c.reason:
+        status += f" ({REASONS.get(c.reason, c.reason)})"
+    goal_share = share(total.valid, total.goal)
+    cards = "".join(
+        (
+            kpi(
+                "Respuestas recibidas",
+                number(total.received),
+                "Admitidas desde la apertura.",
+                tone="accent",
+                hint="Contador CNT-06: toda respuesta admitida, aunque después se retire.",
+            ),
+            kpi(
+                "Válidas provisionales",
+                number(total.valid),
+                "Guardadas tras los retiros.",
+                tone="accent",
+                hint="El N válido definitivo se fija al congelar la instantánea "
+                "tras el cierre (RB-17).",
+            ),
+            kpi("Retiradas", number(withdrawn), "Retiros aplicados (CNT-10)."),
+            kpi(
+                "Meta alcanzada",
+                percent(goal_share),
+                f"{number(total.valid)} de {number(total.goal)} válidas · máximo {CAP} guardadas.",
+                tone="ok" if missing == 0 else "",
+            ),
+            kpi("Faltan para la meta", number(missing), "Válidas provisionales pendientes."),
+            kpi(
+                "Días restantes",
+                "—" if p.left is None else number(p.left),
+                "Incluido hoy, hasta el plazo.",
+            ),
+            kpi(
+                "Promedio diario",
+                "—" if p.average is None else design.decimal(p.average),
+                "Recibidas por día desde la apertura.",
+            ),
+            kpi(
+                "Necesarias por día",
+                "—"
+                if p.needed is None
+                else ("Meta alcanzada" if missing == 0 else design.decimal(p.needed)),
+                "Para llegar a la meta en el plazo.",
+            ),
+            kpi(
+                "Con organización confirmada",
+                number(snapshot.with_organisation),
+                f"{_pct(snapshot.with_organisation, snapshot.stored)} de las guardadas · "
+                f"{number(snapshot.organisations)} organizaciones distintas.",
+                hint="Respuestas que eligieron su organización en la lista del directorio.",
+            ),
+            kpi(
+                "Estado de la campaña",
+                status,
+                f"{c.code} · {c.opens_on:%d/%m/%Y} – {c.deadline:%d/%m/%Y}" if c else "",
+                tone="ok" if c and c.status == "open" else "warn",
+            ),
+        )
     )
-    goal_y = height - 10 - (goal / top) * (height - 20)
-    return (
-        f'<svg class="line" viewBox="0 0 {width} {height}" preserveAspectRatio="none" '
-        'aria-hidden="true">'
-        f'<line x1="0" x2="{width}" y1="{goal_y:.1f}" y2="{goal_y:.1f}"></line>'
-        f'<text x="4" y="{max(10, goal_y - 4):.1f}">Meta {goal}</text>'
-        f'<polyline points="{coords}"></polyline></svg>'
-        f'<p class="small muted">Del {_e(points[0][0])} al {_e(points[-1][0])}. La tabla '
-        "siguiente tiene las mismas cifras.</p>"
+    comparison = ""
+    if p.expected is not None:
+        gap = total.valid - p.expected
+        comparison = (
+            '<p class="stat-line">'
+            f"<span>Real: <strong>{number(total.valid)}</strong> válidas</span>"
+            f"<span>Esperado hoy con ritmo uniforme: <strong>{design.decimal(p.expected)}"
+            "</strong></span>"
+            f'<span>Diferencia: <strong class="{"ok" if gap >= 0 else "warn"}">'
+            f"{'+' if gap >= 0 else ''}{design.decimal(gap)}</strong></span></p>"
+        )
+    projection = (
+        notice(
+            f"<p><strong>Estimación operativa, no un resultado científico:</strong> al promedio "
+            f"actual de {design.decimal(p.average or 0)} por día se llegaría a unas "
+            f"{number(round(p.projected))} recibidas al cierre (sin descontar retiros ni el límite "
+            f"de {CAP}). Sirve solo para planificar la difusión.</p>",
+            "warn",
+        )
+        if p.projected is not None and total.received > 0
+        else ""
+    )
+    chart = design.progress_chart(
+        daily,
+        opens_on=c.opens_on if c else None,
+        deadline=c.deadline if c else None,
+        goal=total.goal,
+    )
+    daily_table = table(
+        ("Día", "Recibidas ese día", "Acumulado"),
+        ((day, number(new), number(cum)) for day, new, cum in reversed(list(daily)[-60:])),
+        numeric=(1, 2),
+        caption="Recepción por día (zona America/Guayaquil)",
+    )
+    body = (
+        _profile_notice(snapshot)
+        + _provisional(snapshot)
+        + f'<div class="kpis">{cards}</div>'
+        + '<div class="grid g2">'
+        + card(
+            "Progreso hacia la meta",
+            comparison
+            + chart
+            + '<p class="small muted">Serie diaria que el panel registra (total acumulado por '
+            "día). Las respuestas no guardan la hora: esta es la única serie temporal.</p>",
+            eyebrow="Evolución acumulada",
+        )
+        + card(
+            "Respuestas recibidas por día",
+            design.daily_columns(daily)
+            + f"<details><summary>Ver la tabla</summary>{daily_table}</details>",
+            eyebrow="Ritmo diario",
+        )
+        + "</div>"
+        + card(
+            "Calendario de participación",
+            design.calendar(daily)
+            + '<p class="small muted">Intensidad por día (cuatro niveles); al pasar el cursor se '
+            "ve el número de ese día.</p>",
+            eyebrow="Agregado diario",
+        )
+        + projection
+    )
+    return page(
+        shell,
+        "overview",
+        "Vista general",
+        body,
+        subtitle="Seguimiento ejecutivo de la campaña con cifras del sistema.",
     )
 
 
-def _kpi(label: str, value: object, note: str = "") -> str:
-    extra = f'<div class="small muted">{note}</div>' if note else ""
-    return (
-        f'<div class="kpi"><div class="muted">{_e(label)}</div>'
-        f'<div class="v">{_e(value)}</div>{extra}</div>'
+# --- 2. Participation -------------------------------------------------------------------------
+
+
+def participation(shell: Shell, snapshot: Snapshot) -> str:
+    c = {k: int(v) for k, v in snapshot.counters.items()}
+    opened, consents, declined = c.get("CNT-01", 0), c.get("CNT-02", 0), c.get("CNT-03", 0)
+    f1, f2 = c.get("CNT-04", 0), c.get("CNT-05", 0)
+    eligible = max(0, consents - f1 - f2)
+    received = c.get("CNT-06", 0)
+    steps: tuple[tuple[str, int, int, str, str, str], ...] = (
+        ("Aperturas de la hoja informativa", opened, opened, "", "", ""),
+        ("Consentimientos", consents, opened, "de las aperturas", "", ""),
+        ("Rechazos del consentimiento", declined, opened, "de las aperturas", "neg", ""),
+        ("Exclusiones por edad (F1)", f1, consents, "de los consentimientos", "out", ""),
+        (
+            "Exclusiones por requisito laboral (F2)",
+            f2,
+            consents,
+            "de los consentimientos",
+            "out",
+            "",
+        ),
+        (
+            "Pasaron los requisitos",
+            eligible,
+            consents,
+            "de los consentimientos",
+            "",
+            "Aproximado: consentimientos − F1 − F2.",
+        ),
+        ("Respuestas recibidas", received, eligible, "de quienes pasaron los requisitos", "", ""),
+        ("Envíos rechazados por validación", c.get("CNT-09", 0), 0, "", "neg", ""),
+        (
+            "Duplicados rechazados",
+            c.get("CNT-07", 0),
+            0,
+            "",
+            "neg",
+            "Reintentos del mismo envío; no son personas distintas.",
+        ),
+        ("Rechazadas tras el límite", c.get("CNT-11", 0), 0, "", "neg", ""),
+        ("Rechazadas tras el plazo", c.get("CNT-12", 0), 0, "", "neg", ""),
+        ("Retiros aplicados", c.get("CNT-10", 0), received, "de las recibidas", "out", ""),
+    )
+    top = max(opened, max((n for _, n, *_ in steps), default=0), 1)
+    items = []
+    for name, n, base, of, css, note in steps:
+        rate = f"{_pct(n, base)} {of}" if of else ("—" if base == 0 and of == "" and n >= 0 else "")
+        if name.startswith("Aperturas"):
+            rate = "base"
+        extra = f'<span class="hb-note">{e(note)}</span>' if note else ""
+        items.append(
+            f'<li class="{css}"><span>{e(name)}{extra}</span>'
+            '<svg viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true">'
+            f'<rect class="track" width="100" height="22"></rect>'
+            f'<rect class="fill" width="{min(100.0, n * 100 / top):.2f}" height="22"></rect></svg>'
+            f'<span class="n">{number(n)}</span><span class="rate">{e(rate)}</span></li>'
+        )
+    body = (
+        notice(
+            "<p>Son <strong>eventos registrados</strong>, no personas únicas: una misma persona "
+            "puede abrir la hoja varias veces o volver a empezar, y el sitio no usa cookies de "
+            "seguimiento, identificadores persistentes ni servicios externos para distinguirlas. "
+            "La diferencia entre dos pasos no es un abandono individual comprobado.</p>"
+        )
+        + card(
+            "Embudo de participación",
+            f'<ul class="funnel">{"".join(items)}</ul>'
+            '<p class="small muted">Cada proporción indica su denominador. Las respuestas '
+            "parciales no se guardan (todo se envía al final). Las barras están a escala de las "
+            "aperturas.</p>",
+            eyebrow="Contadores agregados",
+        )
+        + card(
+            "Denominadores",
+            table(
+                ("Proporción", "Numerador", "Denominador", "Valor"),
+                (
+                    ("Consentimiento", "Consentimientos", "Aperturas", _pct(consents, opened)),
+                    ("Rechazo", "Rechazos", "Aperturas", _pct(declined, opened)),
+                    ("Exclusión por edad", "F1", "Consentimientos", _pct(f1, consents)),
+                    ("Exclusión laboral", "F2", "Consentimientos", _pct(f2, consents)),
+                    ("Envío", "Recibidas", "Pasaron los requisitos", _pct(received, eligible)),
+                    (
+                        "Retiro",
+                        "Retiros aplicados",
+                        "Recibidas",
+                        _pct(c.get("CNT-10", 0), received),
+                    ),
+                ),
+                numeric=(3,),
+            ),
+            eyebrow="Cómo se calcula",
+        )
+    )
+    return page(
+        shell,
+        "participation",
+        "Participación",
+        body,
+        subtitle="Embudo del cuestionario a partir de contadores, sin rastrear personas.",
     )
 
 
-# --- Results ------------------------------------------------------------------------------
+# --- 3. Questionnaire results --------------------------------------------------------------------
 
 
-def _distribution(dist: Distribution) -> str:
+TIP_APL = "N menos «no aplica» y los saltos del instrumento: base de los porcentajes."
+TIP_SUS = "Respuestas con una opción: sin no sabe, prefiere no responder, omisión ni no alcanzada."
+
+
+def _state_rows(dist: Distribution) -> list[Bar]:
+    out = [
+        Bar(STATE_NAMES.get(r.code, (r.label, ""))[0], r.n, r.share, "state") for r in dist.missing
+    ]
+    out += [
+        Bar(STATE_NAMES.get(r.code, (r.label, ""))[0] + " (sobre N)", r.n, r.share, "applicability")
+        for r in dist.applicability
+    ]
+    return out
+
+
+def question_card(dist: Distribution, view: str) -> str:
     q = dist.question
-    badge = '<span class="badge">Provisional</span>'
     head = (
-        f'<div class="card" id="q-{_e(q.variable)}"><h4>{_e(q.item)} · {_e(q.variable)}</h4>'
-        f"<h3>{_e(q.title)}{badge}</h3>"
-        f'<p class="small">«{_e(q.prompt)}»</p>'
+        f'<p class="eyebrow">{e(q.item)} · {e(q.variable)}</p>'
+        f"<h3>{e(q.title)} {badge('Provisional', 'warn')}</h3>"
+        f'<p class="small">«{e(q.prompt)}»</p>'
     )
-    notes = "".join(
-        f'<p class="small muted">{_e(text)}</p>' for text in (q.condition, q.note) if text
+    stats = (
+        '<p class="stat-line">'
+        f"<span>N <strong>{number(dist.total)}</strong>{tip('Todas las respuestas guardadas.')}"
+        "</span>"
+        f"<span>N aplicable <strong>{number(dist.n_apl)}</strong>"
+        f"{tip(TIP_APL)}</span>"
+        f"<span>N sustantivo <strong>{number(dist.n_sus)}</strong>{tip(TIP_SUS)}</span></p>"
     )
     if dist.total == 0:
-        return head + notes + '<p class="empty">Aún no hay respuestas.</p></div>'
+        none = empty("Aún no hay respuestas.")
+        return f'<article class="card" id="q-{e(q.variable)}">{head}{stats}{none}</article>'
     secondary = "Entre sustantivas" if not q.multi else "Entre quienes marcaron"
-    rows = "".join(
-        f'<tr><td>{_e(r.label)}</td><td class="n">{r.n}</td>'
-        f'<td class="n">{_e(percent(r.share))}</td><td class="n">{_e(percent(r.secondary))}</td>'
-        f'<td class="bar">{_bar(r.share)}</td></tr>'
-        for r in dist.values
-    )
-    rows += "".join(
-        f'<tr class="state"><td>{_e(r.label)}</td><td class="n">{r.n}</td>'
-        f'<td class="n">{_e(percent(r.share))}</td><td class="n">—</td>'
-        f'<td class="bar">{_bar(r.share)}</td></tr>'
-        for r in dist.missing
-    )
-    table = (
-        f"<table><caption>Base principal N_apl = {dist.n_apl}; respuestas sustantivas "
-        f"N_sus = {dist.n_sus}; N = {dist.total}</caption>"
-        '<tr><th scope="col">Opción</th><th scope="col" class="n">Respuestas</th>'
-        '<th scope="col" class="n">% sobre N_apl</th>'
-        f'<th scope="col" class="n">{secondary}</th><th scope="col" class="barh">'
-        '<span class="skip">Gráfico</span></th></tr>'
-        f"{rows}</table>"
-    )
-    extra = ""
-    if dist.applicability:
-        extra += (
-            "<table><caption>Aplicabilidad (sobre N; no son datos faltantes)</caption>"
-            + "".join(
-                f'<tr class="state"><td>{_e(r.label)}</td><td class="n">{r.n}</td>'
-                f'<td class="n">{_e(percent(r.share))}</td></tr>'
-                for r in dist.applicability
+    if view == "tabla":
+        rows = [(r.label, number(r.n), percent(r.share), percent(r.secondary)) for r in dist.values]
+        rows += [
+            (STATE_NAMES.get(r.code, (r.label, ""))[0], number(r.n), percent(r.share), "—")
+            for r in dist.missing
+        ]
+        rows += [
+            (
+                STATE_NAMES.get(r.code, (r.label, ""))[0] + " (sobre N)",
+                number(r.n),
+                percent(r.share),
+                "—",
             )
-            + "</table>"
+            for r in dist.applicability
+        ]
+        content = table(
+            ("Opción", "Respuestas", "% sobre N aplicable", secondary), rows, numeric=(1, 2, 3)
         )
+    else:
+        content = bars(
+            [Bar(r.label, r.n, r.share) for r in dist.values] + _state_rows(dist),
+            scale=max(dist.n_apl, dist.total, 1),
+        )
+    provenance = ""
     if dist.provenance:
-        extra += (
-            "<table><caption>Procedencia (sobre N)</caption>"
-            + "".join(
-                f'<tr class="sub"><td>{_e(r.label)}</td><td class="n">{r.n}</td>'
-                f'<td class="n">{_e(percent(r.share))}</td></tr>'
-                for r in dist.provenance
-            )
-            + "</table>"
+        provenance = '<p class="small muted">Procedencia (sobre N)</p>' + bars(
+            [Bar(r.label, r.n, r.share, "provenance") for r in dist.provenance],
+            scale=max(dist.total, 1),
         )
     small = (
         f'<p class="small warn">Base menor que {THRESHOLD}: porcentajes inestables, solo para '
@@ -335,35 +596,82 @@ def _distribution(dist: Distribution) -> str:
         if dist.small
         else ""
     )
-    return head + notes + table + extra + small + "</div>"
+    method = "".join(f"<p>{e(t)}</p>" for t in (q.condition, q.note) if t)
+    states = "".join(
+        f"<li><strong>{e(name)}</strong>: {e(text)}</li>" for name, text in STATE_NAMES.values()
+    )
+    details = (
+        '<details><summary>Información metodológica</summary><div class="small">'
+        f"{method}<p>Porcentajes de las opciones sobre N aplicable; la columna secundaria, entre "
+        "respuestas sustantivas. «No aplica» y los saltos se cuentan sobre N. Una omisión nunca "
+        f"se cuenta como respuesta negativa.</p><ul>{states}</ul>"
+        f"<p>Diccionario {e(DICTIONARY)}.</p></div></details>"
+    )
+    return (
+        f'<article class="card" id="q-{e(q.variable)}">{head}{stats}{content}{provenance}{small}'
+        f"{details}</article>"
+    )
 
 
-def _results(dists: Mapping[str, Distribution]) -> str:
-    parts = []
-    for key, title, variables in SECTIONS:
-        cards = "".join(_distribution(dists[v]) for v in variables if v in dists)
-        parts.append(f'<h3 id="r-{key}">{_e(title)}</h3><div class="cards">{cards}</div>')
-    index = " · ".join(f'<a href="#r-{key}">{_e(title)}</a>' for key, title, _ in SECTIONS)
-    return f'<p class="small">{index}</p>' + "".join(parts)
+def results(
+    shell: Shell,
+    snapshot: Snapshot,
+    names: Mapping[str, str],
+    occupations: Mapping[str, str] | None,
+    dimension: str,
+    view: str,
+) -> str:
+    dists = distributions(snapshot, names, occupations)
+    dimension = dimension if dimension in DIMENSION_KEYS else DIMENSION_KEYS[0]
+    view = "tabla" if view == "tabla" else "grafico"
+    tabs = "".join(
+        f'<a href="/admin/resultados?dimension={key}&amp;vista={view}"'
+        f"{' aria-current="page"' if key == dimension else ''}>{e(title)}</a>"
+        for key, title, _vars in SECTIONS
+    )
+    toggle = (
+        '<div class="segmented" role="group" aria-label="Representación">'
+        + "".join(
+            f'<a href="/admin/resultados?dimension={dimension}&amp;vista={key}"'
+            f"{' aria-current="true"' if key == view else ''}>{label}</a>"
+            for key, label in (("grafico", "Gráfico"), ("tabla", "Tabla"))
+        )
+        + "</div>"
+    )
+    variables = next(v for key, _t, v in SECTIONS if key == dimension)
+    cards = "".join(question_card(dists[v], view) for v in variables if v in dists)
+    body = (
+        _profile_notice(snapshot)
+        + notice(
+            "<p>Una variable cada vez, nunca cruzadas; recuentos exactos solo en este panel. Los "
+            "estados (no sabe, prefiere no responder, omisión, no alcanzada, no aplica y salto) se "
+            "muestran aparte y nunca como respuestas.</p>"
+        )
+        + f'<nav class="tabs" aria-label="Dimensiones">{tabs}</nav>'
+        + f'<div class="grid g2">{cards}</div>'
+    )
+    return page(
+        shell,
+        "results",
+        "Resultados del cuestionario",
+        body,
+        subtitle=f"{len(QUESTIONS)} preguntas cerradas de S1, por dimensión.",
+        actions=toggle,
+    )
 
 
-# --- Evidence components -------------------------------------------------------------------
-
-
-def _share_or_insufficient(value: Fraction | None) -> str:
-    return percent(value) if value is not None else INSUFFICIENT
+# --- 5. Neutrosophic laboratory -----------------------------------------------------------------
 
 
 def _indicator(ind: Indicator) -> str:
     d = ind.definition
-    classes = (
-        ("V: se cumple según lo declarado", ind.v),
-        ("F: no se cumple según lo declarado", ind.f),
-        ("I: no sé o prefiero no responder", ind.unknown),
-        ("I: con alguna omisión (en blanco o no alcanzada)", ind.omitted),
-        ("NAp: no aplica (fuera de la base)", ind.nap),
+    segments = (
+        Segment("V · se cumple según lo declarado", ind.v, "v"),
+        Segment("F · no se cumple según lo declarado", ind.f, "f"),
+        Segment("I · no sabe o prefiere no responder", ind.unknown, "iu"),
+        Segment("I · omisión (en blanco o no alcanzada)", ind.omitted, "io"),
+        Segment("NAp · no aplica (fuera de la base)", ind.nap, "nap"),
     )
-    counts = "".join(f'<tr><td>{_e(name)}</td><td class="n">{n}</td></tr>' for name, n in classes)
     measures: tuple[tuple[str, str], ...]
     neutro: tuple[tuple[str, str], ...]
     if ind.sufficient:
@@ -371,16 +679,14 @@ def _indicator(ind: Indicator) -> str:
         limits = (
             f"{percent(low)} – {percent(high)}" if ind.limits is not None else "No se aplica (T-15)"
         )
+        conventional = percent(ind.conventional) if ind.conventional is not None else INSUFFICIENT
         measures = (
-            ("Proporción principal (V sobre N_apl)", percent(ind.over_apl(ind.v))),
-            (
-                "Porcentaje convencional (V entre respuestas determinadas)",
-                _share_or_insufficient(ind.conventional),
-            ),
-            ("Cobertura de información (V + F sobre N_apl)", percent(ind.over_apl(ind.n_det))),
-            ("No sé o prefiero no responder (sobre N_apl)", percent(ind.over_apl(ind.unknown))),
-            ("Datos faltantes: omisiones (sobre N_apl)", percent(ind.over_apl(ind.omitted))),
-            ("Incertidumbre: límites SA-03 bajo supuestos extremos", limits),
+            ("Proporción principal (V sobre N aplicable)", percent(ind.over_apl(ind.v))),
+            ("Comparación convencional (V entre respuestas determinadas)", conventional),
+            ("Cobertura (V + F sobre N aplicable)", percent(ind.over_apl(ind.n_det))),
+            ("Indeterminación declarada (sobre N aplicable)", percent(ind.over_apl(ind.unknown))),
+            ("Omisiones (sobre N aplicable)", percent(ind.over_apl(ind.omitted))),
+            ("Límites de sensibilidad SA-03 (supuestos extremos)", limits),
         )
         neutro = (
             ("T · evidencia favorable", percent(ind.over_apl(ind.v))),
@@ -388,386 +694,1025 @@ def _indicator(ind: Indicator) -> str:
             ("F · evidencia desfavorable", percent(ind.over_apl(ind.f))),
         )
     else:
-        measures = ((f"Base N_apl = {ind.n_apl} (menor que {THRESHOLD})", INSUFFICIENT),)
+        measures = ((f"Base N aplicable = {ind.n_apl} (menor que {THRESHOLD})", INSUFFICIENT),)
         neutro = (("T, I y F", INSUFFICIENT),)
-    measure_rows = "".join(
-        f'<tr><td>{_e(name)}</td><td class="n">{_e(value)}</td></tr>' for name, value in measures
+    facts = (
+        f'<dl class="kv"><dt>Definición operacional</dt><dd>{e(d.title)}: {e(d.reading)}.</dd>'
+        f"<dt>Regla de derivación</dt><dd><code>{e(d.rule)}</code></dd>"
+        f"<dt>Denominador</dt><dd>N aplicable = {number(ind.n_apl)} (N = {number(ind.total)} "
+        f"menos {number(ind.nap)} no aplicables)</dd>"
+        f"<dt>Respuestas sustantivas</dt><dd>{number(ind.n_det)} (V + F)</dd>"
+        f"<dt>Indeterminación declarada</dt><dd>{number(ind.unknown)}</dd>"
+        f"<dt>Omisiones</dt><dd>{number(ind.omitted)}</dd>"
+        f"<dt>No aplicabilidad</dt><dd>{number(ind.nap)}</dd></dl>"
     )
-    neutro_rows = "".join(
-        f'<tr><td>{_e(name)}</td><td class="n">{_e(value)}</td></tr>' for name, value in neutro
+    note = f'<p class="small muted">{e(d.note)}</p>' if d.note else ""
+    measure_table = table(
+        ("Medida descriptiva", "Valor"), measures, numeric=(1,), caption="Medidas descriptivas"
     )
-    note = f'<p class="small muted">{_e(d.note)}</p>' if d.note else ""
+    neutro_table = table(("Componente", "Sobre N aplicable"), neutro, numeric=(1,))
     return (
-        f'<div class="card"><h4>{_e(d.code)}</h4><h3>{_e(d.title)}'
-        '<span class="badge">Provisional</span></h3>'
-        f'<p class="small muted">Regla: <code>{_e(d.rule)}</code>. V = {_e(d.reading)}.</p>{note}'
-        f"<table><caption>Clases por respuesta (N = {ind.total}; N_apl = {ind.n_apl}; "
-        f"N_det = {ind.n_det})</caption>{counts}</table>"
-        f"<table><caption>Medidas descriptivas</caption>{measure_rows}</table>"
-        "<details><summary>Lectura neutrosófica experimental (no es una probabilidad)</summary>"
-        f"<table><caption>Componentes sobre N_apl</caption>{neutro_rows}</table></details></div>"
+        f'<article class="card" id="ind-{e(d.code)}"><p class="eyebrow">{e(d.code)}</p>'
+        f"<h3>{e(d.title)} {badge('Exploratorio', 'muted')}</h3>{note}"
+        + design.stacked(segments, label=f"Clases de {d.code}")
+        + facts
+        + measure_table
+        + "<details><summary>Lectura neutrosófica experimental (no es una probabilidad ni una "
+        f"medida validada)</summary>{neutro_table}</details></article>"
     )
 
 
-def _evidence(inds: Iterable[Indicator]) -> str:
-    cards = "".join(_indicator(i) for i in inds)
+def laboratory(shell: Shell, snapshot: Snapshot) -> str:
+    inds = indicators(snapshot.marginals, snapshot.classes, snapshot.stored)
     pending = "".join(
-        f"<li><strong>{_e(code)}</strong> {_e(title)}: no revisada para S1 v0.4 (el código "
-        "«servicios sin factura acordada» no está en su derivación).</li>"
+        f'<article class="card"><p class="eyebrow">{e(code)}</p><h3>{e(title)} '
+        f'{badge("No disponible", "bad")}</h3><p class="small muted">Derivación no revisada '
+        "para S1 v0.4: el código «servicios sin factura acordada» no está en su regla. Queda sin "
+        "calcular hasta su revisión y aprobación.</p></article>"
         for code, title in NOT_REVIEWED
     )
-    return (
-        '<p class="notice exp"><strong>Exploratorio y provisional.</strong> Clases de las '
-        "derivaciones del protocolo (§7.3) contadas sobre todas las respuestas guardadas. Son "
-        "declaraciones de participantes, no hechos comprobados ni infracciones. Sin intervalos "
-        "de confianza ni inferencia poblacional (§13.7): la muestra es voluntaria y no "
-        "probabilística. La lectura neutrosófica T, I y F (§14) es experimental y está pendiente "
-        "de APO-07 y APO-08: no es una probabilidad ni mide la veracidad de nadie. Nada de esta "
-        "sección se publica.</p>"
-        f'<div class="cards">{cards}</div>'
-        f'<h3>No disponibles</h3><ul class="small">{pending}</ul>'
+    body = (
+        _profile_notice(snapshot)
+        + notice(
+            "<p><strong>Exploratorio y provisional.</strong> Clases de las derivaciones aprobadas "
+            "del protocolo (§7.3), contadas sobre las respuestas guardadas. Son declaraciones de "
+            "participantes, no hechos comprobados ni infracciones. Sin intervalos de confianza ni "
+            "inferencia poblacional (§13.7). La lectura T, I y F (§14) es experimental: la función "
+            "formal está pendiente (RF-39, ADR-0034, APO-07 y APO-08) y no se sustituye aquí. Sin "
+            "puntuaciones, sin clasificaciones de organizaciones y sin publicación.</p>",
+            "exp",
+        )
+        + '<div class="grid g2">'
+        + "".join(_indicator(i) for i in inds)
+        + pending
+        + "</div>"
+    )
+    return page(
+        shell,
+        "lab",
+        "Laboratorio neutrosófico",
+        body,
+        subtitle="Componentes de evidencia E1 a E4 y configuraciones CD-3 a CD-5.",
     )
 
 
-# --- Funnel -------------------------------------------------------------------------------
+# --- 6. Data quality ---------------------------------------------------------------------------
 
 
-def _funnel(counters: Mapping[str, int]) -> str:
-    c = {k: int(v) for k, v in counters.items()}
-    opened, consents = c.get("CNT-01", 0), c.get("CNT-02", 0)
-    f1, f2 = c.get("CNT-04", 0), c.get("CNT-05", 0)
-    eligible = max(0, consents - f1 - f2)
-    received = c.get("CNT-06", 0)
-
-    def ratio(n: int, base: int) -> str:
-        return percent(Fraction(n, base)) if base else "n.c."
-
-    steps = (
-        ("Aperturas de la hoja de información", opened, "—"),
-        ("Consentimientos", consents, ratio(consents, opened)),
-        ("Rechazos del consentimiento", c.get("CNT-03", 0), ratio(c.get("CNT-03", 0), opened)),
-        ("Terminadas por la edad (F1)", f1, ratio(f1, consents)),
-        ("Terminadas por el requisito de trabajo (F2)", f2, ratio(f2, consents)),
-        (
-            "Pasaron los requisitos (aprox.: consentimientos − F1 − F2)",
-            eligible,
-            ratio(eligible, consents),
-        ),
-        ("Respuestas recibidas", received, ratio(received, eligible)),
-        ("Duplicados rechazados", c.get("CNT-07", 0), "—"),
-        ("Envíos rechazados por validación", c.get("CNT-09", 0), "—"),
-        ("Rechazadas tras el límite", c.get("CNT-11", 0), "—"),
-        ("Rechazadas tras el plazo", c.get("CNT-12", 0), "—"),
-        ("Retiros aplicados", c.get("CNT-10", 0), ratio(c.get("CNT-10", 0), received)),
-    )
-    top = max(opened, 1)
-    rows = "".join(
-        f'<tr><td>{_e(name)}</td><td class="n">{n}</td><td class="n">{_e(rate)}</td>'
-        f'<td class="bar">{_bar(Fraction(min(n, top), top))}</td></tr>'
-        for name, n, rate in steps
-    )
-    return (
-        '<p class="notice">Son <strong>eventos registrados</strong>, no personas: una misma '
-        "persona puede abrir la hoja varias veces o volver a empezar, y el sitio no usa cookies "
-        "de seguimiento ni identificadores para distinguirlas. La proporción de cada paso se "
-        "calcula sobre el paso indicado, solo como orientación.</p>"
-        "<table><caption>Embudo del cuestionario (contadores agregados)</caption>"
-        '<tr><th scope="col">Paso</th><th scope="col" class="n">Eventos</th>'
-        '<th scope="col" class="n">Proporción</th><th scope="col" class="barh">'
-        '<span class="skip">Gráfico</span></th></tr>'
-        f"{rows}</table>"
-        '<p class="small muted">Proporciones: consentimientos y rechazos sobre aperturas; F1, F2 '
-        "y quienes pasaron los requisitos sobre consentimientos; respuestas sobre quienes pasaron "
-        "los requisitos; retiros sobre respuestas recibidas. Las respuestas parciales no se "
-        "guardan (se envía todo al final).</p>"
-    )
+def _count(rows: Sequence[Any], codes: Sequence[str]) -> int:
+    return sum(r.n for r in rows if r.code in codes)
 
 
-def dashboard(
-    *,
-    user: str,
-    csrf: str,
+def quality(
+    shell: Shell,
     snapshot: Snapshot,
     names: Mapping[str, str],
-    daily: list[tuple[str, int, int]],
-    backups: list[Backup],
-    backups_stale: bool,
-    journal: JournalState,
-    host: Host,
-    health: Mapping[str, bool],
-    exports: list[tuple[str, str, str]],
-    now: datetime,
-    today: date | None = None,
-    occupations: Mapping[str, str] | None = None,
-    microdata: bool = False,
+    occupations: Mapping[str, str] | None,
 ) -> str:
-    total: Progress = progress(snapshot)
-    today = today or now.date()
-    profile = PROFILES.get(snapshot.profile, snapshot.profile)
-    campaigns = (
-        "".join(
-            "<tr>"
-            f"<td><code>{_e(c.code)}</code></td>"
-            f"<td>{_e(STATUS.get(c.status, c.status))}"
-            f"{' (' + _e(REASONS.get(c.reason, c.reason)) + ')' if c.reason else ''}</td>"
-            f"<td>{_e(c.opens_on.isoformat())}</td><td>{_e(c.deadline.isoformat())}</td>"
-            f"<td>{_e(', '.join(c.instruments))}</td></tr>"
-            for c in snapshot.campaigns
-        )
-        or '<tr><td colspan="5" class="muted">Ninguna campaña configurada</td></tr>'
-    )
-    warning = ""
-    if snapshot.profile != "real/production":
-        warning = (
-            '<p class="notice">Este clúster no es el de la recopilación real: sus respuestas son '
-            "ficticias o fabricadas y no forman parte del estudio.</p>"
-        )
-    state_note = (
-        '<p class="notice"><strong>Datos provisionales.</strong> La campaña sigue abierta: las '
-        "cifras cambian con cada respuesta y con los retiros. El N válido definitivo se calcula "
-        "sobre la instantánea congelada tras el cierre y el plazo de retiro (RB-17); este panel "
-        "nunca muestra resultados definitivos.</p>"
-        if open_campaign(snapshot)
-        else '<p class="notice"><strong>Campaña sin recopilación en curso.</strong> Las cifras '
-        "siguen siendo provisionales hasta la instantánea congelada (RB-17).</p>"
-    )
-    pace = _pace(snapshot, total, today)
-    withdrawn = int(snapshot.counters.get("CNT-10", 0))
     dists = distributions(snapshot, names, occupations)
-    territorial = _distribution(dists["V02"]) if "V02" in dists else ""
-    daily_rows = _rows(
-        ((day, new, cumulative) for day, new, cumulative in reversed(daily[-60:])),
-        numeric=(1, 2),
-    )
-    backup_rows = _rows(
-        (
-            (b.name, f"{b.size / 1024:.0f} KiB", b.modified.strftime("%Y-%m-%d %H:%M UTC"))
-            for b in backups
-        ),
-        numeric=(1,),
-    )
-    backup_state = (
-        '<p class="bad">No hay un respaldo de la base en las últimas 26 horas.</p>'
-        if backups_stale
-        else '<p class="ok">Respaldo reciente disponible.</p>'
-    )
-    health_rows = "".join(
-        f'<tr><td>{_e(name)}</td><td class="{"ok" if ok else "bad"}">'
-        f"{'disponible' if ok else 'NO disponible'}</td></tr>"
-        for name, ok in health.items()
-    )
-    load = ", ".join(f"{v:.2f}" for v in host.load) if host.load else "no disponible"
-    uptime = f"{host.uptime_hours:.1f} h" if host.uptime_hours is not None else "no disponible"
-    export_rows = _rows(((when, who, sha[:16] + "…") for when, who, sha in exports), numeric=())
-    journal_text = (
-        f"{journal.entries} entradas; {journal.open_intents} intenciones sin aplicar"
-        if journal.present
-        else "no montado en el panel"
-    )
-    empty = (
-        '<p class="empty">Aún no hay respuestas guardadas en este clúster.</p>'
-        if snapshot.stored == 0
-        else ""
-    )
-    kpis = "".join(
-        (
-            _kpi("Respuestas recibidas", total.received, "Admitidas desde la apertura (CNT-06)."),
-            _kpi(
-                "Válidas provisionales",
-                total.valid,
-                "Guardadas tras los retiros; el N válido definitivo se fija al congelar.",
-            ),
-            _kpi("Retiradas", withdrawn, "Retiros aplicados (CNT-10)."),
-            _kpi(
-                "Progreso hacia la meta",
-                f"{total.percent} %",
-                f'<progress max="{total.goal}" value="{min(total.valid, total.goal)}">'
-                f"{total.percent} %</progress>{total.valid} de {total.goal} · máximo "
-                f"{CAP} guardadas",
-            ),
-            _kpi("Días restantes", pace["left"], "Incluido hoy, hasta el plazo de la campaña."),
-            _kpi("Promedio diario", pace["average"], "Recibidas por día desde la apertura."),
-            _kpi("Necesarias por día", pace["needed"], "Para llegar a la meta en el plazo."),
-            _kpi(
-                "Organizaciones vinculadas",
-                snapshot.organisations,
-                f"{snapshot.with_organisation} respuestas con la organización confirmada.",
-            ),
-        )
-    )
-    # The progress element is markup built here from integers, not a user value.
-    body = f"""
-<section id="general"><h2>Vista general</h2>
-<p>Perfil del clúster: <strong>{_e(profile)}</strong>.</p>{warning}{state_note}{empty}
-<table><caption>Campañas</caption><tr><th scope="col">Campaña</th><th scope="col">Estado</th>
-<th scope="col">Apertura</th><th scope="col">Plazo</th><th scope="col">Versión</th></tr>
-{campaigns}</table>
-<div class="grid">{kpis}</div>
-<h3>Evolución acumulada</h3>{_evolution(daily, total.goal)}
-<details><summary>Recepción por día (tabla)</summary>
-<p class="small muted">Total acumulado que el panel registra cada día (zona America/Guayaquil).
-Las respuestas no guardan la hora: esta es la única serie temporal y es diaria.</p>
-<table><caption>Recepción por día</caption><tr><th scope="col">Día</th>
-<th scope="col" class="n">Recibidas ese día</th><th scope="col" class="n">Acumulado</th></tr>
-{daily_rows}</table></details>
-<h3>Distribución territorial</h3><div class="cards">{territorial}</div>
-</section>
-
-<section id="embudo"><h2>Embudo de participación</h2>{_funnel(snapshot.counters)}</section>
-
-<section id="resultados"><h2>Resultados del cuestionario
-<span class="badge">Provisional</span></h2>
-<p class="small muted">Una variable cada vez, nunca cruzadas; recuentos exactos solo en este
-panel. Denominadores del protocolo (§13.2): las opciones sobre N_apl (N menos «no aplica» y
-saltos), con «no sé», «prefiero no responder», en blanco y no alcanzada en filas propias; la
-columna siguiente, entre respuestas sustantivas. Una pregunta en blanco o saltada no se cuenta
-como respuesta negativa.</p>
-{_results(dists)}</section>
-
-<section id="evidencia"><h2>Componentes de evidencia
-<span class="badge exp">Exploratorio</span></h2>
-{_evidence(indicators(snapshot.marginals, snapshot.classes, snapshot.stored))}</section>
-
-<section id="operacion"><h2>Retiros, respaldos y salud</h2>
-<h3>Solicitudes de retiro</h3>
-<table><tr><th scope="col">Concepto</th><th scope="col" class="n">Valor</th></tr>
-{
-        _rows(
+    rows = []
+    coverage = []
+    for q in QUESTIONS:
+        d = dists[q.variable]
+        unknown = _count(d.missing, ("NS", "PNR"))
+        omitted = _count(d.missing, ("OM", "AB"))
+        na = _count(d.applicability, ("NA", "SE"))
+        rows.append(
             (
-                ("Solicitadas y pendientes de aplicar", snapshot.withdrawals_pending),
-                ("Aplicadas (CNT-10)", withdrawn),
+                f"{q.item} · {q.variable}",
+                q.title,
+                number(d.total),
+                number(d.n_apl),
+                number(d.n_sus),
+                _pct(d.n_sus, d.n_apl),
+                _pct(unknown, d.n_apl),
+                _pct(omitted, d.n_apl),
+                _pct(na, d.total),
             )
         )
-    }</table>
-<p>Diario de retiro: {_e(journal_text)}.</p>
-<p class="muted small">Los retiros se aplican en el servidor con
-<code>sh deploy/pilot-s1/up.sh withdraw</code> (o con su tarea diaria) y quedan en el diario, que
-se copia cifrado con los respaldos. El panel no ve los códigos.</p>
-<h3>Respaldos cifrados</h3>{backup_state}
-<table><tr><th scope="col">Archivo</th><th scope="col" class="n">Tamaño</th>
-<th scope="col">Fecha</th></tr>{backup_rows}</table>
-<h3>Salud del servidor</h3><div class="grid"><div><table>{health_rows}</table></div>
-<div><table>
-<tr><td>Disco</td><td class="n">{_bytes(host.disk_used)} de {_bytes(host.disk_total)}</td></tr>
-<tr><td>Memoria disponible</td><td class="n">{_bytes(host.memory_available)} de
-{_bytes(host.memory_total)}</td></tr>
-<tr><td>Carga (1, 5, 15 min)</td><td class="n">{_e(load)}</td></tr>
-<tr><td>Tiempo encendido</td><td class="n">{_e(uptime)}</td></tr></table></div></div>
-<p class="muted small">El crédito y el tráfico de salida se comprueban en el portal del
-proveedor.</p>
-</section>
+        coverage.append(Bar(f"{q.variable} · {q.title}", d.n_sus, share(d.n_sus, d.n_apl)))
+    c = snapshot.counters
+    territorial = dists["V02"]
+    organisation = snapshot.with_organisation
+    cards = "".join(
+        (
+            kpi("Respuestas guardadas", number(snapshot.stored), "Base de la calidad."),
+            kpi(
+                "Rechazadas por validación",
+                number(int(c.get("CNT-09", 0))),
+                "Envíos que no cumplían el instrumento.",
+                hint="Nunca se guardan.",
+            ),
+            kpi(
+                "Duplicados rechazados",
+                number(int(c.get("CNT-07", 0))),
+                "Reenvíos del mismo envío.",
+            ),
+            kpi(
+                "Provincia disponible",
+                _pct(territorial.n_sus, territorial.total),
+                f"{number(territorial.n_sus)} con provincia declarada.",
+            ),
+            kpi(
+                "Organización vinculada",
+                _pct(organisation, snapshot.stored),
+                f"{number(organisation)} eligieron su organización en el directorio.",
+            ),
+        )
+    )
+    body = (
+        _profile_notice(snapshot)
+        + notice(
+            "<p>Indicadores <strong>agregados</strong> de completitud. No hay indicadores "
+            "individuales de fraude, credibilidad ni veracidad, y ninguna respuesta válida se "
+            "descarta por criterios nuevos.</p>"
+        )
+        + f'<div class="kpis">{cards}</div>'
+        + card(
+            "Respuesta sustantiva por pregunta",
+            bars(coverage, scale=max(snapshot.stored, 1))
+            + '<p class="small muted">Porcentaje de respuestas sustantivas sobre N aplicable.</p>',
+            eyebrow="Cobertura del instrumento",
+        )
+        + card(
+            "Completitud por pregunta",
+            table(
+                (
+                    "Pregunta",
+                    "Título",
+                    "N",
+                    "N aplicable",
+                    "N sustantivo",
+                    "% sustantivo",
+                    "% no sabe o no responde",
+                    "% omisión o no alcanzada",
+                    "% no aplica o salto",
+                ),
+                rows,
+                numeric=(2, 3, 4, 5, 6, 7, 8),
+            )
+            + '<p class="small muted">Omisión y no alcanzada sobre N aplicable; no aplica y '
+            "saltos sobre N.</p>",
+            eyebrow="Tabla",
+        )
+    )
+    return page(
+        shell,
+        "quality",
+        "Calidad de datos",
+        body,
+        subtitle="Completitud y cobertura del instrumento, siempre en agregado.",
+    )
 
-<section id="exportar"><h2>Exportación científica controlada</h2>
-<p>Descarga un CSV con los totales, todas las distribuciones de una variable cada vez (con sus
-estados y la procedencia) y las clases de los componentes de evidencia, con las celdas menores de
-10 suprimidas y una supresión complementaria por tabla. Identifica el instrumento y el
-diccionario. Nunca contiene respuestas, códigos ni referencias de organización. Cada exportación
-queda registrada en la auditoría con su huella SHA-256.</p>
-<form method="post" action="/admin/exportar"><input type="hidden" name="csrf" value="{_e(csrf)}">
-<button type="submit">Exportar agregados (CSV)</button></form>
-<h3>Últimas exportaciones</h3>
-<table><tr><th scope="col">Fecha (UTC)</th><th scope="col">Cuenta</th>
-<th scope="col">SHA-256</th></tr>{export_rows}</table></section>
-<p class="muted small">Actualizado {_e(now.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC"))}.
-Preguntas: {len(QUESTION_BY_VAR)} cerradas de S1.</p>
-"""
-    return layout("Panel", body, user, csrf, microdata=microdata)
+
+# --- 7. Territory and organisations ----------------------------------------------------------
 
 
-# --- 057: microdata (ADR-0036) ------------------------------------------------------------
+def pixel_map(
+    pixmap: Mapping[str, Any] | None,
+    counts: Mapping[str, int],
+    names: Mapping[str, str] | None = None,
+) -> str:
+    """Provinces of the DPA 2026 pixel map (custody file, INEC cartography) shaded by count."""
+    if not pixmap or pixmap.get("format") != "THEMIS-PIXMAP v1":
+        return empty("Mapa no montado en el panel: se muestra la tabla.")
+    national = pixmap.get("national") or {}
+    legend = national.get("legend") or []
+    grid = national.get("rows") or []
+    if not legend or not grid:
+        return empty("Mapa no disponible.")
+    names = names or {}
+    inset = pixmap.get("inset") or {}
+    inset_rows = [str(r) for r in inset.get("rows") or []]
+    inset_legend = inset.get("legend") or []
+    if isinstance(inset_legend, str):
+        inset_legend = [inset_legend]
+    codes = [str(c) for c in (*legend, *inset_legend)]
+    top = max((counts.get(code, 0) for code in codes), default=0) or 1
 
-MICRODATA_NOTICE = (
-    '<p class="notice"><strong>Vista individual reservada al investigador responsable</strong> '
-    "(hoja de información P-v1.0: «Solo el investigador responsable puede ver las respuestas "
-    "individuales»). Cada cuestionario aparece con un seudónimo, sin la referencia de la "
-    "organización, el código de retiro, la campaña, la hora ni el orden de llegada. Cada consulta "
-    "queda registrada. No copie ni difunda respuestas individuales: los resultados se publican "
-    "solo agregados y con control de divulgación.</p>"
+    def level(code: str) -> int:
+        n = counts.get(code, 0)
+        return 0 if n == 0 else min(4, 1 + (n * 4 - 1) // top)
+
+    def runs(rows: Sequence[str], legend_: Sequence[str], dx: int, dy: int) -> str:
+        out = []
+        for y, row in enumerate(rows):
+            x = 0
+            while x < len(row):
+                ch = row[x]
+                start = x
+                while x < len(row) and row[x] == ch:
+                    x += 1
+                index = ord(ch) - ord("A")
+                if 0 <= index < len(legend_):
+                    code = str(legend_[index])
+                    label = f"{names.get(code, code)}: {counts.get(code, 0)}"
+                    out.append(
+                        f'<rect class="c{level(code)}" x="{start + dx}" y="{y + dy}" '
+                        f'width="{x - start}" height="1"><title>{e(label)}</title></rect>'
+                    )
+        return "".join(out)
+
+    # Galápagos goes in its own framed box to the left, never over the mainland grid.
+    inset_w = max((len(r) for r in inset_rows), default=0)
+    dx = inset_w + 3 if inset_rows else 0
+    width = dx + max(len(str(r)) for r in grid)
+    height = max(len(grid), len(inset_rows))
+    frame = (
+        f'<rect class="inset-frame" x="-0.5" y="-0.5" width="{inset_w + 1}" '
+        f'height="{len(inset_rows) + 1}"></rect>'
+        if inset_rows
+        else ""
+    )
+    inset_svg = runs(inset_rows, inset_legend, 0, 0) if inset_rows else ""
+    legend_html = "".join(
+        f'<li><span class="swatch map-l{i}" aria-hidden="true"></span>{e(text)}</li>'
+        for i, text in ((0, "Sin respuestas"), (1, "Menos"), (4, f"Más (máximo {top})"))
+    )
+    return (
+        f'<svg class="map" viewBox="-1 -1 {width + 2} {height + 2}" role="img" '
+        'aria-label="Mapa de respuestas por provincia (la tabla da las cifras)" '
+        f'shape-rendering="crispEdges">{frame}{inset_svg}{runs(grid, legend, dx, 0)}</svg>'
+        f'<ul class="legend inline">{legend_html}</ul>'
+        f'<p class="map-note">{e(str(pixmap.get("attribution", ""))[:600])}</p>'
+    )
+
+
+def territory(
+    shell: Shell,
+    snapshot: Snapshot,
+    names: Mapping[str, str],
+    occupations: Mapping[str, str] | None,
+    pixmap: Mapping[str, Any] | None,
+) -> str:
+    dists = distributions(snapshot, names, occupations)
+
+    def dist_bars(variable: str) -> str:
+        d = dists[variable]
+        if d.total == 0:
+            return empty("Aún no hay respuestas.")
+        return bars(
+            [Bar(r.label, r.n, r.share) for r in d.values] + _state_rows(d), scale=max(d.total, 1)
+        )
+
+    provinces = dict(snapshot.marginals.get("V02", {}))
+    v18 = dists["V18"]
+    body = (
+        _profile_notice(snapshot)
+        + notice(
+            "<p>Solo agregados de una variable cada vez. Nunca se muestra qué persona respondió "
+            "sobre qué organización ni resultados laborales atribuidos a organizaciones concretas; "
+            "el directorio público mantiene sus umbrales y su supresión complementaria.</p>"
+        )
+        + '<div class="kpis">'
+        + kpi(
+            "Con organización confirmada",
+            number(snapshot.with_organisation),
+            f"{_pct(snapshot.with_organisation, snapshot.stored)} de las guardadas.",
+        )
+        + kpi(
+            "Organizaciones distintas",
+            number(snapshot.organisations),
+            "Vinculadas al directorio (sin nombres).",
+        )
+        + kpi(
+            "Cobertura de vinculación",
+            _pct(snapshot.with_organisation, snapshot.stored),
+            "Respuestas con organización del directorio sobre las guardadas.",
+        )
+        + "</div>"
+        + '<div class="grid g2">'
+        + card(
+            "Respuestas por provincia",
+            pixel_map(pixmap, provinces, names) + dist_bars("V02"),
+            eyebrow="V02 · lugar de trabajo",
+        )
+        + card("Actividad económica del trabajo", dist_bars("V03"), eyebrow="V03 · grupo CIIU")
+        + card(
+            "Tipo de organización",
+            dist_bars("V18")
+            + (
+                '<p class="small muted">Procedencia</p>'
+                + bars(
+                    [Bar(r.label, r.n, r.share, "provenance") for r in v18.provenance],
+                    scale=max(v18.total, 1),
+                )
+                if v18.provenance
+                else ""
+            ),
+            eyebrow="V18",
+        )
+        + card(
+            "Actividad registrada de la organización", dist_bars("V20"), eyebrow="V20 · grupo CIIU"
+        )
+        + "</div>"
+    )
+    return page(
+        shell,
+        "territory",
+        "Territorio y organizaciones",
+        body,
+        subtitle="Distribución territorial y vinculación con el directorio, en agregado.",
+    )
+
+
+# --- 8. Scientific exports -------------------------------------------------------------------
+
+
+MICRODATA_COMMANDS = (
+    (
+        "cmd-tunnel",
+        "Túnel al panel (desde su computadora)",
+        "ssh -L 13270:127.0.0.1:13270 <servidor>",
+    ),
+    (
+        "cmd-export",
+        "Exportación cifrada (en el servidor, por SSH)",
+        "cd ~/themis && set -a && . ~/themis-pilot.env && set +a && "
+        "sh deploy/pilot-s1/up.sh microdata-export",
+    ),
+    ("cmd-status", "Vigencia de las exportaciones", "sh deploy/pilot-s1/up.sh microdata-status"),
+    (
+        "cmd-decrypt",
+        "Descifrar en Windows (Git para Windows)",
+        "& 'C:\\Program Files\\Git\\usr\\bin\\gpg.exe' --decrypt --output microdatos.csv "
+        "<archivo>.csv.gpg",
+    ),
 )
 
 
+def _command(ident: str, title: str, command: str) -> str:
+    return (
+        f'<p class="small muted">{e(title)}</p><pre class="command" id="{e(ident)}">{e(command)}'
+        '</pre><p><button class="secondary" type="button" data-action="copy" '
+        f'data-target="{e(ident)}" hidden>Copiar el comando</button></p>'
+    )
+
+
+def exports(
+    shell: Shell,
+    snapshot: Snapshot,
+    panel_exports: Sequence[tuple[str, str, str]],
+    microdata_exports: Sequence[Export] | None,
+) -> str:
+    aggregate = (
+        "<p>CSV con los totales, todas las distribuciones de una variable cada vez (con sus "
+        "estados y la procedencia) y las clases de los componentes de evidencia. Celdas menores "
+        f"de {THRESHOLD} suprimidas, con supresión complementaria por tabla. Identifica el "
+        f"instrumento y el diccionario ({e(DICTIONARY)}). Nunca contiene respuestas, códigos ni "
+        "referencias de organización. Cada exportación queda auditada con su SHA-256.</p>"
+        '<form method="post" action="/admin/exportar">'
+        f'<input type="hidden" name="csrf" value="{e(shell.csrf)}">'
+        f'<button type="submit">{icon("exports")}Exportar agregados (CSV)</button></form>'
+    )
+    documents = (
+        '<ul class="small">'
+        '<li><a href="/admin/exportaciones/diccionario.csv">Diccionario de variables (CSV)</a>: '
+        "columnas, preguntas, códigos, etiquetas y estados. Sin ninguna respuesta.</li>"
+        '<li><a href="/admin/informe">Informe exploratorio imprimible</a>: portada, alcance, '
+        "progreso y resultados descriptivos con supresión; se guarda como PDF desde el navegador, "
+        "sin servicios externos.</li></ul>"
+        '<p class="small muted">Denominadores, versiones del instrumento y procedencia van dentro '
+        "del CSV agregado y del informe.</p>"
+    )
+    history = table(
+        ("Fecha (UTC)", "Cuenta", "SHA-256"),
+        ((when, who, sha[:16] + "…") for when, who, sha in panel_exports),
+        caption="Últimas exportaciones agregadas",
+        empty_text="Ninguna exportación agregada todavía.",
+    )
+    if microdata_exports is None:
+        micro = notice(
+            "<p>La exportación de microdatos está reservada al investigador responsable "
+            "(hoja P-v1.0) y no está habilitada para esta cuenta.</p>"
+        )
+    else:
+        micro_rows = [
+            (
+                x.id,
+                x.occurred_at.strftime("%Y-%m-%d %H:%M UTC"),
+                x.account,
+                number(x.rows),
+                f'<code class="hash">{e(x.digest)}</code>',
+                badge("Obsoleta: destruya sus copias", "bad")
+                if x.obsolete
+                else badge("Vigente", "ok"),
+            )
+            for x in microdata_exports
+        ]
+        micro = (
+            notice(
+                "<p>Solo por SSH, nunca desde el navegador: CSV y diccionario cifrados con gpg "
+                "(AES-256) con una frase que usted escribe y que no se guarda. El CSV en claro no "
+                "toca el disco. <strong>Un retiro aplicado después deja obsoleta la exportación:"
+                "</strong> destruya todas sus copias y genere otra.</p>",
+                "warn",
+            )
+            + table(
+                ("N.º", "Generada", "Cuenta", "Respuestas", "SHA-256 del CSV", "Vigencia"),
+                micro_rows,
+                numeric=(3,),
+                raw=(4, 5),
+                caption="Exportaciones selladas",
+                empty_text="Ninguna exportación de microdatos todavía.",
+            )
+            + "".join(_command(*c) for c in MICRODATA_COMMANDS)
+        )
+    body = (
+        '<div class="grid g2">'
+        + card("Agregados", aggregate, eyebrow="Tablas descriptivas")
+        + card("Documentación e informes", documents, eyebrow="Para el análisis y los artículos")
+        + "</div>"
+        + card("Historial", history, eyebrow="Auditoría de exportaciones")
+        + card("Microdatos cifrados", micro, eyebrow="Procedimiento autorizado")
+    )
+    return page(
+        shell,
+        "exports",
+        "Exportaciones científicas",
+        body,
+        subtitle="Agregados con supresión, documentación y el procedimiento de microdatos.",
+    )
+
+
+# --- Printable report ------------------------------------------------------------------------
+
+
+def report(
+    snapshot: Snapshot,
+    names: Mapping[str, str],
+    occupations: Mapping[str, str] | None,
+    now: datetime,
+    today: date,
+) -> str:
+    """Exploratory report from suppressed aggregates only, laid out for A4 (print to PDF)."""
+    total = progress(snapshot)
+    c = current_campaign(snapshot)
+    p = pace(snapshot, total, today)
+    dists = distributions(snapshot, names, occupations)
+    instruments = ", ".join(sorted({v for x in snapshot.campaigns for v in x.instruments})) or "—"
+    sections = []
+    for _key, title, variables in SECTIONS:
+        blocks = []
+        for v in variables:
+            d = dists.get(v)
+            if d is None:
+                continue
+            rows = [(r.label, r.n) for r in (*d.values, *d.missing, *d.applicability)]
+            cells = suppress(rows)
+            blocks.append(
+                f'<section class="report-q"><h3>{e(d.question.item)} · {e(d.question.title)}</h3>'
+                f'<p class="small">«{e(d.question.prompt)}»</p>'
+                + table(("Categoría", "Respuestas"), cells, numeric=(1,))
+                + "</section>"
+            )
+        sections.append(
+            f'<section class="report-dim"><h2>{e(title)}</h2>{"".join(blocks)}</section>'
+        )
+    progress_rows = suppress(
+        [("Recibidas", total.received), ("Válidas provisionales", total.valid)]
+    )
+    body = (
+        '<div class="report">'
+        f'<p class="no-print"><button type="button" data-action="print" hidden>{icon("print")}'
+        'Imprimir o guardar como PDF</button> <a href="/admin/exportaciones">Volver al panel</a> '
+        '<span class="small muted">Use también Ctrl+P: el diseño se ajusta a A4.</span></p>'
+        f'<section class="cover">{design.logo("logo", "THEMIS")}'
+        "<h1>Informe exploratorio de la campaña</h1>"
+        '<p class="lead">Estudio sobre condiciones de trabajo en Ecuador</p>'
+        f'<dl class="kv"><dt>Campaña</dt><dd>{e(c.code if c else "—")} '
+        f"({e(STATUS.get(c.status, c.status) if c else '—')})</dd>"
+        f"<dt>Periodo</dt><dd>{e(f'{c.opens_on:%d/%m/%Y} – {c.deadline:%d/%m/%Y}' if c else '—')}"
+        f"</dd><dt>Instrumento</dt><dd>{e(instruments)}</dd>"
+        f"<dt>Diccionario</dt><dd>{e(DICTIONARY)}</dd>"
+        f"<dt>Perfil</dt><dd>{e(PROFILES.get(snapshot.profile, snapshot.profile))}</dd>"
+        f"<dt>Generado</dt><dd>{e(now.astimezone(UTC).strftime('%Y-%m-%d %H:%M UTC'))}</dd></dl>"
+        "</section>"
+        '<section class="report-dim"><h2>Alcance y limitaciones</h2>'
+        "<ul><li>Resultados <strong>provisionales y descriptivos</strong> de una muestra "
+        "voluntaria y no probabilística: sin inferencia poblacional ni intervalos de "
+        "confianza.</li>"
+        f"<li>Celdas menores de {THRESHOLD} suprimidas («&lt;{THRESHOLD}») con supresión "
+        "complementaria por tabla; sin porcentajes para no revelar celdas suprimidas.</li>"
+        "<li>Una variable cada vez, nunca cruzadas. Las omisiones y los saltos no son respuestas "
+        "negativas.</li><li>El N válido definitivo se fija sobre la instantánea congelada tras el "
+        "cierre (RB-17). Los componentes neutrosóficos no se incluyen: son exploratorios y "
+        "privados.</li></ul></section>"
+        '<section class="report-dim"><h2>Progreso</h2>'
+        + table(("Concepto", "Valor"), progress_rows, numeric=(1,))
+        + f'<p class="small">Meta: {number(total.goal)} válidas. Días restantes: '
+        f"{'—' if p.left is None else number(p.left)}.</p></section>" + "".join(sections) + "</div>"
+    )
+    return design.bare("Informe exploratorio", body, css="print-report")
+
+
+# --- 9. Withdrawals ----------------------------------------------------------------------------
+
+
+def withdrawals(shell: Shell, snapshot: Snapshot, journal: JournalState) -> str:
+    applied = int(snapshot.counters.get("CNT-10", 0))
+    cards = "".join(
+        (
+            kpi(
+                "Pendientes de aplicar",
+                number(snapshot.withdrawals_pending),
+                "Solicitudes recibidas aún sin aplicar.",
+                tone="warn" if snapshot.withdrawals_pending else "ok",
+            ),
+            kpi("Retiros aplicados", number(applied), "Respuestas eliminadas (CNT-10)."),
+            kpi(
+                "Diario de retiro",
+                f"{number(journal.entries)} entradas" if journal.present else "No montado",
+                f"{number(journal.open_intents)} intenciones sin aplicar."
+                if journal.present
+                else "El panel no ve el diario.",
+                tone="bad" if journal.present and journal.open_intents else "",
+            ),
+        )
+    )
+    body = f'<div class="kpis">{cards}</div>' + card(
+        "Cómo se aplican",
+        "<p>Los retiros se aplican en el servidor con <code>sh deploy/pilot-s1/up.sh "
+        "withdraw</code>, por la tarea diaria configurada (03:00 UTC, 22:00 en "
+        f"{ZONE_NOTE}) o a mano. Cada aplicación queda en el diario, que se copia cifrado con "
+        "los respaldos. El panel no ve ni guarda códigos de retiro y no puede aplicar, borrar "
+        'ni reprogramar nada.</p><p class="small muted">La hora de la tarea es la de la '
+        "configuración desplegada; el panel no puede comprobar el cron.</p>",
+        eyebrow="Procedimiento",
+    )
+    return page(
+        shell,
+        "withdrawals",
+        "Solicitudes de retiro",
+        body,
+        subtitle="Estado de las solicitudes y del diario de retiro.",
+    )
+
+
+# --- 10. Backups -------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class BackupState:
+    backup: Backup
+    digest: bool  # a .sha256 file was written next to it
+    restore_checked: str | None  # time of the last successful `up.sh restore-check`, if recorded
+
+
+def _age(now: datetime, then: datetime) -> str:
+    hours = (now - then).total_seconds() / 3600
+    if hours < 48:
+        return f"hace {design.decimal(hours)} h"
+    return f"hace {int(hours // 24)} días"
+
+
+def backups_page(shell: Shell, states: Sequence[BackupState], stale: bool, now: datetime) -> str:
+    dumps = [s for s in states if ".dump." in s.backup.name]
+    latest = dumps[0] if dumps else None
+    checked = next((s for s in dumps if s.restore_checked), None)
+    cards = "".join(
+        (
+            kpi(
+                "Último respaldo cifrado",
+                latest.backup.modified.strftime("%Y-%m-%d %H:%M UTC") if latest else "Ninguno",
+                _age(now, latest.backup.modified) if latest else "",
+                tone="bad" if stale else "ok",
+            ),
+            kpi(
+                "Tamaño",
+                f"{latest.backup.size / 1024:.0f} KiB" if latest else "—",
+                "Volcado cifrado de la base científica.",
+            ),
+            kpi(
+                "Huella registrada",
+                "Sí" if latest and latest.digest else "No",
+                "SHA-256 del archivo cifrado, escrito al generarlo.",
+            ),
+            kpi(
+                "Última restauración comprobada",
+                checked.restore_checked or "—" if checked else "Sin constancia",
+                f"Respaldo {checked.backup.name}"
+                if checked
+                else "Se registra al ejecutar up.sh restore-check.",
+                tone="ok" if checked else "warn",
+            ),
+            kpi(
+                "Copia fuera del servidor",
+                "Desconocido",
+                "El panel no puede comprobar la tarea de su computadora.",
+                tone="warn",
+            ),
+        )
+    )
+
+    def state_badges(s: BackupState) -> str:
+        parts = [badge("Generado", "ok")]
+        parts.append(badge("Huella registrada", "ok") if s.digest else badge("Sin huella", "warn"))
+        parts.append(
+            badge("Restauración comprobada", "ok")
+            if s.restore_checked
+            else badge("Restauración sin comprobar", "muted")
+        )
+        parts.append(badge("Descarga desconocida", "muted"))
+        return " ".join(parts)
+
+    rows = [
+        (
+            s.backup.name,
+            s.backup.modified.strftime("%Y-%m-%d %H:%M UTC"),
+            f"{s.backup.size / 1024:.0f} KiB",
+            state_badges(s),
+        )
+        for s in states
+    ]
+    body = (
+        (
+            notice(
+                "<p><strong>No hay un respaldo de la base en las últimas 26 horas.</strong></p>",
+                "bad",
+            )
+            if stale
+            else ""
+        )
+        + f'<div class="kpis">{cards}</div>'
+        + card(
+            "Historial",
+            table(
+                ("Archivo", "Fecha", "Tamaño", "Estado"),
+                rows,
+                numeric=(2,),
+                raw=(3,),
+                empty_text="No hay respaldos en la carpeta.",
+            )
+            + '<p class="small muted">«Generado» solo indica que el archivo existe. La '
+            "restauración se comprueba en el servidor con <code>up.sh restore-check "
+            "&lt;archivo&gt;</code>, que verifica la huella, la integridad de gpg y restaura en "
+            "una base aislada; deja constancia junto al respaldo. El panel no abre los respaldos "
+            "ni ejecuta restauraciones ni borrados.</p>",
+            eyebrow="Respaldos cifrados y diarios",
+        )
+    )
+    return page(
+        shell,
+        "backups",
+        "Respaldos",
+        body,
+        subtitle="Distingue generado, huella registrada, restauración comprobada y copia externa.",
+    )
+
+
+# --- 11. Infrastructure ------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Infrastructure:
+    health: Mapping[str, bool]
+    host: Host
+    revision: str | None
+    booted: datetime | None  # host boot time (from uptime)
+    last_start: datetime | None  # last `up.sh start` (themis-pilot.service at boot)
+    backups_stale: bool
+
+
+def _meter(used: int | None, total: int | None) -> str:
+    if not used or not total:
+        return ""
+    w = min(100.0, used * 100 / total)
+    return (
+        '<svg class="meter" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">'
+        f'<rect width="{w:.1f}" height="10"></rect></svg>'
+    )
+
+
+def _gib(value: int | None) -> str:
+    return "no disponible" if value is None else f"{design.decimal(value / 1024**3)} GiB"
+
+
+def infrastructure(shell: Shell, info: Infrastructure, zone: Any) -> str:
+    h = info.host
+    memory_used = (
+        (h.memory_total - h.memory_available)
+        if h.memory_total and h.memory_available is not None
+        else None
+    )
+    load = " · ".join(design.decimal(v, 2) for v in h.load) if h.load else "no disponible"
+    health = table(
+        ("Servicio", "Estado"),
+        (
+            (name, badge("Disponible", "ok") if ok else badge("No disponible", "bad"))
+            for name, ok in info.health.items()
+        ),
+        raw=(1,),
+    )
+    booted_local = info.booted.astimezone(zone) if info.booted else None
+    start_local = info.last_start.astimezone(zone) if info.last_start else None
+    on_schedule = ""
+    if booted_local is not None:
+        minutes = booted_local.hour * 60 + booted_local.minute
+        on_schedule = (
+            "coincide con el encendido previsto"
+            if 7 * 60 + 45 <= minutes <= 8 * 60 + 30
+            else "fuera del horario previsto de encendido"
+        )
+    cards = "".join(
+        (
+            kpi(
+                "Disco",
+                f"{_gib(h.disk_used)} de {_gib(h.disk_total)}",
+                percent(share(h.disk_used, h.disk_total)) if h.disk_used and h.disk_total else "",
+            ),
+            kpi(
+                "Memoria en uso",
+                f"{_gib(memory_used)} de {_gib(h.memory_total)}",
+                percent(share(memory_used, h.memory_total))
+                if memory_used is not None and h.memory_total
+                else "",
+            ),
+            kpi("Carga (1, 5, 15 min)", load, "Promedio de procesos en ejecución."),
+            kpi(
+                "Tiempo encendido",
+                f"{design.decimal(h.uptime_hours)} h" if h.uptime_hours is not None else "—",
+                f"Desde {booted_local:%d/%m %H:%M}" if booted_local else "",
+            ),
+            kpi("Versión desplegada", info.revision or "desconocida", "Commit del servidor."),
+        )
+    )
+    schedule = (
+        '<dl class="kv">'
+        f"<dt>Encendido previsto</dt><dd>08:00 ({ZONE_NOTE})</dd>"
+        f"<dt>Apagado previsto</dt><dd>23:00 ({ZONE_NOTE})</dd>"
+        f"<dt>Último encendido del servidor</dt><dd>"
+        f"{e(f'{booted_local:%Y-%m-%d %H:%M}') if booted_local else 'no disponible'}"
+        f"{' · ' + e(on_schedule) if on_schedule else ''}</dd>"
+        "<dt>Arranque automático de THEMIS</dt><dd>"
+        + (
+            f"<code>themis-pilot.service</code> ejecutó <code>up.sh start</code> el "
+            f"{e(f'{start_local:%Y-%m-%d %H:%M}')}"
+            if start_local
+            else "sin constancia de <code>up.sh start</code> desde esta versión"
+        )
+        + "</dd>"
+        "<dt>Respaldo diario</dt><dd>"
+        f"{'sin respaldo en 26 horas' if info.backups_stale else 'al día'}</dd></dl>"
+        '<p class="small muted">El encendido y el apagado dependen de la automatización de Azure '
+        "(Logic Apps y apagado automático), que el panel <strong>no puede verificar</strong>: solo "
+        "ve la hora de arranque del servidor. El crédito y el tráfico se revisan en el portal.</p>"
+    )
+    body = (
+        f'<div class="kpis">{cards}</div><div class="grid g2">'
+        + card(
+            "Servicios",
+            health
+            + _meter(h.disk_used, h.disk_total)
+            + '<p class="small muted">Barra: ocupación del disco.</p>',
+            eyebrow="Salud",
+        )
+        + card("Disponibilidad y automatización", schedule, eyebrow="Horario")
+        + "</div>"
+    )
+    return page(
+        shell,
+        "infrastructure",
+        "Infraestructura",
+        body,
+        subtitle="Estado operativo del servidor del piloto, visto desde el panel.",
+    )
+
+
+# --- 12. Audit ----------------------------------------------------------------------------------
+
+AUDIT_ACTIONS = {
+    "auth.login": "Inicio de sesión",
+    "auth.logout": "Cierre de sesión",
+    "research.panel_read": "Consulta del panel o de microdatos",
+    "research.export": "Exportación",
+}
+OUTCOMES = {
+    "success": ("Correcto", "ok"),
+    "denied": ("Denegado", "bad"),
+    "failure": ("Fallo", "warn"),
+}
+
+
+@dataclass(frozen=True)
+class AuditEvent:
+    occurred_at: datetime
+    account: str
+    action: str
+    outcome: str
+
+
+def audit(
+    shell: Shell,
+    events: Sequence[AuditEvent],
+    total: int,
+    page_number: int,
+    size: int,
+    action: str | None,
+    zone: Any,
+) -> str:
+    options = [("", "Todos")] + list(AUDIT_ACTIONS.items())
+    tabs = "".join(
+        f'<a href="/admin/auditoria{("?accion=" + key) if key else ""}"'
+        f"{' aria-current="page"' if (key or None) == action else ''}>{e(label)}</a>"
+        for key, label in options
+    )
+    rows = [
+        (
+            ev.occurred_at.astimezone(zone).strftime("%Y-%m-%d %H:%M:%S"),
+            ev.account,
+            AUDIT_ACTIONS.get(ev.action, ev.action),
+            badge(*OUTCOMES.get(ev.outcome, (ev.outcome, "muted"))),
+        )
+        for ev in events
+    ]
+    pages_total = max(1, -(-total // size))
+    query = f"accion={action}&amp;" if action else ""
+    pager = (
+        '<nav class="pager" aria-label="Páginas">'
+        + (
+            f'<a href="/admin/auditoria?{query}pagina={page_number - 1}">Anterior</a>'
+            if page_number > 1
+            else "<span></span>"
+        )
+        + f"<span>Página {page_number} de {pages_total} · {number(total)} eventos</span>"
+        + (
+            f'<a href="/admin/auditoria?{query}pagina={page_number + 1}">Siguiente</a>'
+            if page_number < pages_total
+            else "<span></span>"
+        )
+        + "</nav>"
+    )
+    body = (
+        notice(
+            "<p>Eventos del registro de solo inserción del panel (dominio A), en hora de "
+            f"{ZONE_NOTE}. No contiene contraseñas, secretos, códigos de retiro ni respuestas. "
+            "Las lecturas de cada cuestionario quedan además, con su seudónimo, en "
+            "<code>microdata.access_log</code> del clúster científico.</p>"
+        )
+        + f'<nav class="tabs" aria-label="Tipo de evento">{tabs}</nav>'
+        + card(
+            "Eventos",
+            table(
+                ("Fecha", "Cuenta", "Evento", "Resultado"),
+                rows,
+                raw=(3,),
+                empty_text="Sin eventos.",
+            )
+            + pager,
+            eyebrow="Auditoría",
+        )
+    )
+    return page(
+        shell,
+        "audit",
+        "Auditoría",
+        body,
+        subtitle="Accesos, cierres de sesión, consultas y exportaciones.",
+    )
+
+
+# --- 4. Microdata (057, ADR-0036) ------------------------------------------------------------
+
+MICRODATA_NOTICE = notice(
+    "<p><strong>Vista individual reservada al investigador responsable</strong> (hoja de "
+    "información P-v1.0: «Solo el investigador responsable puede ver las respuestas "
+    "individuales»). Cada cuestionario aparece con un seudónimo, sin la referencia de la "
+    "organización, el código de retiro, la campaña, la hora ni el orden de llegada. Cada consulta "
+    "queda registrada. Solo lectura: no copie ni difunda respuestas individuales.</p>",
+    "warn",
+)
+PAGE_SIZE = 25
+
+
 def _substantive(record: Record) -> int:
-    states = {"NS", "PNR", "OM", "AB", "NA", "SE"}
     return sum(
         1
         for key, value in record.answers.items()
         if key not in PROVENANCE_VARIABLES
         and value is not None
-        and not (isinstance(value, str) and value in states)
+        and not (isinstance(value, str) and value in STATE_NAMES)
     )
 
 
-def microdata_list(
-    *, user: str, csrf: str, records: list[Record], exports: list[Export], now: datetime
+def _answer_kind(a: Answer) -> str:
+    if a.code in ("SE", "NA"):
+        return "skip"
+    if a.code in ("NS", "PNR", "OM", "AB") or a.label == "Sin valor":
+        return "st"
+    return ""
+
+
+def microdata(
+    shell: Shell,
+    *,
+    records: Sequence[Record],
+    query: str,
+    page_number: int,
+    selected: Record | None = None,
+    sections: Sequence[tuple[str, Sequence[Answer]]] = (),
 ) -> str:
-    rows = (
-        "".join(
-            f'<tr><td><a href="/admin/microdatos/{_e(r.pseudonym)}"><code>{_e(r.pseudonym)}</code>'
-            f'</a></td><td>{_e(r.instrument)}</td><td class="n">{_substantive(r)}</td></tr>'
-            for r in records
-        )
-        or '<tr><td colspan="3" class="muted">Aún no hay respuestas en este clúster.</td></tr>'
+    """Two panes: the pseudonymised list (left) and one questionnaire (right)."""
+    ordered = sorted(records, key=lambda r: r.pseudonym)  # never the order of arrival
+    found = [r for r in ordered if r.pseudonym.startswith(query)] if query else ordered
+    pages_total = max(1, -(-len(found) // PAGE_SIZE))
+    page_number = min(max(1, page_number), pages_total)
+    if selected is not None and selected in found:
+        page_number = found.index(selected) // PAGE_SIZE + 1
+    shown = found[(page_number - 1) * PAGE_SIZE : page_number * PAGE_SIZE]
+    q = f"q={query}&amp;" if query else ""
+    keep = f"?q={query}" if query else ""  # the page follows from the selected record
+    items = "".join(
+        f'<li><a href="/admin/microdatos/{e(r.pseudonym)}{keep}"'
+        f"{' aria-current="page"' if selected is not None and r == selected else ''}>"
+        f'<code>{e(r.pseudonym)}</code><span class="meta">{_substantive(r)} sustantivas</span>'
+        "</a></li>"
+        for r in shown
     )
-    export_rows = (
-        "".join(
-            f"<tr><td>{_e(e.id)}</td><td>{_e(e.occurred_at.strftime('%Y-%m-%d %H:%M UTC'))}</td>"
-            f'<td>{_e(e.account)}</td><td class="n">{_e(e.rows)}</td>'
-            f"<td><code>{_e(e.digest[:16])}…</code></td>"
-            f'<td class="{"bad" if e.obsolete else "ok"}">'
-            f"{'Obsoleta: destruya todas sus copias' if e.obsolete else 'Vigente'}</td></tr>"
-            for e in exports
+    if not items:
+        items = (
+            '<li class="empty">Ninguna respuesta coincide con el seudónimo.</li>'
+            if query
+            else '<li class="empty">Aún no hay respuestas en este clúster.</li>'
         )
-        or '<tr><td colspan="6" class="muted">Ninguna exportación.</td></tr>'
+    pager = (
+        '<nav class="pager" aria-label="Páginas">'
+        + (
+            f'<a href="/admin/microdatos?{q}pagina={page_number - 1}">Anterior</a>'
+            if page_number > 1
+            else "<span></span>"
+        )
+        + f"<span>{page_number} / {pages_total} · {number(len(found))}</span>"
+        + (
+            f'<a href="/admin/microdatos?{q}pagina={page_number + 1}">Siguiente</a>'
+            if page_number < pages_total
+            else "<span></span>"
+        )
+        + "</nav>"
     )
-    body = f"""
-<section id="microdatos"><h2>Microdatos <span class="badge">Individual</span></h2>
-{MICRODATA_NOTICE}
-<table><caption>{len(records)} cuestionarios, ordenados por seudónimo</caption>
-<tr><th scope="col">Seudónimo</th><th scope="col">Instrumento</th>
-<th scope="col" class="n">Preguntas con respuesta sustantiva</th></tr>{rows}</table>
-<p class="small muted">Una respuesta retirada desaparece de esta vista al aplicarse el retiro
-(<code>up.sh withdraw</code>). Las preguntas en blanco, no alcanzadas o saltadas se muestran como
-estados, nunca como respuestas.</p></section>
-<section id="exportar-microdatos"><h2>Exportación cifrada</h2>
-<p>Se genera en el servidor, por SSH, con <code>sh deploy/pilot-s1/up.sh microdata-export</code>:
-CSV y diccionario de variables cifrados con gpg (AES-256) con una frase que usted escribe y que no
-se guarda. El CSV en claro nunca toca el disco. Cada exportación queda sellada con el SHA-256 del
-CSV. Si después se aplica un retiro, la exportación queda obsoleta: destruya todas sus copias y
-genere otra (<code>up.sh microdata-status</code>).</p>
-<table><caption>Exportaciones selladas</caption><tr><th scope="col">N.º</th>
-<th scope="col">Fecha</th><th scope="col">Cuenta</th><th scope="col" class="n">Respuestas</th>
-<th scope="col">SHA-256 del CSV</th><th scope="col">Estado</th></tr>{export_rows}</table>
-</section>
-<p class="muted small">Consultado {_e(now.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC"))}.</p>
-"""
-    return layout("Microdatos", body, user, csrf, base="/admin", microdata=True)
-
-
-def _prompt(text: str) -> str:
-    return f'<br><span class="small muted">{_e(text)}</span>' if text else ""
-
-
-def microdata_response(
-    *, user: str, csrf: str, record: Record, sections: list[tuple[str, list[Answer]]]
-) -> str:
-    parts = []
-    for title, answers in sections:
-        rows = "".join(
-            f"<tr><td>{_e(a.item)}</td><td>{_e(a.title)}{_prompt(a.prompt)}</td>"
-            f"<td>{_e(a.label)}</td><td><code>{_e(a.code)}</code></td></tr>"
-            for a in answers
+    search = (
+        '<form class="search" method="get" action="/admin/microdatos" role="search">'
+        '<label class="sr" for="q">Buscar por seudónimo</label>'
+        f'<input id="q" name="q" type="search" value="{e(query)}" maxlength="16" '
+        'pattern="[0-9a-f]{1,16}" placeholder="Seudónimo (hexadecimal)" autocomplete="off" '
+        'spellcheck="false"><button type="submit" class="secondary">Buscar</button></form>'
+    )
+    left = f'<div>{search}<ul class="records">{items}</ul>{pager}</div>'
+    if selected is None:
+        right = card(
+            "Seleccione un cuestionario",
+            '<p class="muted">Elija un seudónimo de la lista. La lista está ordenada por '
+            "seudónimo, nunca por orden de llegada. No hay filtros por características: solo se "
+            "busca por seudónimo.</p>",
         )
-        parts.append(
-            f'<table><caption>{_e(title)}</caption><tr><th scope="col">Ítem</th>'
-            '<th scope="col">Pregunta</th><th scope="col">Respuesta</th>'
-            f'<th scope="col">Código</th></tr>{rows}</table>'
+    else:
+        index = found.index(selected) if selected in found else -1
+        prev_link = (
+            f'<a class="button secondary" href="/admin/microdatos/{e(found[index - 1].pseudonym)}'
+            f'{keep}">Anterior</a>'
+            if index > 0
+            else ""
         )
-    body = f"""
-<section id="cuestionario"><h2>Cuestionario <code>{_e(record.pseudonym)}</code></h2>
-{MICRODATA_NOTICE}
-<p>Instrumento <code>{_e(record.instrument)}</code>; hoja de información
-<code>{_e(record.consent)}</code>.</p>
-{"".join(parts)}
-<p><a href="/admin/microdatos">Volver a la lista</a></p></section>
-"""
-    return layout("Cuestionario", body, user, csrf, base="/admin", microdata=True)
+        next_link = (
+            f'<a class="button secondary" href="/admin/microdatos/{e(found[index + 1].pseudonym)}'
+            f'{keep}">Siguiente</a>'
+            if 0 <= index < len(found) - 1
+            else ""
+        )
+        parts = []
+        for title, answers in sections:
+            rows = "".join(
+                f'<tr class="{_answer_kind(a)}"><td>{e(a.item)}</td><td>{e(a.title)}'
+                f"{f'<br><span class="small muted">{e(a.prompt)}</span>' if a.prompt else ''}"
+                f'</td><td>{e(a.label)}</td><td class="code">{e(a.code)}</td></tr>'
+                for a in answers
+            )
+            parts.append(
+                f'<div class="table-wrap"><table class="answer"><caption>{e(title)}</caption>'
+                '<thead><tr><th scope="col">Ítem</th><th scope="col">Pregunta</th>'
+                '<th scope="col">Respuesta</th><th scope="col">Código</th></tr></thead>'
+                f"<tbody>{rows}</tbody></table></div>"
+            )
+        steps = (
+            f'<nav class="record-nav" aria-label="Cuestionario anterior o siguiente">'
+            f"{prev_link}{next_link}</nav>"
+        )
+        right = (
+            f'<section class="card" aria-label="Cuestionario {e(selected.pseudonym)}">'
+            f'<header class="card-head record-head"><div><p class="eyebrow">Cuestionario</p>'
+            f"<h2><code>{e(selected.pseudonym)}</code></h2></div>{steps}</header>"
+            f'<p class="stat-line"><span>Instrumento <strong>{e(selected.instrument)}</strong>'
+            f"</span><span>Hoja de información <strong>{e(selected.consent)}</strong></span>"
+            f"<span>{_substantive(selected)} respuestas sustantivas</span></p>"
+            '<p class="small muted">En cursiva: no sabe, prefiere no responder, omisión o no '
+            "alcanzada. En gris claro: no aplica o salto del instrumento.</p>"
+            f"{''.join(parts)}{steps}</section>"
+        )
+    body = MICRODATA_NOTICE + f'<div class="split">{left}{right}</div>'
+    return page(
+        shell,
+        "microdata",
+        "Microdatos",
+        body,
+        subtitle="Cuestionarios seudonimizados, solo lectura.",
+    )

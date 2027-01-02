@@ -15,7 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from themis.admin import pages
+from themis.admin import design, pages
+from themis.admin.design import Shell
 from themis.admin.system import Host, JournalState
 from themis.research.domain.instrument import S1_V04_ITEMS, V21_CODES
 from themis.research.monitor.aggregates import (
@@ -26,6 +27,7 @@ from themis.research.monitor.aggregates import (
     Snapshot,
     distributions,
     export_csv,
+    progress,
     public_progress,
 )
 from themis.research.monitor.questions import (
@@ -267,48 +269,148 @@ def test_public_progress_is_written_once_per_day_or_on_a_status_change(tmp_path:
     assert not PublicProgress(None).record(snapshot(), day)
 
 
-# --- Page --------------------------------------------------------------------------------
+# --- Pages (058: one per section) ---------------------------------------------------------
+
+SHELL = Shell("research_admin-001@example.test", "x", False, "Campaña", "ok", "2027-01-01 12:00")
+DAILY = [("2026-12-29", 3, 3), ("2026-12-30", 10, 13), ("2026-12-31", 11, 24)]
+SCRIPT = '<script src="/admin/static/panel.js">'
+TODAY = date(2027, 1, 1)
+NOW = datetime(2027, 1, 1, 17, 0, tzinfo=UTC)
 
 
-def render(s: Snapshot) -> str:
-    return pages.dashboard(
-        user="research_admin-001@example.test",
-        csrf="x",
-        snapshot=s,
-        names={"17": "PICHINCHA"},
-        daily=[("2026-12-29", 3, 3), ("2026-12-30", 10, 13), ("2026-12-31", 11, 24)],
-        backups=[],
-        backups_stale=True,
-        journal=JournalState(False, 0, 0),
-        host=Host(None, None, None, None, None, None),
-        health={"Base científica": True},
-        exports=[],
-        now=datetime(2027, 1, 1, 17, 0, tzinfo=UTC),
-        today=date(2027, 1, 1),
-    )
+def sections(s: Snapshot) -> dict[str, str]:
+    names = {"17": "PICHINCHA"}
+    host = Host(None, None, None, None, None, None)
+    info = pages.Infrastructure({"Base científica": True}, host, None, None, None, True)
+    out = {
+        "overview": pages.overview(SHELL, s, DAILY, TODAY),
+        "participation": pages.participation(SHELL, s),
+        "lab": pages.laboratory(SHELL, s),
+        "quality": pages.quality(SHELL, s, names, None),
+        "territory": pages.territory(SHELL, s, names, None, None),
+        "exports": pages.exports(SHELL, s, [], None),
+        "withdrawals": pages.withdrawals(SHELL, s, JournalState(False, 0, 0)),
+        "backups": pages.backups_page(SHELL, [], True, NOW),
+        "infrastructure": pages.infrastructure(SHELL, info, UTC),
+        "audit": pages.audit(SHELL, [], 0, 1, 50, None, UTC),
+        "report": pages.report(s, names, None, NOW, TODAY),
+    }
+    for key, _title, _variables in SECTIONS:
+        for view in ("grafico", "tabla"):
+            out[f"results-{key}-{view}"] = pages.results(SHELL, s, names, None, key, view)
+    return out
 
 
-def test_dashboard_has_sections_every_question_and_no_script() -> None:
-    html = render(snapshot())
-    assert "<script" not in html and "style=" not in html and "ORG-" not in html
-    for key, _name in pages.NAV:
-        assert f'id="{key}"' in html and f'href="#{key}"' in html
-    for q in QUESTIONS:
-        assert f'id="q-{q.variable}"' in html
-    for text in (
-        "Días restantes",
-        "Necesarias por día",
-        "Provisional",
-        "Exploratorio",
-        "eventos registrados",
-        "no revisada para S1 v0.4",
-        "<polyline",
-    ):
-        assert text in html
+def test_every_page_has_the_shell_and_no_inline_script_or_reference() -> None:
+    for name, html in sections(snapshot()).items():
+        assert re.findall(r"<script[^>]*>", html) == [SCRIPT], name
+        assert "style=" not in html and "ORG-" not in html and "K02" not in html, name
+        if name != "report":
+            for section in design.SECTIONS:
+                assert (f'href="{section.path}"' in html) is (section.key != "microdata"), name
+            assert 'aria-current="page"' in html, name
+
+
+def test_results_cover_every_question_in_both_views() -> None:
+    pages_ = sections(snapshot())
+    for view in ("grafico", "tabla"):
+        html = "".join(v for k, v in pages_.items() if k.endswith(view))
+        for q in QUESTIONS:
+            assert f'id="q-{q.variable}"' in html, (view, q.variable)
+    # A dimension that does not exist falls back to the first one.
+    first = pages.results(SHELL, snapshot(), {}, None, "nada", "x")
+    assert 'aria-current="page">' + SECTIONS[0][1] in first
+
+
+def test_overview_and_sections_show_the_expected_content() -> None:
+    found = sections(snapshot())
+    for text in ("Días restantes", "Necesarias por día", "Provisional", "<polyline"):
+        assert text in found["overview"] + found["results-trabajo-grafico"], text
+    assert "Estimación operativa" in found["overview"]
+    assert "THM-CAMP-r1-a1b2c3d4" in found["overview"]  # the state card names the campaign
+    assert "eventos registrados" in found["participation"]
+    assert "Exploratorio" in found["lab"] and "no revisada para S1 v0.4" in found["lab"]
+    assert "fraude" in found["quality"]  # says there is no such indicator
+    assert "no puede verificar" in found["infrastructure"]
+    assert "08:00" in found["infrastructure"] and "23:00" in found["infrastructure"]
     # 2027-01-01 to 2027-02-22, today included: 53 days.
-    assert '<div class="v">53</div>' in html
+    assert '<p class="kpi-value">53</p>' in found["overview"]
 
 
-def test_dashboard_empty_state() -> None:
-    html = render(snapshot(stored=0, marginals={}, shapes={}, classes={}))
-    assert "Aún no hay respuestas" in html and INSUFFICIENT in html
+def test_pace_is_computed_from_the_system_counts() -> None:
+    s = snapshot()
+    p = pages.pace(s, progress(s), TODAY)
+    assert (p.elapsed, p.left) == (4, 53)
+    assert p.average == progress(s).received / 4
+    assert p.needed == (400 - 24) / 53
+
+
+def test_report_suppresses_small_cells_and_has_no_navigation() -> None:
+    html = sections(snapshot())["report"]
+    assert 'class="sidebar"' not in html and "Informe exploratorio" in html
+    assert SUPPRESSED.replace("<", "&lt;") in html
+    assert "T · evidencia" not in html  # the exploratory reading stays in the panel
+    for cell in re.findall(r'<td class="n">([^<]*)</td>', html):
+        assert cell in ("0", "&lt;10") or int(cell.replace(" ", "")) >= 10, cell
+
+
+def test_backups_never_say_verified_from_a_file_alone(tmp_path: Path) -> None:
+    from themis.admin import system
+
+    name = "research-20270101T031500Z.dump.gpg"
+    (tmp_path / name).write_bytes(b"x")
+    bare = system.evidence(tmp_path, name)
+    assert not bare.digest and bare.restore_checked is None
+    (tmp_path / f"{name}.sha256").write_text("a" * 64, encoding="utf-8")
+    (tmp_path / f"{name}.restore-check").write_text(
+        '{"checked_at":"2027-01-01T04:00:00Z","tables":14,"responses":6}', encoding="utf-8"
+    )
+    proof = system.evidence(tmp_path, name)
+    assert proof.digest and proof.restored_responses == 6
+    assert proof.restore_checked == datetime(2027, 1, 1, 4, tzinfo=UTC)
+    assert system.evidence(tmp_path, "../" + name).restore_checked is None
+    found = system.backups(tmp_path)
+    plain = pages.backups_page(SHELL, [pages.BackupState(found[0], False, None)], False, NOW)
+    assert "Restauración sin comprobar" in plain and "Sin huella" in plain
+    assert "Restauración comprobada" not in plain.split("Historial")[1]
+    checked = pages.backups_page(SHELL, [pages.BackupState(found[0], True, "x")], False, NOW)
+    assert "Restauración comprobada" in checked.split("Historial")[1]
+    assert "Desconocido" in checked  # the off-server copy is never assumed
+
+
+def test_last_start_and_boot_time(tmp_path: Path) -> None:
+    from themis.admin import system
+
+    assert system.last_start(tmp_path) is None
+    (tmp_path / "last-start").write_text("2027-01-01T13:00:05Z\n", encoding="utf-8")
+    assert system.last_start(tmp_path) == datetime(2027, 1, 1, 13, 0, 5, tzinfo=UTC)
+    host = Host(None, None, None, None, None, 2.0)
+    assert system.booted(host, NOW) == datetime(2027, 1, 1, 15, 0, tzinfo=UTC)
+
+
+def test_pixel_map_shades_provinces_from_the_custody_file() -> None:
+    pixmap = {
+        "format": "THEMIS-PIXMAP v1",
+        "national": {"legend": ["17", "09"], "rows": ["AAB.", ".BB."]},
+        "attribution": "Cartografía: INEC",
+    }
+    html = pages.pixel_map(pixmap, {"17": 12, "09": 0})
+    assert 'class="c4"' in html and 'class="c0"' in html and "INEC" in html
+    assert "Mapa no montado" in pages.pixel_map(None, {})
+    assert "Mapa no montado" in pages.pixel_map({"format": "otro"}, {})
+
+
+def test_empty_state() -> None:
+    html = pages.results(
+        SHELL, snapshot(stored=0, marginals={}, shapes={}, classes={}), {}, None, "trabajo", "x"
+    )
+    assert "Aún no hay respuestas" in html
+    lab = pages.laboratory(SHELL, snapshot(stored=0, marginals={}, shapes={}, classes={}))
+    assert INSUFFICIENT in lab
+
+
+def test_the_top_bar_names_the_state_but_never_the_campaign_code() -> None:
+    # 058: the shell is on every page, microdata included (057: no campaign identifier there).
+    text, tone = pages.campaign_chip(snapshot())
+    assert text == "Campaña abierta hasta el 22/02/2027" and tone == "ok"
+    assert "THM-CAMP" not in text

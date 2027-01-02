@@ -11,7 +11,7 @@ import json
 import os
 import shutil
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
@@ -111,6 +111,52 @@ def host(folder: Path) -> Host:
     except (OSError, ValueError, IndexError):
         uptime = None
     return Host(used, total, memory.get("MemTotal"), memory.get("MemAvailable"), load, uptime)
+
+
+@dataclass(frozen=True)
+class BackupEvidence:
+    """What the folder proves about one backup (058): never more than the files show."""
+
+    digest: bool  # ``<file>.sha256`` written by ``backup.sh`` when it was generated
+    restore_checked: datetime | None  # ``<file>.restore-check`` left by a successful check
+    restored_responses: int | None
+
+
+def evidence(folder: Path, name: str) -> BackupEvidence:
+    """Reads the two small side files of a backup; the encrypted file itself is never opened."""
+    if "/" in name or "\\" in name or name.startswith("."):
+        return BackupEvidence(False, None, None)
+    digest = (folder / f"{name}.sha256").is_file()
+    checked: datetime | None = None
+    responses: int | None = None
+    try:
+        raw = (folder / f"{name}.restore-check").read_text(encoding="utf-8")[:512]
+        row = json.loads(raw)
+        if isinstance(row, dict):
+            checked = datetime.fromisoformat(str(row["checked_at"]).replace("Z", "+00:00"))
+            if checked.tzinfo is None:
+                checked = checked.replace(tzinfo=UTC)
+            value = row.get("responses")
+            responses = value if isinstance(value, int) and value >= 0 else None
+    except (OSError, ValueError, KeyError, TypeError):
+        checked, responses = None, None
+    return BackupEvidence(digest, checked, responses)
+
+
+def last_start(state: Path) -> datetime | None:
+    """Time of the last ``up.sh start`` (the file ``last-start`` that it leaves in the state)."""
+    try:
+        raw = (state / "last-start").read_text(encoding="utf-8").strip()[:64]
+        when = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except (OSError, ValueError):
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=UTC)
+
+
+def booted(found: Host, now: datetime) -> datetime | None:
+    if found.uptime_hours is None:
+        return None
+    return now - timedelta(hours=found.uptime_hours)
 
 
 def api_healthy(url: str) -> bool:

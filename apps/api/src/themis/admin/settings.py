@@ -29,6 +29,7 @@ from themis.research.domain.profile import DatasetProfile, profile_for_mode
 READ_CREDENTIAL = "RESEARCH_DB_MONITOR_PASSWORD"
 MICRODATA_CREDENTIAL = "RESEARCH_DB_MICRODATA_PASSWORD"
 ACCOUNT = re.compile(r"research_admin-[0-9]{3}")
+REVISION = re.compile(r"[0-9a-f]{7,40}")
 ROLE = "research_admin"
 
 
@@ -49,6 +50,9 @@ class AdminSettings:
     public: Path | None = None
     microdata_password: str | None = field(default=None, repr=False)
     microdata_accounts: frozenset[str] = frozenset()
+    # 058: the deployed commit (up.sh, git) and the pixel map of DPA 2026 (custody, read-only).
+    revision: str | None = None
+    pixmap: Path | None = None
 
     @property
     def microdata(self) -> bool:
@@ -68,6 +72,10 @@ class AdminSettings:
         names = environ.get("THEMIS_ADMIN_NAMES", "")
         occupations = environ.get("THEMIS_ADMIN_OCCUPATIONS", "")
         public = environ.get("THEMIS_ADMIN_PUBLIC", "")
+        pixmap = environ.get("THEMIS_ADMIN_MAP", "")
+        revision = environ.get("THEMIS_ADMIN_REVISION", "").strip()
+        if revision and not REVISION.fullmatch(revision):
+            raise ValueError("Revision del panel no valida")
         # 057: "none" is what up.sh exports when the secret does not exist yet.
         microdata = environ.get(MICRODATA_CREDENTIAL, "")
         accounts = frozenset(
@@ -80,6 +88,8 @@ class AdminSettings:
         return cls(
             microdata_password=microdata if microdata not in ("", "none") else None,
             microdata_accounts=accounts,
+            revision=revision or None,
+            pixmap=Path(pixmap) if pixmap else None,
             occupations=Path(occupations) if occupations else None,
             public=Path(public) if public else None,
             domain_a=Settings.load("themis_app", environ),
