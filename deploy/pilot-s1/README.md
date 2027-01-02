@@ -221,13 +221,27 @@ ssh -L 13270:127.0.0.1:13270 <servidor>      # desde su computadora
 ```
 
 - **Muestra:** agregados de la campaña del perfil en marcha, retiros, respaldos y salud del servidor.
-- **056, secciones:**
-  - **Vista general:** recibidas, válidas provisionales, retiradas, meta, días restantes, promedio y necesidad diaria, evolución acumulada, organizaciones y provincia.
-  - **Embudo:** eventos registrados, que no son personas.
-  - **Resultados:** todas las preguntas cerradas de S1, con N_apl, N_sus, estados y saltos del §13.2 del protocolo.
-  - **Evidencia (exploratoria):** clases de E1 a E4 y CD-3 a CD-5, cobertura, omisiones, límites SA-03 y la lectura T, I y F. Por debajo de 10 muestra «Información insuficiente».
-  - Se consulta una variable cada vez, sin cruces, con `research_monitor` y las funciones de `r0012`.
-- **Exportación:** CSV de agregados con celdas suprimidas, auditado. Desde 056 incluye todas las preguntas, las procedencias, las clases de los indicadores y la versión del instrumento y del diccionario.
+- **058, una página por sección ([ADR-0037](../../docs/adr/0037-panel-privado-por-secciones-y-script-propio.md) propuesto),** con menú lateral plegable y barra superior (cuenta, estado de la campaña, hora de actualización y salida). Cada página exige la sesión y queda auditada (`research.panel_read`).
+
+  | Sección | Ruta | Contenido |
+  |---|---|---|
+  | Vista general | `/admin` | Recibidas, válidas provisionales, retiradas, % de la meta, faltantes, días restantes, promedio y necesidad diaria, organización confirmada, estado; evolución acumulada frente al ritmo uniforme, barras diarias y calendario. La proyección se rotula «estimación operativa». |
+  | Participación | `/admin/participacion` | Embudo de contadores con cada denominador; son eventos, no personas. |
+  | Resultados | `/admin/resultados` | Las preguntas cerradas de S1 por dimensión, en gráfico o tabla, con N, N_apl, N_sus, los seis estados por separado y la nota metodológica. |
+  | Microdatos | `/admin/microdatos` | Solo cuentas autorizadas (ADR-0036): lista seudonimizada paginada, búsqueda por seudónimo y cuestionario con anterior y siguiente. |
+  | Laboratorio neutrosófico | `/admin/laboratorio` | E1 a E4 y CD-3 a CD-5: definición, regla, denominador, clases en barras apiladas, cobertura, indeterminación, omisiones, NAp, comparación convencional y límites SA-03. CD-1 y CD-2 no disponibles. Exploratorio. |
+  | Calidad de datos | `/admin/calidad` | Completitud, omisión, no aplica, rechazos y duplicados por pregunta, siempre en agregado. |
+  | Territorio y organizaciones | `/admin/territorio` | Provincia (con el mapa de la DPA 2026 si está en custodia), actividad, tipo de organización y vinculación con el directorio. |
+  | Exportaciones | `/admin/exportaciones` | CSV de agregados, diccionario, informe imprimible (`/admin/informe`, guardar como PDF desde el navegador) y el procedimiento de microdatos por SSH. |
+  | Solicitudes de retiro | `/admin/retiros` | Pendientes, aplicados y estado del diario. |
+  | Respaldos | `/admin/respaldos` | Cada respaldo como «generado», «huella registrada», «restauración comprobada» (constancia de `restore-check`) y «descarga desconocida». |
+  | Infraestructura | `/admin/infraestructura` | Servicios, disco, memoria, carga, tiempo encendido, versión desplegada y horario previsto (sin afirmar que la automatización de Azure funcione). |
+  | Auditoría | `/admin/auditoria` | Accesos, salidas, consultas y exportaciones del panel. |
+
+  Se consulta una variable cada vez, sin cruces, con `research_monitor` y las funciones de `r0012`. Sin sesión, toda ruta redirige al acceso.
+- **Exportación:** CSV de agregados con celdas suprimidas, auditado. Desde 056 incluye todas las preguntas, las procedencias, las clases de los indicadores y la versión del instrumento y del diccionario. 058 añade el diccionario de variables (`/admin/exportaciones/diccionario.csv`, auditado, sin respuestas).
+- **Actualizar solo el panel (058):** `sh deploy/pilot-s1/up.sh admin-update` reconstruye la imagen y recrea únicamente `admin` y `admin-gate`, sin tocar la web pública, la API, Caddy ni las bases. Se niega si el código nuevo necesita una migración de cualquiera de los dos dominios; entonces se usa `update`. La API pública toma la imagen reconstruida en su próxima recreación (por ejemplo, al encender el servidor).
+- **Constancias (058):** `up.sh restore-check <archivo>` deja `<archivo>.restore-check` (hora, tablas y respuestas restauradas, sin contenido), y `up.sh start` deja `admin-state/last-start`. El panel las lee para no afirmar nada que un archivo por sí solo no demuestra.
 - **Seguimiento público (056):** el panel escribe `public-r1/r1-progress.json` una vez por día hábil, o si cambia el estado de la campaña. Contiene las válidas redondeadas a la decena inferior («Menos de 10» por debajo del umbral), el estado, las fechas y la meta, sin ningún resultado. La web lo monta en solo lectura y lo muestra en `/observatorio`.
 - **Estado del panel:** en `<secretos>/admin-state/`.
 - **Microdatos (057, [ADR-0036](../../docs/adr/0036-microdatos-del-responsable-y-exportacion-cifrada.md)):** solo para las cuentas de `THEMIS_ADMIN_MICRODATA_ACCOUNTS` en `~/themis-pilot.env` (por ejemplo, `research_admin-001`). Sin esa variable, la vista y la exportación quedan cerradas.
@@ -238,9 +252,11 @@ ssh -L 13270:127.0.0.1:13270 <servidor>      # desde su computadora
   - **Primera actualización tras 057:** `update` crea el rol `research_microdata` y su secreto antes de migrar a `r0013_microdata`.
 - **Primera actualización tras 053:** `update` migra el dominio A del servidor a `0013_research_admin` (solo cuentas del panel y su auditoría).
 
-## 11. Encendido y apagado diarios en Azure (056)
+## 11. Encendido y apagado diarios en Azure (056; corregido en 058)
 
-La cuenta de Azure Automation `themis-automation` enciende la VM a las 08:00 y la apaga y desasigna a las 23:00, hora de Ecuador, con el runbook [`azure-power.ps1`](azure-power.ps1) (PowerShell 7.2). Se configura una sola vez en el Portal:
+**Configuración en uso (REPORTADO por el responsable, 058):** una Logic App enciende la VM a las 08:00 y el «Apagado automático» propio de la VM la apaga a las 23:00, hora de Ecuador. El panel no puede verificarla: solo ve la hora de arranque del servidor y la constancia de `up.sh start`, en `/admin/infraestructura`. Ningún cambio de 058 toca la Logic App, Automation, los permisos ni el apagado.
+
+**Alternativa documentada en 056 (no en uso):** la cuenta de Azure Automation `themis-automation` enciende la VM a las 08:00 y la apaga y desasigna a las 23:00 con el runbook [`azure-power.ps1`](azure-power.ps1) (PowerShell 7.2). Se configura una sola vez en el Portal:
 
 1. **Identidad administrada:** en `themis-automation`, activar la identidad asignada por el sistema.
 2. **Permiso:** en la VM, conceder a esa identidad el rol «Colaborador de máquina virtual», con la VM como único ámbito.
@@ -254,4 +270,4 @@ Notas:
 - No se guarda ninguna credencial.
 - THEMIS arranca solo al encender (`themis-pilot.service`).
 - El retiro (22:00), el respaldo (22:15) y la copia al equipo del responsable (22:40) ocurren antes del apagado.
-- Si la VM tiene activado el «Apagado automático» propio, debe desactivarse para que no haya dos programaciones.
+- Con esta alternativa, el «Apagado automático» propio de la VM debe desactivarse para que no haya dos programaciones.

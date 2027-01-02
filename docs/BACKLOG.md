@@ -300,6 +300,19 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 058 - Rediseño del panel privado por secciones (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Hecho (R1 en curso; ninguna respuesta, campaña, consentimiento, instrumento ni clave tocados; sin migraciones):** [ADR-0037](adr/0037-panel-privado-por-secciones-y-script-propio.md) (propuesto).
+- **Panel:** acceso nuevo; menú lateral plegable y barra superior; doce secciones en páginas propias, cada una con sesión, rol y auditoría (ver [README del piloto §10](../deploy/pilot-s1/README.md)); sistema de diseño en `themis.admin.design` (SVG generado en el servidor, tema claro u oscuro, impresión A4).
+- **Script propio** de mejora progresiva y fuentes Outfit servidas por el panel; la política de contenido añade solo `script-src 'self'` y `font-src 'self'`.
+- **Sin cambios de reglas:** mismos denominadores, estados, supresión (§13.2) y derivaciones de 056; microdatos con la separación de ADR-0036.
+- **Operación:** `up.sh admin-update` (solo el panel, sin migraciones), constancia de `restore-check` junto al respaldo, constancia de `up.sh start` y la revisión desplegada. El README §11 se corrige con la configuración de encendido y apagado REPORTADA por el responsable.
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PB-18 | Aprobar o rechazar ADR-0037 (script propio en el panel) | P1, del responsable |
+| PB-19 | Decidir si AGENTS.md §1 admite el lema «..And justice for all» en el acceso del panel privado (hoy dice «no uses eslogan») | P2, del responsable |
+
 ### PROMPT 057 - Microdatos del responsable y exportación cifrada (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (R1 en curso; ninguna respuesta tocada):** [ADR-0036](adr/0036-microdatos-del-responsable-y-exportacion-cifrada.md) (propuesto).
