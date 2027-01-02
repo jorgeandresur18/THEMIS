@@ -300,6 +300,37 @@ Pendiente mínimo de R1, agrupado en A (revisiones externas), B (decisiones B-1 
 | PIL-05 | Aviso de consumo de datos en la hoja de información, si R1 usa S1 | P2 |
 | PIL-06 | Prueba en un teléfono físico de gama baja | P2 |
 
+### PROMPT 059 - Organizaciones vinculadas en el panel privado (rama `work/her-11-sri`, sin integrar en `main`)
+
+**Revisión previa:**
+- La base guarda de cada organización solo `corpus.responses.organisation_ref`: `ORG-` más un HMAC-SHA-256 del RUC con `RESEARCH_FORM_ORG_KEY`. Es un cálculo de un solo sentido, fuera de las respuestas. Nunca se guardan el RUC ni el nombre.
+- El recorrido de la clave: la API la usa para calcular la referencia, y el responsable la custodia sin conexión (R-14).
+- Ningún rol lee la columna ni existe ninguna función de vinculación (ADR-0031 D31-05, aceptado). Los microdatos nunca sirven la referencia (ADR-0036).
+- La hoja P-v1.0 aceptada dice: «THEMIS no guarda ni el RUC ni el nombre», «se guarda aparte de sus respuestas y ninguna cuenta de análisis puede leerlo» y «no se publicarán resultados por organización sin controles de privacidad aprobados».
+
+**Hecho (R1 en curso; ninguna respuesta, campaña, consentimiento, instrumento ni clave tocados; sin migraciones):**
+- **Sección `/admin/organizaciones`**, con sesión, rol y auditoría `research.panel_read` como las demás. Muestra:
+  - las respuestas vinculadas y las organizaciones distintas (totales de r0012);
+  - el máximo posible de participaciones en una misma organización (vinculadas − distintas + 1), que demuestra sin leer la referencia cuándo ninguna llega al umbral de 10;
+  - V18 y V20 con su procedencia, sobre todas las respuestas y una variable cada vez;
+  - la tabla de alcance, con lo disponible y lo bloqueado.
+- **Microdatos:** la tarjeta «Organización vinculada» de cada cuestionario muestra el estado (de V18 y P18; con la instantánea H11, `P18 = derived` solo se admite con una organización válida del listado), el tipo y la actividad registrada. Si no hay vinculación, dice «Sin organización vinculada».
+- **«Territorio y organizaciones»** pasa a llamarse «Territorio».
+
+**Bloqueado, con su motivo:**
+
+| Elemento | Motivo | Qué haría falta |
+|---|---|---|
+| Nombre, RUC, provincia de la organización y enlace a su ficha, en el módulo y en el visor individual | Exige leer `organisation_ref` y tener la clave en el panel: lo prohíben D31-05, ADR-0036 y R-14. Además, P-v1.0 promete que no se guardan ni el RUC ni el nombre | Decisión del responsable, un ADR que sustituya D31-05 y esa parte de ADR-0036, una revisión jurídica y ética de si P-v1.0 cubre esta consulta y, si no la cubre, una hoja nueva **solo para quienes participen después**. Nunca retroactivamente |
+| Buscador y paginación de organizaciones vinculadas | No hay lista que buscar sin la clave | Lo mismo |
+| Participaciones por organización | Agrupar por la referencia exige una función nueva sobre la columna (D31-05) y los criterios de divulgación por organización (PIL-13) | Un ADR, PIL-13 y una migración ensayada |
+| Indicadores laborales por organización | AGENTS.md §4.8: autorización de fase, una revisión de la ERS (RB-08, RB-13, RB-19) y un ADR, más la validación metodológica, ética, jurídica y de privacidad | Esa secuencia completa |
+
+| ID | Ítem | Prior. |
+|---|---|---|
+| PB-20 | Decidir si el responsable debe poder ver la organización de cada respuesta y, en su caso, el ADR que sustituya D31-05 (dónde vive la clave, quién la usa, qué se registra) | P2, del responsable |
+| PB-21 | Criterios de divulgación por organización (PIL-13) antes de cualquier recuento o indicador por organización | P2 |
+
 ### PROMPT 058 - Rediseño del panel privado por secciones (rama `work/her-11-sri`, sin integrar en `main`)
 
 **Hecho (R1 en curso; ninguna respuesta, campaña, consentimiento, instrumento ni clave tocados; sin migraciones):** [ADR-0037](adr/0037-panel-privado-por-secciones-y-script-propio.md) (propuesto).
