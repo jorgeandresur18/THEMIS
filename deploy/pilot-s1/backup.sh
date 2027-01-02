@@ -102,9 +102,16 @@ restore-check)
   $GPG --passphrase-file "$KEY" --decrypt "$FILE" |
     docker exec -i "$NAME" pg_restore -U postgres -d restored --no-owner --no-privileges --exit-on-error
   echo "perfil del respaldo: $(dump_profile "$FILE" "$KEY" "$PG" | sed 's/^$/anterior a r0010/')"
-  docker exec "$NAME" psql -XAtq -U postgres -d restored -c \
+  COUNTS=$(docker exec "$NAME" psql -XAtq -U postgres -d restored -c \
     "SELECT 'tables=' || count(*) FROM pg_tables WHERE schemaname IN ('corpus','admission','ops');
-     SELECT 'responses=' || count(*) FROM corpus.responses;"
+     SELECT 'responses=' || count(*) FROM corpus.responses;")
+  echo "$COUNTS"
+  # 058: proof of the check next to the backup (time and counts only, never content), so the panel
+  # can tell «restauración comprobada» apart from «generado». It goes away with the backup (cron).
+  TABLES=$(echo "$COUNTS" | sed -n 's/^tables=//p'); RESPONSES=$(echo "$COUNTS" | sed -n 's/^responses=//p')
+  printf '{"checked_at":"%s","tables":%s,"responses":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    "${TABLES:-0}" "${RESPONSES:-0}" > "$FILE.restore-check" 2>/dev/null ||
+    echo "Aviso: no se pudo dejar la constancia $FILE.restore-check" >&2
   ;;
 restore)
   # 040 (full recovery, README §5): the complete dump (schema, data, owners and grants) into the

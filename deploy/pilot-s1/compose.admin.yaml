@@ -34,12 +34,17 @@ services:
       # only thing the panel writes outside its state: rounded counts, read by the public web).
       THEMIS_ADMIN_OCCUPATIONS: /h11/SYN-CAT-CIUO08.json
       THEMIS_ADMIN_PUBLIC: /public
+      # 058: the commit the image was built from (up.sh) and the DPA 2026 pixel map (INEC
+      # cartography, custody) for the territory page; both optional.
+      THEMIS_ADMIN_REVISION: ${THEMIS_ADMIN_REVISION:-}
+      THEMIS_ADMIN_MAP: /h11/SYN-MAP-DPA2026.json
     volumes:
       - ${THEMIS_ADMIN_BACKUPS_DIR:?Declare the backups folder}:/backups:ro
       - ${THEMIS_ADMIN_STATE_DIR:?Declare the state folder of the panel}:/state
       - ${THEMIS_R1_PUBLIC_DIR:?Declare the public follow-up folder}:/public
       - ${THEMIS_H11_SERVE_DIR:?Declare the custody folder}/SYN-CAT-DPA2026.json:/h11/SYN-CAT-DPA2026.json:ro
       - ${THEMIS_H11_SERVE_DIR:?Declare the custody folder}/SYN-CAT-CIUO08.json:/h11/SYN-CAT-CIUO08.json:ro
+      - ${THEMIS_ADMIN_MAP_FILE:-/dev/null}:/h11/SYN-MAP-DPA2026.json:ro
       - research-journal:/journal:ro
     # Internal networks only (053, RR-053-2 corrected): no route out of the host. It reaches the
     # domain A database through admin-db (not backend, so the public web cannot reach it), the

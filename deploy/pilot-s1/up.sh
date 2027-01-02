@@ -60,8 +60,8 @@ SYN-CAT-CIUO08.json 240b3709aae36fca08689058f3ac2a241a26f6b61be23db7e501fc707373
 SYN-MAP-DPA2026.json c8aa50b6406c54f6f2e618e3136a00ff842bf950e45d08d01aa29e1675d753c0
 "
 
-USAGE="uso: up.sh up | update | start | down | check | status | withdraw | backup | restore-check <archivo> | restore <volcado.gpg> <diario.gpg> | admin-account <n> | admin-password <n> | open-r1 [paso] | close-r1 | microdata-export | microdata-status"
-case "${1:-}" in up|update|start|down|check|status|withdraw|backup|restore-check|restore|admin-account|admin-password|open-r1|close-r1|microdata-export|microdata-status) ;; *) echo "$USAGE" >&2; exit 2;; esac
+USAGE="uso: up.sh up | update | admin-update | start | down | check | status | withdraw | backup | restore-check <archivo> | restore <volcado.gpg> <diario.gpg> | admin-account <n> | admin-password <n> | open-r1 [paso] | close-r1 | microdata-export | microdata-status"
+case "${1:-}" in up|update|admin-update|start|down|check|status|withdraw|backup|restore-check|restore|admin-account|admin-password|open-r1|close-r1|microdata-export|microdata-status) ;; *) echo "$USAGE" >&2; exit 2;; esac
 [ "${THEMIS_PILOT_ENABLE:-}" = yes ] || { echo "Perfil de Internet deshabilitado (THEMIS_PILOT_ENABLE=yes para activarlo, con autorizaciÃ³n)" >&2; exit 2; }
 : "${THEMIS_DEMO_DOMAIN:?}" "${THEMIS_H11_SERVE_DIR:?}" "${THEMIS_H11_ACT:?}"
 : "${THEMIS_H11_PUBLICATION_ACT:?Publishing the H11 catalogue is not authorised: stop}"
@@ -159,6 +159,20 @@ admin_secret() {
   RESEARCH_DB_MICRODATA_PASSWORD=$(grep -s '^RESEARCH_DB_MICRODATA_PASSWORD=' "$SECRETS/research.env" | cut -d= -f2 || true)
   export RESEARCH_DB_MICRODATA_PASSWORD="${RESEARCH_DB_MICRODATA_PASSWORD:-none}"
 }
+# 058: the commit the panel image was built from (written by update and admin-update, so a
+# `git pull` without a rebuild never makes the panel claim a version it does not run), and the
+# DPA 2026 pixel map of the custody folder for the territory page (/dev/null when it is missing:
+# a bind mount of a missing file would make Docker create a root-owned folder there).
+THEMIS_ADMIN_REVISION=$(cat "$SECRETS/admin-state/revision" 2>/dev/null | grep -E '^[0-9a-f]{7,40}$' || true)
+export THEMIS_ADMIN_REVISION
+THEMIS_ADMIN_MAP_FILE=/dev/null
+[ -f "$THEMIS_H11_SERVE_DIR/SYN-MAP-DPA2026.json" ] && THEMIS_ADMIN_MAP_FILE="$THEMIS_H11_SERVE_DIR/SYN-MAP-DPA2026.json"
+export THEMIS_ADMIN_MAP_FILE
+built_revision() {
+  (umask 077; mkdir -p "$SECRETS/admin-state")
+  git rev-parse --short=12 HEAD > "$SECRETS/admin-state/revision"
+  THEMIS_ADMIN_REVISION=$(cat "$SECRETS/admin-state/revision"); export THEMIS_ADMIN_REVISION
+}
 # 057: panel accounts that may see each response (P-v1.0: only the responsable), for example
 # research_admin-001; empty keeps the microdata view closed.
 export THEMIS_ADMIN_MICRODATA_ACCOUNTS="${THEMIS_ADMIN_MICRODATA_ACCOUNTS:-}"
@@ -252,7 +266,29 @@ start)
   observatory
   $R up -d --no-build --wait --wait-timeout 180 research-db
   $A up -d --no-build --wait --wait-timeout 300
+  # 058: when the boot service last started THEMIS, for the infrastructure page of the panel.
+  date -u +%Y-%m-%dT%H:%M:%SZ > "$SECRETS/admin-state/last-start" 2>/dev/null || true
   echo "Arrancado sin cambios de codigo, imagenes ni esquema"
+  exit 0;;
+admin-update)
+  # 058: new code of the private panel only. Rebuilds the API image and recreates the admin
+  # container (and its gate), leaving the public web, the API, Caddy and both databases running.
+  # Refuses when the new code needs a migration of either domain: then `update` is the way. The
+  # public API keeps its running container; it picks up the rebuilt image at its next recreation.
+  unreconciled
+  [ -d "$SECRETS" ] || { echo "No hay piloto: use 'up'" >&2; exit 1; }
+  docker build -q -t themis-api:test -t "themis-api:$TAG" apps/api >/dev/null
+  HEAD=$(docker run --rm --network none "themis-api:$TAG" alembic heads | cut -d' ' -f1)
+  DECLARED=$(grep '^THEMIS_SCHEMA_REVISION=' "$SECRETS/domain-a.env" | cut -d= -f2)
+  [ "$DECLARED" = "$HEAD" ] || { echo "El dominio A cambia ($DECLARED -> $HEAD): use 'up.sh update'" >&2; exit 1; }
+  RHEAD=$(docker run --rm --network none -v "$(pwd)/apps/api:/r:ro" -w /r "themis-api:$TAG" \
+    alembic -c research-alembic.ini heads | cut -d' ' -f1)
+  RCURRENT=$(docker exec -e PGPASSWORD="$(grep '^RESEARCH_DB_BACKUP_PASSWORD=' "$SECRETS/research.env" | cut -d= -f2)" "$DB" \
+    psql -XAtq -h 127.0.0.1 -U research_backup -d "$DBNAME" -c 'SELECT version_num FROM ops.alembic_version')
+  [ -n "$RHEAD" ] && [ "$RCURRENT" = "$RHEAD" ] || { echo "El esquema cientifico cambia (${RCURRENT:-?} -> ${RHEAD:-?}): use 'up.sh update'" >&2; exit 1; }
+  built_revision
+  $A up -d --no-build --no-deps --wait --wait-timeout 180 admin admin-gate
+  echo "Panel actualizado a $THEMIS_ADMIN_REVISION (esquemas $HEAD y $RHEAD sin cambios)"
   exit 0;;
 down)
   $A down --remove-orphans
@@ -549,6 +585,7 @@ grep -q "^RESEARCH_FORM_INSTRUMENT=$INSTRUMENT$" "$SECRETS/domain-a.env" || echo
 docker pull -q "$PG" >/dev/null
 docker build -q -t themis-api:test -t "themis-api:$TAG" apps/api >/dev/null
 docker build -q -t "themis-web:$TAG" apps/web >/dev/null
+built_revision
 HEAD=$(docker run --rm --network none "themis-api:$TAG" alembic heads | cut -d' ' -f1)
 grep -q '^THEMIS_SCHEMA_REVISION=' "$SECRETS/domain-a.env" || echo "THEMIS_SCHEMA_REVISION=$HEAD" >> "$SECRETS/domain-a.env"
 
